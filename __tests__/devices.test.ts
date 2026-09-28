@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseDeviceId } from '../src/modules/devices/service.ts';
+import { oneTransportEach, parseDeviceId } from '../src/modules/devices/service.ts';
 
 describe('parseDeviceId', () => {
   it('reads each form', () => {
@@ -24,5 +24,25 @@ describe('parseDeviceId', () => {
     ]) {
       expect(() => parseDeviceId(bad)).toThrow();
     }
+  });
+});
+
+describe('oneTransportEach', () => {
+  it('shows a watch reached two ways once, under the name that survives a port change', () => {
+    const watch = { state: 'running', kind: 'physical', watch: true, hardwareSerial: '38301RTJWNAM5J' } as const;
+    const kept = oneTransportEach([
+      { ...watch, serial: '192.168.68.57:44963' },
+      { ...watch, serial: 'adb-38301RTJWNAM5J-OIi9g2._adb-tls-connect._tcp' },
+      { state: 'running', kind: 'physical', serial: '55271FDCH00C7G', hardwareSerial: '55271FDCH00C7G' },
+    ]);
+
+    expect(kept.map((device) => device.serial)).toEqual(['adb-38301RTJWNAM5J-OIi9g2._adb-tls-connect._tcp', '55271FDCH00C7G']);
+  });
+
+  it('keeps devices whose serial could not be read', () => {
+    expect(oneTransportEach([
+      { state: 'offline', kind: 'physical', serial: 'a' },
+      { state: 'offline', kind: 'physical', serial: 'b' },
+    ])).toHaveLength(2);
   });
 });

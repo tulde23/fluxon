@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseExitInfo, parsePackageInfo, parsePackageUid } from '../src/engine/parse.ts';
+import { isWatchCharacteristics, parseExitInfo, parseMdnsServices, parsePackageInfo, parsePackageUid } from '../src/engine/parse.ts';
 import { capabilities } from '../src/modules/devices/api.ts';
 import {
   coordinate,
@@ -146,9 +146,36 @@ describe('capabilities', () => {
     expect(capabilities(device({ machine: 'mac', id: 'mac:serial:emulator-5554' })).install).toBe(false);
   });
 
+  it('shuts down only what Boot could have started', () => {
+    expect(capabilities(device({})).shutdown).toBe(true);
+    expect(capabilities(device({ kind: 'physical', id: 'local:serial:55271FDCH00C7G' })).shutdown).toBe(false);
+  });
+
   it('does nothing but read crash reports on a device that is off', () => {
     const off = capabilities(device({ state: 'shutdown', id: 'local:avd:Pixel_10_Pro' }));
 
     expect(Object.entries(off).filter(([, value]) => value).map(([key]) => key)).toEqual([]);
+  });
+});
+
+describe('wireless debugging', () => {
+  // The connect line as adb printed it on 2026-09-28, and a pairing line in the same shape.
+  const services = `List of discovered mdns services
+adb-38301RTJWNAM5J-OIi9g2	_adb-tls-connect._tcp	192.168.68.57:44963
+adb-38301RTJWNAM5J-OIi9g2	_adb-tls-pairing._tcp	192.168.68.57:40111
+Some Printer	_ipp._tcp	192.168.68.20:631
+`;
+
+  it('reads both adb services, matched by serial, and nothing else', () => {
+    expect(parseMdnsServices(services)).toEqual([
+      { name: 'adb-38301RTJWNAM5J-OIi9g2', kind: 'connect', address: '192.168.68.57:44963', serial: '38301RTJWNAM5J' },
+      { name: 'adb-38301RTJWNAM5J-OIi9g2', kind: 'pairing', address: '192.168.68.57:40111', serial: '38301RTJWNAM5J' },
+    ]);
+  });
+
+  it('knows a watch by what it says it is, not its name', () => {
+    expect(isWatchCharacteristics('nosdcard,watch')).toBe(true);
+    expect(isWatchCharacteristics('nosdcard')).toBe(false);
+    expect(isWatchCharacteristics('')).toBe(false);
   });
 });

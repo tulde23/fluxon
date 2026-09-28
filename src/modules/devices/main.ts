@@ -10,6 +10,7 @@ import { join } from 'node:path';
 
 import { app, shell } from 'electron';
 
+import { connect, disconnect, discover, discoveryAvailable, pair, restartAdb } from '../../engine/android.ts';
 import type { MainModule } from '../../shared/module.ts';
 import type { Device } from '../../shared/types.ts';
 import {
@@ -26,7 +27,7 @@ import { downloadScreenshot, startRecording, stopRecording, wasSaved } from './c
 import { key, openLink, push, setCondition, tap, type } from './control.ts';
 import { startRoute, setLocation, stopRoute } from './location.ts';
 import { startLogs, stopLogs } from './logs.ts';
-import { bootById, listAll, resolveDevice, screenshotById } from './service.ts';
+import { bootById, listAll, resolveDevice, screenshotById, shutdownById } from './service.ts';
 import { coordinate, integerIn, link, point, pushPayload, typedText } from './validate.ts';
 
 function deviceId(value: unknown): string {
@@ -87,6 +88,7 @@ export const devicesMain: MainModule = {
   register(ipc, emit) {
     ipc.handle(C.list, () => listAll());
     ipc.handle(C.boot, (_event, id: unknown) => bootById(deviceId(id)));
+    ipc.handle(C.shutdown, async (_event, id: unknown) => shutdownById((await able(id, 'shutdown')).id));
     ipc.handle(C.screenshot, async (_event, id: unknown) => (await screenshotById(deviceId(id))).toString('base64'));
     ipc.handle(C.config, () => readConfig());
 
@@ -172,5 +174,40 @@ export const devicesMain: MainModule = {
       key(await able(id, 'input'), oneOf<Key>(name, ['back', 'home', 'recents', 'enter', 'delete'])),
     );
     ipc.handle(C.push, async (_event, id: unknown, payload: unknown) => push(await able(id, 'push'), pushPayload(payload)));
+
+    // Wireless debugging, for a watch on this PC's network. Addresses and the pairing
+    // code are checked in the engine before adb sees them.
+    ipc.handle(C.wirelessScan, async () => {
+      const available = await discoveryAvailable();
+
+      return { available, services: available ? await discover() : [] };
+    });
+    ipc.handle(C.wirelessPair, (_event, address: unknown, code: unknown) => pair(String(address ?? ''), String(code ?? '')));
+    ipc.handle(C.wirelessConnect, async (_event, address: unknown) => {
+      const target = String(address ?? '');
+
+      await connect(target);
+
+      // The row may be the discovery name rather than this address (see
+      // `oneTransportEach`), so the device is found by address or by the hardware serial
+      // behind it.
+      const { devices } = await listAll();
+      const direct = await resolveDevice(`local:serial:${target}`).catch(() => undefined);
+      const listed =
+        devices.find((device) => device.address === target) ??
+        devices.find((device) => direct?.hardwareSerial && device.hardwareSerial === direct.hardwareSerial);
+
+      return { deviceId: listed?.id ?? null };
+    });
+    ipc.handle(C.wirelessDisconnect, async (_event, id: unknown) => {
+      const device = await resolveDevice(deviceId(id));
+
+      if (device.machine !== 'local' || !device.address) {
+        throw new Error('Only a device connected to this PC can be disconnected');
+      }
+
+      await disconnect(device.address);
+    });
+    ipc.handle(C.adbRestart, () => restartAdb());
   },
 };

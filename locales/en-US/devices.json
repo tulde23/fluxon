@@ -11,7 +11,9 @@
     "booting": "Booting…",
     "screenshot": "Screenshot",
     "capturing": "Capturing…",
-    "keepRefreshing": "Keep refreshing"
+    "keepRefreshing": "Keep refreshing",
+    "shutdown": "Shut down",
+    "shuttingDown": "Shutting down…"
   },
   "cli": {
     "machineHeading": "{{machine}}",
@@ -33,7 +35,8 @@
     "noCrashes": "No crash reports.",
     "badCoordinate": "Expected lat,lon, such as 35.2271,-80.8431.",
     "recording": "Recording. Press Enter to stop.",
-    "streaming": "Streaming Orbit's log. Ctrl+C to stop."
+    "streaming": "Streaming Orbit's log. Ctrl+C to stop.",
+    "serviceLine": "  {{serial}}  {{kind}}  {{address}}"
   },
   "screen": {
     "empty": "Choose a device to see its screen.",
@@ -196,5 +199,41 @@
   },
   "panel": {
     "resize": "Drag to resize. Double-click to reset."
+  },
+  "wireless": {
+    "open": "Connect a watch",
+    "close": "Close",
+    "title": "Connect a watch over Wi-Fi",
+    "found": "Found on this network",
+    "searching": "Looking for devices with wireless debugging on…",
+    "none": "Nothing found yet. Check the watch is on this Wi-Fi with Wireless debugging on, or type its address below.",
+    "unavailable": "adb here cannot look for devices on the network: it was started without discovery.",
+    "restart": "Restart adb with discovery",
+    "restartHint": "Every device drops for a few seconds; USB phones and emulators come back on their own.",
+    "restarting": "Restarting…",
+    "kindConnect": "Wireless debugging on",
+    "kindPairing": "Showing a pairing code",
+    "useConnect": "Connect",
+    "usePair": "Pair",
+    "connectTitle": "Connect",
+    "connectHint": "The IP address and port on the watch's Wireless debugging screen.",
+    "connecting": "Connecting…",
+    "connected": "Connected to {{address}}.",
+    "notPaired": "{{error}} If this PC has not paired with the watch, pair it first.",
+    "pairTitle": "Pair (once per PC)",
+    "pairHint": "On the watch: Wireless debugging, then Pair new device. Use the address and six-digit code on that screen, not the one above.",
+    "code": "Code",
+    "pairing": "Pairing…",
+    "paired": "Paired. Now connect with the address on the Wireless debugging screen.",
+    "address": "192.168.1.20:37581",
+    "steps": "Setting up the watch",
+    "step1": "Settings, System, About, Versions: tap Build number seven times.",
+    "step2": "Settings, Developer options: turn on ADB debugging, then Wireless debugging.",
+    "step3": "Settings, Connectivity, Wi-Fi: on, and on the same network as this PC.",
+    "step4": "Pair once with the code under Pair new device, then connect with the main screen's address.",
+    "step5": "Then choose it above, and install the watch APK from App.",
+    "disconnect": "Disconnect",
+    "invalidAddress": "An address looks like 192.168.68.57:44963.",
+    "invalidCode": "The code is six digits."
   }
 }

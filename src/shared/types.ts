@@ -51,6 +51,9 @@ export interface Device {
   /** An emulator that is running also names the AVD it came from. */
   readonly avd?: string;
 
+  /** A running Android device's own serial number: one per device, whatever the transport. */
+  readonly hardwareSerial?: string;
+
   /** "iOS 26.5", "API 36": from the runtime, when known. */
   readonly os?: string;
 

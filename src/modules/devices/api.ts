@@ -6,11 +6,17 @@
  * preload, so the two ends cannot disagree about a spelling. This file must stay free
  * of Node and of React, because the preload and the window both import it.
  */
-import type { ExitRecord, InstalledApp } from '../../engine/parse.ts';
+import type { ExitRecord, InstalledApp, MdnsService } from '../../engine/parse.ts';
 import type { Transport } from '../../shared/module.ts';
 import type { Device, DeviceList } from '../../shared/types.ts';
 
-export type { ExitRecord, InstalledApp };
+export type { ExitRecord, InstalledApp, MdnsService };
+
+/** What the network offers: whether adb can look at all, and what it found. */
+export interface WirelessScan {
+  readonly available: boolean;
+  readonly services: readonly MdnsService[];
+}
 
 export const DevicesChannels = {
   list: 'devices:list',
@@ -37,6 +43,12 @@ export const DevicesChannels = {
   type: 'devices:type',
   key: 'devices:key',
   push: 'devices:push',
+  wirelessScan: 'devices:wireless-scan',
+  wirelessPair: 'devices:wireless-pair',
+  wirelessConnect: 'devices:wireless-connect',
+  wirelessDisconnect: 'devices:wireless-disconnect',
+  adbRestart: 'devices:adb-restart',
+  shutdown: 'devices:shutdown',
 } as const;
 
 /** What main sends unasked. Prefixed like the channels, for the same reason. */
@@ -140,6 +152,9 @@ export function capabilities(device: Device) {
     record: running && (ios || device.machine === 'local'),
     input: running && android,
     push: running && ios,
+
+    /** Only what Boot could have started: never a physical device. */
+    shutdown: running && virtual,
   };
 }
 
@@ -179,6 +194,14 @@ export interface DevicesApi {
   type(deviceId: string, text: string): Promise<void>;
   key(deviceId: string, key: Key): Promise<void>;
   push(deviceId: string, payload: string): Promise<void>;
+  wirelessScan(): Promise<WirelessScan>;
+  wirelessPair(address: string, code: string): Promise<void>;
+
+  /** Connects, then answers with the device id to choose, once adb lists it. */
+  wirelessConnect(address: string): Promise<{ deviceId: string | null }>;
+  wirelessDisconnect(deviceId: string): Promise<void>;
+  adbRestart(): Promise<void>;
+  shutdown(deviceId: string): Promise<void>;
 }
 
 const C = DevicesChannels;
@@ -211,4 +234,10 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   type: (id, text) => invoke(C.type, id, text) as Promise<void>,
   key: (id, key) => invoke(C.key, id, key) as Promise<void>,
   push: (id, payload) => invoke(C.push, id, payload) as Promise<void>,
+  wirelessScan: () => invoke(C.wirelessScan) as Promise<WirelessScan>,
+  wirelessPair: (address, code) => invoke(C.wirelessPair, address, code) as Promise<void>,
+  wirelessConnect: (address) => invoke(C.wirelessConnect, address) as Promise<{ deviceId: string | null }>,
+  wirelessDisconnect: (id) => invoke(C.wirelessDisconnect, id) as Promise<void>,
+  adbRestart: () => invoke(C.adbRestart) as Promise<void>,
+  shutdown: (id) => invoke(C.shutdown, id) as Promise<void>,
 });

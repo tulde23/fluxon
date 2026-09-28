@@ -16,7 +16,8 @@ import { startRecording, stopRecording } from './capture.ts';
 import { openLink, push } from './control.ts';
 import { setLocation, startRoute } from './location.ts';
 import { startLogs } from './logs.ts';
-import { bootById, listAll, resolveDevice, screenshotById } from './service.ts';
+import { connect, discover, discoveryAvailable, pair } from '../../engine/android.ts';
+import { bootById, listAll, resolveDevice, screenshotById, shutdownById } from './service.ts';
 import { link, parseCoordinate, pushPayload } from './validate.ts';
 
 const t = loadT<typeof Devices>('devices');
@@ -117,6 +118,18 @@ const boot: CliCommand = {
 
     return 0;
   },
+};
+
+const shutdownCommand: CliCommand = {
+  name: 'shutdown',
+  usage: 'shutdown <id>                    turn off an emulator or simulator',
+  run: ([id]) =>
+    guarded(async () => {
+      await shutdownById((await device(id, 'shutdown')).id);
+      console.log(t('cli.done'));
+
+      return 0;
+    }),
 };
 
 const shot: CliCommand = {
@@ -345,9 +358,55 @@ const record: CliCommand = {
     }),
 };
 
+const wifi: CliCommand = {
+  name: 'wifi',
+  usage: 'wifi [scan | pair <ip:port> <code> | connect <ip:port>]  a watch over Wi-Fi',
+  run: ([action = 'scan', address, code], json) =>
+    guarded(async () => {
+      if (action === 'scan') {
+        if (!(await discoveryAvailable())) {
+          console.error(t('wireless.unavailable'));
+
+          return 1;
+        }
+
+        const found = await discover();
+
+        if (json) {
+          console.log(JSON.stringify(found, null, 2));
+        } else {
+          found.forEach((service) => console.log(t('cli.serviceLine', { serial: service.serial ?? service.name, kind: service.kind, address: service.address })));
+        }
+
+        if (!json && found.length === 0) {
+          console.log(t('wireless.none'));
+        }
+
+        return 0;
+      }
+
+      if (action === 'pair' && address && code) {
+        await pair(address, code);
+        console.log(t('wireless.paired'));
+
+        return 0;
+      }
+
+      if (action === 'connect' && address) {
+        await connect(address);
+        console.log(t('wireless.connected', { address }));
+
+        return 0;
+      }
+
+      throw Usage;
+    }),
+};
+
 export const devicesCli: readonly CliCommand[] = [
   list,
   boot,
+  shutdownCommand,
   shot,
   builds,
   installCommand,
@@ -358,4 +417,5 @@ export const devicesCli: readonly CliCommand[] = [
   pushCommand,
   logs,
   record,
+  wifi,
 ];

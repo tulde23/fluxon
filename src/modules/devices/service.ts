@@ -5,10 +5,12 @@
  * before anything is run: `local:serial:emulator-5554`, `local:avd:Pixel_10_Pro`,
  * `mac:serial:…`, `mac:avd:…`, `mac:sim:<udid>`.
  */
-import type { Device, DeviceList, MachineId, MachineStatus } from '../../shared/types.ts';
 import { androidScreenshot, bootAvd, listAndroid, listAvds, type RunningAndroid } from '../../engine/android.ts';
+import { runOn } from '../../engine/exec.ts';
 import { bootSimulator, listSimulators, simulatorScreenshot } from '../../engine/ios.ts';
 import { isSafeName, isUdid } from '../../engine/parse.ts';
+import { localAdb } from '../../engine/sdk.ts';
+import type { Device, DeviceList, MachineId, MachineStatus } from '../../shared/types.ts';
 
 export type DeviceRef =
   | { readonly machine: MachineId; readonly type: 'serial'; readonly value: string }
@@ -41,7 +43,30 @@ export function parseDeviceId(id: string): DeviceRef {
   return { machine, type, value };
 }
 
-function androidDevices(machine: MachineId, running: RunningAndroid[], avds: string[]): Device[] {
+/**
+ * One row per device, whatever number of transports adb has to it. Where a device is
+ * reachable twice, the name discovery gave it is kept: it carries the serial and does
+ * not change when the watch's port does, which an `ip:port` does every time wireless
+ * debugging is toggled.
+ */
+export function oneTransportEach(running: readonly RunningAndroid[]): RunningAndroid[] {
+  const kept = new Map<string, RunningAndroid>();
+  const rank = (device: RunningAndroid) => (device.serial.includes('._adb-tls-connect.') ? 0 : 1);
+
+  for (const device of running) {
+    const key = device.hardwareSerial ?? device.serial;
+    const existing = kept.get(key);
+
+    if (!existing || rank(device) < rank(existing)) {
+      kept.set(key, device);
+    }
+  }
+
+  return [...kept.values()];
+}
+
+function androidDevices(machine: MachineId, all: RunningAndroid[], avds: string[]): Device[] {
+  const running = oneTransportEach(all);
   const shown: Device[] = running.map((device) => ({
     id: `${machine}:serial:${device.serial}`,
     machine,
@@ -51,7 +76,9 @@ function androidDevices(machine: MachineId, running: RunningAndroid[], avds: str
     state: device.state,
     address: device.serial,
     avd: device.avd,
-    formFactor: /wear/i.test(`${device.product ?? ''} ${device.avd ?? ''}`) ? 'watch' : 'phone',
+    hardwareSerial: device.hardwareSerial,
+    // The device's own answer first; the name only for one that could not be asked.
+    formFactor: (device.watch ?? /wear/i.test(`${device.product ?? ''} ${device.avd ?? ''}`)) ? 'watch' : 'phone',
   }));
 
   // An AVD that is already running appears once, as its serial.
@@ -160,6 +187,32 @@ export async function bootById(id: string): Promise<{ address: string }> {
 
       return { address: ref.value };
   }
+}
+
+/**
+ * Turns off an emulator or a simulator. Never a physical device: there is nothing to
+ * turn off that adb should be touching, and the parse refuses before the device is even
+ * looked up. An emulator is asked to exit through its console (`emu kill`), which lets
+ * it close cleanly rather than leaving a locked AVD behind.
+ */
+export async function shutdownById(id: string): Promise<void> {
+  const ref = parseDeviceId(id);
+  const device = await resolveDevice(id);
+
+  if (device.kind === 'physical' || device.state !== 'running') {
+    throw new Error(`${device.name} is not a running emulator or simulator`);
+  }
+
+  const result =
+    ref.type === 'sim'
+      ? await runOn('mac', 'xcrun', ['simctl', 'shutdown', ref.value], { timeoutMs: 60_000 })
+      : await runOn(ref.machine, ref.machine === 'local' ? localAdb() : 'adb', ['-s', ref.value, 'emu', 'kill'], { timeoutMs: 30_000 });
+
+  if (result.code !== 0) {
+    throw new Error(result.stderr.trim() || 'Could not shut it down');
+  }
+
+  last = undefined;
 }
 
 export async function screenshotById(id: string): Promise<Buffer> {

@@ -203,3 +203,42 @@ export function parseExitInfo(stdout: string): ExitRecord[] {
     };
   });
 }
+
+export interface MdnsService {
+  /** adb's instance name: `adb-<serial>-<suffix>`. */
+  readonly name: string;
+
+  /** The serial inside the name, which is how a pairing and a connect service match. */
+  readonly serial?: string;
+
+  /**
+   * `connect`: a device with wireless debugging on, reachable once paired. `pairing`:
+   * a device showing its "Pair new device" screen, whose code pairs it.
+   */
+  readonly kind: 'connect' | 'pairing';
+  readonly address: string;
+}
+
+/**
+ * `adb mdns services`: one tab-separated line per service. Only the two adb services
+ * matter; anything else a network advertises is dropped.
+ */
+export function parseMdnsServices(stdout: string): MdnsService[] {
+  const services: MdnsService[] = [];
+
+  for (const line of stdout.split(/\r?\n/)) {
+    const [name, type, address] = line.trim().split(/\s+/);
+    const kind = type === '_adb-tls-connect._tcp' ? 'connect' : type === '_adb-tls-pairing._tcp' ? 'pairing' : undefined;
+
+    if (!name || !kind || !address || !/^[\d.]+:\d+$/.test(address)) {
+      continue;
+    }
+
+    services.push({ name, kind, address, serial: /^adb-([A-Za-z0-9]+)-/.exec(name)?.[1] });
+  }
+
+  return services;
+}
+
+/** `getprop ro.build.characteristics`: `nosdcard,watch` on Wear OS. */
+export const isWatchCharacteristics = (stdout: string) => stdout.split(',').map((part) => part.trim()).includes('watch');

@@ -13,6 +13,7 @@ import { LocationTool } from './tools/LocationTool.tsx';
 import { LogsTool } from './tools/LogsTool.tsx';
 import { PushTool } from './tools/PushTool.tsx';
 import { t, type ToolProps } from './tools/shared.tsx';
+import { WirelessPanel } from './WirelessPanel.tsx';
 import './devices.css';
 
 /** How often "keep refreshing" asks for a new screenshot. adb takes about a second. */
@@ -84,7 +85,7 @@ function Devices() {
 
     return stored && stored in Tools ? (stored as ToolId) : 'app';
   });
-  const [busy, setBusy] = useState<'boot' | 'shot' | null>(null);
+  const [busy, setBusy] = useState<'boot' | 'shot' | 'shutdown' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shot, setShot] = useState<{ deviceId: string; png: string } | null>(null);
   const [keepRefreshing, setKeepRefreshing] = useState(false);
@@ -92,6 +93,7 @@ function Devices() {
   const [now, setNow] = useState(Date.now());
   const [saved, setSaved] = useState<string | null>(null);
   const [text, setText] = useState('');
+  const [wireless, setWireless] = useState(false);
   const [panelWidth, setPanelWidth] = useState(() => clampPanel(Number(recall(PanelKey)) || PanelDefault));
   const inFlight = useRef(false);
 
@@ -236,6 +238,28 @@ function Devices() {
     }
   };
 
+  const shutdown = async (device: Device) => {
+    setBusy('shutdown');
+    setError(null);
+    setKeepRefreshing(false);
+
+    try {
+      await window.orb.devices.shutdown(device.id);
+
+      // A stopped emulator goes back to being its AVD, so the choice follows it there.
+      if (device.avd && device.id.includes(':serial:')) {
+        choose(`${device.machine}:avd:${device.avd}`);
+      }
+
+      setShot(null);
+      await refresh();
+    } catch (caught) {
+      setError(message(caught));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const guard = async (work: () => Promise<void>) => {
     try {
       await work();
@@ -243,6 +267,15 @@ function Devices() {
       setError(message(caught));
     }
   };
+
+  /** A wireless device is let go of by address; a USB one cannot be, and is not offered. */
+  const disconnectChosen = () =>
+    guard(async () => {
+      if (chosen) {
+        await window.orb.devices.wirelessDisconnect(chosen.id);
+        await refresh();
+      }
+    });
 
   const download = () =>
     guard(async () => {
@@ -334,6 +367,24 @@ function Devices() {
             {busy === 'boot' ? t('actions.booting') : t('actions.boot')}
           </button>
         )}
+        {caps?.shutdown && (
+          <button className="secondary" onClick={() => void shutdown(chosen!)} disabled={busy !== null}>
+            {busy === 'shutdown' ? t('actions.shuttingDown') : t('actions.shutdown')}
+          </button>
+        )}
+        <button className={wireless ? 'secondary active' : 'secondary'} onClick={() => setWireless(!wireless)} aria-expanded={wireless}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 12.5a10 10 0 0 1 14 0" />
+            <path d="M8.5 16a5 5 0 0 1 7 0" />
+            <circle cx="12" cy="19.5" r="1" fill="currentColor" />
+          </svg>
+          {t('wireless.open')}
+        </button>
+        {chosen?.machine === 'local' && chosen.kind === 'physical' && chosen.address && /:\d+$|_adb-tls-connect/.test(chosen.address) && (
+          <button className="link muted" onClick={() => void disconnectChosen()}>
+            {t('wireless.disconnect')}
+          </button>
+        )}
         <span className="spacer" />
         {chosen && running && (
           <>
@@ -347,6 +398,19 @@ function Devices() {
           </>
         )}
       </div>
+
+      {wireless && (
+        <WirelessPanel
+          onClose={() => setWireless(false)}
+          onConnected={(id) => {
+            void refresh().then(() => {
+              if (id) {
+                choose(id);
+              }
+            });
+          }}
+        />
+      )}
 
       {(problems.length > 0 || chosen?.kind === 'physical' || error || saved) && (
         <div className="devices-notes">

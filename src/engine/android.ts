@@ -9,15 +9,44 @@ import { spawn } from 'node:child_process';
 
 import type { MachineId } from '../shared/types.ts';
 import { run, runOn, runShellOnMac, shellQuote, text } from './exec.ts';
-import { type AdbDevice, isPng, isSafeName, parseAdbDevices, parseAvdList, parseAvdName } from './parse.ts';
+import {
+  type AdbDevice,
+  isPng,
+  isSafeName,
+  isWatchCharacteristics,
+  type MdnsService,
+  parseAdbDevices,
+  parseAvdList,
+  parseAvdName,
+  parseMdnsServices,
+} from './parse.ts';
 import { localAdb, localEmulator } from './sdk.ts';
 
 const adb = (machine: MachineId) => (machine === 'local' ? localAdb() : 'adb');
+
+/*
+ * adb's built-in network discovery, so a watch with wireless debugging on can be found
+ * rather than typed in. On Windows adb ships without a working mDNS daemon ("mdns
+ * daemon unavailable") and this switch turns its own on. It only takes effect in an
+ * adb server started with it set, so it is set for every adb this process runs, and a
+ * server started elsewhere without it is what "Restart adb" is for.
+ */
+process.env['ADB_MDNS_OPENSCREEN'] ??= '1';
 const emulator = (machine: MachineId) => (machine === 'local' ? localEmulator() : 'emulator');
 
 export interface RunningAndroid extends AdbDevice {
   /** For an emulator, the AVD it was started from. */
   readonly avd?: string;
+
+  /** From the device itself, so a physical watch is known as one whatever its name. */
+  readonly watch?: boolean;
+
+  /**
+   * The device's own serial number, which is what says two adb transports are one
+   * device: a paired watch is reached both by the `ip:port` it was connected with and
+   * by the name discovery connects it under.
+   */
+  readonly hardwareSerial?: string;
 }
 
 export async function listAndroid(machine: MachineId): Promise<RunningAndroid[]> {
@@ -31,17 +60,30 @@ export async function listAndroid(machine: MachineId): Promise<RunningAndroid[]>
 
   // An emulator's AVD name is what matches it to the list of AVDs, so a running one
   // is shown once, as itself, rather than again as something that could be booted.
+  // Every running device is also asked whether it is a watch: a Pixel Watch's model is
+  // "Pixel_Watch_2" and its product "eos", neither of which says so.
   return Promise.all(
     devices.map(async (device) => {
-      if (device.kind !== 'emulator' || device.state !== 'running') {
+      if (device.state !== 'running') {
         return device;
       }
 
-      const name = await runOn(machine, adb(machine), ['-s', device.serial, 'emu', 'avd', 'name'], {
-        timeoutMs: 10_000,
-      });
+      const [name, props] = await Promise.all([
+        device.kind === 'emulator'
+          ? runOn(machine, adb(machine), ['-s', device.serial, 'emu', 'avd', 'name'], { timeoutMs: 10_000 })
+          : undefined,
+        runOn(machine, adb(machine), ['-s', device.serial, 'shell', 'getprop ro.build.characteristics; getprop ro.serialno'], {
+          timeoutMs: 10_000,
+        }),
+      ]);
+      const [characteristics = '', hardwareSerial] = text(props).split(/\r?\n/).map((line) => line.trim());
 
-      return { ...device, avd: parseAvdName(text(name)) };
+      return {
+        ...device,
+        avd: name ? parseAvdName(text(name)) : undefined,
+        watch: isWatchCharacteristics(characteristics),
+        hardwareSerial: hardwareSerial || undefined,
+      };
     }),
   );
 }
@@ -149,3 +191,74 @@ export function adbShell(machine: MachineId, serial: string, line: string, optio
 }
 
 export { adb as adbPath };
+
+/** Whether this PC's adb server can discover devices on the network. */
+export async function discoveryAvailable(): Promise<boolean> {
+  const result = await run(localAdb(), ['mdns', 'check'], { timeoutMs: 10_000 });
+
+  return result.code === 0 && /mdns daemon version/i.test(text(result));
+}
+
+/** Devices advertising wireless debugging on this PC's network. */
+export async function discover(): Promise<MdnsService[]> {
+  return parseMdnsServices(text(await run(localAdb(), ['mdns', 'services'], { timeoutMs: 10_000 })));
+}
+
+/**
+ * Restarts this PC's adb server with discovery on. Every device drops and comes back;
+ * an emulator and a USB phone reconnect on their own, a wireless one reconnects when
+ * adb rediscovers it.
+ */
+export async function restartAdb(): Promise<void> {
+  await run(localAdb(), ['kill-server'], { timeoutMs: 15_000 });
+
+  const started = await run(localAdb(), ['start-server'], { timeoutMs: 30_000 });
+
+  if (started.code !== 0) {
+    throw new Error(started.stderr.trim() || 'adb did not start');
+  }
+}
+
+const isAddress = (value: string) => /^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/.test(value);
+
+/**
+ * Pairs with a device showing its "Pair new device" screen: the pairing port from that
+ * screen and its six-digit code. Once per device per PC; after it, connecting needs no
+ * code. adb answers on stdout and exits 0 either way, so the text is the answer.
+ */
+export async function pair(address: string, code: string): Promise<void> {
+  if (!isAddress(address) || !/^\d{6}$/.test(code)) {
+    throw new Error('Pairing needs the address shown under Pair new device and its six-digit code');
+  }
+
+  const result = await run(localAdb(), ['pair', address, code], { timeoutMs: 30_000 });
+
+  if (!/Successfully paired/i.test(text(result))) {
+    throw new Error(text(result).trim() || result.stderr.trim() || 'Pairing failed');
+  }
+}
+
+/**
+ * Connects to a paired device. Refused unless paired first, which adb reports as a
+ * bare "failed to connect", the same words as a device that is off; the caller says
+ * which it probably is.
+ */
+export async function connect(address: string): Promise<void> {
+  if (!isAddress(address)) {
+    throw new Error('Not an ip:port');
+  }
+
+  const result = await run(localAdb(), ['connect', address], { timeoutMs: 20_000 });
+
+  if (!/connected to/i.test(text(result)) || /cannot|failed|refused/i.test(text(result))) {
+    throw new Error(text(result).trim() || 'Could not connect');
+  }
+}
+
+export async function disconnect(serial: string): Promise<void> {
+  if (!isSafeName(serial)) {
+    throw new Error(`Not an adb serial: ${serial}`);
+  }
+
+  await run(localAdb(), ['disconnect', serial], { timeoutMs: 15_000 });
+}

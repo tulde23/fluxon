@@ -18,6 +18,7 @@ export const RecipeIds = [
   'iosPrebuild',
   'iosPods',
   'iosSimulator',
+  'iosSimulatorRelease',
   'iosWatch',
   'iosRelease',
 ] as const;
@@ -33,7 +34,8 @@ export type OptionId =
   | 'pruneOld'
   | 'link'
   | 'noUpload'
-  | 'uploadOnly';
+  | 'uploadOnly'
+  | 'pushBuildNumber';
 
 export interface Recipe {
   readonly machine: MachineId;
@@ -65,8 +67,10 @@ export const Recipes: Record<RecipeId, Recipe> = {
   iosPrebuild: { machine: 'mac', group: 'ios', options: ['clean'] },
   iosPods: { machine: 'mac', group: 'ios', options: [] },
   iosSimulator: { machine: 'mac', group: 'ios', options: [] },
+  iosSimulatorRelease: { machine: 'mac', group: 'ios', options: [] },
   iosWatch: { machine: 'mac', group: 'ios', options: ['link'] },
-  iosRelease: { machine: 'mac', group: 'ios', needsKeychain: true, options: ['noUpload', 'uploadOnly'] },
+  // `pushBuildNumber` is a step after the upload (service.ts), never an orb flag.
+  iosRelease: { machine: 'mac', group: 'ios', needsKeychain: true, options: ['noUpload', 'uploadOnly', 'pushBuildNumber'] },
 };
 
 /** Where the repository is on the Mac (CLAUDE.md, "Reaching the machines"). */
@@ -124,6 +128,8 @@ export function orbArgs(id: RecipeId, options: RecipeOptions = {}): string[] {
       return ['ios', 'pods'];
     case 'iosSimulator':
       return ['ios', 'build'];
+    case 'iosSimulatorRelease':
+      return ['ios', 'build', '--release'];
     case 'iosWatch':
       return ['ios', 'watch', ...(offered('link') ? ['--build'] : [])];
     case 'iosRelease':

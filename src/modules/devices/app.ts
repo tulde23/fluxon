@@ -44,6 +44,9 @@ function androidBuilds(): Build[] {
     formFactor: /orbit-watch|[\\/]watch[\\/]wear[\\/]/.test(file) ? 'watch' : 'phone',
     file: file.slice(root.length + 1),
     modified: statSync(file).mtime.toISOString(),
+
+    // Only the phone's debug APK asks for Metro; the Wear app is Kotlin with no bundle.
+    needsMetro: /[\\/]client[\\/].*[\\/]debug[\\/]/.test(file),
   }));
 }
 
@@ -73,6 +76,9 @@ async function simulatorBuilds(): Promise<Build[]> {
         formFactor: path.endsWith('OrbitWatch.app') ? ('watch' as const) : ('phone' as const),
         file: path.replace(/^.*\/(DerivedData|client\/ios\/build)\//, '$1/'),
         modified: new Date(Number(match[1]) * 1000).toISOString(),
+
+        // Debug-* products load their JavaScript from Metro; Release-* carry main.jsbundle.
+        needsMetro: path.endsWith('/Orbit.app') && /\/Debug-iphonesimulator\//.test(path),
       };
     });
 }

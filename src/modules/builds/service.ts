@@ -195,6 +195,50 @@ export async function pruneRelease(tag: string, previous: string, say: (line: st
   return true;
 }
 
+/** Where `orb ios build --release` leaves the app, relative to the Mac's repository. */
+const ReleaseApp = `${MacRepo}/client/ios/build/Build/Products/Release-iphonesimulator/Orbit.app`;
+
+/**
+ * Proves a no-Metro simulator build is one: the app holds a `main.jsbundle` written
+ * since the job started. The Mac runs the `orb` of whatever it has checked out, and an
+ * older one ignores `--release` and builds Debug, successfully, which would otherwise
+ * be reported as a success and then ask for Metro when opened.
+ */
+async function verifyReleaseBundle(startedAt: string, say: (line: string) => void): Promise<boolean> {
+  const since = Math.floor(Date.parse(startedAt) / 1000);
+  const result = await runShellOnMac(`B=${ReleaseApp}/main.jsbundle; [ -f "$B" ] && [ "$(stat -f %m "$B")" -ge ${since} ]`);
+
+  if (result.code === 0) {
+    say(`orb-insights: ${ReleaseApp} has its JavaScript bundled in; it runs without Metro.`);
+
+    return true;
+  }
+
+  say("orb-insights: no fresh main.jsbundle in the Release app. The Mac's orb may predate --release: put the Mac on this branch, then build again.");
+
+  return false;
+}
+
+/**
+ * After a TestFlight upload, puts its build number on master (push-build-number.cjs,
+ * run on the Mac from stdin). Its lines join the job's output, prefixed like the other
+ * steps orb-insights adds.
+ */
+async function pushBuildNumber(say: (line: string) => void): Promise<boolean> {
+  const script = readFileSync(join(repoRoot(), 'tools', 'orb-insights', 'src', 'modules', 'builds', 'push-build-number.cjs'), 'utf8');
+  const result = await runShellOnMac(`cd ${MacRepo} && node -`, { input: script, timeoutMs: 120_000 });
+
+  for (const line of [text(result), result.stderr].join('\n').split('\n').map((part) => part.trim()).filter(Boolean)) {
+    say(`orb-insights: ${line}`);
+  }
+
+  if (result.code !== 0) {
+    say('orb-insights: the upload itself succeeded; only the build number did not reach master.');
+  }
+
+  return result.code === 0;
+}
+
 export interface JobSink {
   output(jobId: string, lines: string[]): void;
   job(job: Job): void;
@@ -315,7 +359,20 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
   onLines(child.stdout!, push);
   onLines(child.stderr!, push);
 
-  const finish = async (code: number | null) => {
+  const finish = async (exit: number | null) => {
+    let code = exit;
+
+    if (code === 0 && recipe === 'iosSimulatorRelease' && !(await verifyReleaseBundle(job.startedAt, push).catch(() => false))) {
+      code = 1;
+    }
+
+    // Nothing reached Apple with --no-upload, so there is no number to record.
+    if (code === 0 && recipe === 'iosRelease' && options.pushBuildNumber && !options.noUpload && !entry.cancelled) {
+      if (!(await pushBuildNumber(push).catch(() => false))) {
+        code = 1;
+      }
+    }
+
     if (code === 0 && recipe === 'androidRelease' && options.pruneOld && options.previous && options.tag && !entry.cancelled) {
       await pruneRelease(options.tag, options.previous, push).catch((error: unknown) =>
         push(`orb-insights: could not prune: ${error instanceof Error ? error.message : String(error)}`),

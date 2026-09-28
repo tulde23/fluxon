@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { isProblem, isTag, nextTag, orbArgs, RecipeIds, Recipes, stripAnsi } from '../src/modules/builds/recipes.ts';
@@ -8,6 +10,7 @@ describe('recipes', () => {
     expect(orbArgs('androidPhone')).toEqual(['build', 'phone']);
     expect(orbArgs('androidBoth')).toEqual(['build', 'both']);
     expect(orbArgs('iosSimulator')).toEqual(['ios', 'build']);
+    expect(orbArgs('iosSimulatorRelease')).toEqual(['ios', 'build', '--release']);
     expect(orbArgs('iosPrebuild', { clean: true })).toEqual(['ios', 'prebuild', '--clean']);
     expect(orbArgs('iosWatch', { link: true })).toEqual(['ios', 'watch', '--build']);
     expect(orbArgs('syncMac')).toEqual(['sync', 'mac:~/development/orbit']);
@@ -125,5 +128,21 @@ describe('pruning the previous release', () => {
     expect(await pruneRelease('v1.0.0-alpha.28', 'v1.0.0-alpha.28', (line) => said.push(line))).toBe(false);
     expect(await pruneRelease('v1.0.0-alpha.28', 'main; rm -rf ~', (line) => said.push(line))).toBe(false);
     expect(said).toHaveLength(2);
+  });
+});
+
+describe('pushing the build number to master', () => {
+  const script = readFileSync(new URL('../src/modules/builds/push-build-number.cjs', import.meta.url), 'utf8');
+
+  it('is a step after the upload, never an orb flag', () => {
+    expect(orbArgs('iosRelease', { pushBuildNumber: true })).toEqual(['ios', 'release']);
+  });
+
+  it('commits one number on top of origin/master and never forces', () => {
+    expect(script).toContain("'worktree', 'add', '--quiet', '--detach', dir, 'origin/master'");
+    expect(script).toContain("'push', '--quiet', 'origin', 'HEAD:master'");
+    expect(script).not.toContain('--force-with-lease');
+    expect(script).not.toMatch(/'push'[^)]*'(?:--force|-f)'/);
+    expect(script).toContain('uploaded <= onMaster');
   });
 });

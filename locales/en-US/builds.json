@@ -24,7 +24,7 @@
   "recipes": {
     "androidPhone": {
       "label": "Phone APK",
-      "hint": "Release variant, debug-signed. Lands in dist/."
+      "hint": "Release variant with the JavaScript bundled in: runs on phones and emulators without Metro. Lands in dist/."
     },
     "androidWatch": {
       "label": "Wear OS APK",
@@ -52,7 +52,7 @@
     },
     "iosSimulator": {
       "label": "Simulator build",
-      "hint": "Compiles for the simulator. No signing."
+      "hint": "Debug, for use with Metro (orb ios run). No signing."
     },
     "iosWatch": {
       "label": "Watch sources",
@@ -61,6 +61,10 @@
     "iosRelease": {
       "label": "TestFlight",
       "hint": "Archive, export and upload. Bump the build number first."
+    },
+    "iosSimulatorRelease": {
+      "label": "Simulator build, no Metro",
+      "hint": "Release configuration with the JavaScript bundled in, so it runs on a simulator by itself."
     }
   },
   "options": {
@@ -72,7 +76,8 @@
     "link": "Compile and link (--build)",
     "noUpload": "Do not upload",
     "uploadOnly": "Upload the kept archive only",
-    "pruneOld": "Delete the previous release"
+    "pruneOld": "Delete the previous release",
+    "pushBuildNumber": "Push the new build number to master after the upload"
   },
   "tag": "Tag",
   "tagPlaceholder": "v1.0.0-alpha.3",

@@ -20,7 +20,7 @@ function recipe(value: unknown): RecipeId {
 /** Only the known option names, as booleans, and a tag as a string. */
 function options(value: unknown): RecipeOptions {
   const raw = (value ?? {}) as Record<string, unknown>;
-  const flags = ['clean', 'phoneOnly', 'watchOnly', 'skipPrebuild', 'publishOnly', 'pruneOld', 'link', 'noUpload', 'uploadOnly'] as const;
+  const flags = ['clean', 'phoneOnly', 'watchOnly', 'skipPrebuild', 'publishOnly', 'pruneOld', 'link', 'noUpload', 'uploadOnly', 'pushBuildNumber'] as const;
 
   return {
     ...Object.fromEntries(flags.map((flag) => [flag, raw[flag] === true])),

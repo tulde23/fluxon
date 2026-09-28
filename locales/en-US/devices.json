@@ -96,7 +96,9 @@
     "confirmPhysical": "{{name}} is a real device. Install over the Orbit that is on it?",
     "confirmClear": "Clear Orbit's data on {{name}}? It signs Orbit out and forgets the installation id.",
     "confirmUninstall": "Uninstall Orbit from {{name}}?",
-    "done": "Done: {{action}}."
+    "done": "Done: {{action}}.",
+    "needsMetro": "needs Metro",
+    "noMetro": "standalone"
   },
   "logs": {
     "start": "Start",

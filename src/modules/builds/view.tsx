@@ -38,7 +38,12 @@ function Builds() {
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<RecipeId | null>(null);
   // Pruning the release a new one replaces is the usual case, so it starts ticked.
-  const [options, setOptions] = useState<Partial<Record<RecipeId, RecipeOptions>>>({ androidRelease: { pruneOld: true } });
+  const [options, setOptions] = useState<Partial<Record<RecipeId, RecipeOptions>>>({
+    androidRelease: { pruneOld: true },
+
+    // TestFlight refuses a number it has seen, and master has to know which one was used.
+    iosRelease: { pushBuildNumber: true },
+  });
   const [suggestion, setSuggestion] = useState<TagSuggestion | 'loading' | { error: string }>('loading');
   const [password, setPassword] = useState('');
   const [formError, setFormError] = useState<{ recipe: RecipeId; text: string } | null>(null);

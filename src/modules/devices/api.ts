@@ -73,6 +73,12 @@ export interface Build {
   readonly formFactor: Device['formFactor'];
   readonly file: string;
   readonly modified: string;
+
+  /**
+   * A debug phone build takes its JavaScript from Metro and shows a red screen without
+   * it. Release builds carry it inside; the Wear app has no JavaScript at all.
+   */
+  readonly needsMetro: boolean;
 }
 
 export type AppAction = 'launch' | 'stop' | 'clear' | 'uninstall' | 'crash';

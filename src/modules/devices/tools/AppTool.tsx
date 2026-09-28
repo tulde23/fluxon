@@ -85,7 +85,7 @@ export function AppTool({ device, caps }: ToolProps) {
               <select value={buildId} onChange={(event) => setBuildId(event.target.value)}>
                 {builds.map((build) => (
                   <option key={build.id} value={build.id}>
-                    {build.modified.slice(0, 16).replace('T', ' ')} · {build.file}
+                    {build.modified.slice(0, 16).replace('T', ' ')} · {build.needsMetro ? t('app.needsMetro') : t('app.noMetro')} · {build.file}
                   </option>
                 ))}
               </select>

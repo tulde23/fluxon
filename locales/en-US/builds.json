@@ -1,0 +1,112 @@
+{
+  "title": "Builds",
+  "code": {
+    "title": "Code",
+    "refresh": "Refresh",
+    "branch": "{{branch}} at {{commit}}",
+    "dirty": "{{count}} uncommitted",
+    "clean": "clean",
+    "unpushed": "{{count}} unpushed",
+    "noUpstream": "not pushed",
+    "unreachable": "Could not reach it: {{error}}",
+    "differs": "The Mac would build different code from this PC.",
+    "same": "Both machines are on the same commit.",
+    "match": "Put the Mac on this branch",
+    "matching": "Moving the Mac…",
+    "matchHint": "Fetch and fast-forward on the Mac. Refused if it has uncommitted changes or this branch is not pushed.",
+    "sync": "Sync working tree",
+    "syncHint": "Copies this PC's files, uncommitted work included. It never deletes anything on the Mac."
+  },
+  "groups": {
+    "android": "Android · this PC",
+    "ios": "iOS · MacBook"
+  },
+  "recipes": {
+    "androidPhone": {
+      "label": "Phone APK",
+      "hint": "Release variant, debug-signed. Lands in dist/."
+    },
+    "androidWatch": {
+      "label": "Wear OS APK",
+      "hint": "Debug, so its signature matches the phone's."
+    },
+    "androidBoth": {
+      "label": "Phone and watch",
+      "hint": "Both, then checks their signatures match."
+    },
+    "androidRelease": {
+      "label": "GitHub release",
+      "hint": "Builds both and publishes a prerelease under the tag."
+    },
+    "syncMac": {
+      "label": "Sync to the Mac",
+      "hint": "orb sync to ~/development/orbit."
+    },
+    "iosPrebuild": {
+      "label": "Prebuild",
+      "hint": "Regenerates client/ios. Needed after native configuration or a new watch file."
+    },
+    "iosPods": {
+      "label": "Pods",
+      "hint": "pod install."
+    },
+    "iosSimulator": {
+      "label": "Simulator build",
+      "hint": "Compiles for the simulator. No signing."
+    },
+    "iosWatch": {
+      "label": "Watch sources",
+      "hint": "Typechecks the watchOS sources."
+    },
+    "iosRelease": {
+      "label": "TestFlight",
+      "hint": "Archive, export and upload. Bump the build number first."
+    }
+  },
+  "options": {
+    "clean": "Start over (--clean)",
+    "phoneOnly": "Phone only",
+    "watchOnly": "Watch only",
+    "skipPrebuild": "Skip prebuild",
+    "publishOnly": "Publish what is in dist/",
+    "link": "Compile and link (--build)",
+    "noUpload": "Do not upload",
+    "uploadOnly": "Upload the kept archive only"
+  },
+  "tag": "Tag",
+  "tagPlaceholder": "v1.0.0-alpha.3",
+  "tagInvalid": "A tag looks like v1.0.0 or v1.0.0-alpha.3.",
+  "password": "Mac login password",
+  "passwordHint": "Unlocks the keychain in the ssh session so codesign can sign. Sent once, on stdin, and kept nowhere.",
+  "run": "Run",
+  "busy": "Busy",
+  "busyHint": "A build is already running on that machine.",
+  "console": {
+    "empty": "Run a recipe to see its output here.",
+    "follow": "Follow",
+    "problems": "Problems only",
+    "cancel": "Cancel",
+    "copy": "Copy",
+    "copied": "Copied",
+    "lines": "{{count}} lines",
+    "status": {
+      "running": "Running · {{elapsed}}",
+      "succeeded": "Succeeded in {{elapsed}}",
+      "failed": "Failed in {{elapsed}} (exit {{code}})",
+      "cancelled": "Cancelled after {{elapsed}}"
+    },
+    "noProblems": "No problem lines yet."
+  },
+  "artifacts": {
+    "title": "Last Android build",
+    "summary": "{{version}} from {{branch}} at {{commit}}{{dirty}}, {{when}}",
+    "dirty": ", with uncommitted changes",
+    "none": "Nothing in dist/ yet.",
+    "asset": "{{name}} · {{size}} MB"
+  },
+  "cli": {
+    "line": "{{machine}}: {{branch}} at {{commit}}, {{dirty}}  {{subject}}",
+    "unreachable": "{{machine}}: could not reach it. {{error}}",
+    "moved": "The Mac is now on {{branch}} at {{commit}}."
+  }
+}

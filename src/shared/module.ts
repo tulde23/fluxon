@@ -14,12 +14,12 @@
 import type { IpcMain } from 'electron';
 
 /** Every module, in sidebar order. */
-export const ModuleIds = ['devices', 'doctor'] as const;
+export const ModuleIds = ['devices', 'builds', 'doctor'] as const;
 
 export type ModuleId = (typeof ModuleIds)[number];
 
 /** The sidebar's headings. A module names one; empty groups are not drawn. */
-export const GroupIds = ['devices', 'setup'] as const;
+export const GroupIds = ['devices', 'build', 'setup'] as const;
 
 export type GroupId = (typeof GroupIds)[number];
 

@@ -1,0 +1,51 @@
+/**
+ * The builds module in the main process. A recipe id and its options are all the
+ * window can send; `orbArgs` turns them into the one `orb` command they name, and
+ * refuses what does not fit. The password for signing passes through, once, to the
+ * ssh session's stdin, and is never stored, logged or echoed.
+ */
+import type { MainModule } from '../../shared/module.ts';
+import { BuildsChannels as C, BuildsEvents } from './api.ts';
+import { RecipeIds, type RecipeId, type RecipeOptions } from './recipes.ts';
+import { allCode, artifacts, cancelJob, listJobs, matchMac, startJob } from './service.ts';
+
+function recipe(value: unknown): RecipeId {
+  if (typeof value !== 'string' || !(RecipeIds as readonly string[]).includes(value)) {
+    throw new Error('Not a recipe');
+  }
+
+  return value as RecipeId;
+}
+
+/** Only the known option names, as booleans, and a tag as a string. */
+function options(value: unknown): RecipeOptions {
+  const raw = (value ?? {}) as Record<string, unknown>;
+  const flags = ['clean', 'phoneOnly', 'watchOnly', 'skipPrebuild', 'publishOnly', 'link', 'noUpload', 'uploadOnly'] as const;
+
+  return {
+    ...Object.fromEntries(flags.map((flag) => [flag, raw[flag] === true])),
+    tag: typeof raw['tag'] === 'string' ? raw['tag'] : undefined,
+  };
+}
+
+export const buildsMain: MainModule = {
+  register(ipc, emit) {
+    ipc.handle(C.code, () => allCode());
+    ipc.handle(C.matchMac, () => matchMac());
+    ipc.handle(C.start, (_event, id: unknown, opts: unknown, password: unknown) =>
+      startJob(recipe(id), options(opts), typeof password === 'string' && password.length <= 256 ? password : undefined, {
+        output: (jobId, lines) => emit(BuildsEvents.output, { jobId, lines }),
+        job: (job) => emit(BuildsEvents.job, job),
+      }),
+    );
+    ipc.handle(C.cancel, (_event, jobId: unknown) => {
+      if (typeof jobId !== 'string') {
+        throw new Error('Expected a job');
+      }
+
+      return cancelJob(jobId);
+    });
+    ipc.handle(C.jobs, () => listJobs());
+    ipc.handle(C.artifacts, () => artifacts());
+  },
+};

@@ -5,6 +5,7 @@
   "expand": "Expand the sidebar",
   "groups": {
     "devices": "Devices",
+    "build": "Build",
     "setup": "Setup"
   }
 }

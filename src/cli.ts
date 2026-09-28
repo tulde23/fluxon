@@ -8,6 +8,7 @@
  */
 import type Cli from '../locales/en-US/cli.json';
 import type Common from '../locales/en-US/common.json';
+import { buildsCli } from './modules/builds/cli.ts';
 import { devicesCli } from './modules/devices/cli.ts';
 import { doctorCli } from './modules/doctor/cli.ts';
 import { type CliCommand, type ModuleId, ModuleIds } from './shared/module.ts';
@@ -16,6 +17,7 @@ import { loadT } from './shared/nodeText.ts';
 /** Keyed by module, so a module added to `ModuleIds` and not here fails to typecheck. */
 const Commands: Record<ModuleId, readonly CliCommand[]> = {
   devices: devicesCli,
+  builds: buildsCli,
   doctor: doctorCli,
 };
 

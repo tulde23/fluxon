@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { BuildsChannels, BuildsEvents } from '../src/modules/builds/api.ts';
 import { DevicesChannels, DevicesEvents } from '../src/modules/devices/api.ts';
 import { DoctorChannels } from '../src/modules/doctor/api.ts';
 import { createApi } from '../src/preload/bridges.ts';
@@ -7,6 +8,7 @@ import { type ModuleId, ModuleIds, type Transport } from '../src/shared/module.t
 
 const Channels: Record<ModuleId, readonly string[]> = {
   devices: [...Object.values(DevicesChannels), ...Object.values(DevicesEvents)],
+  builds: [...Object.values(BuildsChannels), ...Object.values(BuildsEvents)],
   doctor: Object.values(DoctorChannels),
 };
 

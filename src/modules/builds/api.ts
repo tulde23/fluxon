@@ -1,0 +1,101 @@
+/**
+ * The builds module's bridge. Free of Node and React, like every api.ts.
+ */
+import type { Transport } from '../../shared/module.ts';
+import type { MachineId } from '../../shared/types.ts';
+import type { RecipeId, RecipeOptions } from './recipes.ts';
+
+export const BuildsChannels = {
+  code: 'builds:code',
+  matchMac: 'builds:match-mac',
+  start: 'builds:start',
+  cancel: 'builds:cancel',
+  jobs: 'builds:jobs',
+  artifacts: 'builds:artifacts',
+} as const;
+
+export const BuildsEvents = {
+  output: 'builds:output',
+  job: 'builds:job',
+} as const;
+
+/** Which code a machine would build. */
+export interface CodeState {
+  readonly machine: MachineId;
+  readonly reachable: boolean;
+  readonly error?: string;
+  readonly branch?: string;
+  readonly commit?: string;
+  readonly subject?: string;
+
+  /** Files changed and not committed. */
+  readonly dirty?: number;
+
+  /** This PC only: commits not yet on the remote, or null when there is no upstream. */
+  readonly unpushed?: number | null;
+}
+
+export type JobStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';
+
+export interface Job {
+  readonly id: string;
+  readonly recipe: RecipeId;
+  readonly machine: MachineId;
+
+  /** The command as run, for the header and for copying: never holds a password. */
+  readonly command: string;
+  readonly status: JobStatus;
+  readonly startedAt: string;
+  readonly endedAt?: string;
+  readonly exitCode?: number;
+}
+
+export interface JobWithLines extends Job {
+  readonly lines: readonly string[];
+}
+
+export interface OutputBatch {
+  readonly jobId: string;
+  readonly lines: readonly string[];
+}
+
+/** What the last Android build left in dist/, from the build.json it wrote. */
+export interface Artifacts {
+  readonly version?: string;
+  readonly commit?: string;
+  readonly branch?: string;
+  readonly dirty?: boolean;
+  readonly builtAt?: string;
+  readonly assets: readonly { name: string; bytes: number }[];
+}
+
+export interface BuildsApi {
+  code(): Promise<readonly CodeState[]>;
+
+  /** Puts the Mac on this PC's branch, fast-forward only; refused if the Mac is dirty. */
+  matchMac(): Promise<CodeState>;
+
+  /**
+   * Starts a recipe. `password` is only for a recipe that signs on the Mac: it is
+   * written to the ssh session's stdin to unlock the keychain there, and kept nowhere.
+   */
+  start(recipe: RecipeId, options: RecipeOptions, password?: string): Promise<Job>;
+  cancel(jobId: string): Promise<void>;
+  jobs(): Promise<readonly JobWithLines[]>;
+  artifacts(): Promise<Artifacts | null>;
+  onOutput(listener: (batch: OutputBatch) => void): () => void;
+  onJob(listener: (job: Job) => void): () => void;
+}
+
+const C = BuildsChannels;
+
+export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
+  code: () => invoke(C.code) as Promise<readonly CodeState[]>,
+  matchMac: () => invoke(C.matchMac) as Promise<CodeState>,
+  start: (recipe, options, password) => invoke(C.start, recipe, options, password) as Promise<Job>,
+  cancel: (jobId) => invoke(C.cancel, jobId) as Promise<void>,
+  jobs: () => invoke(C.jobs) as Promise<readonly JobWithLines[]>,
+  artifacts: () => invoke(C.artifacts) as Promise<Artifacts | null>,
+  onOutput: (listener) => on(BuildsEvents.output, (payload) => listener(payload as OutputBatch)),
+  onJob: (listener) => on(BuildsEvents.job, (payload) => listener(payload as Job)),
+});

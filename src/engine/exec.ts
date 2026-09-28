@@ -104,7 +104,7 @@ export function runShellOnMac(line: string, options: RunOptions = {}): Promise<R
 
 export const text = (result: RunResult): string => result.stdout.toString('utf8');
 
-const SshOptions = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'ServerAliveInterval=15'];
+export const SshOptions = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'ServerAliveInterval=15'];
 
 /**
  * A long-running command on either machine, for output that arrives over time: a log

@@ -1,0 +1,402 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import buildsText from '../../../locales/en-US/builds.json';
+import { createT } from '../../shared/i18n.ts';
+import type { MachineId } from '../../shared/types.ts';
+import { message, type ModuleView } from '../../ui/module.ts';
+import { common } from '../../ui/text.ts';
+import type { Artifacts, CodeState, Job, JobWithLines } from './api.ts';
+import { isProblem, isTag, type OptionId, orbArgs, type RecipeId, RecipeIds, type RecipeOptions, Recipes } from './recipes.ts';
+import './builds.css';
+
+const t = createT(buildsText);
+
+/** The newest lines kept in the window per job; main keeps its own copy for a reload. */
+const MaxLines = 20_000;
+
+const elapsed = (from: string, to?: string) => {
+  const seconds = Math.max(0, Math.round(((to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000));
+  const minutes = Math.floor(seconds / 60);
+
+  return minutes > 0 ? `${minutes}m ${String(seconds % 60).padStart(2, '0')}s` : `${seconds}s`;
+};
+
+/**
+ * Build on either machine, and watch it happen.
+ *
+ * Every recipe is an `orb` command (recipes.ts); this screen chooses one, shows the
+ * exact command, and streams its output into a console that follows the newest line.
+ * Above the recipes, which code each machine holds, because an iOS build builds
+ * whatever the Mac has checked out, and that is often not what this PC has.
+ */
+function Builds() {
+  const [code, setCode] = useState<readonly CodeState[] | null>(null);
+  const [codeBusy, setCodeBusy] = useState<'refresh' | 'match' | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [artifacts, setArtifacts] = useState<Artifacts | null>(null);
+  const [jobs, setJobs] = useState<JobWithLines[]>([]);
+  const [selectedJob, setSelectedJob] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<RecipeId | null>(null);
+  const [options, setOptions] = useState<Partial<Record<RecipeId, RecipeOptions>>>({});
+  const [password, setPassword] = useState('');
+  const [formError, setFormError] = useState<{ recipe: RecipeId; text: string } | null>(null);
+  const [follow, setFollow] = useState(true);
+  const [problemsOnly, setProblemsOnly] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [, setTick] = useState(0);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  const refreshCode = useCallback(async () => {
+    setCodeBusy('refresh');
+    setCodeError(null);
+
+    try {
+      setCode(await window.orb.builds.code());
+    } catch (error) {
+      setCodeError(message(error));
+    } finally {
+      setCodeBusy(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshCode();
+    void window.orb.builds.artifacts().then(setArtifacts);
+    void window.orb.builds.jobs().then((found) => {
+      setJobs([...found]);
+      setSelectedJob((current) => current ?? found.at(-1)?.id ?? null);
+    });
+
+    const offOutput = window.orb.builds.onOutput((batch) =>
+      setJobs((current) =>
+        current.map((job) => (job.id === batch.jobId ? { ...job, lines: [...job.lines, ...batch.lines].slice(-MaxLines) } : job)),
+      ),
+    );
+    const offJob = window.orb.builds.onJob((job: Job) => {
+      setJobs((current) =>
+        current.some((existing) => existing.id === job.id)
+          ? current.map((existing) => (existing.id === job.id ? { ...existing, ...job } : existing))
+          : [...current, { ...job, lines: [] }],
+      );
+
+      if (job.status !== 'running') {
+        // What a finished build changes: the APKs in dist/, or the Mac's checkout.
+        void window.orb.builds.artifacts().then(setArtifacts);
+        void refreshCode();
+      }
+    });
+
+    return () => {
+      offOutput();
+      offJob();
+    };
+  }, [refreshCode]);
+
+  const job = jobs.find((candidate) => candidate.id === selectedJob) ?? null;
+  const running = (machine: MachineId) => jobs.some((candidate) => candidate.machine === machine && candidate.status === 'running');
+
+  useEffect(() => {
+    if (job?.status !== 'running') {
+      return;
+    }
+
+    const timer = setInterval(() => setTick((tick) => tick + 1), 1000);
+
+    return () => clearInterval(timer);
+  }, [job?.status]);
+
+  const shown = useMemo(() => (job ? (problemsOnly ? job.lines.filter(isProblem) : job.lines) : []), [job, problemsOnly]);
+
+  useEffect(() => {
+    if (follow) {
+      bottom.current?.scrollIntoView({ block: 'end' });
+    }
+  }, [shown.length, follow, selectedJob]);
+
+  const optionsFor = (recipe: RecipeId) => options[recipe] ?? {};
+  const setOption = (recipe: RecipeId, change: Partial<RecipeOptions>) =>
+    setOptions((current) => ({ ...current, [recipe]: { ...current[recipe], ...change } }));
+
+  const start = async (recipe: RecipeId) => {
+    const spec = Recipes[recipe];
+    const chosen = optionsFor(recipe);
+
+    setFormError(null);
+
+    if (spec.needsTag && !(chosen.tag && isTag(chosen.tag))) {
+      setExpanded(recipe);
+      setFormError({ recipe, text: t('tagInvalid') });
+
+      return;
+    }
+
+    if (spec.needsKeychain && !password) {
+      setExpanded(recipe);
+      setFormError({ recipe, text: t('passwordHint') });
+
+      return;
+    }
+
+    try {
+      const started = await window.orb.builds.start(recipe, chosen, spec.needsKeychain ? password : undefined);
+
+      setSelectedJob(started.id);
+      setFollow(true);
+    } catch (error) {
+      setExpanded(recipe);
+      setFormError({ recipe, text: message(error) });
+    } finally {
+      // The password is used once and not kept, here or anywhere.
+      if (spec.needsKeychain) {
+        setPassword('');
+      }
+    }
+  };
+
+  const matchMac = async () => {
+    setCodeBusy('match');
+    setCodeError(null);
+
+    try {
+      const mac = await window.orb.builds.matchMac();
+
+      setCode((current) => current?.map((state) => (state.machine === 'mac' ? mac : state)) ?? null);
+    } catch (error) {
+      setCodeError(message(error));
+    } finally {
+      setCodeBusy(null);
+    }
+  };
+
+  const copy = async () => {
+    if (job) {
+      await navigator.clipboard.writeText(shown.join('\n'));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }
+  };
+
+  const local = code?.find((state) => state.machine === 'local');
+  const mac = code?.find((state) => state.machine === 'mac');
+  const differs = local?.commit && mac?.commit && (local.commit !== mac.commit || local.branch !== mac.branch);
+
+  return (
+    <div className="builds">
+      <div className="builds-side">
+        <section className="card">
+          <div className="row">
+            <h3 className="grow">{t('code.title')}</h3>
+            <button className="secondary" onClick={() => void refreshCode()} disabled={codeBusy !== null}>
+              {t('code.refresh')}
+            </button>
+          </div>
+          {code?.map((state) => (
+            <div key={state.machine} className="code-line">
+              <strong>{common(`machines.${state.machine}`)}</strong>
+              {state.reachable ? (
+                <>
+                  <code className="address" title={state.subject}>
+                    {t('code.branch', { branch: state.branch ?? '?', commit: state.commit ?? '?' })}
+                  </code>
+                  <span className={state.dirty ? 'warn-text small' : 'muted small'}>
+                    {state.dirty ? t('code.dirty', { count: state.dirty }) : t('code.clean')}
+                    {state.machine === 'local' && state.unpushed === null && ` · ${t('code.noUpstream')}`}
+                    {state.machine === 'local' && (state.unpushed ?? 0) > 0 && ` · ${t('code.unpushed', { count: state.unpushed ?? 0 })}`}
+                  </span>
+                </>
+              ) : (
+                <span className="problem small">{t('code.unreachable', { error: state.error ?? '' })}</span>
+              )}
+            </div>
+          ))}
+          {code && <p className={differs ? 'warn-text small' : 'muted small'}>{differs ? t('code.differs') : t('code.same')}</p>}
+          {differs && (
+            <div className="row wrap">
+              <button onClick={() => void matchMac()} disabled={codeBusy !== null || running('mac')} title={t('code.matchHint')}>
+                {codeBusy === 'match' ? t('code.matching') : t('code.match')}
+              </button>
+              <button className="secondary" onClick={() => void start('syncMac')} disabled={running('local')} title={t('code.syncHint')}>
+                {t('code.sync')}
+              </button>
+            </div>
+          )}
+          {codeError && <p className="problem small">{common('error', { error: codeError })}</p>}
+        </section>
+
+        {(['android', 'ios'] as const).map((group) => (
+          <section key={group} className="card">
+            <h3>{t(`groups.${group}`)}</h3>
+            {RecipeIds.filter((id) => Recipes[id].group === group && id !== 'syncMac').map((id) => {
+              const spec = Recipes[id];
+              const hasForm = spec.options.length > 0 || spec.needsTag || spec.needsKeychain;
+              const busy = running(spec.machine);
+              const chosen = optionsFor(id);
+              let preview = '';
+
+              try {
+                preview = `orb ${orbArgs(id, chosen).join(' ')}`;
+              } catch {
+                preview = `orb ${orbArgs(id === 'androidRelease' ? 'androidBoth' : id).join(' ')} …`;
+              }
+
+              return (
+                <div key={id} className={expanded === id ? 'recipe open' : 'recipe'}>
+                  <div className="row">
+                    <div className="grow">
+                      <div className="name">{t(`recipes.${id}.label`)}</div>
+                      <div className="muted small">{t(`recipes.${id}.hint`)}</div>
+                    </div>
+                    {hasForm && (
+                      <button
+                        className="icon-toggle"
+                        onClick={() => setExpanded(expanded === id ? null : id)}
+                        aria-expanded={expanded === id}
+                        aria-label={t(`recipes.${id}.label`)}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d={expanded === id ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
+                        </svg>
+                      </button>
+                    )}
+                    <button onClick={() => void start(id)} disabled={busy} title={busy ? t('busyHint') : preview}>
+                      {busy ? t('busy') : t('run')}
+                    </button>
+                  </div>
+                  {expanded === id && (
+                    <div className="recipe-form">
+                      {spec.needsTag && (
+                        <label className="stack">
+                          <span className="small muted">{t('tag')}</span>
+                          <input className="field mono" placeholder={t('tagPlaceholder')} value={chosen.tag ?? ''} onChange={(event) => setOption(id, { tag: event.target.value.trim() })} />
+                        </label>
+                      )}
+                      {spec.options.map((option: OptionId) => (
+                        <label key={option} className="toggle">
+                          <input type="checkbox" checked={chosen[option] === true} onChange={(event) => setOption(id, { [option]: event.target.checked })} />
+                          {t(`options.${option}`)}
+                        </label>
+                      ))}
+                      {spec.needsKeychain && (
+                        <label className="stack">
+                          <span className="small muted">{t('password')}</span>
+                          <input
+                            className="field"
+                            type="password"
+                            autoComplete="off"
+                            value={password}
+                            onChange={(event) => setPassword(event.target.value)}
+                            onKeyDown={(event) => event.key === 'Enter' && void start(id)}
+                          />
+                          <span className="small muted">{t('passwordHint')}</span>
+                        </label>
+                      )}
+                      <code className="address block">{preview}</code>
+                      {formError?.recipe === id && <p className="problem small">{formError.text}</p>}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        ))}
+
+        <section className="card">
+          <h3>{t('artifacts.title')}</h3>
+          {artifacts ? (
+            <>
+              <p className="small">
+                {t('artifacts.summary', {
+                  version: artifacts.version ?? '?',
+                  branch: artifacts.branch ?? '?',
+                  commit: artifacts.commit?.slice(0, 7) ?? '?',
+                  dirty: artifacts.dirty ? t('artifacts.dirty') : '',
+                  when: artifacts.builtAt ? new Date(artifacts.builtAt).toLocaleString() : '?',
+                })}
+              </p>
+              {artifacts.assets.map((asset) => (
+                <code key={asset.name} className="address block">
+                  {t('artifacts.asset', { name: asset.name, size: (asset.bytes / 1024 / 1024).toFixed(1) })}
+                </code>
+              ))}
+            </>
+          ) : (
+            <p className="muted small">{t('artifacts.none')}</p>
+          )}
+        </section>
+      </div>
+
+      <div className="console">
+        <div className="console-bar">
+          <select value={selectedJob ?? ''} onChange={(event) => setSelectedJob(event.target.value)} disabled={jobs.length === 0}>
+            {jobs
+              .slice()
+              .reverse()
+              .map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {common(`machines.${candidate.machine}`)} · {candidate.command}
+                </option>
+              ))}
+          </select>
+          {job && (
+            <span className={`job-status ${job.status}`}>
+              {t(`console.status.${job.status}`, { elapsed: elapsed(job.startedAt, job.endedAt), code: job.exitCode ?? '?' })}
+            </span>
+          )}
+          <span className="spacer" />
+          <label className="toggle">
+            <input type="checkbox" checked={problemsOnly} onChange={(event) => setProblemsOnly(event.target.checked)} />
+            {t('console.problems')}
+          </label>
+          <label className="toggle">
+            <input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} />
+            {t('console.follow')}
+          </label>
+          <button className="secondary" onClick={() => void copy()} disabled={!job}>
+            {copied ? t('console.copied') : t('console.copy')}
+          </button>
+          {job?.status === 'running' && (
+            <button className="danger" onClick={() => void window.orb.builds.cancel(job.id)}>
+              {t('console.cancel')}
+            </button>
+          )}
+        </div>
+        <div
+          className="console-lines"
+          onWheel={(event) => {
+            // Scrolling up to read is a request to stop following, as in a terminal.
+            if (event.deltaY < 0) {
+              setFollow(false);
+            }
+          }}
+        >
+          {!job && <p className="muted">{t('console.empty')}</p>}
+          {job && problemsOnly && shown.length === 0 && <p className="muted">{t('console.noProblems')}</p>}
+          {shown.map((line, index) => (
+            <div key={index} className={isProblem(line) ? 'console-line problem-line' : 'console-line'}>
+              {line}
+            </div>
+          ))}
+          <div ref={bottom} />
+        </div>
+        {job && <div className="console-foot muted small">{t('console.lines', { count: job.lines.length })}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** A hammer over a box: something being made. */
+const Icon = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3 13h18v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />
+    <path d="M8 13V9h8v4" />
+    <path d="m14 5 3-3 3 3-3 3z" />
+    <path d="M12 9V7l3-3" />
+  </svg>
+);
+
+export const buildsView: ModuleView = {
+  title: t('title'),
+  group: 'build',
+  icon: Icon,
+  View: Builds,
+};

@@ -5,6 +5,7 @@
  * The window gets named calls and subscriptions only, never the transport itself: a
  * bridge that forwards any channel is a bridge to every handler anybody adds later.
  */
+import { buildsBridge } from '../modules/builds/api.ts';
 import { devicesBridge } from '../modules/devices/api.ts';
 import { doctorBridge } from '../modules/doctor/api.ts';
 import type { ModuleId, Transport } from '../shared/module.ts';
@@ -12,6 +13,7 @@ import type { ModuleId, Transport } from '../shared/module.ts';
 export const createApi = (transport: Transport) =>
   ({
     devices: devicesBridge(transport),
+    builds: buildsBridge(transport),
     doctor: doctorBridge(transport),
   }) satisfies Record<ModuleId, object>;
 

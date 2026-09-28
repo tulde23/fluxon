@@ -37,11 +37,19 @@
   margin: 0;
 }
 
+/* Name and status on one line, then the whole branch beneath: names run long. */
 .code-line {
   display: grid;
-  grid-template-columns: 80px 1fr auto;
-  align-items: center;
-  gap: 8px;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+
+.code-line .branch {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .warn-text {
@@ -157,4 +165,14 @@
 .console-foot {
   padding: 4px 16px;
   border-top: 1px solid var(--line);
+}
+
+/* Option labels wrap here: one names a release, and the panel is narrow. */
+.recipe-form .toggle {
+  align-items: flex-start;
+  white-space: normal;
+}
+
+.recipe-form .toggle input {
+  margin-top: 3px;
 }

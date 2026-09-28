@@ -24,7 +24,16 @@ export const RecipeIds = [
 
 export type RecipeId = (typeof RecipeIds)[number];
 
-export type OptionId = 'clean' | 'phoneOnly' | 'watchOnly' | 'skipPrebuild' | 'publishOnly' | 'link' | 'noUpload' | 'uploadOnly';
+export type OptionId =
+  | 'clean'
+  | 'phoneOnly'
+  | 'watchOnly'
+  | 'skipPrebuild'
+  | 'publishOnly'
+  | 'pruneOld'
+  | 'link'
+  | 'noUpload'
+  | 'uploadOnly';
 
 export interface Recipe {
   readonly machine: MachineId;
@@ -46,7 +55,9 @@ export const Recipes: Record<RecipeId, Recipe> = {
     machine: 'local',
     group: 'android',
     needsTag: true,
-    options: ['phoneOnly', 'watchOnly', 'skipPrebuild', 'publishOnly'],
+    // `pruneOld` is not an orb flag: it is a step orb-insights runs after `orb release`
+    // succeeds (service.ts), so `orbArgs` never passes it.
+    options: ['phoneOnly', 'watchOnly', 'skipPrebuild', 'publishOnly', 'pruneOld'],
   },
 
   // Runs here and writes there: `orb sync` copies this working tree to the Mac.
@@ -61,7 +72,12 @@ export const Recipes: Record<RecipeId, Recipe> = {
 /** Where the repository is on the Mac (CLAUDE.md, "Reaching the machines"). */
 export const MacRepo = '~/development/orbit';
 
-export type RecipeOptions = Partial<Record<OptionId, boolean>> & { readonly tag?: string };
+export type RecipeOptions = Partial<Record<OptionId, boolean>> & {
+  readonly tag?: string;
+
+  /** The release `pruneOld` deletes once the new one is published. */
+  readonly previous?: string;
+};
 
 /** A release tag as `orb release` publishes them: v1.0.0, v1.0.0-alpha.3. */
 export function isTag(value: string): boolean {
@@ -142,3 +158,31 @@ export function isProblem(line: string): boolean {
 
 /** orb colours its output; the window shows plain text. */
 export const stripAnsi = (line: string) => line.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+
+/**
+ * The tag after `latest`: the prerelease number up by one (`v1.0.0-alpha.27` to
+ * `-alpha.28`), a first number for a bare label (`-beta` to `-beta.1`), otherwise the
+ * patch (`v1.0.0` to `v1.0.1`). Anything in `taken` is skipped, so a tag that exists
+ * without a release (pushed by hand, or a release deleted) is never offered: `gh
+ * release create` would refuse it after the whole build had run.
+ */
+export function nextTag(latest: string, taken: readonly string[] = []): string | undefined {
+  const match = /^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*?))?(?:\.(\d+))?$/.exec(latest);
+
+  if (!match) {
+    return undefined;
+  }
+
+  const [, major, minor, patch, label, number] = match;
+  const bump = (n: number) =>
+    label ? `v${major}.${minor}.${patch}-${label}.${n}` : `v${major}.${minor}.${Number(patch) + n}`;
+  let step = label ? Number(number ?? 0) + 1 : 1;
+  let candidate = bump(step);
+
+  while (taken.includes(candidate)) {
+    step += 1;
+    candidate = bump(step);
+  }
+
+  return candidate;
+}

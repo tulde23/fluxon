@@ -8,7 +8,7 @@
  * always one.
  */
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 
 let cached: string | undefined;
 
@@ -19,8 +19,10 @@ export function repoRoot(): string {
 
   // `__dirname` exists in the CommonJS bundle; under Node's ESM it does not, and
   // `import.meta.dirname` is its equivalent there. Either sits inside the repository,
-  // wherever `orb` happened to be run from.
-  let dir = typeof __dirname === 'string' ? __dirname : (import.meta.dirname ?? process.cwd());
+  // wherever `orb` happened to be run from. Only an absolute `__dirname` counts:
+  // `node -e` defines one as ".", and the search then started nowhere.
+  const bundled = typeof __dirname === 'string' && isAbsolute(__dirname) ? __dirname : undefined;
+  let dir = bundled ?? import.meta.dirname ?? process.cwd();
 
   for (;;) {
     if (existsSync(join(dir, 'client', 'app.json'))) {

@@ -71,7 +71,8 @@
     "publishOnly": "Publish what is in dist/",
     "link": "Compile and link (--build)",
     "noUpload": "Do not upload",
-    "uploadOnly": "Upload the kept archive only"
+    "uploadOnly": "Upload the kept archive only",
+    "pruneOld": "Delete the previous release"
   },
   "tag": "Tag",
   "tagPlaceholder": "v1.0.0-alpha.3",
@@ -108,5 +109,14 @@
     "line": "{{machine}}: {{branch}} at {{commit}}, {{dirty}}  {{subject}}",
     "unreachable": "{{machine}}: could not reach it. {{error}}",
     "moved": "The Mac is now on {{branch}} at {{commit}}."
+  },
+  "release": {
+    "latest": "Latest release: {{tag}}",
+    "none": "No releases yet, so nothing to suggest.",
+    "checking": "Reading the latest release…",
+    "error": "Could not read the releases: {{error}}",
+    "use": "Use {{tag}}",
+    "pruneNamed": "Delete {{tag}} and its tag once the new release is on GitHub",
+    "pruneNothing": "No previous release to delete."
   }
 }

@@ -12,6 +12,7 @@ export const BuildsChannels = {
   cancel: 'builds:cancel',
   jobs: 'builds:jobs',
   artifacts: 'builds:artifacts',
+  suggestTag: 'builds:suggest-tag',
 } as const;
 
 export const BuildsEvents = {
@@ -69,6 +70,13 @@ export interface Artifacts {
   readonly assets: readonly { name: string; bytes: number }[];
 }
 
+/** The newest published release, and the tag after it. */
+export interface TagSuggestion {
+  readonly repo: string;
+  readonly latest?: string;
+  readonly next?: string;
+}
+
 export interface BuildsApi {
   code(): Promise<readonly CodeState[]>;
 
@@ -83,6 +91,7 @@ export interface BuildsApi {
   cancel(jobId: string): Promise<void>;
   jobs(): Promise<readonly JobWithLines[]>;
   artifacts(): Promise<Artifacts | null>;
+  suggestTag(): Promise<TagSuggestion>;
   onOutput(listener: (batch: OutputBatch) => void): () => void;
   onJob(listener: (job: Job) => void): () => void;
 }
@@ -96,6 +105,7 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   cancel: (jobId) => invoke(C.cancel, jobId) as Promise<void>,
   jobs: () => invoke(C.jobs) as Promise<readonly JobWithLines[]>,
   artifacts: () => invoke(C.artifacts) as Promise<Artifacts | null>,
+  suggestTag: () => invoke(C.suggestTag) as Promise<TagSuggestion>,
   onOutput: (listener) => on(BuildsEvents.output, (payload) => listener(payload as OutputBatch)),
   onJob: (listener) => on(BuildsEvents.job, (payload) => listener(payload as Job)),
 });

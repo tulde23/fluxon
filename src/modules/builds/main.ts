@@ -7,7 +7,7 @@
 import type { MainModule } from '../../shared/module.ts';
 import { BuildsChannels as C, BuildsEvents } from './api.ts';
 import { RecipeIds, type RecipeId, type RecipeOptions } from './recipes.ts';
-import { allCode, artifacts, cancelJob, listJobs, matchMac, startJob } from './service.ts';
+import { allCode, artifacts, cancelJob, listJobs, matchMac, startJob, suggestTag } from './service.ts';
 
 function recipe(value: unknown): RecipeId {
   if (typeof value !== 'string' || !(RecipeIds as readonly string[]).includes(value)) {
@@ -20,11 +20,12 @@ function recipe(value: unknown): RecipeId {
 /** Only the known option names, as booleans, and a tag as a string. */
 function options(value: unknown): RecipeOptions {
   const raw = (value ?? {}) as Record<string, unknown>;
-  const flags = ['clean', 'phoneOnly', 'watchOnly', 'skipPrebuild', 'publishOnly', 'link', 'noUpload', 'uploadOnly'] as const;
+  const flags = ['clean', 'phoneOnly', 'watchOnly', 'skipPrebuild', 'publishOnly', 'pruneOld', 'link', 'noUpload', 'uploadOnly'] as const;
 
   return {
     ...Object.fromEntries(flags.map((flag) => [flag, raw[flag] === true])),
     tag: typeof raw['tag'] === 'string' ? raw['tag'] : undefined,
+    previous: typeof raw['previous'] === 'string' ? raw['previous'] : undefined,
   };
 }
 
@@ -47,5 +48,6 @@ export const buildsMain: MainModule = {
     });
     ipc.handle(C.jobs, () => listJobs());
     ipc.handle(C.artifacts, () => artifacts());
+    ipc.handle(C.suggestTag, () => suggestTag());
   },
 };

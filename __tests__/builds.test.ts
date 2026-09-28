@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { isProblem, isTag, orbArgs, RecipeIds, Recipes, stripAnsi } from '../src/modules/builds/recipes.ts';
-import { macScript } from '../src/modules/builds/service.ts';
+import { isProblem, isTag, nextTag, orbArgs, RecipeIds, Recipes, stripAnsi } from '../src/modules/builds/recipes.ts';
+import { macScript, pruneRelease } from '../src/modules/builds/service.ts';
 
 describe('recipes', () => {
   it('are each an existing orb command', () => {
@@ -82,5 +82,48 @@ describe('build output', () => {
 
   it('drops colour codes', () => {
     expect(stripAnsi('\u001b[32m✓\u001b[0m built')).toBe('✓ built');
+  });
+});
+
+describe('nextTag', () => {
+  it('bumps the prerelease number, which is how releases are named today', () => {
+    expect(nextTag('v1.0.0-alpha.27')).toBe('v1.0.0-alpha.28');
+    expect(nextTag('v1.0.0-alpha.9')).toBe('v1.0.0-alpha.10');
+  });
+
+  it('numbers a bare label, and bumps the patch of a final release', () => {
+    expect(nextTag('v1.0.0-beta')).toBe('v1.0.0-beta.1');
+    expect(nextTag('v1.2.3')).toBe('v1.2.4');
+  });
+
+  it('skips a tag that already exists', () => {
+    expect(nextTag('v1.0.0-alpha.27', ['v1.0.0-alpha.28', 'v1.0.0-alpha.29'])).toBe('v1.0.0-alpha.30');
+  });
+
+  it('offers nothing for a tag it does not understand', () => {
+    expect(nextTag('build-2026-09-28')).toBeUndefined();
+  });
+
+  it('always offers a tag orb release accepts', () => {
+    for (const latest of ['v1.0.0-alpha.27', 'v1.0.0-beta', 'v1.2.3']) {
+      expect(isTag(nextTag(latest) ?? '')).toBe(true);
+    }
+  });
+});
+
+describe('pruning the previous release', () => {
+  it('is a step after orb release, never a flag passed to it', () => {
+    expect(orbArgs('androidRelease', { tag: 'v1.0.0-alpha.28', pruneOld: true, previous: 'v1.0.0-alpha.27' })).toEqual([
+      'release',
+      'v1.0.0-alpha.28',
+    ]);
+  });
+
+  it('refuses to delete the release it just made, or anything that is not a tag', async () => {
+    const said: string[] = [];
+
+    expect(await pruneRelease('v1.0.0-alpha.28', 'v1.0.0-alpha.28', (line) => said.push(line))).toBe(false);
+    expect(await pruneRelease('v1.0.0-alpha.28', 'main; rm -rf ~', (line) => said.push(line))).toBe(false);
+    expect(said).toHaveLength(2);
   });
 });

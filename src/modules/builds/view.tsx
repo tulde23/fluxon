@@ -5,7 +5,7 @@ import { createT } from '../../shared/i18n.ts';
 import type { MachineId } from '../../shared/types.ts';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
-import type { Artifacts, CodeState, Job, JobWithLines } from './api.ts';
+import type { Artifacts, CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
 import { isProblem, isTag, type OptionId, orbArgs, type RecipeId, RecipeIds, type RecipeOptions, Recipes } from './recipes.ts';
 import './builds.css';
 
@@ -37,7 +37,9 @@ function Builds() {
   const [jobs, setJobs] = useState<JobWithLines[]>([]);
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<RecipeId | null>(null);
-  const [options, setOptions] = useState<Partial<Record<RecipeId, RecipeOptions>>>({});
+  // Pruning the release a new one replaces is the usual case, so it starts ticked.
+  const [options, setOptions] = useState<Partial<Record<RecipeId, RecipeOptions>>>({ androidRelease: { pruneOld: true } });
+  const [suggestion, setSuggestion] = useState<TagSuggestion | 'loading' | { error: string }>('loading');
   const [password, setPassword] = useState('');
   const [formError, setFormError] = useState<{ recipe: RecipeId; text: string } | null>(null);
   const [follow, setFollow] = useState(true);
@@ -59,8 +61,30 @@ function Builds() {
     }
   }, []);
 
+  /**
+   * The next tag, from the newest published release. It fills the tag field only when
+   * that is empty, so a tag somebody typed is never replaced behind their back.
+   */
+  const refreshSuggestion = useCallback(async () => {
+    setSuggestion('loading');
+
+    try {
+      const found = await window.orb.builds.suggestTag();
+
+      setSuggestion(found);
+      setOptions((current) =>
+        current.androidRelease?.tag || !found.next
+          ? current
+          : { ...current, androidRelease: { ...current.androidRelease, tag: found.next } },
+      );
+    } catch (error) {
+      setSuggestion({ error: message(error) });
+    }
+  }, []);
+
   useEffect(() => {
     void refreshCode();
+    void refreshSuggestion();
     void window.orb.builds.artifacts().then(setArtifacts);
     void window.orb.builds.jobs().then((found) => {
       setJobs([...found]);
@@ -80,9 +104,15 @@ function Builds() {
       );
 
       if (job.status !== 'running') {
-        // What a finished build changes: the APKs in dist/, or the Mac's checkout.
+        // What a finished build changes: the APKs in dist/, the Mac's checkout, and
+        // after a release, which release is the latest.
         void window.orb.builds.artifacts().then(setArtifacts);
         void refreshCode();
+
+        if (job.recipe === 'androidRelease') {
+          setOptions((current) => ({ ...current, androidRelease: { ...current.androidRelease, tag: '' } }));
+          void refreshSuggestion();
+        }
       }
     });
 
@@ -90,7 +120,7 @@ function Builds() {
       offOutput();
       offJob();
     };
-  }, [refreshCode]);
+  }, [refreshCode, refreshSuggestion]);
 
   const job = jobs.find((candidate) => candidate.id === selectedJob) ?? null;
   const running = (machine: MachineId) => jobs.some((candidate) => candidate.machine === machine && candidate.status === 'running');
@@ -137,8 +167,12 @@ function Builds() {
       return;
     }
 
+    // The release a prune deletes is the one the suggestion was made from, named in the
+    // form beside the checkbox, never worked out afresh after the build.
+    const previous = recipe === 'androidRelease' && typeof suggestion === 'object' && 'repo' in suggestion ? suggestion.latest : undefined;
+
     try {
-      const started = await window.orb.builds.start(recipe, chosen, spec.needsKeychain ? password : undefined);
+      const started = await window.orb.builds.start(recipe, { ...chosen, previous }, spec.needsKeychain ? password : undefined);
 
       setSelectedJob(started.id);
       setFollow(true);
@@ -195,14 +229,14 @@ function Builds() {
               <strong>{common(`machines.${state.machine}`)}</strong>
               {state.reachable ? (
                 <>
-                  <code className="address" title={state.subject}>
-                    {t('code.branch', { branch: state.branch ?? '?', commit: state.commit ?? '?' })}
-                  </code>
                   <span className={state.dirty ? 'warn-text small' : 'muted small'}>
                     {state.dirty ? t('code.dirty', { count: state.dirty }) : t('code.clean')}
                     {state.machine === 'local' && state.unpushed === null && ` · ${t('code.noUpstream')}`}
                     {state.machine === 'local' && (state.unpushed ?? 0) > 0 && ` · ${t('code.unpushed', { count: state.unpushed ?? 0 })}`}
                   </span>
+                  <code className="branch" title={state.subject}>
+                    {t('code.branch', { branch: state.branch ?? '?', commit: state.commit ?? '?' })}
+                  </code>
                 </>
               ) : (
                 <span className="problem small">{t('code.unreachable', { error: state.error ?? '' })}</span>
@@ -268,14 +302,31 @@ function Builds() {
                         <label className="stack">
                           <span className="small muted">{t('tag')}</span>
                           <input className="field mono" placeholder={t('tagPlaceholder')} value={chosen.tag ?? ''} onChange={(event) => setOption(id, { tag: event.target.value.trim() })} />
+                          <ReleaseNote
+                            suggestion={suggestion}
+                            tag={chosen.tag}
+                            onUse={(tag) => setOption(id, { tag })}
+                          />
                         </label>
                       )}
-                      {spec.options.map((option: OptionId) => (
-                        <label key={option} className="toggle">
-                          <input type="checkbox" checked={chosen[option] === true} onChange={(event) => setOption(id, { [option]: event.target.checked })} />
-                          {t(`options.${option}`)}
-                        </label>
-                      ))}
+                      {spec.options.map((option: OptionId) => {
+                        const latest = typeof suggestion === 'object' && 'repo' in suggestion ? suggestion.latest : undefined;
+
+                        if (option === 'pruneOld' && !latest) {
+                          return (
+                            <p key={option} className="muted small">
+                              {t('release.pruneNothing')}
+                            </p>
+                          );
+                        }
+
+                        return (
+                          <label key={option} className="toggle">
+                            <input type="checkbox" checked={chosen[option] === true} onChange={(event) => setOption(id, { [option]: event.target.checked })} />
+                            {option === 'pruneOld' && latest ? t('release.pruneNamed', { tag: latest }) : t(`options.${option}`)}
+                          </label>
+                        );
+                      })}
                       {spec.needsKeychain && (
                         <label className="stack">
                           <span className="small muted">{t('password')}</span>
@@ -381,6 +432,40 @@ function Builds() {
         {job && <div className="console-foot muted small">{t('console.lines', { count: job.lines.length })}</div>}
       </div>
     </div>
+  );
+}
+
+/** Where the suggested tag came from, and a way back to it after editing. */
+function ReleaseNote({
+  suggestion,
+  tag,
+  onUse,
+}: {
+  suggestion: TagSuggestion | 'loading' | { error: string };
+  tag?: string;
+  onUse: (tag: string) => void;
+}) {
+  if (suggestion === 'loading') {
+    return <span className="small muted">{t('release.checking')}</span>;
+  }
+
+  if ('error' in suggestion) {
+    return <span className="small problem">{t('release.error', { error: suggestion.error })}</span>;
+  }
+
+  if (!suggestion.latest) {
+    return <span className="small muted">{t('release.none')}</span>;
+  }
+
+  return (
+    <span className="small muted row">
+      {t('release.latest', { tag: suggestion.latest })}
+      {suggestion.next && tag !== suggestion.next && (
+        <button className="link" onClick={() => onUse(suggestion.next ?? '')}>
+          {t('release.use', { tag: suggestion.next })}
+        </button>
+      )}
+    </span>
   );
 }
 

@@ -9,8 +9,8 @@ import { join } from 'node:path';
 import { MacPath, macHost, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import type { MachineId } from '../../shared/types.ts';
-import type { Artifacts, CodeState, Job, JobWithLines } from './api.ts';
-import { MacRepo, orbArgs, type RecipeId, type RecipeOptions, Recipes, stripAnsi } from './recipes.ts';
+import type { Artifacts, CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
+import { isTag, MacRepo, nextTag, orbArgs, type RecipeId, type RecipeOptions, Recipes, stripAnsi } from './recipes.ts';
 
 const git = (args: string[]) => run('git', ['-C', repoRoot(), ...args], { timeoutMs: 20_000 });
 
@@ -91,6 +91,56 @@ export async function matchMac(): Promise<CodeState> {
   return macCode();
 }
 
+/**
+ * `owner/repo` from the origin remote. Named to `gh` explicitly because origin is an
+ * ssh alias (`github-personal:tulde23/orbit.git`), which `gh` cannot always map back to
+ * a GitHub repository on its own.
+ */
+async function repoSlug(): Promise<string> {
+  const url = text(await git(['remote', 'get-url', 'origin'])).trim();
+  const match = /[:/]([^/:]+)\/([^/]+?)(?:\.git)?$/.exec(url);
+
+  if (!match) {
+    throw new Error(`Cannot tell the GitHub repository from origin (${url})`);
+  }
+
+  return `${match[1]}/${match[2]}`;
+}
+
+/**
+ * The newest published release and the tag to suggest after it.
+ *
+ * Drafts are skipped: a draft's tag is not published and the next release should
+ * follow the last one somebody could download. Every tag already on the remote counts
+ * as taken, release or not, because `orb release` would be refused one after the
+ * whole build had run.
+ */
+export async function suggestTag(): Promise<TagSuggestion> {
+  const repo = await repoSlug();
+  const [listed, remote] = await Promise.all([
+    run('gh', ['release', 'list', '-R', repo, '--limit', '30', '--json', 'tagName,isDraft,createdAt'], { timeoutMs: 30_000 }),
+    git(['ls-remote', '--tags', 'origin']),
+  ]);
+
+  if (listed.code !== 0) {
+    throw new Error(listed.stderr.trim() || 'gh could not list the releases. Is it signed in to an account that can see the repository?');
+  }
+
+  const releases = (JSON.parse(text(listed)) as { tagName: string; isDraft: boolean; createdAt: string }[])
+    .filter((release) => !release.isDraft)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const taken = [
+    ...releases.map((release) => release.tagName),
+    ...text(remote)
+      .split('\n')
+      .map((line) => /refs\/tags\/([^\s^]+)/.exec(line)?.[1])
+      .filter((tag): tag is string => Boolean(tag)),
+  ];
+  const latest = releases[0]?.tagName;
+
+  return { repo, latest, next: latest ? nextTag(latest, taken) : undefined };
+}
+
 export function artifacts(): Artifacts | null {
   const file = join(repoRoot(), 'dist', 'build.json');
 
@@ -101,6 +151,48 @@ export function artifacts(): Artifacts | null {
   const built = JSON.parse(readFileSync(file, 'utf8')) as Artifacts & { assets?: { name: string; bytes: number }[] };
 
   return { ...built, assets: (built.assets ?? []).map(({ name, bytes }) => ({ name, bytes })) };
+}
+
+/**
+ * Deletes the previous release and its tag, after `orb release` published the new one.
+ *
+ * Three checks before anything is deleted: both tags are real tags and not the same
+ * one, the new release is visible on GitHub (so a publish that failed quietly never
+ * costs the last good release), and the old one is still a release. Only the one tag
+ * named is touched; older releases are left as they are.
+ */
+export async function pruneRelease(tag: string, previous: string, say: (line: string) => void): Promise<boolean> {
+  if (!isTag(tag) || !isTag(previous) || tag === previous) {
+    say(`orb-insights: not pruning; "${previous}" is not a different release tag.`);
+
+    return false;
+  }
+
+  const repo = await repoSlug();
+  const published = await run('gh', ['release', 'view', tag, '-R', repo, '--json', 'tagName'], { timeoutMs: 30_000 });
+
+  if (published.code !== 0) {
+    say(`orb-insights: not pruning ${previous}; ${tag} is not visible on GitHub yet.`);
+
+    return false;
+  }
+
+  say(`orb-insights: deleting ${previous} and its tag.`);
+
+  const deleted = await run('gh', ['release', 'delete', previous, '-R', repo, '--cleanup-tag', '--yes'], { timeoutMs: 60_000 });
+
+  if (deleted.code !== 0) {
+    say(`orb-insights: could not delete ${previous}: ${deleted.stderr.trim()}`);
+
+    return false;
+  }
+
+  // The local tag goes too, or the next suggestion would skip a tag that no longer exists
+  // anywhere that matters and `git push --tags` would bring it back.
+  await git(['tag', '-d', previous]);
+  say(`orb-insights: deleted ${previous}.`);
+
+  return true;
 }
 
 export interface JobSink {
@@ -223,7 +315,13 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
   onLines(child.stdout!, push);
   onLines(child.stderr!, push);
 
-  const finish = (code: number | null) => {
+  const finish = async (code: number | null) => {
+    if (code === 0 && recipe === 'androidRelease' && options.pruneOld && options.previous && options.tag && !entry.cancelled) {
+      await pruneRelease(options.tag, options.previous, push).catch((error: unknown) =>
+        push(`orb-insights: could not prune: ${error instanceof Error ? error.message : String(error)}`),
+      );
+    }
+
     clearInterval(flush);
 
     if (batch.length > 0) {
@@ -243,9 +341,9 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
 
   child.on('error', (error) => {
     push(error.message);
-    finish(-1);
+    void finish(-1);
   });
-  child.on('close', finish);
+  child.on('close', (code) => void finish(code));
   sink.job(job);
 
   return job;

@@ -13,6 +13,15 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import { bootById, listAll, screenshotById } from '../engine/devices.ts';
 import { runDoctor } from '../engine/doctor.ts';
 
+/**
+ * The app's own icon, read from where `npm run icons` writes it, never copied here.
+ *
+ * orb-insights only ever runs from inside the repository (it is never packaged), so the
+ * path is stable, and a copy would be one more bitmap to forget when the mark changes.
+ * out/main is four levels below the root, in both `dev` and a build.
+ */
+const Icon = join(__dirname, '..', '..', '..', '..', 'client', 'assets', 'icon.png');
+
 function deviceId(value: unknown): string {
   if (typeof value !== 'string' || value.length > 200) {
     throw new Error('Expected a device id');
@@ -38,6 +47,7 @@ function createWindow(): void {
     minHeight: 600,
     backgroundColor: '#0D1B2A',
     title: 'orb-insights',
+    icon: Icon,
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -67,6 +77,15 @@ function createWindow(): void {
 }
 
 void app.whenReady().then(() => {
+  // macOS takes the Dock icon from the app bundle, not the window; this is Electron's.
+  app.dock?.setIcon(Icon);
+
+  // Windows groups taskbar buttons by app id, and under Electron's own it shows
+  // Electron's icon whatever the window says.
+  if (process.platform === 'win32') {
+    app.setAppUserModelId('app.stayorbit.orb-insights');
+  }
+
   registerHandlers();
   createWindow();
 

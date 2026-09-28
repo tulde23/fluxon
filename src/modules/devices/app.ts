@@ -135,7 +135,15 @@ export async function appAction(device: Device, action: AppAction): Promise<void
     throw new Error(`${action} is Android only`);
   }
 
-  fail(action, await runOn('mac', 'xcrun', ['simctl', verb, serial, iosBundle(device)], { timeoutMs: 60_000 }));
+  const result = await runOn('mac', 'xcrun', ['simctl', verb, serial, iosBundle(device)], { timeoutMs: 60_000 });
+
+  // Stopping what is not running has already happened. Android's force-stop says
+  // nothing in that case; simctl calls it an error, and it is not one.
+  if (action === 'stop' && /found nothing to terminate/.test(result.stderr + text(result))) {
+    return;
+  }
+
+  fail(action, result);
 }
 
 export async function appInfo(device: Device): Promise<InstalledApp | null> {

@@ -16,4 +16,11 @@ export interface ModuleView {
   readonly View: ComponentType;
 }
 
-export const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/**
+ * The text of an error, as a person should read it. Electron wraps every error thrown
+ * in the main process as "Error invoking remote method 'devices:app': Error: …", which
+ * names a channel nobody needs to see, so that wrapper is removed here, once, for every
+ * screen.
+ */
+export const message = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');

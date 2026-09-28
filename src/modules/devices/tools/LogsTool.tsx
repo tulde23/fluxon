@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { message } from '../../../ui/module.ts';
 import { common } from '../../../ui/text.ts';
 import { Gate, t, type ToolProps } from './shared.tsx';
 
@@ -68,7 +69,7 @@ export function LogsTool({ device, caps }: ToolProps) {
       await window.orb.devices.logsStart(device.id);
       setRunning(true);
     } catch (error) {
-      setEnded(common('error', { error: error instanceof Error ? error.message : String(error) }));
+      setEnded(common('error', { error: message(error) }));
     }
   };
 

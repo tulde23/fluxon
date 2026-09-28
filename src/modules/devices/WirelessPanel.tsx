@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { message } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import type { MdnsService, WirelessScan } from './api.ts';
 import { t, useAction } from './tools/shared.tsx';
@@ -52,7 +53,7 @@ export function WirelessPanel({ onConnected, onClose }: { onConnected: (deviceId
 
         return t('wireless.connected', { address });
       } catch (caught) {
-        throw new Error(t('wireless.notPaired', { error: caught instanceof Error ? caught.message : String(caught) }));
+        throw new Error(t('wireless.notPaired', { error: message(caught) }));
       }
     });
 

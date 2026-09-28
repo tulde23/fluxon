@@ -1,18 +1,149 @@
 /**
- * The devices module's bridge: what the window may ask, and on which channels.
+ * The devices module's bridge: what the window may ask, on which channels, and what
+ * each device can do.
  *
  * The channel names are written once, here, and read by both `main.ts` and the
  * preload, so the two ends cannot disagree about a spelling. This file must stay free
  * of Node and of React, because the preload and the window both import it.
  */
-import type { Invoke } from '../../shared/module.ts';
-import type { DeviceList } from '../../shared/types.ts';
+import type { ExitRecord, InstalledApp } from '../../engine/parse.ts';
+import type { Transport } from '../../shared/module.ts';
+import type { Device, DeviceList } from '../../shared/types.ts';
+
+export type { ExitRecord, InstalledApp };
 
 export const DevicesChannels = {
   list: 'devices:list',
   boot: 'devices:boot',
   screenshot: 'devices:screenshot',
+  config: 'devices:config',
+  builds: 'devices:builds',
+  install: 'devices:install',
+  app: 'devices:app',
+  appInfo: 'devices:app-info',
+  diagnostics: 'devices:diagnostics',
+  logsStart: 'devices:logs-start',
+  logsStop: 'devices:logs-stop',
+  location: 'devices:location',
+  routeStart: 'devices:route-start',
+  routeStop: 'devices:route-stop',
+  link: 'devices:link',
+  condition: 'devices:condition',
+  download: 'devices:download',
+  recordStart: 'devices:record-start',
+  recordStop: 'devices:record-stop',
+  reveal: 'devices:reveal',
+  tap: 'devices:tap',
+  type: 'devices:type',
+  key: 'devices:key',
+  push: 'devices:push',
 } as const;
+
+/** What main sends unasked. Prefixed like the channels, for the same reason. */
+export const DevicesEvents = {
+  logLines: 'devices:log-lines',
+  logEnd: 'devices:log-end',
+  route: 'devices:route',
+} as const;
+
+/** Orbit's identifiers on each platform. Identifiers, not text: they stay in code. */
+export const Bundles = {
+  android: 'app.stayorbit',
+  iosPhone: 'app.stayorbit',
+  iosWatch: 'app.stayorbit.watchkitapp',
+} as const;
+
+export interface Build {
+  /** Its path on the machine that holds it. Only ever one this module listed. */
+  readonly id: string;
+  readonly machine: Device['machine'];
+  readonly platform: Device['platform'];
+  readonly formFactor: Device['formFactor'];
+  readonly file: string;
+  readonly modified: string;
+}
+
+export type AppAction = 'launch' | 'stop' | 'clear' | 'uninstall' | 'crash';
+
+export type Condition =
+  | { readonly kind: 'airplane'; readonly on: boolean }
+  | { readonly kind: 'battery'; readonly level: number }
+  | { readonly kind: 'batteryReset' }
+  | { readonly kind: 'dark'; readonly on: boolean }
+  | { readonly kind: 'doze'; readonly on: boolean };
+
+export type Key = 'back' | 'home' | 'recents' | 'enter' | 'delete';
+
+export interface Diagnostics {
+  /** Android: why each recent process ended. */
+  readonly exits?: readonly ExitRecord[];
+
+  /** A simulator: crash report names on the Mac, newest first. */
+  readonly crashes?: readonly string[];
+}
+
+export interface LogLines {
+  readonly deviceId: string;
+  readonly lines: readonly string[];
+}
+
+export interface RouteProgress {
+  readonly deviceId: string;
+  readonly done: boolean;
+  readonly step?: number;
+  readonly steps?: number;
+}
+
+export interface DevicesConfig {
+  /** Where invite links point, read from the app's own configuration. */
+  readonly webUrl?: string;
+}
+
+export interface Coords {
+  readonly latitude: number;
+  readonly longitude: number;
+}
+
+/**
+ * What a device can do, decided in one place and checked twice: the window uses it to
+ * say why a control is unavailable, and main refuses the call whatever the window did.
+ *
+ * iOS here always means a simulator: `simctl` is the only iOS surface orb-insights has.
+ * Installing on Android needs the device on this PC, because the APKs are built here.
+ */
+export function capabilities(device: Device) {
+  const running = device.state === 'running';
+  const android = device.platform === 'android';
+  const ios = device.platform === 'ios';
+  const virtual = device.kind !== 'physical';
+
+  return {
+    running,
+    install: running && (ios || device.machine === 'local'),
+    launch: running,
+    clear: running && android,
+    uninstall: running,
+    crash: running && android,
+    info: running,
+    exits: running && android,
+    crashReports: ios,
+    logs: running,
+    location: running && virtual,
+    links: running,
+    airplane: running && android,
+    battery: running,
+
+    /** A simulator's battery is its status bar, not a battery the app can read. */
+    batteryIsCosmetic: ios,
+    dark: running,
+    doze: running && android,
+    record: running && (ios || device.machine === 'local'),
+    input: running && android,
+    push: running && ios,
+  };
+}
+
+export type Capabilities = ReturnType<typeof capabilities>;
 
 export interface DevicesApi {
   list(): Promise<DeviceList>;
@@ -20,10 +151,64 @@ export interface DevicesApi {
 
   /** A PNG, base64-encoded so it can cross the bridge as a string. */
   screenshot(deviceId: string): Promise<string>;
+  config(): Promise<DevicesConfig>;
+  builds(deviceId: string): Promise<readonly Build[]>;
+  install(deviceId: string, buildId: string): Promise<void>;
+  app(deviceId: string, action: AppAction): Promise<void>;
+  appInfo(deviceId: string): Promise<InstalledApp | null>;
+  diagnostics(deviceId: string): Promise<Diagnostics>;
+  logsStart(deviceId: string): Promise<void>;
+  logsStop(): Promise<void>;
+  onLogLines(listener: (batch: LogLines) => void): () => void;
+  onLogEnd(listener: (end: { deviceId: string; error?: string }) => void): () => void;
+  location(deviceId: string, at: Coords): Promise<void>;
+  routeStart(deviceId: string, from: Coords, to: Coords, speed: number): Promise<void>;
+  routeStop(deviceId: string): Promise<void>;
+  onRoute(listener: (progress: RouteProgress) => void): () => void;
+  link(deviceId: string, url: string, forceOrbit: boolean): Promise<void>;
+  condition(deviceId: string, condition: Condition): Promise<void>;
+
+  /** Saves the PNG the window is showing, exactly those bytes, and returns where. */
+  download(deviceId: string, png: string): Promise<{ file: string }>;
+  recordStart(deviceId: string): Promise<void>;
+  recordStop(deviceId: string): Promise<{ file: string }>;
+
+  /** Opens the folder holding a file this module saved, and no other file. */
+  reveal(file: string): Promise<void>;
+  tap(deviceId: string, x: number, y: number): Promise<void>;
+  type(deviceId: string, text: string): Promise<void>;
+  key(deviceId: string, key: Key): Promise<void>;
+  push(deviceId: string, payload: string): Promise<void>;
 }
 
-export const devicesBridge = (invoke: Invoke): DevicesApi => ({
-  list: () => invoke(DevicesChannels.list) as Promise<DeviceList>,
-  boot: (deviceId) => invoke(DevicesChannels.boot, deviceId) as Promise<{ address: string }>,
-  screenshot: (deviceId) => invoke(DevicesChannels.screenshot, deviceId) as Promise<string>,
+const C = DevicesChannels;
+
+export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
+  list: () => invoke(C.list) as Promise<DeviceList>,
+  boot: (id) => invoke(C.boot, id) as Promise<{ address: string }>,
+  screenshot: (id) => invoke(C.screenshot, id) as Promise<string>,
+  config: () => invoke(C.config) as Promise<DevicesConfig>,
+  builds: (id) => invoke(C.builds, id) as Promise<readonly Build[]>,
+  install: (id, buildId) => invoke(C.install, id, buildId) as Promise<void>,
+  app: (id, action) => invoke(C.app, id, action) as Promise<void>,
+  appInfo: (id) => invoke(C.appInfo, id) as Promise<InstalledApp | null>,
+  diagnostics: (id) => invoke(C.diagnostics, id) as Promise<Diagnostics>,
+  logsStart: (id) => invoke(C.logsStart, id) as Promise<void>,
+  logsStop: () => invoke(C.logsStop) as Promise<void>,
+  onLogLines: (listener) => on(DevicesEvents.logLines, (payload) => listener(payload as LogLines)),
+  onLogEnd: (listener) => on(DevicesEvents.logEnd, (payload) => listener(payload as { deviceId: string; error?: string })),
+  location: (id, at) => invoke(C.location, id, at) as Promise<void>,
+  routeStart: (id, from, to, speed) => invoke(C.routeStart, id, from, to, speed) as Promise<void>,
+  routeStop: (id) => invoke(C.routeStop, id) as Promise<void>,
+  onRoute: (listener) => on(DevicesEvents.route, (payload) => listener(payload as RouteProgress)),
+  link: (id, url, forceOrbit) => invoke(C.link, id, url, forceOrbit) as Promise<void>,
+  condition: (id, condition) => invoke(C.condition, id, condition) as Promise<void>,
+  download: (id, png) => invoke(C.download, id, png) as Promise<{ file: string }>,
+  recordStart: (id) => invoke(C.recordStart, id) as Promise<void>,
+  recordStop: (id) => invoke(C.recordStop, id) as Promise<{ file: string }>,
+  reveal: (file) => invoke(C.reveal, file) as Promise<void>,
+  tap: (id, x, y) => invoke(C.tap, id, x, y) as Promise<void>,
+  type: (id, text) => invoke(C.type, id, text) as Promise<void>,
+  key: (id, key) => invoke(C.key, id, key) as Promise<void>,
+  push: (id, payload) => invoke(C.push, id, payload) as Promise<void>,
 });

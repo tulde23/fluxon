@@ -69,8 +69,14 @@ void app.whenReady().then(() => {
     app.setAppUserModelId('app.stayorbit.orb-insights');
   }
 
+  const emit = (channel: string, payload: unknown) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send(channel, payload);
+    }
+  };
+
   for (const id of ModuleIds) {
-    MainModules[id].register(ipcMain);
+    MainModules[id].register(ipcMain, emit);
   }
 
   createWindow();

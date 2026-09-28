@@ -124,3 +124,28 @@ export async function adbVersion(machine: MachineId): Promise<string | null> {
 
   return result.code === 0 && first ? first.replace(/^Android Debug Bridge version\s*/, '') : null;
 }
+
+/** `adb -s <serial> …` on the machine the device is attached to. */
+export function runAdb(machine: MachineId, serial: string, args: readonly string[], options: { timeoutMs?: number } = {}) {
+  if (!isSafeName(serial)) {
+    throw new Error(`Not an adb serial: ${serial}`);
+  }
+
+  return runOn(machine, adb(machine), ['-s', serial, ...args], options);
+}
+
+/**
+ * A command in the device's own shell.
+ *
+ * `adb shell` joins its arguments into one string and hands it to `sh` on the device,
+ * so quoting on this side protects nothing there: a URL holding `;` would run what
+ * follows. `line` is therefore built by the caller with `shellQuote` around every
+ * value, and passed as a single argument. On the Mac that one argument is quoted again
+ * by `runOn` for the Mac's shell, which is the second layer and not a substitute for
+ * this one.
+ */
+export function adbShell(machine: MachineId, serial: string, line: string, options: { timeoutMs?: number } = {}) {
+  return runAdb(machine, serial, ['shell', line], options);
+}
+
+export { adb as adbPath };

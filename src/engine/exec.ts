@@ -10,7 +10,7 @@
  * single-quoted by `shellQuote`; the callers also validate anything that came from
  * outside (serials, UDIDs, AVD names) before it gets this far.
  */
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 
 import type { MachineId } from '../shared/types.ts';
 
@@ -23,6 +23,9 @@ export interface RunResult {
 export interface RunOptions {
   /** Default 30 s. A command still running then is killed and reported as failed. */
   readonly timeoutMs?: number;
+
+  /** Written to the command's stdin, then closed: how a file reaches the Mac without scp. */
+  readonly input?: string | Buffer;
 }
 
 export const macHost = (): string => process.env['ORB_INSIGHTS_MAC_HOST']?.trim() || 'mac';
@@ -32,7 +35,7 @@ export const macHost = (): string => process.env['ORB_INSIGHTS_MAC_HOST']?.trim(
  * and the Android SDK are not on it otherwise, and `adb` would look missing on a Mac
  * that has it. `xcrun` is in /usr/bin and needs nothing.
  */
-const MacPath =
+export const MacPath =
   'export PATH="$HOME/Library/Android/sdk/platform-tools:$HOME/Library/Android/sdk/emulator:'
   + '/opt/homebrew/bin:/usr/local/bin:$PATH";';
 
@@ -44,6 +47,9 @@ export function shellQuote(value: string): string {
 export function run(command: string, args: readonly string[], options: RunOptions = {}): Promise<RunResult> {
   return new Promise((resolve) => {
     const child = spawn(command, args, { windowsHide: true });
+
+    child.stdin.on('error', () => undefined);
+    child.stdin.end(options.input ?? '');
     const out: Buffer[] = [];
     let err = '';
     let settled = false;
@@ -97,3 +103,41 @@ export function runShellOnMac(line: string, options: RunOptions = {}): Promise<R
 }
 
 export const text = (result: RunResult): string => result.stdout.toString('utf8');
+
+const SshOptions = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'ServerAliveInterval=15'];
+
+/**
+ * A long-running command on either machine, for output that arrives over time: a log
+ * stream, a recording. The caller owns the process and must kill it.
+ *
+ * On the Mac the remote command is `exec`ed, so killing the ssh client closes the pipe
+ * and the remote process dies on its next write. That suits a log stream, which writes
+ * constantly; a recorder, which writes nothing to stdout, is stopped explicitly instead
+ * (see capture.ts).
+ */
+export function spawnOn(machine: MachineId, command: string, args: readonly string[]): ChildProcess {
+  if (machine === 'local') {
+    return spawn(command, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  }
+
+  const remote = `${MacPath} exec ${[command, ...args].map(shellQuote).join(' ')}`;
+
+  return spawn('ssh', [...SshOptions, macHost(), remote], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+/** Splits a stream into lines as they arrive, holding back a partial last line. */
+export function onLines(stream: NodeJS.ReadableStream, onLine: (line: string) => void): void {
+  let pending = '';
+
+  stream.on('data', (chunk: Buffer) => {
+    const parts = (pending + chunk.toString('utf8')).split(/\r?\n/);
+
+    pending = parts.pop() ?? '';
+    parts.filter((line) => line.length > 0).forEach(onLine);
+  });
+  stream.on('end', () => {
+    if (pending.length > 0) {
+      onLine(pending);
+    }
+  });
+}

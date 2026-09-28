@@ -51,13 +51,23 @@ function androidDevices(machine: MachineId, running: RunningAndroid[], avds: str
     state: device.state,
     address: device.serial,
     avd: device.avd,
+    formFactor: /wear/i.test(`${device.product ?? ''} ${device.avd ?? ''}`) ? 'watch' : 'phone',
   }));
 
   // An AVD that is already running appears once, as its serial.
   const runningAvds = new Set(running.map((device) => device.avd).filter(Boolean));
 
   for (const avd of avds.filter((name) => !runningAvds.has(name))) {
-    shown.push({ id: `${machine}:avd:${avd}`, machine, platform: 'android', kind: 'emulator', name: avd, state: 'shutdown', avd });
+    shown.push({
+      id: `${machine}:avd:${avd}`,
+      machine,
+      platform: 'android',
+      kind: 'emulator',
+      name: avd,
+      state: 'shutdown',
+      avd,
+      formFactor: /wear/i.test(avd) ? 'watch' : 'phone',
+    });
   }
 
   return shown;
@@ -95,6 +105,7 @@ async function listMac(): Promise<{ status: MachineStatus; devices: Device[] }> 
       state: sim.state,
       address: sim.udid,
       os: sim.os,
+      formFactor: sim.os.startsWith('watchOS') ? 'watch' : 'phone',
     }));
 
     return { status: { id: 'mac', reachable: true }, devices: [...sims, ...androidDevices('mac', running, avds)] };
@@ -103,10 +114,36 @@ async function listMac(): Promise<{ status: MachineStatus; devices: Device[] }> 
   }
 }
 
+/** The last list, for the tools to look a device up by id without asking both machines. */
+let last: { at: number; list: DeviceList } | undefined;
+
+const FreshMs = 15_000;
+
 export async function listAll(): Promise<DeviceList> {
   const [local, mac] = await Promise.all([listLocal(), listMac()]);
+  const list = { machines: [local.status, mac.status], devices: [...local.devices, ...mac.devices] };
 
-  return { machines: [local.status, mac.status], devices: [...local.devices, ...mac.devices] };
+  last = { at: Date.now(), list };
+
+  return list;
+}
+
+/**
+ * The device an id names, as the engine last saw it, re-listed when that is old or the
+ * id is unknown (a device booted since). The tools check capabilities against this,
+ * so the answer to "is it running" is never older than a few seconds of a refresh.
+ */
+export async function resolveDevice(id: string): Promise<Device> {
+  parseDeviceId(id);
+
+  const fresh = last && Date.now() - last.at < FreshMs ? last.list : undefined;
+  const found = fresh?.devices.find((device) => device.id === id) ?? (await listAll()).devices.find((device) => device.id === id);
+
+  if (!found) {
+    throw new Error(`No such device: ${id}`);
+  }
+
+  return found;
 }
 
 /** Boots an AVD or a simulator and waits; a running device answers at once. */

@@ -1,0 +1,77 @@
+import { useCallback, useState } from 'react';
+
+import devicesText from '../../../../locales/en-US/devices.json';
+import { createT } from '../../../shared/i18n.ts';
+import type { Device } from '../../../shared/types.ts';
+import { message } from '../../../ui/module.ts';
+import { common } from '../../../ui/text.ts';
+import type { Capabilities } from '../api.ts';
+
+export const t = createT(devicesText);
+
+export interface ToolProps {
+  readonly device: Device;
+  readonly caps: Capabilities;
+}
+
+/** Why a device cannot do something, in the words the panel shows beside the control. */
+export function reason(device: Device, need: keyof Capabilities): string {
+  if (device.state !== 'running' && need !== 'crashReports') {
+    return t('reasons.notRunning');
+  }
+
+  if (need === 'push') {
+    return t('reasons.simulatorOnly');
+  }
+
+  if (need === 'location') {
+    return t('reasons.virtualOnly');
+  }
+
+  if ((need === 'install' || need === 'record') && device.platform === 'android') {
+    return t('reasons.localOnly');
+  }
+
+  return t('reasons.androidOnly');
+}
+
+/** Renders `children` when the device can, and the reason when it cannot. */
+export function Gate({ device, caps, need, children }: ToolProps & { need: keyof Capabilities; children: React.ReactNode }) {
+  return caps[need] ? <>{children}</> : <p className="muted small">{reason(device, need)}</p>;
+}
+
+/**
+ * One action at a time per tool: a busy flag for the buttons, the error if it failed,
+ * and a line saying what happened if it did not.
+ */
+export function useAction() {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+
+  const run = useCallback(async (name: string, work: () => Promise<string | void>) => {
+    setBusy(name);
+    setError(null);
+    setStatus(null);
+
+    try {
+      const done = await work();
+
+      setStatus(done ?? null);
+    } catch (caught) {
+      setError(message(caught));
+    } finally {
+      setBusy(null);
+    }
+  }, []);
+
+  return { busy, error, status, run, setStatus };
+}
+
+export function Outcome({ error, status }: { error: string | null; status: string | null }) {
+  if (error) {
+    return <p className="problem small">{common('error', { error })}</p>;
+  }
+
+  return status ? <p className="ok small">{status}</p> : null;
+}

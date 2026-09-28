@@ -126,3 +126,80 @@ export function isPng(bytes: Uint8Array): boolean {
 export function isSafeName(value: string): boolean {
   return /^[A-Za-z0-9._:-]{1,120}$/.test(value);
 }
+
+/** `pm list packages -U app.stayorbit`: `package:app.stayorbit uid:10229`. */
+export function parsePackageUid(stdout: string, pkg: string): number | undefined {
+  for (const line of stdout.split(/\r?\n/)) {
+    const match = /^package:(\S+)\s+uid:(\d+)/.exec(line.trim());
+
+    if (match && match[1] === pkg) {
+      return Number(match[2]);
+    }
+  }
+
+  return undefined;
+}
+
+export interface InstalledApp {
+  readonly version?: string;
+  readonly build?: string;
+  readonly updated?: string;
+}
+
+/** `dumpsys package <pkg>`: the first versionName, versionCode and lastUpdateTime. */
+export function parsePackageInfo(stdout: string): InstalledApp | undefined {
+  const version = /versionName=(\S+)/.exec(stdout)?.[1];
+  const build = /versionCode=(\d+)/.exec(stdout)?.[1];
+  const updated = /lastUpdateTime=([\d-]+ [\d:]+)/.exec(stdout)?.[1];
+
+  return version || build ? { version, build, updated } : undefined;
+}
+
+export interface ExitRecord {
+  readonly timestamp: string;
+  readonly pid?: number;
+  readonly process?: string;
+
+  /** Android's own label, as it prints it: `LOW MEMORY`, `USER REQUESTED`, `CRASH`. */
+  readonly reason: string;
+  readonly subreason?: string;
+  readonly importance?: number;
+  readonly rss?: string;
+  readonly pss?: string;
+  readonly description?: string;
+}
+
+/**
+ * `dumpsys activity exit-info <pkg>`: why each recent process of the app ended.
+ *
+ * This is how the overnight gaps of 2026-09-25 were explained (CLAUDE.md, "Except
+ * after a memory kill"): two SIGKILLs at 285–400 MB. The reason is kept as Android
+ * labels it rather than mapped to an enum, because the list grows between releases
+ * and an unknown label is still worth showing verbatim.
+ */
+export function parseExitInfo(stdout: string): ExitRecord[] {
+  const blocks = stdout.split(/ApplicationExitInfo #\d+:/).slice(1);
+
+  return blocks.map((block) => {
+    const field = (name: string) => new RegExp(String.raw`\b${name}=(\S+)`).exec(block)?.[1];
+    const reason = /\breason=\d+ \(([^)]*)\)/.exec(block)?.[1] ?? 'UNKNOWN';
+    const subreason = /\bsubreason=\d+ \(([^)]*)\)/.exec(block)?.[1];
+    const description = /\bdescription=(.*)/.exec(block)?.[1]?.trim();
+    const pid = field('pid');
+    const importance = field('importance');
+    const pss = field('pss');
+    const rss = field('rss');
+
+    return {
+      timestamp: /\btimestamp=([\d-]+ [\d:.]+)/.exec(block)?.[1] ?? '',
+      pid: pid ? Number(pid) : undefined,
+      process: field('process'),
+      reason,
+      subreason: subreason && subreason !== 'UNKNOWN' ? subreason : undefined,
+      importance: importance ? Number(importance) : undefined,
+      pss: pss && pss !== '0.00' ? pss : undefined,
+      rss: rss && rss !== '0.00' ? rss : undefined,
+      description: description && description !== 'null' ? description : undefined,
+    };
+  });
+}

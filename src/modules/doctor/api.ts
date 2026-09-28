@@ -2,7 +2,7 @@
  * The doctor module's bridge and its data. Free of Node and React, like every api.ts,
  * because the preload and the window both import it.
  */
-import type { Invoke } from '../../shared/module.ts';
+import type { Transport } from '../../shared/module.ts';
 import type { MachineId } from '../../shared/types.ts';
 
 export type CheckStatus = 'ok' | 'missing' | 'warn';
@@ -28,6 +28,6 @@ export interface DoctorApi {
   run(): Promise<readonly Check[]>;
 }
 
-export const doctorBridge = (invoke: Invoke): DoctorApi => ({
+export const doctorBridge = ({ invoke }: Transport): DoctorApi => ({
   run: () => invoke(DoctorChannels.run) as Promise<readonly Check[]>,
 });

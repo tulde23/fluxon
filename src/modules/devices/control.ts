@@ -1,0 +1,106 @@
+/**
+ * Driving a device: open a link, change a condition, tap and type, send a push.
+ * Every value reaching a device shell is quoted for it (see `adbShell`).
+ */
+import { adbShell } from '../../engine/android.ts';
+import { runOn, shellQuote, text } from '../../engine/exec.ts';
+import type { Device } from '../../shared/types.ts';
+import { Bundles, type Condition, type Key } from './api.ts';
+
+type Result = { code: number; stdout: Buffer; stderr: string };
+
+const check = (what: string, result: Result) => {
+  if (result.code !== 0) {
+    throw new Error(result.stderr.trim() || text(result).trim() || `${what} failed`);
+  }
+
+  return result;
+};
+
+const shell = (device: Device, line: string) => adbShell(device.machine, device.address ?? '', line);
+const simctl = (args: string[], input?: string) => runOn('mac', 'xcrun', ['simctl', ...args], { input });
+
+/**
+ * Opens a link as if tapped elsewhere. Without `forceOrbit`, Android decides who
+ * handles it, which is the point when testing whether the app-link claim verified
+ * (#180): a verified claim opens Orbit, an unverified one opens the browser.
+ */
+export async function openLink(device: Device, url: string, forceOrbit: boolean): Promise<void> {
+  if (device.platform === 'android') {
+    const target = forceOrbit ? ` ${shellQuote(Bundles.android)}` : '';
+    const result = check('Open', await shell(device, `am start -W -a android.intent.action.VIEW -d ${shellQuote(url)}${target}`));
+
+    if (/Error:/.test(text(result))) {
+      throw new Error(text(result).trim());
+    }
+
+    return;
+  }
+
+  check('Open', await simctl(['openurl', device.address ?? '', url]));
+}
+
+export async function setCondition(device: Device, condition: Condition): Promise<void> {
+  if (device.platform === 'android') {
+    const line = {
+      airplane: () => `cmd connectivity airplane-mode ${condition.kind === 'airplane' && condition.on ? 'enable' : 'disable'}`,
+
+      // Unplugged first: a plugged-in battery reports charging whatever level is set.
+      battery: () => `dumpsys battery unplug && dumpsys battery set level ${condition.kind === 'battery' ? condition.level : 100}`,
+      batteryReset: () => 'dumpsys battery reset',
+      dark: () => `cmd uimode night ${condition.kind === 'dark' && condition.on ? 'yes' : 'no'}`,
+
+      // Doze needs the battery unplugged too, and undoing it restores both.
+      doze: () =>
+        condition.kind === 'doze' && condition.on
+          ? 'dumpsys battery unplug && dumpsys deviceidle force-idle'
+          : 'dumpsys deviceidle unforce && dumpsys battery reset',
+    }[condition.kind]();
+
+    check(condition.kind, await shell(device, line));
+
+    return;
+  }
+
+  const udid = device.address ?? '';
+
+  switch (condition.kind) {
+    case 'dark':
+      check('Appearance', await simctl(['ui', udid, 'appearance', condition.on ? 'dark' : 'light']));
+      break;
+    case 'battery':
+      check('Battery', await simctl(['status_bar', udid, 'override', '--batteryState', 'discharging', '--batteryLevel', String(condition.level)]));
+      break;
+    case 'batteryReset':
+      check('Battery', await simctl(['status_bar', udid, 'clear']));
+      break;
+    default:
+      throw new Error(`${condition.kind} is Android only`);
+  }
+}
+
+const KeyCodes: Record<Key, number> = { back: 4, home: 3, recents: 187, enter: 66, delete: 67 };
+
+export async function tap(device: Device, x: number, y: number): Promise<void> {
+  check('Tap', await shell(device, `input tap ${x} ${y}`));
+}
+
+/** `input text` reads `%s` as a space and stops at a literal one. */
+export async function type(device: Device, value: string): Promise<void> {
+  check('Type', await shell(device, `input text ${shellQuote(value.replace(/ /g, '%s'))}`));
+}
+
+export async function key(device: Device, name: Key): Promise<void> {
+  check('Key', await shell(device, `input keyevent ${KeyCodes[name]}`));
+}
+
+/**
+ * A push, delivered to the simulator directly (`simctl push`), bypassing APNs. It tests
+ * how Orbit presents a notification and where tapping it goes, not delivery, which
+ * only a real device against the real service can.
+ */
+export async function push(device: Device, payload: string): Promise<void> {
+  const bundle = device.formFactor === 'watch' ? Bundles.iosWatch : Bundles.iosPhone;
+
+  check('Push', await simctl(['push', device.address ?? '', bundle, '-'], payload));
+}

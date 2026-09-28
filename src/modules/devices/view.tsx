@@ -1,55 +1,142 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import devicesText from '../../../locales/en-US/devices.json';
-import { createT } from '../../shared/i18n.ts';
 import type { Device, DeviceList } from '../../shared/types.ts';
 import { DevicePicker } from '../../ui/DevicePicker.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
+import { capabilities, type Key } from './api.ts';
+import { AppTool } from './tools/AppTool.tsx';
+import { ConditionsTool } from './tools/ConditionsTool.tsx';
+import { DiagnosticsTool } from './tools/DiagnosticsTool.tsx';
+import { LinksTool } from './tools/LinksTool.tsx';
+import { LocationTool } from './tools/LocationTool.tsx';
+import { LogsTool } from './tools/LogsTool.tsx';
+import { PushTool } from './tools/PushTool.tsx';
+import { t, type ToolProps } from './tools/shared.tsx';
 import './devices.css';
-
-const t = createT(devicesText);
 
 /** How often "keep refreshing" asks for a new screenshot. adb takes about a second. */
 const RefreshMs = 2_000;
 
-/** The chosen device, remembered for this viewer; see App.tsx on storage. */
-const ChosenKey = 'orb-insights.devices.chosen';
+/** Android's `screenrecord` limit, stated here for the hint; capture.ts enforces it. */
+const AndroidRecordMinutes = 3;
 
-function remembered(): string | null {
+const Tools = {
+  app: AppTool,
+  logs: LogsTool,
+  location: LocationTool,
+  links: LinksTool,
+  conditions: ConditionsTool,
+  push: PushTool,
+  diagnostics: DiagnosticsTool,
+} satisfies Record<string, (props: ToolProps) => React.ReactNode>;
+
+type ToolId = keyof typeof Tools;
+
+/** Per-viewer conveniences; see App.tsx on storage. */
+const ChosenKey = 'orb-insights.devices.chosen';
+const ToolKey = 'orb-insights.devices.tool';
+const PanelKey = 'orb-insights.devices.panelWidth';
+
+/** The tool panel's width, draggable between these; the screen takes what is left. */
+const PanelMin = 320;
+const PanelMax = 760;
+const PanelDefault = 420;
+
+const clampPanel = (width: number) => Math.min(PanelMax, Math.max(PanelMin, Math.round(width)));
+
+function recall(key: string): string | null {
   try {
-    return localStorage.getItem(ChosenKey);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function remember(id: string): void {
+function keep(key: string, value: string): void {
   try {
-    localStorage.setItem(ChosenKey, id);
+    localStorage.setItem(key, value);
   } catch {
-    // A nicety; the picker simply starts empty next time.
+    // A nicety; it simply starts fresh next time.
   }
 }
 
+const elapsed = (ms: number) => {
+  const seconds = Math.floor(ms / 1000);
+
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+
 /**
- * Choose a device, see its screen.
+ * Choose a device, see its screen, and act on it.
  *
- * That is the whole of this module today, so the screen gets the room and the choice
- * is one control. Choosing a running device takes a screenshot at once; choosing one
- * that is off offers to boot it, and the screenshot follows when it is up.
+ * The screen is on the left because most tools want it visible while they work: a tap
+ * lands, a link opens, a route moves the dot. The tools are tabs on the right, each
+ * disabled with its reason where the device cannot do it. Choosing a running device
+ * takes a screenshot at once.
  */
 function Devices() {
   const [list, setList] = useState<DeviceList | null>(null);
   const [loading, setLoading] = useState(false);
-  const [chosenId, setChosenId] = useState<string | null>(remembered);
+  const [chosenId, setChosenId] = useState<string | null>(() => recall(ChosenKey));
+  const [tool, setTool] = useState<ToolId>(() => {
+    const stored = recall(ToolKey);
+
+    return stored && stored in Tools ? (stored as ToolId) : 'app';
+  });
   const [busy, setBusy] = useState<'boot' | 'shot' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shot, setShot] = useState<{ deviceId: string; png: string } | null>(null);
   const [keepRefreshing, setKeepRefreshing] = useState(false);
+  const [recordingSince, setRecordingSince] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [saved, setSaved] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const [panelWidth, setPanelWidth] = useState(() => clampPanel(Number(recall(PanelKey)) || PanelDefault));
   const inFlight = useRef(false);
 
+  /**
+   * Dragging the panel's edge. Listeners go on the window, not the handle, so a fast
+   * drag that outruns the handle keeps resizing; the width is saved once, on release.
+   */
+  const startResize = (event: React.PointerEvent) => {
+    event.preventDefault();
+
+    const startX = event.clientX;
+    const startWidth = panelWidth;
+    let latest = startWidth;
+
+    const move = (moved: PointerEvent) => {
+      latest = clampPanel(startWidth + (startX - moved.clientX));
+      setPanelWidth(latest);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.classList.remove('resizing');
+      keep(PanelKey, String(latest));
+    };
+
+    document.body.classList.add('resizing');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const nudgePanel = (event: React.KeyboardEvent) => {
+    const step = event.key === 'ArrowLeft' ? 24 : event.key === 'ArrowRight' ? -24 : 0;
+
+    if (step !== 0) {
+      event.preventDefault();
+
+      const next = clampPanel(panelWidth + step);
+
+      setPanelWidth(next);
+      keep(PanelKey, String(next));
+    }
+  };
+
   const chosen = list?.devices.find((device) => device.id === chosenId);
+  const caps = chosen ? capabilities(chosen) : null;
   const running = chosen?.state === 'running';
 
   const refresh = useCallback(async () => {
@@ -106,11 +193,26 @@ function Devices() {
     return () => clearInterval(timer);
   }, [keepRefreshing, chosen?.id, running, screenshot]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (recordingSince === null) {
+      return;
+    }
+
+    const timer = setInterval(() => setNow(Date.now()), 500);
+
+    return () => clearInterval(timer);
+  }, [recordingSince]);
+
   const choose = (id: string) => {
     setChosenId(id);
-    remember(id);
+    keep(ChosenKey, id);
     setError(null);
     setKeepRefreshing(false);
+  };
+
+  const chooseTool = (id: ToolId) => {
+    setTool(id);
+    keep(ToolKey, id);
   };
 
   const boot = async (device: Device) => {
@@ -134,6 +236,70 @@ function Devices() {
     }
   };
 
+  const guard = async (work: () => Promise<void>) => {
+    try {
+      await work();
+    } catch (caught) {
+      setError(message(caught));
+    }
+  };
+
+  const download = () =>
+    guard(async () => {
+      if (chosen && png) {
+        setSaved((await window.orb.devices.download(chosen.id, png)).file);
+      }
+    });
+
+  const toggleRecording = () =>
+    guard(async () => {
+      if (!chosen) {
+        return;
+      }
+
+      if (recordingSince === null) {
+        await window.orb.devices.recordStart(chosen.id);
+        setRecordingSince(Date.now());
+        setNow(Date.now());
+      } else {
+        setRecordingSince(null);
+        setSaved((await window.orb.devices.recordStop(chosen.id)).file);
+      }
+    });
+
+  /** A click on the screenshot, scaled from the image as drawn to the device's pixels. */
+  const tapAt = (event: React.MouseEvent<HTMLImageElement>) =>
+    guard(async () => {
+      if (!chosen || !caps?.input) {
+        return;
+      }
+
+      const image = event.currentTarget;
+      const box = image.getBoundingClientRect();
+      const x = ((event.clientX - box.left) / box.width) * image.naturalWidth;
+      const y = ((event.clientY - box.top) / box.height) * image.naturalHeight;
+
+      await window.orb.devices.tap(chosen.id, x, y);
+      setTimeout(() => void screenshot(chosen, true), 600);
+    });
+
+  const press = (key: Key) =>
+    guard(async () => {
+      if (chosen) {
+        await window.orb.devices.key(chosen.id, key);
+        setTimeout(() => void screenshot(chosen, true), 600);
+      }
+    });
+
+  const sendText = () =>
+    guard(async () => {
+      if (chosen && text) {
+        await window.orb.devices.type(chosen.id, text);
+        setText('');
+        setTimeout(() => void screenshot(chosen, true), 600);
+      }
+    });
+
   const problems = (list?.machines ?? []).flatMap((machine) => {
     const name = common(`machines.${machine.id}`);
 
@@ -145,6 +311,7 @@ function Devices() {
   });
 
   const png = shot && chosen && shot.deviceId === chosen.id ? shot.png : null;
+  const Tool = Tools[tool];
 
   return (
     <div className="devices">
@@ -162,7 +329,7 @@ function Devices() {
             <path d="M21 3v6h-6" />
           </svg>
         </button>
-        {chosen && !running && chosen.state === 'shutdown' && (
+        {chosen && chosen.state === 'shutdown' && (
           <button onClick={() => void boot(chosen)} disabled={busy !== null}>
             {busy === 'boot' ? t('actions.booting') : t('actions.boot')}
           </button>
@@ -180,7 +347,8 @@ function Devices() {
           </>
         )}
       </div>
-      {(problems.length > 0 || chosen?.kind === 'physical' || error) && (
+
+      {(problems.length > 0 || chosen?.kind === 'physical' || error || saved) && (
         <div className="devices-notes">
           {chosen?.kind === 'physical' && <p className="warning">{t('physicalWarning')}</p>}
           {error && <p className="problem">{common('error', { error })}</p>}
@@ -189,21 +357,133 @@ function Devices() {
               {problem}
             </p>
           ))}
+          {saved && (
+            <p className="saved">
+              {t('saved.file', { name: saved.split(/[\\/]/).pop() ?? saved })}
+              <button className="link" onClick={() => void window.orb.devices.reveal(saved)}>
+                {t('saved.reveal')}
+              </button>
+              <button className="link muted" onClick={() => setSaved(null)}>
+                {t('saved.dismiss')}
+              </button>
+            </p>
+          )}
         </div>
       )}
-      <div className="screen-area">
-        {png && chosen ? (
-          <img className="screen" src={`data:image/png;base64,${png}`} alt={t('screen.alt', { name: chosen.name })} />
-        ) : (
-          <p className="muted">
-            {!chosen
-              ? t('screen.empty')
-              : chosen.state === 'shutdown'
-                ? t('screen.off', { name: chosen.name })
-                : running
-                  ? ''
-                  : t('screen.unavailable', { name: chosen.name, state: common(`state.${chosen.state}`).toLowerCase() })}
-          </p>
+
+      <div className="devices-body" style={{ gridTemplateColumns: chosen && caps ? `1fr ${panelWidth}px` : '1fr' }}>
+        <div className="screen-column">
+          <div className="screen-area">
+            {png && chosen ? (
+              <div className="screen-frame">
+                <img
+                  className={caps?.input ? 'screen tappable' : 'screen'}
+                  src={`data:image/png;base64,${png}`}
+                  alt={t('screen.alt', { name: chosen.name })}
+                  onClick={(event) => void tapAt(event)}
+                />
+                <div className="fabs">
+                  {caps?.record && (
+                    <button
+                      className={recordingSince === null ? 'fab' : 'fab recording'}
+                      onClick={() => void toggleRecording()}
+                      aria-label={recordingSince === null ? t('fab.record') : t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
+                      title={
+                        recordingSince === null
+                          ? chosen.platform === 'android'
+                            ? `${t('fab.record')}. ${t('fab.recordLimit', { minutes: AndroidRecordMinutes })}`
+                            : t('fab.record')
+                          : t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })
+                      }
+                    >
+                      {recordingSince === null ? (
+                        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                          <circle cx="12" cy="12" r="6" fill="currentColor" />
+                        </svg>
+                      ) : (
+                        <>
+                          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+                          </svg>
+                          <span className="fab-time">{elapsed(now - recordingSince)}</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                  <button className="fab" onClick={() => void download()} aria-label={t('fab.download')} title={t('fab.download')}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 4v11" />
+                      <path d="m7 10 5 5 5-5" />
+                      <path d="M5 20h14" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="muted">
+                {!chosen
+                  ? t('screen.empty')
+                  : chosen.state === 'shutdown'
+                    ? t('screen.off', { name: chosen.name })
+                    : running
+                      ? ''
+                      : t('screen.unavailable', { name: chosen.name, state: common(`state.${chosen.state}`).toLowerCase() })}
+              </p>
+            )}
+          </div>
+
+          {caps?.input && png && (
+            <div className="input-bar">
+              <span className="muted small hint">{t('input.hint')}</span>
+              {(['back', 'home', 'recents'] as const).map((key) => (
+                <button key={key} className="secondary" onClick={() => void press(key)}>
+                  {t(`input.${key}`)}
+                </button>
+              ))}
+              <input
+                className="field"
+                placeholder={t('input.typePlaceholder')}
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                onKeyDown={(event) => event.key === 'Enter' && void sendText()}
+              />
+              <button onClick={() => void sendText()} disabled={!text}>
+                {t('input.send')}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {chosen && caps && (
+          <aside className="tools">
+            <div
+              className="resize-handle"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t('panel.resize')}
+              aria-valuemin={PanelMin}
+              aria-valuemax={PanelMax}
+              aria-valuenow={panelWidth}
+              tabIndex={0}
+              onPointerDown={startResize}
+              onKeyDown={nudgePanel}
+              onDoubleClick={() => {
+                setPanelWidth(PanelDefault);
+                keep(PanelKey, String(PanelDefault));
+              }}
+              title={t('panel.resize')}
+            />
+            <nav className="tool-tabs" role="tablist">
+              {(Object.keys(Tools) as ToolId[]).map((id) => (
+                <button key={id} role="tab" aria-selected={id === tool} className={id === tool ? 'tool-tab active' : 'tool-tab'} onClick={() => chooseTool(id)}>
+                  {t(`tabs.${id}`)}
+                </button>
+              ))}
+            </nav>
+            <div className="tool-body">
+              <Tool key={chosen.id} device={chosen} caps={caps} />
+            </div>
+          </aside>
         )}
       </div>
     </div>

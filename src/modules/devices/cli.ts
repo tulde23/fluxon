@@ -1,17 +1,55 @@
 /**
- * `orb dev devices | boot <id> | shot <id> [file]`. Node-only, run with type stripping:
- * no enums, no parameter properties, no JSON imports (see src/cli.ts).
+ * The devices module's commands: the list, boot and screenshot, and every device tool.
+ * Node-only, run with type stripping: no enums, no parameter properties, no JSON
+ * imports (see src/cli.ts).
  */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 import type Common from '../../../locales/en-US/common.json';
 import type Devices from '../../../locales/en-US/devices.json';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
-import { bootById, listAll, screenshotById } from './service.ts';
+import type { Device } from '../../shared/types.ts';
+import { type AppAction, type Capabilities, capabilities } from './api.ts';
+import { appAction, appInfo, diagnostics, install, listBuilds } from './app.ts';
+import { startRecording, stopRecording } from './capture.ts';
+import { openLink, push } from './control.ts';
+import { setLocation, startRoute } from './location.ts';
+import { startLogs } from './logs.ts';
+import { bootById, listAll, resolveDevice, screenshotById } from './service.ts';
+import { link, parseCoordinate, pushPayload } from './validate.ts';
 
 const t = loadT<typeof Devices>('devices');
 const common = loadT<typeof Common>('common');
+
+/** A missing argument, which the CLI answers with its usage (exit code 2). */
+const Usage = Symbol('usage');
+
+async function device(id: string | undefined, need: keyof Capabilities): Promise<Device> {
+  if (!id) {
+    throw Usage;
+  }
+
+  const found = await resolveDevice(id);
+
+  if (!capabilities(found)[need]) {
+    throw new Error(`${found.name} cannot do that (${need})`);
+  }
+
+  return found;
+}
+
+const guarded = async (work: () => Promise<number>): Promise<number> => {
+  try {
+    return await work();
+  } catch (error) {
+    if (error === Usage) {
+      return 2;
+    }
+
+    throw error;
+  }
+};
 
 const list: CliCommand = {
   name: 'devices',
@@ -98,4 +136,226 @@ const shot: CliCommand = {
   },
 };
 
-export const devicesCli: readonly CliCommand[] = [list, boot, shot];
+const builds: CliCommand = {
+  name: 'builds',
+  usage: 'builds <id>',
+  run: ([id], json) =>
+    guarded(async () => {
+      const found = await listBuilds(await device(id, 'running'));
+
+      if (json) {
+        console.log(JSON.stringify(found, null, 2));
+      } else if (found.length === 0) {
+        console.log(t('cli.noBuilds'));
+      } else {
+        found.forEach((build) => console.log(t('cli.buildLine', { modified: build.modified.slice(0, 16), file: build.file })));
+      }
+
+      return 0;
+    }),
+};
+
+const installCommand: CliCommand = {
+  name: 'install',
+  usage: 'install <id>                     the newest build that fits',
+  run: ([id]) =>
+    guarded(async () => {
+      const target = await device(id, 'install');
+      const newest = (await listBuilds(target))[0];
+
+      if (!newest) {
+        console.log(t('cli.noBuilds'));
+
+        return 1;
+      }
+
+      console.log(t('cli.installing', { file: newest.file }));
+      await install(target, newest.id);
+      console.log(t('cli.done'));
+
+      return 0;
+    }),
+};
+
+const Actions: readonly AppAction[] = ['launch', 'stop', 'clear', 'uninstall', 'crash'];
+
+const appCommand: CliCommand = {
+  name: 'app',
+  usage: 'app <id> <launch|stop|clear|uninstall|crash|info>',
+  run: ([id, action], json) =>
+    guarded(async () => {
+      if (action === 'info') {
+        const info = await appInfo(await device(id, 'info'));
+
+        if (json) {
+          console.log(JSON.stringify(info));
+        } else {
+          console.log(info ? t('cli.appLine', { version: info.version ?? '?', build: info.build ?? '?' }) : t('cli.notInstalled'));
+        }
+
+        return 0;
+      }
+
+      const chosen = Actions.find((candidate) => candidate === action);
+
+      if (!chosen) {
+        throw Usage;
+      }
+
+      await appAction(await device(id, chosen === 'stop' ? 'launch' : chosen), chosen);
+      console.log(t('cli.done'));
+
+      return 0;
+    }),
+};
+
+const exits: CliCommand = {
+  name: 'exits',
+  usage: 'exits <id>                       why Orbit last died',
+  run: ([id], json) =>
+    guarded(async () => {
+      const found = await diagnostics(await device(id, 'running'));
+
+      if (json) {
+        console.log(JSON.stringify(found, null, 2));
+
+        return 0;
+      }
+
+      for (const exit of found.exits ?? []) {
+        const detail = [exit.subreason, exit.rss && `rss ${exit.rss}`, exit.description].filter(Boolean);
+
+        console.log(t('cli.exitLine', { timestamp: exit.timestamp, reason: exit.reason, detail: detail.map((part) => `  ${part}`).join('') }));
+      }
+
+      if (found.exits?.length === 0) {
+        console.log(t('cli.noExits'));
+      }
+
+      found.crashes?.forEach((name) => console.log(t('cli.crashLine', { name })));
+
+      if (found.crashes?.length === 0) {
+        console.log(t('cli.noCrashes'));
+      }
+
+      return 0;
+    }),
+};
+
+const linkCommand: CliCommand = {
+  name: 'link',
+  usage: 'link <id> <url> [--orbit]',
+  run: ([id, url, force]) =>
+    guarded(async () => {
+      if (!url) {
+        throw Usage;
+      }
+
+      await openLink(await device(id, 'links'), link(url), force === '--orbit');
+      console.log(t('cli.done'));
+
+      return 0;
+    }),
+};
+
+const geo: CliCommand = {
+  name: 'geo',
+  usage: 'geo <id> <lat,lon> [<lat,lon> <m/s>]  a fix, or a route',
+  run: ([id, from, to, speed]) =>
+    guarded(async () => {
+      const start = parseCoordinate(from ?? '');
+      const end = to ? parseCoordinate(to) : undefined;
+
+      if (!start || (to && !end)) {
+        console.error(t('cli.badCoordinate'));
+
+        return 2;
+      }
+
+      const target = await device(id, 'location');
+
+      if (!end) {
+        await setLocation(target, start);
+      } else {
+        await new Promise<void>((resolve, reject) => {
+          startRoute(target, start, end, Number(speed ?? 1.4), (progress) => progress.done && resolve()).catch(reject);
+        });
+      }
+
+      console.log(t('cli.done'));
+
+      return 0;
+    }),
+};
+
+const pushCommand: CliCommand = {
+  name: 'push',
+  usage: 'push <id> <payload.json>',
+  run: ([id, file]) =>
+    guarded(async () => {
+      if (!file) {
+        throw Usage;
+      }
+
+      await push(await device(id, 'push'), pushPayload(readFileSync(file, 'utf8')));
+      console.log(t('cli.done'));
+
+      return 0;
+    }),
+};
+
+const logs: CliCommand = {
+  name: 'logs',
+  usage: 'logs <id>',
+  run: ([id]) =>
+    guarded(async () => {
+      const target = await device(id, 'logs');
+
+      console.error(t('cli.streaming'));
+
+      return new Promise<number>((resolve, reject) => {
+        startLogs(target, {
+          lines: (_from, lines) => lines.forEach((line) => console.log(line)),
+          end: (_from, error) => {
+            if (error) {
+              console.error(common('error', { error }));
+            }
+
+            resolve(error ? 1 : 0);
+          },
+        }).catch(reject);
+      });
+    }),
+};
+
+const record: CliCommand = {
+  name: 'record',
+  usage: 'record <id> [folder]',
+  run: ([id, folder]) =>
+    guarded(async () => {
+      const target = await device(id, 'record');
+
+      await startRecording(target);
+      console.error(t('cli.recording'));
+      await new Promise((resolve) => process.stdin.once('data', resolve));
+      process.stdin.pause();
+      console.log(t('cli.saved', { file: await stopRecording(folder ?? process.cwd(), target) }));
+
+      return 0;
+    }),
+};
+
+export const devicesCli: readonly CliCommand[] = [
+  list,
+  boot,
+  shot,
+  builds,
+  installCommand,
+  appCommand,
+  exits,
+  linkCommand,
+  geo,
+  pushCommand,
+  logs,
+  record,
+];

@@ -20,12 +20,181 @@
     "booted": "Booted: {{address}}",
     "booting": "Booting {{id}}. This can take a few minutes.",
     "saved": "Saved {{file}}",
-    "empty": "  No devices."
+    "empty": "  No devices.",
+    "done": "Done.",
+    "noBuilds": "No build fits this device.",
+    "buildLine": "  {{modified}}  {{file}}",
+    "installing": "Installing {{file}}…",
+    "appLine": "Orbit {{version}} ({{build}})",
+    "notInstalled": "Orbit is not installed.",
+    "exitLine": "  {{timestamp}}  {{reason}}{{detail}}",
+    "noExits": "No recorded exits.",
+    "crashLine": "  {{name}}",
+    "noCrashes": "No crash reports.",
+    "badCoordinate": "Expected lat,lon, such as 35.2271,-80.8431.",
+    "recording": "Recording. Press Enter to stop.",
+    "streaming": "Streaming Orbit's log. Ctrl+C to stop."
   },
   "screen": {
     "empty": "Choose a device to see its screen.",
     "off": "{{name}} is off. Boot it to see its screen.",
     "unavailable": "{{name}} is {{state}}, so its screen cannot be read.",
     "alt": "Screen of {{name}}"
+  },
+  "fab": {
+    "download": "Download this screenshot",
+    "record": "Record the screen",
+    "stopRecording": "Stop recording ({{elapsed}})",
+    "recordLimit": "Android stops a recording at {{minutes}} minutes."
+  },
+  "saved": {
+    "file": "Saved {{name}}",
+    "reveal": "Show in folder",
+    "dismiss": "Dismiss"
+  },
+  "input": {
+    "hint": "Click the screen to tap it.",
+    "back": "Back",
+    "home": "Home",
+    "recents": "Recents",
+    "typePlaceholder": "Type into the device…",
+    "send": "Send"
+  },
+  "tabs": {
+    "app": "App",
+    "logs": "Logs",
+    "location": "Location",
+    "links": "Links",
+    "conditions": "Conditions",
+    "push": "Push",
+    "diagnostics": "Diagnostics"
+  },
+  "reasons": {
+    "notRunning": "Boot the device first.",
+    "androidOnly": "Android only.",
+    "simulatorOnly": "iOS simulators only.",
+    "virtualOnly": "Emulators and simulators only: a real device's position comes from its own GPS.",
+    "localOnly": "Only for devices on this PC, where the Android builds are."
+  },
+  "app": {
+    "installed": "Orbit {{version}} ({{build}})",
+    "notInstalled": "Orbit is not installed.",
+    "checking": "Checking…",
+    "build": "Build",
+    "noBuilds": "No build fits this device. orb build or orb ios build makes one.",
+    "install": "Install",
+    "installing": "Installing…",
+    "launch": "Launch",
+    "stop": "Stop",
+    "clear": "Clear data",
+    "uninstall": "Uninstall",
+    "crash": "Simulate a memory kill",
+    "crashHint": "am crash: what Android does before it restarts the location service in a fresh process.",
+    "confirmPhysical": "{{name}} is a real device. Install over the Orbit that is on it?",
+    "confirmClear": "Clear Orbit's data on {{name}}? It signs Orbit out and forgets the installation id.",
+    "confirmUninstall": "Uninstall Orbit from {{name}}?",
+    "done": "Done: {{action}}."
+  },
+  "logs": {
+    "start": "Start",
+    "stop": "Stop",
+    "clear": "Clear",
+    "follow": "Follow",
+    "filter": "Filter lines…",
+    "empty": "Start the stream to see Orbit's log.",
+    "ended": "The stream ended.",
+    "count": "{{shown}} of {{total}} lines"
+  },
+  "location": {
+    "at": "Position",
+    "atHint": "lat,lon, as pasted from a map.",
+    "set": "Set",
+    "to": "Move to",
+    "speed": "Speed",
+    "speeds": {
+      "walk": "Walking",
+      "cycle": "Cycling",
+      "drive": "Driving",
+      "highway": "Highway"
+    },
+    "start": "Start route",
+    "stop": "Stop",
+    "moving": "Moving: step {{step}} of {{steps}}",
+    "movingSimulator": "Moving. The simulator steps itself, about {{minutes}} min.",
+    "arrived": "Arrived.",
+    "invalid": "Not a coordinate. Use lat,lon, such as 35.2271,-80.8431."
+  },
+  "links": {
+    "code": "Invite code",
+    "invite": "Open the invite",
+    "custom": "Any link",
+    "customPlaceholder": "orbit://… or https://…",
+    "open": "Open",
+    "forceOrbit": "Open in Orbit directly",
+    "forceOrbitHint": "Unticked, Android chooses, which is how to check that the app-link claim verified: a verified claim opens Orbit, an unverified one the browser.",
+    "opened": "Opened {{url}}"
+  },
+  "conditions": {
+    "airplane": "Airplane mode",
+    "on": "On",
+    "off": "Off",
+    "battery": "Battery level",
+    "batteryCosmetic": "The simulator's status bar only; the app reads nothing from it.",
+    "set": "Set",
+    "reset": "Reset",
+    "dark": "Appearance",
+    "darkOn": "Dark",
+    "darkOff": "Light",
+    "doze": "Doze",
+    "dozeHint": "Forces deep idle, the state that starves background location. Unplugs the battery while on.",
+    "dozeOn": "Enter",
+    "dozeOff": "Exit",
+    "applied": "Applied."
+  },
+  "push": {
+    "intro": "Delivered to the simulator directly, not through APNs: it shows how Orbit presents a notification and where tapping it goes.",
+    "presets": "Presets",
+    "payload": "Payload",
+    "send": "Send",
+    "sent": "Sent.",
+    "samples": {
+      "sos": {
+        "label": "SOS",
+        "title": "SOS from Dana",
+        "body": "Dana needs help. Tap to see where."
+      },
+      "checkIn": {
+        "label": "Check-in",
+        "title": "Miles checked in",
+        "body": "Miles is fine."
+      },
+      "arrive": {
+        "label": "Arrival",
+        "title": "Priya arrived at School",
+        "body": "Just now"
+      },
+      "leave": {
+        "label": "Left",
+        "title": "Theo left Home",
+        "body": "Just now"
+      },
+      "battery": {
+        "label": "Low battery",
+        "title": "Rafi's phone is low",
+        "body": "12% battery"
+      }
+    },
+    "sampleNote": "The event ids are made up, so a tap opens a screen that finds nothing."
+  },
+  "diagnostics": {
+    "refresh": "Refresh",
+    "exitsTitle": "Why Orbit last ended",
+    "noExits": "No recorded exits.",
+    "crashesTitle": "Crash reports on the Mac",
+    "noCrashes": "No crash reports.",
+    "memory": "rss {{rss}}"
+  },
+  "panel": {
+    "resize": "Drag to resize. Double-click to reset."
   }
 }

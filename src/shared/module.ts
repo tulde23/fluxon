@@ -23,12 +23,24 @@ export const GroupIds = ['devices', 'setup'] as const;
 
 export type GroupId = (typeof GroupIds)[number];
 
-/** How a bridge reaches the main process. Only the preload holds a real one. */
-export type Invoke = (channel: string, ...args: unknown[]) => Promise<unknown>;
+/**
+ * How a bridge reaches the main process. Only the preload holds a real one.
+ *
+ * `on` is for what main sends unasked (log lines, route progress), and like `invoke`
+ * it is only ever called by a module's bridge with one of that module's own channels:
+ * the window receives named subscriptions, never this.
+ */
+export interface Transport {
+  invoke(channel: string, ...args: unknown[]): Promise<unknown>;
+  on(channel: string, listener: (payload: unknown) => void): () => void;
+}
+
+/** Sends an event to the window, on a channel from the module's `api.ts`. */
+export type Emit = (channel: string, payload: unknown) => void;
 
 export interface MainModule {
   /** Registers this module's IPC handlers, each on a channel from its `api.ts`. */
-  register(ipc: Pick<IpcMain, 'handle'>): void;
+  register(ipc: Pick<IpcMain, 'handle'>, emit: Emit): void;
 }
 
 export interface CliCommand {

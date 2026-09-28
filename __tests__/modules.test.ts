@@ -1,18 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { DevicesChannels } from '../src/modules/devices/api.ts';
+import { DevicesChannels, DevicesEvents } from '../src/modules/devices/api.ts';
 import { DoctorChannels } from '../src/modules/doctor/api.ts';
 import { createApi } from '../src/preload/bridges.ts';
-import { type ModuleId, ModuleIds } from '../src/shared/module.ts';
+import { type ModuleId, ModuleIds, type Transport } from '../src/shared/module.ts';
 
-const Channels: Record<ModuleId, Record<string, string>> = {
-  devices: DevicesChannels,
-  doctor: DoctorChannels,
+const Channels: Record<ModuleId, readonly string[]> = {
+  devices: [...Object.values(DevicesChannels), ...Object.values(DevicesEvents)],
+  doctor: Object.values(DoctorChannels),
 };
 
+const quiet: Transport = { invoke: async () => undefined, on: () => () => undefined };
+
 describe('modules', () => {
-  it('namespace every channel by module, so two can never collide', () => {
-    const all = ModuleIds.flatMap((id) => Object.values(Channels[id]).map((channel) => ({ id, channel })));
+  it('namespace every channel and event by module, so two can never collide', () => {
+    const all = ModuleIds.flatMap((id) => Channels[id].map((channel) => ({ id, channel })));
 
     for (const { id, channel } of all) {
       expect(channel.startsWith(`${id}:`)).toBe(true);
@@ -22,18 +24,43 @@ describe('modules', () => {
   });
 
   it('expose one bridge per module and nothing else', () => {
-    expect(Object.keys(createApi(async () => undefined)).sort()).toEqual([...ModuleIds].sort());
+    expect(Object.keys(createApi(quiet)).sort()).toEqual([...ModuleIds].sort());
   });
 
   it('send each call on its own channel', async () => {
     const sent: unknown[][] = [];
-    const api = createApi(async (...args) => {
-      sent.push(args);
+    const api = createApi({
+      ...quiet,
+      invoke: async (...args: unknown[]) => {
+        sent.push(args);
+      },
     });
 
     await api.devices.boot('local:avd:Pixel_10_Pro');
+    await api.devices.link('local:serial:emulator-5554', 'orbit://join/ABC123', false);
     await api.doctor.run();
 
-    expect(sent).toEqual([['devices:boot', 'local:avd:Pixel_10_Pro'], ['doctor:run']]);
+    expect(sent).toEqual([
+      ['devices:boot', 'local:avd:Pixel_10_Pro'],
+      ['devices:link', 'local:serial:emulator-5554', 'orbit://join/ABC123', false],
+      ['doctor:run'],
+    ]);
+  });
+
+  it('subscribe only on the module event it names', () => {
+    const subscribed: string[] = [];
+    const api = createApi({
+      ...quiet,
+      on: (channel) => {
+        subscribed.push(channel);
+
+        return () => undefined;
+      },
+    });
+
+    api.devices.onLogLines(() => undefined);
+    api.devices.onRoute(() => undefined);
+
+    expect(subscribed).toEqual(['devices:log-lines', 'devices:route']);
   });
 });

@@ -27,6 +27,8 @@ export type DeviceKind = 'emulator' | 'simulator' | 'physical';
 
 export type DevicePlatform = 'android' | 'ios';
 
+export type FormFactor = 'phone' | 'watch';
+
 export type DeviceState = 'running' | 'shutdown' | 'booting' | 'offline' | 'unauthorized';
 
 export interface Device {
@@ -51,6 +53,13 @@ export interface Device {
 
   /** "iOS 26.5", "API 36": from the runtime, when known. */
   readonly os?: string;
+
+  /**
+   * Which build it takes and which bundle it runs: a watch gets the watch app. From the
+   * simulator's runtime, or for Android from the product or AVD name (`sdk_gwear`,
+   * `Wear_…`), which is what the emulator images call themselves.
+   */
+  readonly formFactor: FormFactor;
 }
 
 export interface DeviceList {

@@ -316,3 +316,86 @@ h2 {
   background: var(--danger);
   color: white;
 }
+
+button.secondary {
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+
+button.danger {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+
+button.link {
+  background: transparent;
+  color: var(--primary);
+  padding: 0 6px;
+}
+
+button.link.muted {
+  color: var(--muted);
+}
+
+.field {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.field:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+select {
+  min-width: 0;
+  padding: 6px 8px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.mono {
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+}
+
+.small {
+  font-size: 12px;
+}
+
+.ok {
+  color: var(--ok);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.row.wrap {
+  flex-wrap: wrap;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  white-space: nowrap;
+}

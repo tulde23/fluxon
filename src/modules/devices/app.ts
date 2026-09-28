@@ -1,0 +1,185 @@
+/**
+ * Orbit itself on a device: which builds exist, installing one, starting and stopping
+ * it, what version is on there, and why it last died.
+ */
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { adbShell, runAdb } from '../../engine/android.ts';
+import { runOn, runShellOnMac, shellQuote, text } from '../../engine/exec.ts';
+import { type InstalledApp, parseExitInfo, parsePackageInfo } from '../../engine/parse.ts';
+import { repoRoot } from '../../engine/repo.ts';
+import type { Device } from '../../shared/types.ts';
+import { type AppAction, type Build, Bundles, type Diagnostics, type DevicesConfig } from './api.ts';
+
+const iosBundle = (device: Device) => (device.formFactor === 'watch' ? Bundles.iosWatch : Bundles.iosPhone);
+
+const fail = (what: string, result: { code: number; stdout: Buffer; stderr: string }) => {
+  if (result.code !== 0) {
+    throw new Error(result.stderr.trim() || text(result).trim() || `${what} failed`);
+  }
+};
+
+/** Android builds on this PC: what `orb build` publishes into dist/, then Gradle's outputs. */
+function androidBuilds(): Build[] {
+  const root = repoRoot();
+  const dist = join(root, 'dist');
+  const found = existsSync(dist)
+    ? readdirSync(dist)
+        .filter((name) => /^orbit-(phone|watch)-.*\.apk$/.test(name))
+        .map((name) => join(dist, name))
+    : [];
+
+  const gradle = [
+    join(root, 'client', 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk'),
+    join(root, 'client', 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'),
+    join(root, 'watch', 'wear', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'),
+    join(root, 'watch', 'wear', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk'),
+  ].filter((file) => existsSync(file));
+
+  return [...found, ...gradle].map((file) => ({
+    id: file,
+    machine: 'local',
+    platform: 'android',
+    formFactor: /orbit-watch|[\\/]watch[\\/]wear[\\/]/.test(file) ? 'watch' : 'phone',
+    file: file.slice(root.length + 1),
+    modified: statSync(file).mtime.toISOString(),
+  }));
+}
+
+/**
+ * Simulator builds on the Mac: Xcode's DerivedData and `orb ios build`'s own output,
+ * but never `Index.noindex`, which holds the indexer's copies and not a runnable app.
+ */
+async function simulatorBuilds(): Promise<Build[]> {
+  const result = await runShellOnMac(
+    'find ~/Library/Developer/Xcode/DerivedData ~/development/orbit/client/ios/build -maxdepth 6 '
+      + String.raw`\( -name Orbit.app -o -name OrbitWatch.app \) -path '*simulator*' -not -path '*Index.noindex*' `
+      + String.raw`-exec stat -f '%m %N' {} + 2>/dev/null`,
+    { timeoutMs: 30_000 },
+  );
+
+  return text(result)
+    .split('\n')
+    .map((line) => /^(\d+) (.+)$/.exec(line.trim()))
+    .filter((match): match is RegExpExecArray => match !== null)
+    .map((match) => {
+      const path = match[2] as string;
+
+      return {
+        id: path,
+        machine: 'mac' as const,
+        platform: 'ios' as const,
+        formFactor: path.endsWith('OrbitWatch.app') ? ('watch' as const) : ('phone' as const),
+        file: path.replace(/^.*\/(DerivedData|client\/ios\/build)\//, '$1/'),
+        modified: new Date(Number(match[1]) * 1000).toISOString(),
+      };
+    });
+}
+
+/** Builds that fit a device, newest first. */
+export async function listBuilds(device: Device): Promise<Build[]> {
+  const all = device.platform === 'android' ? androidBuilds() : await simulatorBuilds();
+
+  return all
+    .filter((build) => build.formFactor === device.formFactor)
+    .sort((a, b) => b.modified.localeCompare(a.modified));
+}
+
+/** Installs a build, which must be one `listBuilds` offers for this device right now. */
+export async function install(device: Device, buildId: string): Promise<void> {
+  const build = (await listBuilds(device)).find((candidate) => candidate.id === buildId);
+
+  if (!build) {
+    throw new Error('That build is not one offered for this device');
+  }
+
+  const result =
+    device.platform === 'android'
+      ? await runAdb(device.machine, device.address ?? '', ['install', '-r', build.id], { timeoutMs: 240_000 })
+      : await runOn('mac', 'xcrun', ['simctl', 'install', device.address ?? '', build.id], { timeoutMs: 240_000 });
+
+  fail('Install', result);
+}
+
+export async function appAction(device: Device, action: AppAction): Promise<void> {
+  const serial = device.address ?? '';
+  const pkg = shellQuote(Bundles.android);
+
+  if (device.platform === 'android') {
+    const result =
+      action === 'uninstall'
+        ? await runAdb(device.machine, serial, ['uninstall', Bundles.android], { timeoutMs: 60_000 })
+        : await adbShell(
+            device.machine,
+            serial,
+            {
+              launch: `monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`,
+              stop: `am force-stop ${pkg}`,
+              clear: `pm clear ${pkg}`,
+
+              // What Android does to a process it restarts: the way to reproduce the
+              // sticky restart of CLAUDE.md's "Except after a memory kill".
+              crash: `am crash ${pkg}`,
+            }[action],
+          );
+
+    fail(action, result);
+
+    return;
+  }
+
+  const verb = { launch: 'launch', stop: 'terminate', uninstall: 'uninstall' }[action as 'launch' | 'stop' | 'uninstall'];
+
+  if (!verb) {
+    throw new Error(`${action} is Android only`);
+  }
+
+  fail(action, await runOn('mac', 'xcrun', ['simctl', verb, serial, iosBundle(device)], { timeoutMs: 60_000 }));
+}
+
+export async function appInfo(device: Device): Promise<InstalledApp | null> {
+  if (device.platform === 'android') {
+    const result = await adbShell(device.machine, device.address ?? '', `dumpsys package ${shellQuote(Bundles.android)}`);
+
+    return parsePackageInfo(text(result)) ?? null;
+  }
+
+  const container = `$(xcrun simctl get_app_container ${shellQuote(device.address ?? '')} ${shellQuote(iosBundle(device))} 2>/dev/null)`;
+  const result = await runShellOnMac(
+    `P=${container} && [ -n "$P" ] && /usr/bin/plutil -extract CFBundleShortVersionString raw "$P/Info.plist" `
+      + `&& /usr/bin/plutil -extract CFBundleVersion raw "$P/Info.plist"`,
+  );
+  const [version, build] = text(result).trim().split('\n');
+
+  return result.code === 0 && version ? { version, build } : null;
+}
+
+export async function diagnostics(device: Device): Promise<Diagnostics> {
+  if (device.platform === 'android') {
+    const result = await adbShell(device.machine, device.address ?? '', `dumpsys activity exit-info ${shellQuote(Bundles.android)}`);
+
+    return { exits: parseExitInfo(text(result)) };
+  }
+
+  // Simulator crashes land in the Mac's own reports, named after the process.
+  const result = await runShellOnMac(
+    "cd ~/Library/Logs/DiagnosticReports 2>/dev/null && ls -t | grep -E '^Orbit(Watch)?[-_.]' | head -20",
+  );
+
+  return { crashes: text(result).split('\n').filter(Boolean) };
+}
+
+/**
+ * Where invite links point: `ORBIT_WEB_URL` in `client/.env.local` if set, else the
+ * production default in `client/app.config.ts`, read rather than restated so the two
+ * cannot drift.
+ */
+export function readConfig(): DevicesConfig {
+  const root = repoRoot();
+  const env = join(root, 'client', '.env.local');
+  const fromEnv = existsSync(env) ? /^ORBIT_WEB_URL=(.+)$/m.exec(readFileSync(env, 'utf8'))?.[1]?.trim() : undefined;
+  const fromConfig = /PRODUCTION_WEB = '([^']+)'/.exec(readFileSync(join(root, 'client', 'app.config.ts'), 'utf8'))?.[1];
+
+  return { webUrl: fromEnv || fromConfig };
+}

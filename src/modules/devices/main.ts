@@ -1,11 +1,33 @@
 /**
- * The devices module in the main process. Each handler takes at most a device id,
- * which `parseDeviceId` validates before anything runs: the window can name a device,
- * never a command.
+ * The devices module in the main process.
+ *
+ * Every handler does the same three things before anything runs: validates each
+ * argument (validate.ts), resolves the device from its id, and checks the device can
+ * do what is asked (`capabilities`). The window disables what a device cannot do, but
+ * that is a courtesy; this is the rule.
  */
+import { join } from 'node:path';
+
+import { app, shell } from 'electron';
+
 import type { MainModule } from '../../shared/module.ts';
-import { DevicesChannels } from './api.ts';
-import { bootById, listAll, screenshotById } from './service.ts';
+import type { Device } from '../../shared/types.ts';
+import {
+  type AppAction,
+  type Capabilities,
+  capabilities,
+  type Condition,
+  DevicesChannels as C,
+  DevicesEvents,
+  type Key,
+} from './api.ts';
+import { appAction, appInfo, diagnostics, install, listBuilds, readConfig } from './app.ts';
+import { downloadScreenshot, startRecording, stopRecording, wasSaved } from './capture.ts';
+import { key, openLink, push, setCondition, tap, type } from './control.ts';
+import { startRoute, setLocation, stopRoute } from './location.ts';
+import { startLogs, stopLogs } from './logs.ts';
+import { bootById, listAll, resolveDevice, screenshotById } from './service.ts';
+import { coordinate, integerIn, link, point, pushPayload, typedText } from './validate.ts';
 
 function deviceId(value: unknown): string {
   if (typeof value !== 'string' || value.length > 200) {
@@ -15,12 +37,140 @@ function deviceId(value: unknown): string {
   return value;
 }
 
+/** Resolves the device and refuses unless it can do `need`. */
+async function able(id: unknown, need: keyof Capabilities): Promise<Device> {
+  const device = await resolveDevice(deviceId(id));
+
+  if (!capabilities(device)[need]) {
+    throw new Error(`${device.name} cannot do that (${need})`);
+  }
+
+  return device;
+}
+
+function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T {
+  if (typeof value !== 'string' || !(allowed as readonly string[]).includes(value)) {
+    throw new Error(`Expected one of ${allowed.join(', ')}`);
+  }
+
+  return value as T;
+}
+
+function condition(value: unknown): Condition {
+  const raw = (value ?? {}) as Record<string, unknown>;
+  const kind = oneOf(raw['kind'], ['airplane', 'battery', 'batteryReset', 'dark', 'doze'] as const);
+
+  switch (kind) {
+    case 'battery':
+      return { kind, level: integerIn(raw['level'], 0, 100) };
+    case 'batteryReset':
+      return { kind };
+    default:
+      if (typeof raw['on'] !== 'boolean') {
+        throw new Error('Expected on or off');
+      }
+
+      return { kind, on: raw['on'] };
+  }
+}
+
+const coords = (value: unknown) => {
+  const raw = (value ?? {}) as Record<string, unknown>;
+
+  return coordinate(raw['latitude'], raw['longitude']);
+};
+
+/** Where downloads and recordings go: the user's Downloads, in a folder of its own. */
+const outputDir = () => join(app.getPath('downloads'), 'orb-insights');
+
 export const devicesMain: MainModule = {
-  register(ipc) {
-    ipc.handle(DevicesChannels.list, () => listAll());
-    ipc.handle(DevicesChannels.boot, (_event, id: unknown) => bootById(deviceId(id)));
-    ipc.handle(DevicesChannels.screenshot, async (_event, id: unknown) =>
-      (await screenshotById(deviceId(id))).toString('base64'),
+  register(ipc, emit) {
+    ipc.handle(C.list, () => listAll());
+    ipc.handle(C.boot, (_event, id: unknown) => bootById(deviceId(id)));
+    ipc.handle(C.screenshot, async (_event, id: unknown) => (await screenshotById(deviceId(id))).toString('base64'));
+    ipc.handle(C.config, () => readConfig());
+
+    ipc.handle(C.builds, async (_event, id: unknown) => listBuilds(await resolveDevice(deviceId(id))));
+    ipc.handle(C.install, async (_event, id: unknown, buildId: unknown) => {
+      if (typeof buildId !== 'string') {
+        throw new Error('Expected a build');
+      }
+
+      await install(await able(id, 'install'), buildId);
+    });
+    ipc.handle(C.app, async (_event, id: unknown, action: unknown) => {
+      const chosen = oneOf<AppAction>(action, ['launch', 'stop', 'clear', 'uninstall', 'crash']);
+
+      // Stopping is allowed wherever launching is; neither has a capability of its own.
+      await appAction(await able(id, chosen === 'stop' ? 'launch' : chosen), chosen);
+    });
+    ipc.handle(C.appInfo, async (_event, id: unknown) => appInfo(await able(id, 'info')));
+    ipc.handle(C.diagnostics, async (_event, id: unknown) => {
+      const device = await resolveDevice(deviceId(id));
+
+      return diagnostics(await able(id, device.platform === 'android' ? 'exits' : 'crashReports'));
+    });
+
+    ipc.handle(C.logsStart, async (_event, id: unknown) =>
+      startLogs(await able(id, 'logs'), {
+        lines: (from, lines) => emit(DevicesEvents.logLines, { deviceId: from, lines }),
+        end: (from, error) => emit(DevicesEvents.logEnd, { deviceId: from, error }),
+      }),
     );
+    ipc.handle(C.logsStop, () => stopLogs());
+
+    ipc.handle(C.location, async (_event, id: unknown, at: unknown) => setLocation(await able(id, 'location'), coords(at)));
+    ipc.handle(C.routeStart, async (_event, id: unknown, from: unknown, to: unknown, speed: unknown) => {
+      const metresPerSecond = Number(speed);
+
+      if (!Number.isFinite(metresPerSecond) || metresPerSecond <= 0 || metresPerSecond > 100) {
+        throw new Error('Expected a speed in metres a second');
+      }
+
+      await startRoute(await able(id, 'location'), coords(from), coords(to), metresPerSecond, (progress) =>
+        emit(DevicesEvents.route, progress),
+      );
+    });
+    ipc.handle(C.routeStop, async (_event, id: unknown) => stopRoute(await able(id, 'location')));
+
+    ipc.handle(C.link, async (_event, id: unknown, url: unknown, forceOrbit: unknown) =>
+      openLink(await able(id, 'links'), link(url), forceOrbit === true),
+    );
+    ipc.handle(C.condition, async (_event, id: unknown, value: unknown) => {
+      const chosen = condition(value);
+      const need = chosen.kind === 'batteryReset' ? 'battery' : chosen.kind;
+
+      await setCondition(await able(id, need), chosen);
+    });
+
+    ipc.handle(C.download, async (_event, id: unknown, png: unknown) => {
+      if (typeof png !== 'string') {
+        throw new Error('Expected a screenshot');
+      }
+
+      return { file: downloadScreenshot(outputDir(), await resolveDevice(deviceId(id)), png) };
+    });
+    ipc.handle(C.recordStart, async (_event, id: unknown) => startRecording(await able(id, 'record')));
+    ipc.handle(C.recordStop, async (_event, id: unknown) => ({
+      file: await stopRecording(outputDir(), await resolveDevice(deviceId(id))),
+    }));
+    ipc.handle(C.reveal, (_event, file: unknown) => {
+      if (typeof file !== 'string' || !wasSaved(file)) {
+        throw new Error('Not a file orb-insights saved');
+      }
+
+      shell.showItemInFolder(file);
+    });
+
+    ipc.handle(C.tap, async (_event, id: unknown, x: unknown, y: unknown) => {
+      const at = point(x, y);
+
+      await tap(await able(id, 'input'), at.x, at.y);
+    });
+    ipc.handle(C.type, async (_event, id: unknown, value: unknown) => type(await able(id, 'input'), typedText(value)));
+    ipc.handle(C.key, async (_event, id: unknown, name: unknown) =>
+      key(await able(id, 'input'), oneOf<Key>(name, ['back', 'home', 'recents', 'enter', 'delete'])),
+    );
+    ipc.handle(C.push, async (_event, id: unknown, payload: unknown) => push(await able(id, 'push'), pushPayload(payload)));
   },
 };

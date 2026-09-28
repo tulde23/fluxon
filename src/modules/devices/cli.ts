@@ -26,21 +26,23 @@ const list: CliCommand = {
     }
 
     for (const machine of result.machines) {
-      console.log(t('cli.machineHeading', { machine: common(`machines.${machine.id}`) }));
+      const name = common(`machines.${machine.id}`);
+
+      console.log(t('cli.machineHeading', { machine: name }));
 
       if (!machine.reachable) {
-        console.log(t('cli.machineLine', { text: t('machine.unreachable', { error: machine.error ?? '' }) }));
+        console.log(t('cli.machineLine', { text: t('machine.unreachable', { machine: name, error: machine.error ?? '' }) }));
         continue;
       }
 
       if (machine.error) {
-        console.log(t('cli.machineLine', { text: t('machine.adbError', { error: machine.error }) }));
+        console.log(t('cli.machineLine', { text: t('machine.adbError', { machine: name, error: machine.error }) }));
       }
 
       const devices = result.devices.filter((device) => device.machine === machine.id);
 
       if (devices.length === 0) {
-        console.log(t('cli.machineLine', { text: t('machine.empty') }));
+        console.log(t('cli.empty'));
       }
 
       for (const device of devices) {

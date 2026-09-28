@@ -1,23 +1,17 @@
 {
   "title": "Devices",
   "machine": {
-    "unreachable": "Could not reach it: {{error}}",
-    "adbError": "adb did not answer: {{error}}",
-    "empty": "No devices."
+    "unreachable": "{{machine}}: could not reach it. {{error}}",
+    "adbError": "{{machine}}: adb did not answer. {{error}}"
   },
   "physicalWarning": "A real device. Anything installed on it replaces what is there.",
   "actions": {
-    "refresh": "Refresh",
+    "refresh": "Refresh the list",
     "boot": "Boot",
     "booting": "Booting…",
     "screenshot": "Screenshot",
-    "keepRefreshing": "Keep refreshing",
-    "loading": "Looking…"
-  },
-  "screenshot": {
-    "empty": "Pick a running device and take a screenshot.",
-    "of": "{{name}} on {{machine}}",
-    "alt": "Screen of {{name}}"
+    "capturing": "Capturing…",
+    "keepRefreshing": "Keep refreshing"
   },
   "cli": {
     "machineHeading": "{{machine}}",
@@ -25,6 +19,13 @@
     "deviceLine": "  {{kind}}  {{state}}  {{name}}  {{id}}",
     "booted": "Booted: {{address}}",
     "booting": "Booting {{id}}. This can take a few minutes.",
-    "saved": "Saved {{file}}"
+    "saved": "Saved {{file}}",
+    "empty": "  No devices."
+  },
+  "screen": {
+    "empty": "Choose a device to see its screen.",
+    "off": "{{name}} is off. Boot it to see its screen.",
+    "unavailable": "{{name}} is {{state}}, so its screen cannot be read.",
+    "alt": "Screen of {{name}}"
   }
 }

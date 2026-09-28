@@ -15,5 +15,9 @@
     "offline": "Offline",
     "unauthorized": "Unauthorized"
   },
-  "error": "Failed: {{error}}"
+  "error": "Failed: {{error}}",
+  "picker": {
+    "placeholder": "Choose a device",
+    "none": "No device matches."
+  }
 }

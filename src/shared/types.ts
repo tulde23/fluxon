@@ -1,6 +1,7 @@
 /**
- * The shapes that cross from the engine to the window. Data only: no text meant for a
- * person, which the window looks up in its locale file (see src/shared/i18n.ts).
+ * The vocabulary every module shares: machines and devices, as the engine reports them.
+ * Data only, no text meant for a person (see src/shared/i18n.ts). A type that belongs
+ * to one module lives in that module's api.ts.
  */
 
 /** Where a device is: this PC, or the MacBook reached over SSH. */
@@ -55,37 +56,4 @@ export interface Device {
 export interface DeviceList {
   readonly machines: readonly MachineStatus[];
   readonly devices: readonly Device[];
-}
-
-export type CheckStatus = 'ok' | 'missing' | 'warn';
-
-/**
- * One doctor line. `id` selects the wording in the window's locale file; `value` is a
- * fact to show beside it (a version, a count, a path), never a sentence.
- */
-export interface Check {
-  readonly machine: MachineId;
-  readonly id: CheckId;
-  readonly status: CheckStatus;
-  readonly value?: string;
-}
-
-export type CheckId =
-  | 'adb'
-  | 'emulator'
-  | 'avds'
-  | 'ssh'
-  | 'xcode'
-  | 'simulators'
-  | 'macAdb'
-  | 'macRepo';
-
-/** What the preload bridge offers the window, and nothing more. */
-export interface OrbInsightsApi {
-  listDevices(): Promise<DeviceList>;
-  boot(deviceId: string): Promise<{ address: string }>;
-
-  /** A PNG, base64-encoded so it can cross the bridge as a string. */
-  screenshot(deviceId: string): Promise<string>;
-  doctor(): Promise<readonly Check[]>;
 }

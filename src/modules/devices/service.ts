@@ -5,10 +5,10 @@
  * before anything is run: `local:serial:emulator-5554`, `local:avd:Pixel_10_Pro`,
  * `mac:serial:…`, `mac:avd:…`, `mac:sim:<udid>`.
  */
-import type { Device, DeviceList, MachineId, MachineStatus } from '../shared/types.ts';
-import { androidScreenshot, bootAvd, listAndroid, listAvds, type RunningAndroid } from './android.ts';
-import { bootSimulator, listSimulators, simulatorScreenshot } from './ios.ts';
-import { isSafeName, isUdid } from './parse.ts';
+import type { Device, DeviceList, MachineId, MachineStatus } from '../../shared/types.ts';
+import { androidScreenshot, bootAvd, listAndroid, listAvds, type RunningAndroid } from '../../engine/android.ts';
+import { bootSimulator, listSimulators, simulatorScreenshot } from '../../engine/ios.ts';
+import { isSafeName, isUdid } from '../../engine/parse.ts';
 
 export type DeviceRef =
   | { readonly machine: MachineId; readonly type: 'serial'; readonly value: string }

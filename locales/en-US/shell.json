@@ -1,0 +1,10 @@
+{
+  "brand": "orb-insights",
+  "nav": "Modules",
+  "collapse": "Collapse the sidebar",
+  "expand": "Expand the sidebar",
+  "groups": {
+    "devices": "Devices",
+    "setup": "Setup"
+  }
+}

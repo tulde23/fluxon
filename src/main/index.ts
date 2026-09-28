@@ -1,17 +1,17 @@
 /**
- * The Electron main process: one window, and four IPC handlers onto the engine.
+ * The Electron main process: one window, and each module's IPC handlers.
  *
  * The window runs sandboxed with context isolation and no Node. Everything it can do
- * is the four calls the preload exposes, and each one takes at most a device id,
- * which the engine parses and validates before anything runs. The window can ask for
- * a screenshot of a device; it cannot name a command.
+ * is what the modules' bridges expose (src/preload/bridges.ts), and every handler
+ * validates what it is given before anything runs: the window can name a device, it
+ * cannot name a command.
  */
 import { join } from 'node:path';
 
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
 
-import { bootById, listAll, screenshotById } from '../engine/devices.ts';
-import { runDoctor } from '../engine/doctor.ts';
+import { ModuleIds } from '../shared/module.ts';
+import { MainModules } from './modules.ts';
 
 /**
  * The app's own icon, read from where `npm run icons` writes it, never copied here.
@@ -21,23 +21,6 @@ import { runDoctor } from '../engine/doctor.ts';
  * out/main is four levels below the root, in both `dev` and a build.
  */
 const Icon = join(__dirname, '..', '..', '..', '..', 'client', 'assets', 'icon.png');
-
-function deviceId(value: unknown): string {
-  if (typeof value !== 'string' || value.length > 200) {
-    throw new Error('Expected a device id');
-  }
-
-  return value;
-}
-
-function registerHandlers(): void {
-  ipcMain.handle('devices:list', () => listAll());
-  ipcMain.handle('devices:boot', (_event, id: unknown) => bootById(deviceId(id)));
-  ipcMain.handle('devices:screenshot', async (_event, id: unknown) =>
-    (await screenshotById(deviceId(id))).toString('base64'),
-  );
-  ipcMain.handle('doctor:run', () => runDoctor());
-}
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -86,7 +69,10 @@ void app.whenReady().then(() => {
     app.setAppUserModelId('app.stayorbit.orb-insights');
   }
 
-  registerHandlers();
+  for (const id of ModuleIds) {
+    MainModules[id].register(ipcMain);
+  }
+
   createWindow();
 
   app.on('activate', () => {

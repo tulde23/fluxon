@@ -1,18 +1,9 @@
-/**
- * The whole of what the window can reach: four calls, as `window.orb`.
- *
- * Deliberately not a generic `invoke(channel, …)`. A bridge that forwards any channel
- * is a bridge to every handler anybody adds later.
- */
+/** Exposes the modules' bridges as `window.orb`, and nothing else. See bridges.ts. */
 import { contextBridge, ipcRenderer } from 'electron';
 
-import type { OrbInsightsApi } from '../shared/types.ts';
+import { createApi } from './bridges.ts';
 
-const api: OrbInsightsApi = {
-  listDevices: () => ipcRenderer.invoke('devices:list'),
-  boot: (deviceId) => ipcRenderer.invoke('devices:boot', deviceId),
-  screenshot: (deviceId) => ipcRenderer.invoke('devices:screenshot', deviceId),
-  doctor: () => ipcRenderer.invoke('doctor:run'),
-};
-
-contextBridge.exposeInMainWorld('orb', api);
+contextBridge.exposeInMainWorld(
+  'orb',
+  createApi((channel, ...args) => ipcRenderer.invoke(channel, ...args)),
+);

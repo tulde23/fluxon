@@ -1,0 +1,50 @@
+{
+  "title": "Doctor",
+  "intro": "What each machine has, and what it is missing.",
+  "run": "Run checks",
+  "running": "Checking…",
+  "status": {
+    "ok": "OK",
+    "missing": "Missing",
+    "warn": "Check"
+  },
+  "checks": {
+    "adb": {
+      "label": "adb",
+      "hint": "Install the Android SDK platform-tools, or set ANDROID_HOME to the SDK."
+    },
+    "emulator": {
+      "label": "Android emulator",
+      "hint": "Install the Android Emulator from Android Studio's SDK Manager."
+    },
+    "avds": {
+      "label": "Android virtual devices",
+      "hint": "None yet. Create one in Android Studio's Device Manager."
+    },
+    "ssh": {
+      "label": "SSH to the MacBook",
+      "hint": "ssh has to reach the Mac without a password prompt: the host alias \"mac\" in ~/.ssh/config, or ORB_INSIGHTS_MAC_HOST."
+    },
+    "xcode": {
+      "label": "Xcode",
+      "hint": "Install Xcode 26 on the Mac. Expo SDK 57 needs it."
+    },
+    "simulators": {
+      "label": "iOS simulators",
+      "hint": "Add a simulator runtime in Xcode, under Settings, then Components."
+    },
+    "macAdb": {
+      "label": "Android SDK on the Mac",
+      "hint": "Not installed. Only needed to run Android emulators on the Mac."
+    },
+    "macRepo": {
+      "label": "Orbit repository on the Mac",
+      "hint": "Clone the repository to that path. orb sync and orb ios expect it there."
+    }
+  },
+  "cli": {
+    "machineHeading": "{{machine}}",
+    "checkLine": "  {{status}}  {{label}}{{value}}",
+    "hintLine": "        {{hint}}"
+  }
+}

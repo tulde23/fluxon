@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseDeviceId } from '../src/engine/devices.ts';
+import { parseDeviceId } from '../src/modules/devices/service.ts';
 
 describe('parseDeviceId', () => {
   it('reads each form', () => {

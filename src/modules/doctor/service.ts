@@ -5,11 +5,12 @@
  * asked once ssh has failed: a row of "missing" under an unreachable machine would
  * say the tools are absent when the truth is that nobody could look.
  */
-import type { Check, MachineId } from '../shared/types.ts';
-import { adbVersion, listAvds } from './android.ts';
-import { run, runOn, runShellOnMac, text } from './exec.ts';
-import { listSimulators } from './ios.ts';
-import { localEmulator } from './sdk.ts';
+import type { MachineId } from '../../shared/types.ts';
+import { adbVersion, listAvds } from '../../engine/android.ts';
+import { run, runOn, runShellOnMac, text } from '../../engine/exec.ts';
+import { listSimulators } from '../../engine/ios.ts';
+import { localEmulator } from '../../engine/sdk.ts';
+import type { Check } from './api.ts';
 
 /** Where the repository is on the Mac (CLAUDE.md, "Reaching the machines"). */
 export const MacRepoPath = '~/development/orbit';

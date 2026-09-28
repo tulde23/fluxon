@@ -1,0 +1,19 @@
+{
+  "machines": {
+    "local": "This PC",
+    "mac": "MacBook"
+  },
+  "kind": {
+    "emulator": "Emulator",
+    "simulator": "Simulator",
+    "physical": "Physical"
+  },
+  "state": {
+    "running": "Running",
+    "shutdown": "Off",
+    "booting": "Booting",
+    "offline": "Offline",
+    "unauthorized": "Unauthorized"
+  },
+  "error": "Failed: {{error}}"
+}

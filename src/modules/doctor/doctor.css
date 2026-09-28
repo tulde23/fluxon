@@ -1,0 +1,24 @@
+.doctor {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 20px;
+  max-width: 880px;
+}
+
+.check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.check .hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+}

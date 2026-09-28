@@ -1,142 +1,55 @@
 /**
- * The engine without the window: `orb dev devices | doctor | boot <id> | shot <id>`.
+ * orb-insights without the window: every module's commands, as `orb dev <command>`.
  *
  * Run by Node directly (`--experimental-strip-types`), so nothing here or below it
  * may use TypeScript that needs compiling rather than erasing: no enums, no parameter
- * properties, no JSON imports (the locale is read from disk instead). `--json` prints
- * the engine's own data, which is what a script or an agent wants rather than columns.
+ * properties, no JSON imports (text is read from disk by `loadT`). `--json` prints the
+ * engine's own data, which is what a script or an agent wants rather than columns.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import type Cli from '../locales/en-US/cli.json';
+import type Common from '../locales/en-US/common.json';
+import { devicesCli } from './modules/devices/cli.ts';
+import { doctorCli } from './modules/doctor/cli.ts';
+import { type CliCommand, type ModuleId, ModuleIds } from './shared/module.ts';
+import { loadT } from './shared/nodeText.ts';
 
-import type App from '../locales/en-US/app.json';
-import { bootById, listAll, screenshotById } from './engine/devices.ts';
-import { runDoctor } from './engine/doctor.ts';
-import { createT } from './shared/i18n.ts';
+/** Keyed by module, so a module added to `ModuleIds` and not here fails to typecheck. */
+const Commands: Record<ModuleId, readonly CliCommand[]> = {
+  devices: devicesCli,
+  doctor: doctorCli,
+};
 
-const t = createT(
-  JSON.parse(readFileSync(join(import.meta.dirname, '..', 'locales', 'en-US', 'app.json'), 'utf8')) as typeof App,
-);
+const t = loadT<typeof Cli>('cli');
+const common = loadT<typeof Common>('common');
 
-async function main(argv: string[]): Promise<number> {
-  const json = argv.includes('--json');
-  const [command, target, out] = argv.filter((arg) => arg !== '--json');
+function usage(): number {
+  console.error(t('usage'));
 
-  switch (command) {
-    case 'devices': {
-      const list = await listAll();
-
-      if (json) {
-        console.log(JSON.stringify(list, null, 2));
-
-        return 0;
-      }
-
-      for (const machine of list.machines) {
-        console.log(t('cli.machineHeading', { machine: t(`machines.${machine.id}`) }));
-
-        if (!machine.reachable) {
-          console.log(`  ${t('machine.unreachable', { error: machine.error ?? '' })}`);
-          continue;
-        }
-
-        if (machine.error) {
-          console.log(`  ${t('machine.adbError', { error: machine.error })}`);
-        }
-
-        const devices = list.devices.filter((device) => device.machine === machine.id);
-
-        if (devices.length === 0) {
-          console.log(`  ${t('machine.empty')}`);
-        }
-
-        for (const device of devices) {
-          console.log(
-            t('cli.deviceLine', {
-              kind: t(`kind.${device.kind}`).toUpperCase().padEnd(9),
-              state: t(`state.${device.state}`).padEnd(12),
-              name: device.os ? `${device.name} (${device.os})` : device.name,
-              id: device.id,
-            }),
-          );
-        }
-      }
-
-      return 0;
-    }
-
-    case 'doctor': {
-      const checks = await runDoctor();
-
-      if (json) {
-        console.log(JSON.stringify(checks, null, 2));
-
-        return 0;
-      }
-
-      let heading = '';
-
-      for (const check of checks) {
-        if (check.machine !== heading) {
-          heading = check.machine;
-          console.log(t('cli.machineHeading', { machine: t(`machines.${check.machine}`) }));
-        }
-
-        console.log(
-          t('cli.checkLine', {
-            status: t(`doctor.status.${check.status}`).padEnd(7),
-            label: t(`doctor.checks.${check.id}.label`),
-            value: check.value ? `  ${check.value}` : '',
-          }),
-        );
-
-        if (check.status !== 'ok') {
-          console.log(t('cli.hintLine', { hint: t(`doctor.checks.${check.id}.hint`) }));
-        }
-      }
-
-      return checks.some((check) => check.status === 'missing') ? 1 : 0;
-    }
-
-    case 'boot': {
-      if (!target) {
-        break;
-      }
-
-      if (!json) {
-        console.log(t('cli.booting', { id: target }));
-      }
-
-      const result = await bootById(target);
-
-      console.log(json ? JSON.stringify(result) : t('cli.booted', { address: result.address }));
-
-      return 0;
-    }
-
-    case 'shot': {
-      if (!target) {
-        break;
-      }
-
-      const file = out ?? `screenshot-${Date.now()}.png`;
-
-      writeFileSync(file, await screenshotById(target));
-      console.log(json ? JSON.stringify({ file }) : t('cli.saved', { file }));
-
-      return 0;
-    }
+  for (const command of ModuleIds.flatMap((id) => Commands[id])) {
+    console.error(t('commandLine', { usage: command.usage }));
   }
 
-  console.error(t('cli.usage'));
-
   return 2;
+}
+
+async function main(argv: readonly string[]): Promise<number> {
+  const json = argv.includes('--json');
+  const [name, ...args] = argv.filter((arg) => arg !== '--json');
+  const command = ModuleIds.flatMap((id) => Commands[id]).find((candidate) => candidate.name === name);
+
+  if (!command) {
+    return usage();
+  }
+
+  const code = await command.run(args, json);
+
+  return code === 2 ? usage() : code;
 }
 
 main(process.argv.slice(2)).then(
   (code) => process.exit(code),
   (error: unknown) => {
-    console.error(t('error', { error: error instanceof Error ? error.message : String(error) }));
+    console.error(common('error', { error: error instanceof Error ? error.message : String(error) }));
     process.exit(1);
   },
 );

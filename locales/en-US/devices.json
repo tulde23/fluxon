@@ -1,0 +1,30 @@
+{
+  "title": "Devices",
+  "machine": {
+    "unreachable": "Could not reach it: {{error}}",
+    "adbError": "adb did not answer: {{error}}",
+    "empty": "No devices."
+  },
+  "physicalWarning": "A real device. Anything installed on it replaces what is there.",
+  "actions": {
+    "refresh": "Refresh",
+    "boot": "Boot",
+    "booting": "Booting…",
+    "screenshot": "Screenshot",
+    "keepRefreshing": "Keep refreshing",
+    "loading": "Looking…"
+  },
+  "screenshot": {
+    "empty": "Pick a running device and take a screenshot.",
+    "of": "{{name}} on {{machine}}",
+    "alt": "Screen of {{name}}"
+  },
+  "cli": {
+    "machineHeading": "{{machine}}",
+    "machineLine": "  {{text}}",
+    "deviceLine": "  {{kind}}  {{state}}  {{name}}  {{id}}",
+    "booted": "Booted: {{address}}",
+    "booting": "Booting {{id}}. This can take a few minutes.",
+    "saved": "Saved {{file}}"
+  }
+}

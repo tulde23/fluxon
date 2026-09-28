@@ -170,11 +170,15 @@ const builds: CliCommand = {
 
 const installCommand: CliCommand = {
   name: 'install',
-  usage: 'install <id>                     the newest build that fits',
+  usage: 'install <id>                     the newest standalone build that fits',
   run: ([id]) =>
     guarded(async () => {
       const target = await device(id, 'install');
-      const newest = (await listBuilds(target))[0];
+      const found = await listBuilds(target);
+
+      // A build that needs Metro is for a dev session with a server running; picked
+      // unasked it installs something that opens to a red screen. Standalone first.
+      const newest = found.find((build) => !build.needsMetro) ?? found[0];
 
       if (!newest) {
         console.log(t('cli.noBuilds'));

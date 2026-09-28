@@ -46,6 +46,13 @@ export interface Recipe {
 
   /** Signing on the Mac: the keychain is unlocked in the same ssh session first. */
   readonly needsKeychain?: boolean;
+
+  /**
+   * Runs detached on the Mac under `script`, into this log, and is followed by tailing
+   * it: the job outlives orb-insights, a closed lid or a dropped network, and the log
+   * stays where CLAUDE.md says a release is read from.
+   */
+  readonly log?: string;
   readonly options: readonly OptionId[];
 }
 
@@ -70,7 +77,13 @@ export const Recipes: Record<RecipeId, Recipe> = {
   iosSimulatorRelease: { machine: 'mac', group: 'ios', options: [] },
   iosWatch: { machine: 'mac', group: 'ios', options: ['link'] },
   // `pushBuildNumber` is a step after the upload (service.ts), never an orb flag.
-  iosRelease: { machine: 'mac', group: 'ios', needsKeychain: true, options: ['noUpload', 'uploadOnly', 'pushBuildNumber'] },
+  iosRelease: {
+    machine: 'mac',
+    group: 'ios',
+    needsKeychain: true,
+    log: '/tmp/ios.log',
+    options: ['noUpload', 'uploadOnly', 'pushBuildNumber'],
+  },
 };
 
 /** Where the repository is on the Mac (CLAUDE.md, "Reaching the machines"). */
@@ -162,8 +175,13 @@ export function isProblem(line: string): boolean {
   );
 }
 
-/** orb colours its output; the window shows plain text. */
-export const stripAnsi = (line: string) => line.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+/**
+ * orb colours its output; the window shows plain text. A log written by `script` also
+ * carries the pty's carriage returns, and starts with the `^D` and backspaces it echoes
+ * for the closed stdin.
+ */
+export const stripAnsi = (line: string) =>
+  line.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\r/g, '').replace(/^(?:\x04|\^D)\x08*/, '');
 
 /**
  * The tag after `latest`: the prerelease number up by one (`v1.0.0-alpha.27` to

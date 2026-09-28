@@ -278,12 +278,64 @@ const PidFile = '/tmp/orb-insights-build.pid';
  * with `kill -- -pid` takes xcodebuild and everything under it.
  */
 export function macScript(args: string[], keychain: boolean): string {
-  const unlock = keychain
-    ? 'IFS= read -r ORB_PW; printf "%s\\n" "$ORB_PW" | security unlock-keychain ~/Library/Keychains/login.keychain-db >/dev/null 2>&1 '
-      + '|| { echo "orb-insights: the keychain would not unlock." >&2; exit 97; }; unset ORB_PW; '
-    : '';
+  return `${MacPath} cd ${MacRepo} || exit 1; echo $$ > ${PidFile}; ${keychain ? Unlock : ''}exec orb ${args.map(shellQuote).join(' ')}`;
+}
 
-  return `${MacPath} cd ${MacRepo} || exit 1; echo $$ > ${PidFile}; ${unlock}exec orb ${args.map(shellQuote).join(' ')}`;
+/** Reads the first line of stdin as the password and unlocks the login keychain with it. */
+const Unlock =
+  'IFS= read -r ORB_PW; printf "%s\\n" "$ORB_PW" | security unlock-keychain ~/Library/Keychains/login.keychain-db >/dev/null 2>&1 '
+  + '|| { echo "orb-insights: the keychain would not unlock." >&2; exit 97; }; unset ORB_PW; ';
+
+/** Printed by the follower as its last line, carrying the detached job's exit code. */
+export const ExitMarker = 'ORB_INSIGHTS_EXIT=';
+
+/** A detached job's files beside its log: `/tmp/ios.log`, `/tmp/ios.exit`, `/tmp/ios.run.sh`. */
+export const detachedFiles = (log: string) => {
+  const base = log.replace(/\.log$/, '');
+
+  return { exit: `${base}.exit`, runner: `${base}.run.sh` };
+};
+
+/**
+ * What a detached job runs under `script`: the orb command, then its exit code into a
+ * file, since nothing waits on the process to collect it.
+ */
+export function detachedRunner(args: string[], log: string): string {
+  return ['#!/bin/sh', MacPath, `cd ${MacRepo} || exit 1`, `orb ${args.map(shellQuote).join(' ')}`, `echo $? > ${detachedFiles(log).exit}`, ''].join('\n');
+}
+
+/**
+ * Starts a detached job and returns at once. Stdin carries, in order, the password (only
+ * when signing, one line, read straight into `security` as in `macScript`) and the
+ * runner, which `cat` writes to a file, so no argument is quoted three shells deep and
+ * the password never reaches a file.
+ *
+ * The unlock happens in this ssh session and the job is started from it, so the job is
+ * in the security session the keychain was unlocked for, and codesign can sign. `set -m`
+ * under /bin/sh gives the job its own process group, which is what Cancel ends; zsh
+ * refuses job control without a terminal. `nohup` keeps it running after this session
+ * closes, which is the point.
+ */
+export function detachedLaunch(log: string, keychain: boolean): string {
+  const { exit, runner } = detachedFiles(log);
+
+  return `${MacPath} ${keychain ? Unlock : ''}cat > ${runner} && rm -f ${exit} && : > ${log} && `
+    + `/bin/sh -c 'set -m; nohup script -q ${log} /bin/sh ${runner} </dev/null >/dev/null 2>&1 & echo $! > ${PidFile}'`;
+}
+
+/**
+ * Follows a detached job's log from the first line until it writes its exit code, then
+ * prints the code after `ExitMarker`. If the job disappears without one (killed, or the
+ * Mac rebooted), it is recorded as a failure rather than followed forever.
+ */
+export function detachedFollow(log: string): string {
+  const { exit } = detachedFiles(log);
+
+  return `${MacPath} exec /bin/sh -c 'tail -n +1 -f ${log} & T=$!; `
+    + `while [ ! -f ${exit} ]; do sleep 2; kill -0 $(cat ${PidFile}) 2>/dev/null || { sleep 1; [ -f ${exit} ] || echo 1 > ${exit}; }; done; `
+    // The blank echo ends a last log line cut off mid-write, which would otherwise have
+    // the marker glued to its end.
+    + `sleep 1; kill $T; echo; echo "${ExitMarker}$(cat ${exit})"'`;
 }
 
 export function startJob(recipe: RecipeId, options: RecipeOptions, password: string | undefined, sink: JobSink): Job {
@@ -315,28 +367,6 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
     jobs.delete(old.job.id);
   }
 
-  const child =
-    spec.machine === 'local'
-      ? // Node from PATH, not process.execPath: in the window that is Electron itself.
-        spawn('node', [join(repoRoot(), 'tools', 'orbit-cli', 'orb.mjs'), ...args], {
-          cwd: repoRoot(),
-          windowsHide: true,
-          detached: process.platform !== 'win32',
-          env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
-          stdio: ['ignore', 'pipe', 'pipe'],
-        })
-      : spawn('ssh', [...SshOptions, macHost(), macScript(args, spec.needsKeychain === true)], {
-          windowsHide: true,
-          stdio: ['pipe', 'pipe', 'pipe'],
-        });
-
-  if (child.stdin) {
-    child.stdin.on('error', () => undefined);
-    child.stdin.end(spec.needsKeychain && password ? `${password}\n` : '');
-  }
-
-  entry.child = child;
-
   let batch: string[] = [];
   const push = (line: string) => {
     const clean = stripAnsi(line);
@@ -355,9 +385,6 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
       batch = [];
     }
   }, BatchMs);
-
-  onLines(child.stdout!, push);
-  onLines(child.stderr!, push);
 
   const finish = async (exit: number | null) => {
     let code = exit;
@@ -396,12 +423,78 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
     sink.job(entry.job);
   };
 
-  child.on('error', (error) => {
-    push(error.message);
-    void finish(-1);
-  });
-  child.on('close', (code) => void finish(code));
+  /** Streams a process into the job, finishing with the code it reports. */
+  const attach = (child: ChildProcess) => {
+    let reported: number | undefined;
+
+    entry.child = child;
+    onLines(child.stdout!, (line) => {
+      const at = line.indexOf(ExitMarker);
+
+      if (at === -1) {
+        push(line);
+
+        return;
+      }
+
+      if (at > 0) {
+        push(line.slice(0, at));
+      }
+
+      reported = Number(line.slice(at + ExitMarker.length).trim());
+    });
+    onLines(child.stderr!, push);
+    child.on('error', (error) => {
+      push(error.message);
+      void finish(-1);
+    });
+    child.on('close', (code) => void finish(reported ?? code));
+  };
+
   sink.job(job);
+
+  if (spec.machine === 'mac' && spec.log) {
+    const log = spec.log;
+    const input = `${spec.needsKeychain && password ? `${password}\n` : ''}${detachedRunner(args, log)}`;
+
+    void run('ssh', [...SshOptions, macHost(), detachedLaunch(log, spec.needsKeychain === true)], { input, timeoutMs: 60_000 }).then(
+      (launched) => {
+        if (launched.code !== 0) {
+          `${text(launched)}\n${launched.stderr}`.split('\n').filter((line) => line.trim()).forEach(push);
+          void finish(launched.code);
+
+          return;
+        }
+
+        push(`orb-insights: running on the Mac under script; the whole log is ${log} there, and it keeps going if this window closes.`);
+        attach(spawn('ssh', [...SshOptions, macHost(), detachedFollow(log)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }));
+      },
+    );
+
+    return job;
+  }
+
+  const child =
+    spec.machine === 'local'
+      ? // Node from PATH, not process.execPath: in the window that is Electron itself.
+        spawn('node', [join(repoRoot(), 'tools', 'orbit-cli', 'orb.mjs'), ...args], {
+          cwd: repoRoot(),
+          windowsHide: true,
+          detached: process.platform !== 'win32',
+          env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        })
+      : spawn('ssh', [...SshOptions, macHost(), macScript(args, spec.needsKeychain === true)], {
+          windowsHide: true,
+          stdio: ['pipe', 'pipe', 'pipe'],
+        });
+
+  if (child.stdin) {
+    child.stdin.on('error', () => undefined);
+    child.stdin.end(spec.needsKeychain && password ? `${password}\n` : '');
+  }
+
+  attach(child);
 
   return job;
 }
@@ -417,8 +510,13 @@ export async function cancelJob(jobId: string): Promise<void> {
 
   if (entry.job.machine === 'mac') {
     // The ssh client's death does not reach a remote process that is not writing, so
-    // the group is ended on the Mac, then the client.
-    await runShellOnMac(`P=$(cat ${PidFile} 2>/dev/null) && kill -TERM -- -$P 2>/dev/null; rm -f ${PidFile}`);
+    // the job is ended on the Mac, then the client. By tree, children first, not by
+    // process group: a detached job runs under `script`, which starts its command in a
+    // new session on its own pty, and killing the recorded group left xcodebuild
+    // running (seen 2026-09-28).
+    await runShellOnMac(
+      `k() { for c in $(pgrep -P "$1"); do k "$c"; done; kill -TERM "$1" 2>/dev/null; }; P=$(cat ${PidFile} 2>/dev/null) && k "$P"; rm -f ${PidFile}`,
+    );
     entry.child.kill();
 
     return;

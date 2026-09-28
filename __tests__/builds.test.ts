@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { isProblem, isTag, nextTag, orbArgs, RecipeIds, Recipes, stripAnsi } from '../src/modules/builds/recipes.ts';
-import { macScript, pruneRelease } from '../src/modules/builds/service.ts';
+import { detachedFiles, detachedFollow, detachedLaunch, detachedRunner, macScript, pruneRelease } from '../src/modules/builds/service.ts';
 
 describe('recipes', () => {
   it('are each an existing orb command', () => {
@@ -144,5 +144,41 @@ describe('pushing the build number to master', () => {
     expect(script).not.toContain('--force-with-lease');
     expect(script).not.toMatch(/'push'[^)]*'(?:--force|-f)'/);
     expect(script).toContain('uploaded <= onMaster');
+  });
+});
+
+describe('the TestFlight job, detached under script', () => {
+  it('is the only recipe that runs detached, into /tmp/ios.log', () => {
+    expect(RecipeIds.filter((id) => Recipes[id].log)).toEqual(['iosRelease']);
+    expect(Recipes.iosRelease.log).toBe('/tmp/ios.log');
+    expect(detachedFiles('/tmp/ios.log')).toEqual({ exit: '/tmp/ios.exit', runner: '/tmp/ios.run.sh' });
+  });
+
+  it('unlocks from stdin in the launching session, then starts script in its own group', () => {
+    const launch = detachedLaunch('/tmp/ios.log', true);
+
+    expect(launch.indexOf('read -r ORB_PW')).toBeLessThan(launch.indexOf('nohup script -q /tmp/ios.log'));
+    expect(launch).toContain('set -m');
+    expect(launch).not.toMatch(/unlock-keychain -p/);
+  });
+
+  it('writes a runner that holds the command and its exit code, never the password', () => {
+    const runner = detachedRunner(['ios', 'release', '--no-upload'], '/tmp/ios.log');
+
+    expect(runner).toContain("orb 'ios' 'release' '--no-upload'");
+    expect(runner).toContain('echo $? > /tmp/ios.exit');
+    expect(runner).not.toMatch(/ORB_PW|security/);
+  });
+
+  it('follows the log from its first line and ends the last line before the exit marker', () => {
+    const follow = detachedFollow('/tmp/ios.log');
+
+    expect(follow).toContain('tail -n +1 -f /tmp/ios.log');
+    expect(follow).toContain('echo; echo "ORB_INSIGHTS_EXIT=');
+  });
+
+  it("cleans what script writes: the ^D it echoes and the pty's carriage returns", () => {
+    expect(stripAnsi('^D\b\bline one\r')).toBe('line one');
+    expect(stripAnsi('\u0004\b\bline one')).toBe('line one');
   });
 });

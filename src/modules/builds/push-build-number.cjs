@@ -5,15 +5,24 @@
  * Sent to `node -` over ssh by service.ts, from the repository on the Mac, so it works
  * whatever the Mac has checked out and needs nothing installed there but Node and git.
  *
- * WHY A WORKTREE ON ORIGIN/MASTER, NOT A PUSH OF THE BRANCH
- *   `orb ios release` commits the bump on whatever branch the Mac is on, which is often
- *   a feature branch: that is how `feat/watch-ask-wake` came to hold build 35 while
- *   master still said 31, and TestFlight then refused the next build made from master.
- *   Pushing that branch to master would carry every other commit on it. So master gets
- *   one commit, made on top of the latest origin/master, changing one line.
+ * TWO WAYS TO GET THE NUMBER THERE
+ *   On master, with nothing ahead of origin/master but the bump the release committed,
+ *   that commit is pushed as it is: a fast-forward, so the Mac and GitHub hold the same
+ *   commit.
+ *
+ *   Anywhere else (a feature branch, or a master with other work on it) master gets one
+ *   new commit, made on top of the latest origin/master in a temporary worktree,
+ *   changing one line. Pushing the branch would carry everything else on it: that is
+ *   how `feat/watch-ask-wake` came to hold build 35 while master said 31.
  *
  *   Never a force push. If master moved in the seconds between fetch and push, git
  *   refuses and this says so; the upload itself has already succeeded either way.
+ *
+ * AND THEN THE MAC'S OWN MASTER
+ *   A Mac on master that ends up holding its own bump beside master's has two commits
+ *   with one change, and its next `git pull` stops at "divergent branches" (seen
+ *   2026-09-28). Wherever the two hold the same files, the Mac's master is moved onto
+ *   origin's with `reset --keep`, which refuses rather than touch a change of its own.
  */
 'use strict';
 
@@ -23,41 +32,96 @@ const os = require('node:os');
 const path = require('node:path');
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const succeeds = (...args) => {
+  try {
+    git(...args);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+const reason = (error) => (error.stderr || error.message || String(error)).trim();
 const buildNumber = (text) => Number(JSON.parse(text).expo.ios.buildNumber);
 
+const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
 const uploaded = buildNumber(fs.readFileSync(path.join('client', 'app.json'), 'utf8'));
 
-git('fetch', '--quiet', 'origin', 'master');
-
-const onMaster = buildNumber(git('show', 'origin/master:client/app.json'));
-
-if (!Number.isInteger(uploaded) || uploaded <= onMaster) {
-  console.log(`master already has build ${onMaster}; nothing to push.`);
-  process.exit(0);
-}
-
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orb-build-number-'));
-
-git('worktree', 'add', '--quiet', '--detach', dir, 'origin/master');
-
-try {
-  const file = path.join(dir, 'client', 'app.json');
-  const text = fs.readFileSync(file, 'utf8');
-
-  // A textual edit of the one value, so master's formatting is kept exactly.
-  const next = text.replace(/("buildNumber"\s*:\s*")\d+(")/, `$1${uploaded}$2`);
-
-  if (next === text) {
-    throw new Error("could not find expo.ios.buildNumber in master's client/app.json");
+function reconcileMaster() {
+  if (branch !== 'master') {
+    return;
   }
 
-  fs.writeFileSync(file, next);
-  git('-C', dir, 'commit', '--quiet', '-am', `Bump the iOS build number to ${uploaded}`);
-  git('-C', dir, 'push', '--quiet', 'origin', 'HEAD:master');
-  console.log(`pushed build ${uploaded} to master (was ${onMaster}).`);
+  git('fetch', '--quiet', 'origin', 'master');
+
+  if (git('rev-parse', 'HEAD') === git('rev-parse', 'origin/master')) {
+    return;
+  }
+
+  // What the Mac's master has that origin's does not, measured from where they split:
+  // if that is only the build number, and origin holds that number or a later one,
+  // nothing of the Mac's is lost by taking origin's master, whatever else moved there.
+  const base = git('merge-base', 'HEAD', 'origin/master');
+  const own = git('diff', '--name-only', base, 'HEAD');
+  const onMasterNow = buildNumber(git('show', 'origin/master:client/app.json'));
+
+  if ((own === '' || own === 'client/app.json') && onMasterNow >= uploaded) {
+    git('reset', '--quiet', '--keep', 'origin/master');
+    console.log("moved the Mac's master onto origin/master, so its next pull does not diverge.");
+  } else {
+    console.log("the Mac's master has work of its own beyond the build number; left as it is.");
+  }
+}
+
+function pushOwnCommit() {
+  git('push', '--quiet', 'origin', 'HEAD:master');
+  console.log(`pushed build ${uploaded} to master, as the commit the release made.`);
+}
+
+function pushOneLine(onMaster) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orb-build-number-'));
+
+  git('worktree', 'add', '--quiet', '--detach', dir, 'origin/master');
+
+  try {
+    const file = path.join(dir, 'client', 'app.json');
+    const text = fs.readFileSync(file, 'utf8');
+
+    // A textual edit of the one value, so master's formatting is kept exactly.
+    const next = text.replace(/("buildNumber"\s*:\s*")\d+(")/, `$1${uploaded}$2`);
+
+    if (next === text) {
+      throw new Error("could not find expo.ios.buildNumber in master's client/app.json");
+    }
+
+    fs.writeFileSync(file, next);
+    git('-C', dir, 'commit', '--quiet', '-am', `Bump the iOS build number to ${uploaded}`);
+    git('-C', dir, 'push', '--quiet', 'origin', 'HEAD:master');
+    console.log(`pushed build ${uploaded} to master (was ${onMaster}).`);
+  } finally {
+    git('worktree', 'remove', '--force', dir);
+  }
+}
+
+try {
+  git('fetch', '--quiet', 'origin', 'master');
+
+  const onMaster = buildNumber(git('show', 'origin/master:client/app.json'));
+
+  if (!Number.isInteger(uploaded) || uploaded <= onMaster) {
+    console.log(`master already has build ${onMaster}; nothing to push.`);
+  } else if (
+    branch === 'master'
+    && succeeds('merge-base', '--is-ancestor', 'origin/master', 'HEAD')
+    && git('diff', '--name-only', 'origin/master', 'HEAD') === 'client/app.json'
+  ) {
+    pushOwnCommit();
+  } else {
+    pushOneLine(onMaster);
+  }
+
+  reconcileMaster();
 } catch (error) {
-  console.error(`could not push build ${uploaded} to master: ${(error.stderr || error.message || String(error)).trim()}`);
+  console.error(`could not push build ${uploaded} to master: ${reason(error)}`);
   process.exitCode = 1;
-} finally {
-  git('worktree', 'remove', '--force', dir);
 }

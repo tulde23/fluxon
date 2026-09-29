@@ -113,8 +113,99 @@
   border-bottom: 1px solid var(--line);
 }
 
-.console-bar select {
-  max-width: 420px;
+/* One tab per job, oldest first, scrolling sideways rather than wrapping. */
+.console-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.console-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 260px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.console-tab:hover {
+  color: inherit;
+}
+
+.console-tab.selected {
+  background: #06101a;
+  border-color: var(--line);
+  color: inherit;
+}
+
+.tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tab-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.tab-dot.running {
+  background: var(--primary);
+  animation: tab-pulse 1.2s ease-in-out infinite;
+}
+
+.tab-dot.succeeded {
+  background: var(--ok);
+}
+
+.tab-dot.failed {
+  background: var(--danger);
+}
+
+.tab-dot.cancelled {
+  background: var(--warn);
+}
+
+@keyframes tab-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.tab-close {
+  flex: none;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.console-command {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
 }
 
 .job-status {

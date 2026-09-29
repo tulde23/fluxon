@@ -38,6 +38,10 @@
       "label": "Debug APK for the emulator",
       "hint": "x86_64, loads its JavaScript from Metro, so edits appear by hot reload. Install it from Devices, then start Metro there."
     },
+    "androidBundle": {
+      "label": "Play bundle",
+      "hint": "The signed .aab for Google Play: prebuild, bundleRelease, then checks it is signed with the upload key, not the debug key. Lands in dist/orbit-<version>-<code>.aab."
+    },
     "androidRelease": {
       "label": "GitHub release",
       "hint": "Builds both and publishes a prerelease under the tag."
@@ -81,7 +85,8 @@
     "noUpload": "Do not upload",
     "uploadOnly": "Upload the kept archive only",
     "pruneOld": "Delete the previous release",
-    "pushBuildNumber": "Push the new build number to master after the upload"
+    "pushBuildNumber": "Push the new build number to master after the upload",
+    "bump": "Bump versionCode first (every upload after the first needs it)"
   },
   "tag": "Tag",
   "tagPlaceholder": "v1.0.0-alpha.3",

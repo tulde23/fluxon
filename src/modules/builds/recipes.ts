@@ -14,6 +14,7 @@ export const RecipeIds = [
   'androidWatch',
   'androidBoth',
   'androidDebug',
+  'androidBundle',
   'androidRelease',
   'syncMac',
   'iosPrebuild',
@@ -31,6 +32,7 @@ export type OptionId =
   | 'phoneOnly'
   | 'watchOnly'
   | 'skipPrebuild'
+  | 'bump'
   | 'publishOnly'
   | 'pruneOld'
   | 'link'
@@ -77,6 +79,9 @@ export const Recipes: Record<RecipeId, Recipe> = {
   androidWatch: { machine: 'local', uses: ['wear'], group: 'android', options: [] },
   androidBoth: { machine: 'local', uses: ['phone', 'wear'], group: 'android', options: [] },
   androidDebug: { machine: 'local', uses: ['phone'], group: 'android', options: [] },
+
+  // The signed App Bundle for Google Play, checked for its signer (`orb build bundle`).
+  androidBundle: { machine: 'local', uses: ['phone'], group: 'android', options: ['bump', 'skipPrebuild'] },
   androidRelease: {
     machine: 'local',
     uses: ['phone', 'wear'],
@@ -141,6 +146,8 @@ export function orbArgs(id: RecipeId, options: RecipeOptions = {}): string[] {
       return ['build', 'both'];
     case 'androidDebug':
       return ['build', 'debug'];
+    case 'androidBundle':
+      return ['build', 'bundle', ...(offered('bump') ? ['--bump'] : []), ...(offered('skipPrebuild') ? ['--skip-prebuild'] : [])];
     case 'androidRelease': {
       if (!options.tag || !isTag(options.tag)) {
         throw new Error('A release needs a tag such as v1.0.0-alpha.3');

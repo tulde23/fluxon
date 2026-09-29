@@ -25,6 +25,11 @@ describe('recipes', () => {
     expect(orbArgs('androidRelease', { tag: 'v1.0.0-alpha.3', phoneOnly: true })).toEqual(['release', 'v1.0.0-alpha.3', '--phone-only']);
   });
 
+  it('build the Play bundle, bumping versionCode only when asked', () => {
+    expect(orbArgs('androidBundle')).toEqual(['build', 'bundle']);
+    expect(orbArgs('androidBundle', { bump: true, skipPrebuild: true })).toEqual(['build', 'bundle', '--bump', '--skip-prebuild']);
+  });
+
   it('ignore options a recipe does not offer', () => {
     expect(orbArgs('androidPhone', { clean: true, publishOnly: true })).toEqual(['build', 'phone']);
     expect(orbArgs('iosSimulator', { noUpload: true })).toEqual(['ios', 'build']);

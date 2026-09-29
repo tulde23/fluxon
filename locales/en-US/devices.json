@@ -238,5 +238,19 @@
     "disconnect": "Disconnect",
     "invalidAddress": "An address looks like 192.168.68.57:44963.",
     "invalidCode": "The code is six digits."
+  },
+  "metro": {
+    "title": "Metro",
+    "checking": "Checking…",
+    "runningHere": "Running on this PC, started here.",
+    "runningElsewhere": "Running on this PC, started elsewhere.",
+    "stopped": "Not running.",
+    "neededHint": "The chosen build loads its JavaScript from Metro: start it before opening the app.",
+    "start": "Start Metro",
+    "stop": "Stop",
+    "started": "Metro is starting; the first bundle takes a minute.",
+    "connect": "Connect & open",
+    "connected": "Connected: the app is opening on Metro. Edits now appear by hot reload.",
+    "connectHint": "Connect & open runs adb reverse for this device, then opens the debug build straight onto this PC's Metro."
   }
 }

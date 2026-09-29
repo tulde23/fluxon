@@ -24,15 +24,19 @@
   "recipes": {
     "androidPhone": {
       "label": "Phone APK",
-      "hint": "Release variant with the JavaScript bundled in: runs on phones and emulators without Metro. Lands in dist/."
+      "hint": "Standalone: the JavaScript is built in, so it runs without Metro. Signed with the debug key. Lands in client/android/…/release."
     },
     "androidWatch": {
       "label": "Wear OS APK",
-      "hint": "Debug, so its signature matches the phone's."
+      "hint": "Standalone Wear app (no JavaScript), signed with the same debug key as the phone so they pair."
     },
     "androidBoth": {
       "label": "Phone and watch",
-      "hint": "Both, then checks their signatures match."
+      "hint": "Both standalone builds, then checks their signatures match."
+    },
+    "androidDebug": {
+      "label": "Debug APK for the emulator",
+      "hint": "x86_64, loads its JavaScript from Metro, so edits appear by hot reload. Install it from Devices, then start Metro there."
     },
     "androidRelease": {
       "label": "GitHub release",

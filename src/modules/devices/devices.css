@@ -399,3 +399,8 @@ body.resizing {
   flex-direction: column;
   gap: 6px;
 }
+
+.metro-lines {
+  min-height: 0;
+  max-height: 220px;
+}

@@ -23,6 +23,7 @@ import {
   type Key,
 } from './api.ts';
 import { appAction, appInfo, diagnostics, install, listBuilds, readConfig } from './app.ts';
+import { connectToMetro, metroStatus, startMetro, stopMetro } from './metro.ts';
 import { downloadScreenshot, startRecording, stopRecording, wasSaved } from './capture.ts';
 import { key, openLink, push, setCondition, tap, type } from './control.ts';
 import { startRoute, setLocation, stopRoute } from './location.ts';
@@ -209,5 +210,18 @@ export const devicesMain: MainModule = {
       await disconnect(device.address);
     });
     ipc.handle(C.adbRestart, () => restartAdb());
+
+    // Metro for the debug build. Stopped with the app, so closing orb-insights does not
+    // leave a dev server holding 8081 that nothing can see to stop.
+    ipc.handle(C.metroStatus, () => metroStatus());
+    ipc.handle(C.metroStart, () =>
+      startMetro({
+        lines: (lines) => emit(DevicesEvents.metroLines, lines),
+        end: (code) => emit(DevicesEvents.metroEnd, code),
+      }),
+    );
+    ipc.handle(C.metroStop, () => stopMetro());
+    ipc.handle(C.metroConnect, async (_event, id: unknown, open: unknown) => connectToMetro(await able(id, 'metro'), open === true));
+    app.on('before-quit', () => void stopMetro());
   },
 };

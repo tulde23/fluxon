@@ -146,6 +146,12 @@ describe('capabilities', () => {
     expect(capabilities(device({ machine: 'mac', id: 'mac:serial:emulator-5554' })).install).toBe(false);
   });
 
+  it('offers Metro only for Android devices attached to this PC', () => {
+    expect(capabilities(device({})).metro).toBe(true);
+    expect(capabilities(device({ machine: 'mac', id: 'mac:serial:emulator-5554' })).metro).toBe(false);
+    expect(capabilities(device({ platform: 'ios', kind: 'simulator', machine: 'mac', id: 'mac:sim:D6E4557A-AE5D-4F40-832C-57B1C03054D8' })).metro).toBe(false);
+  });
+
   it('shuts down only what Boot could have started', () => {
     expect(capabilities(device({})).shutdown).toBe(true);
     expect(capabilities(device({ kind: 'physical', id: 'local:serial:55271FDCH00C7G' })).shutdown).toBe(false);

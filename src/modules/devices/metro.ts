@@ -1,0 +1,168 @@
+/**
+ * Metro, for the phone's debug build: the dev server its JavaScript comes from, which
+ * is what makes hot reload work on the emulator.
+ *
+ * Run as a long-lived process of its own, not a build job, so it does not hold this
+ * PC's one build slot for as long as somebody is editing. One at a time, on 8081, the
+ * port the debug build and `adb reverse` both assume; something else already serving
+ * there (a Metro started by hand in a terminal) is reported rather than fought.
+ *
+ * The emulator reaches it through `adb reverse tcp:8081 tcp:8081`, which makes the
+ * emulator's own 127.0.0.1:8081 this PC's. Steadier than the LAN address Expo prints,
+ * and it needs no firewall rule (CLAUDE.md, "Layout work belongs on the emulator").
+ */
+import { type ChildProcess, spawn } from 'node:child_process';
+import { connect } from 'node:net';
+import { join } from 'node:path';
+
+import { adbShell, runAdb } from '../../engine/android.ts';
+import { onLines, run, shellQuote, text } from '../../engine/exec.ts';
+import { repoRoot } from '../../engine/repo.ts';
+import type { Device } from '../../shared/types.ts';
+
+export const MetroPort = 8081;
+
+/** Kept for the window to show when it opens; Metro is chatty and only the tail matters. */
+const KeptLines = 400;
+
+let metro: { child: ChildProcess; lines: string[] } | undefined;
+
+/** Whether anything answers on the Metro port, ours or not. */
+export function metroListening(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect(MetroPort, '127.0.0.1');
+
+    socket.setTimeout(1000, () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once('error', () => resolve(false));
+  });
+}
+
+export interface MetroStatus {
+  /** Something is serving on 8081. */
+  readonly running: boolean;
+
+  /** orb-insights started it, so it can stop it. */
+  readonly ours: boolean;
+  readonly lines: readonly string[];
+}
+
+export async function metroStatus(): Promise<MetroStatus> {
+  return { running: await metroListening(), ours: metro !== undefined, lines: metro?.lines.slice(-KeptLines) ?? [] };
+}
+
+export interface MetroSink {
+  lines(lines: string[]): void;
+  end(code: number | null): void;
+}
+
+export async function startMetro(sink: MetroSink): Promise<void> {
+  if (metro) {
+    return;
+  }
+
+  if (await metroListening()) {
+    throw new Error(`Something is already serving on port ${MetroPort}; stop it first, or use it as it is`);
+  }
+
+  // `npx` is a .cmd on Windows, which Node will only start through a shell. The
+  // arguments are fixed here, so the shell has nothing to interpret.
+  const child = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['expo', 'start', '--dev-client', '--port', String(MetroPort)], {
+    cwd: join(repoRoot(), 'client'),
+    windowsHide: true,
+    shell: process.platform === 'win32',
+    detached: process.platform !== 'win32',
+    env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  const session = { child, lines: [] as string[] };
+  let batch: string[] = [];
+
+  metro = session;
+
+  const keep = (line: string) => {
+    const clean = line.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\r/g, '');
+
+    session.lines.push(clean);
+    batch.push(clean);
+
+    if (session.lines.length > KeptLines) {
+      session.lines.splice(0, session.lines.length - KeptLines);
+    }
+  };
+
+  const flush = setInterval(() => {
+    if (batch.length > 0) {
+      sink.lines(batch);
+      batch = [];
+    }
+  }, 200);
+
+  onLines(child.stdout!, keep);
+  onLines(child.stderr!, keep);
+
+  child.on('close', (code) => {
+    clearInterval(flush);
+
+    if (batch.length > 0) {
+      sink.lines(batch);
+    }
+
+    if (metro === session) {
+      metro = undefined;
+    }
+
+    sink.end(code);
+  });
+}
+
+/** Stops the Metro orb-insights started, and the node tree under it; never somebody else's. */
+export async function stopMetro(): Promise<void> {
+  const session = metro;
+
+  if (!session?.child.pid) {
+    return;
+  }
+
+  if (process.platform === 'win32') {
+    await run('taskkill', ['/PID', String(session.child.pid), '/T', '/F']);
+  } else {
+    try {
+      process.kill(-session.child.pid, 'SIGTERM');
+    } catch {
+      session.child.kill();
+    }
+  }
+}
+
+/** The dev client's link to this PC's Metro, which skips its server picker. */
+export const DevClientUrl = `exp+orbit://expo-development-client/?url=${encodeURIComponent(`http://127.0.0.1:${MetroPort}`)}`;
+
+/**
+ * Points an Android device at this PC's Metro: `adb reverse` by serial, then opens the
+ * debug build straight onto the server. By serial because a name is how a debug build
+ * once went onto a physical phone that shared the emulator's name.
+ */
+export async function connectToMetro(device: Device, open: boolean): Promise<void> {
+  const serial = device.address ?? '';
+  const reversed = await runAdb(device.machine, serial, ['reverse', `tcp:${MetroPort}`, `tcp:${MetroPort}`]);
+
+  if (reversed.code !== 0) {
+    throw new Error(reversed.stderr.trim() || text(reversed).trim() || 'adb reverse failed');
+  }
+
+  if (open) {
+    const started = await adbShell(device.machine, serial, `am start -a android.intent.action.VIEW -d ${shellQuote(DevClientUrl)}`);
+
+    if (started.code !== 0 || /Error:/.test(text(started))) {
+      throw new Error(text(started).trim() || started.stderr.trim() || 'Could not open the app on Metro');
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import type { AppAction, Build, InstalledApp } from '../api.ts';
+import type { AppAction, Build, InstalledApp, MetroStatus } from '../api.ts';
 import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
 
 /**
@@ -155,7 +155,105 @@ export function AppTool({ device, caps }: ToolProps) {
         </section>
       )}
 
+      {caps.metro && <MetroSection deviceId={device.id} needed={builds.find((build) => build.id === buildId)?.needsMetro === true} />}
+
       <Outcome error={error} status={status} />
     </div>
+  );
+}
+
+/** The newest Metro lines shown; the rest are Metro being chatty about bundling. */
+const MetroTail = 40;
+
+/**
+ * Metro for the debug build, beside the install that needs it.
+ *
+ * Start runs `expo start --dev-client` on this PC (it keeps running until Stop or until
+ * orb-insights closes); Connect & open points this device at it by `adb reverse` and
+ * opens the debug build straight onto the server. A Metro started in a terminal is
+ * recognised as running and used as it is, but only one started here can be stopped.
+ */
+function MetroSection({ deviceId, needed }: { deviceId: string; needed: boolean }) {
+  const [metro, setMetro] = useState<MetroStatus | null>(null);
+  const [lines, setLines] = useState<string[]>([]);
+  const { busy, error, status, run } = useAction();
+
+  const refresh = useCallback(async () => {
+    const found = await window.orb.devices.metroStatus();
+
+    setMetro(found);
+    setLines((current) => (current.length === 0 ? [...found.lines].slice(-MetroTail) : current));
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+
+    const timer = setInterval(() => void refresh(), 5_000);
+    const offLines = window.orb.devices.onMetroLines((batch) => setLines((current) => [...current, ...batch].slice(-MetroTail)));
+    const offEnd = window.orb.devices.onMetroEnd(() => void refresh());
+
+    return () => {
+      clearInterval(timer);
+      offLines();
+      offEnd();
+    };
+  }, [refresh]);
+
+  const state = !metro ? t('metro.checking') : metro.running ? (metro.ours ? t('metro.runningHere') : t('metro.runningElsewhere')) : t('metro.stopped');
+
+  return (
+    <section>
+      <h3>{t('metro.title')}</h3>
+      <p className={metro?.running ? 'ok small' : 'muted small'}>{state}</p>
+      {needed && !metro?.running && <p className="muted small">{t('metro.neededHint')}</p>}
+      <div className="row wrap">
+        {!metro?.running && (
+          <button
+            onClick={() =>
+              void run('start', async () => {
+                setLines([]);
+                await window.orb.devices.metroStart();
+                await refresh();
+
+                return t('metro.started');
+              })
+            }
+            disabled={busy !== null}
+          >
+            {t('metro.start')}
+          </button>
+        )}
+        {metro?.ours && (
+          <button className="secondary" onClick={() => void run('stop', async () => window.orb.devices.metroStop().then(refresh))} disabled={busy !== null}>
+            {t('metro.stop')}
+          </button>
+        )}
+        {metro?.running && (
+          <button
+            onClick={() =>
+              void run('connect', async () => {
+                await window.orb.devices.metroConnect(deviceId, true);
+
+                return t('metro.connected');
+              })
+            }
+            disabled={busy !== null}
+          >
+            {t('metro.connect')}
+          </button>
+        )}
+      </div>
+      <p className="muted small">{t('metro.connectHint')}</p>
+      {metro?.ours && lines.length > 0 && (
+        <div className="log-lines metro-lines">
+          {lines.map((line, index) => (
+            <div key={index} className="log-line">
+              {line}
+            </div>
+          ))}
+        </div>
+      )}
+      <Outcome error={error} status={status} />
+    </section>
   );
 }

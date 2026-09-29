@@ -106,6 +106,12 @@ export async function install(device: Device, buildId: string): Promise<void> {
       : await runOn('mac', 'xcrun', ['simctl', 'install', device.address ?? '', build.id], { timeoutMs: 240_000 });
 
   fail('Install', result);
+
+  // A debug build asks for Metro at 127.0.0.1:8081 the moment it opens, and on an
+  // Android device that address is only this PC's once `adb reverse` says so.
+  if (build.needsMetro && device.platform === 'android' && device.machine === 'local') {
+    await runAdb(device.machine, device.address ?? '', ['reverse', 'tcp:8081', 'tcp:8081']);
+  }
 }
 
 export async function appAction(device: Device, action: AppAction): Promise<void> {

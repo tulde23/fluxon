@@ -9,6 +9,7 @@ describe('recipes', () => {
   it('are each an existing orb command', () => {
     expect(orbArgs('androidPhone')).toEqual(['build', 'phone']);
     expect(orbArgs('androidBoth')).toEqual(['build', 'both']);
+    expect(orbArgs('androidDebug')).toEqual(['build', 'debug']);
     expect(orbArgs('iosSimulator')).toEqual(['ios', 'build']);
     expect(orbArgs('iosSimulatorRelease')).toEqual(['ios', 'build', '--release']);
     expect(orbArgs('iosPrebuild', { clean: true })).toEqual(['ios', 'prebuild', '--clean']);

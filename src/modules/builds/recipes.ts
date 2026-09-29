@@ -13,6 +13,7 @@ export const RecipeIds = [
   'androidPhone',
   'androidWatch',
   'androidBoth',
+  'androidDebug',
   'androidRelease',
   'syncMac',
   'iosPrebuild',
@@ -60,6 +61,7 @@ export const Recipes: Record<RecipeId, Recipe> = {
   androidPhone: { machine: 'local', group: 'android', options: [] },
   androidWatch: { machine: 'local', group: 'android', options: [] },
   androidBoth: { machine: 'local', group: 'android', options: [] },
+  androidDebug: { machine: 'local', group: 'android', options: [] },
   androidRelease: {
     machine: 'local',
     group: 'android',
@@ -115,6 +117,8 @@ export function orbArgs(id: RecipeId, options: RecipeOptions = {}): string[] {
       return ['build', 'watch'];
     case 'androidBoth':
       return ['build', 'both'];
+    case 'androidDebug':
+      return ['build', 'debug'];
     case 'androidRelease': {
       if (!options.tag || !isTag(options.tag)) {
         throw new Error('A release needs a tag such as v1.0.0-alpha.3');

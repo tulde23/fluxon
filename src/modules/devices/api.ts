@@ -49,6 +49,10 @@ export const DevicesChannels = {
   wirelessDisconnect: 'devices:wireless-disconnect',
   adbRestart: 'devices:adb-restart',
   shutdown: 'devices:shutdown',
+  metroStatus: 'devices:metro-status',
+  metroStart: 'devices:metro-start',
+  metroStop: 'devices:metro-stop',
+  metroConnect: 'devices:metro-connect',
 } as const;
 
 /** What main sends unasked. Prefixed like the channels, for the same reason. */
@@ -56,6 +60,8 @@ export const DevicesEvents = {
   logLines: 'devices:log-lines',
   logEnd: 'devices:log-end',
   route: 'devices:route',
+  metroLines: 'devices:metro-lines',
+  metroEnd: 'devices:metro-end',
 } as const;
 
 /** Orbit's identifiers on each platform. Identifiers, not text: they stay in code. */
@@ -161,6 +167,9 @@ export function capabilities(device: Device) {
 
     /** Only what Boot could have started: never a physical device. */
     shutdown: running && virtual,
+
+    /** Metro runs on this PC, and `adb reverse` reaches only devices attached to it. */
+    metro: running && android && device.machine === 'local',
   };
 }
 
@@ -208,6 +217,20 @@ export interface DevicesApi {
   wirelessDisconnect(deviceId: string): Promise<void>;
   adbRestart(): Promise<void>;
   shutdown(deviceId: string): Promise<void>;
+  metroStatus(): Promise<MetroStatus>;
+  metroStart(): Promise<void>;
+  metroStop(): Promise<void>;
+
+  /** `adb reverse` for the device, and, with `open`, the debug build opened onto Metro. */
+  metroConnect(deviceId: string, open: boolean): Promise<void>;
+  onMetroLines(listener: (lines: readonly string[]) => void): () => void;
+  onMetroEnd(listener: (code: number | null) => void): () => void;
+}
+
+export interface MetroStatus {
+  readonly running: boolean;
+  readonly ours: boolean;
+  readonly lines: readonly string[];
 }
 
 const C = DevicesChannels;
@@ -246,4 +269,10 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   wirelessDisconnect: (id) => invoke(C.wirelessDisconnect, id) as Promise<void>,
   adbRestart: () => invoke(C.adbRestart) as Promise<void>,
   shutdown: (id) => invoke(C.shutdown, id) as Promise<void>,
+  metroStatus: () => invoke(C.metroStatus) as Promise<MetroStatus>,
+  metroStart: () => invoke(C.metroStart) as Promise<void>,
+  metroStop: () => invoke(C.metroStop) as Promise<void>,
+  metroConnect: (id, open) => invoke(C.metroConnect, id, open) as Promise<void>,
+  onMetroLines: (listener) => on(DevicesEvents.metroLines, (payload) => listener(payload as readonly string[])),
+  onMetroEnd: (listener) => on(DevicesEvents.metroEnd, (payload) => listener(payload as number | null)),
 });

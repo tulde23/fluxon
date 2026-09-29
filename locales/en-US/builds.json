@@ -42,6 +42,10 @@
       "label": "Play bundle",
       "hint": "The signed .aab for Google Play: prebuild, bundleRelease, then checks it is signed with the upload key, not the debug key. Lands in dist/orbit-<version>-<code>.aab."
     },
+    "androidWearBundle": {
+      "label": "Play bundle, watch",
+      "hint": "The Wear OS app's signed .aab for the same Play listing, checked for the upload key. Lands in dist/orbit-wear-<version>-<code>.aab."
+    },
     "androidRelease": {
       "label": "GitHub release",
       "hint": "Builds both and publishes a prerelease under the tag."

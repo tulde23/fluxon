@@ -15,6 +15,7 @@ export const RecipeIds = [
   'androidBoth',
   'androidDebug',
   'androidBundle',
+  'androidWearBundle',
   'androidRelease',
   'syncMac',
   'iosPrebuild',
@@ -83,6 +84,7 @@ export const Recipes: Record<RecipeId, Recipe> = {
 
   // The signed App Bundle for Google Play, checked for its signer (`orb build bundle`).
   androidBundle: { machine: 'local', uses: ['phone'], group: 'android', options: ['bump', 'skipPrebuild'] },
+  androidWearBundle: { machine: 'local', uses: ['wear'], group: 'android', options: ['bump'] },
   androidRelease: {
     machine: 'local',
     uses: ['phone', 'wear'],
@@ -147,6 +149,8 @@ export function orbArgs(id: RecipeId, options: RecipeOptions = {}): string[] {
       return ['build', 'both'];
     case 'androidDebug':
       return ['build', 'debug'];
+    case 'androidWearBundle':
+      return ['build', 'bundle', 'watch', ...(offered('bump') ? ['--bump'] : [])];
     case 'androidBundle':
       return ['build', 'bundle', ...(offered('bump') ? ['--bump'] : []), ...(offered('skipPrebuild') ? ['--skip-prebuild'] : [])];
     case 'androidRelease': {

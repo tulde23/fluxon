@@ -47,6 +47,7 @@ function Builds() {
 
     // Play refuses a versionCode it has accepted, and only after the upload.
     androidBundle: { bump: true },
+    androidWearBundle: { bump: true },
   });
   const [suggestion, setSuggestion] = useState<TagSuggestion | 'loading' | { error: string }>('loading');
   const [password, setPassword] = useState('');

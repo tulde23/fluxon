@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { isProblem, isTag, nextTag, orbArgs, RecipeIds, Recipes, stripAnsi } from '../src/modules/builds/recipes.ts';
-import { detachedFiles, detachedFollow, detachedLaunch, detachedRunner, macScript, pruneRelease } from '../src/modules/builds/service.ts';
+import { detachedFiles, detachedFollow, detachedLaunch, detachedRunner, macScript, pruneRelease, StillRunningCode } from '../src/modules/builds/service.ts';
 
 describe('recipes', () => {
   it('are each an existing orb command', () => {
@@ -181,5 +181,28 @@ describe('the TestFlight job, detached under script', () => {
   it("cleans what script writes: the ^D it echoes and the pty's carriage returns", () => {
     expect(stripAnsi('^D\b\bline one\r')).toBe('line one');
     expect(stripAnsi('\u0004\b\bline one')).toBe('line one');
+  });
+});
+
+describe('a job left running on the Mac by an earlier window', () => {
+  it('is checked before anything else, in both kinds of Mac job', () => {
+    for (const script of [macScript(['ios', 'pods'], false), detachedLaunch('/tmp/ios.log', true)]) {
+      const check = script.indexOf('kill -0');
+
+      expect(check).toBeGreaterThan(-1);
+      expect(script).toContain(`exit ${StillRunningCode}`);
+
+      // Before the unlock reads stdin, before the pid file is overwritten, and before
+      // the running job's log is truncated.
+      for (const later of ['security unlock-keychain', 'echo $$ >', ': > /tmp/ios.log']) {
+        if (script.includes(later)) {
+          expect(check).toBeLessThan(script.indexOf(later));
+        }
+      }
+    }
+  });
+
+  it('counts only a live orb or script process, so a reused pid cannot block builds', () => {
+    expect(macScript(['ios', 'pods'], false)).toContain('grep -qE "orb|script"');
   });
 });

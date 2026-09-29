@@ -21,7 +21,7 @@ const fail = (what: string, result: { code: number; stdout: Buffer; stderr: stri
 };
 
 /** Android builds on this PC: what `orb build` publishes into dist/, then Gradle's outputs. */
-function androidBuilds(): Build[] {
+export function androidBuilds(): Build[] {
   const root = repoRoot();
   const dist = join(root, 'dist');
   const found = existsSync(dist)

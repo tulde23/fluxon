@@ -176,3 +176,9 @@
 .recipe-form .toggle input {
   margin-top: 3px;
 }
+
+.apk {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

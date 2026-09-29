@@ -60,14 +60,23 @@ export interface OutputBatch {
   readonly lines: readonly string[];
 }
 
-/** What the last Android build left in dist/, from the build.json it wrote. */
+/**
+ * The Android builds on this PC, and what the last release published.
+ *
+ * `apks` is every APK on disk, newest first, from the same scan the install picker
+ * uses: `orb build phone` writes only Gradle's output and never `dist/`, so a card
+ * reading only the release manifest went on showing yesterday's release after today's
+ * build (2026-09-29). `release` is that manifest, when there is one.
+ */
 export interface Artifacts {
-  readonly version?: string;
-  readonly commit?: string;
-  readonly branch?: string;
-  readonly dirty?: boolean;
-  readonly builtAt?: string;
-  readonly assets: readonly { name: string; bytes: number }[];
+  readonly apks: readonly { file: string; modified: string; bytes: number; formFactor: 'phone' | 'watch' }[];
+  readonly release: {
+    readonly version?: string;
+    readonly commit?: string;
+    readonly branch?: string;
+    readonly dirty?: boolean;
+    readonly builtAt?: string;
+  } | null;
 }
 
 /** The newest published release, and the tag after it. */

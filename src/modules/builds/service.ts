@@ -1,13 +1,14 @@
 /**
  * Running `orb` builds on either machine, and knowing which code each would build.
  */
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { MacPath, macHost, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
+import { androidBuilds } from '../devices/app.ts';
 import type { MachineId } from '../../shared/types.ts';
 import type { Artifacts, CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
 import { isTag, MacRepo, nextTag, orbArgs, type RecipeId, type RecipeOptions, Recipes, stripAnsi } from './recipes.ts';
@@ -108,6 +109,45 @@ async function repoSlug(): Promise<string> {
 }
 
 /**
+ * The environment for a `gh` call about this repository: the token of the account that
+ * owns it, whichever account `gh` happens to have active.
+ *
+ * `gh` holds several accounts and acts as the active one, and the active one moves:
+ * on 2026-09-29 it was an account that cannot see this private repository, so reading
+ * the releases failed with "Could not resolve to a Repository", which reads as a typo
+ * in the name rather than as the wrong account. CLAUDE.md already lists "the wrong gh
+ * account active" as a way a release fails. So the owner's token is asked for by name
+ * (`gh auth token --user`) and handed to these calls alone, in their environment: never
+ * printed, never logged, and `gh`'s own choice of active account is left as it is.
+ * With no such account signed in, the active one is used and its answer stands.
+ */
+async function ghEnv(): Promise<Record<string, string>> {
+  const owner = (await repoSlug()).split('/')[0] ?? '';
+  const token = await run('gh', ['auth', 'token', '--user', owner], { timeoutMs: 15_000 });
+  const value = text(token).trim();
+
+  return token.code === 0 && value ? { GH_TOKEN: value } : {};
+}
+
+/** `ghEnv`, for the one caller that cannot wait: starting a job is synchronous. */
+function ghEnvSync(): Record<string, string> {
+  try {
+    const url = execFileSync('git', ['-C', repoRoot(), 'remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim();
+    const owner = /[:/]([^/:]+)\/[^/]+?(?:\.git)?$/.exec(url)?.[1];
+
+    if (!owner) {
+      return {};
+    }
+
+    const token = execFileSync('gh', ['auth', 'token', '--user', owner], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+
+    return token ? { GH_TOKEN: token } : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
  * The newest published release and the tag to suggest after it.
  *
  * Drafts are skipped: a draft's tag is not published and the next release should
@@ -118,7 +158,10 @@ async function repoSlug(): Promise<string> {
 export async function suggestTag(): Promise<TagSuggestion> {
   const repo = await repoSlug();
   const [listed, remote] = await Promise.all([
-    run('gh', ['release', 'list', '-R', repo, '--limit', '30', '--json', 'tagName,isDraft,createdAt'], { timeoutMs: 30_000 }),
+    run('gh', ['release', 'list', '-R', repo, '--limit', '30', '--json', 'tagName,isDraft,createdAt'], {
+      timeoutMs: 30_000,
+      env: await ghEnv(),
+    }),
     git(['ls-remote', '--tags', 'origin']),
   ]);
 
@@ -141,16 +184,22 @@ export async function suggestTag(): Promise<TagSuggestion> {
   return { repo, latest, next: latest ? nextTag(latest, taken) : undefined };
 }
 
-export function artifacts(): Artifacts | null {
-  const file = join(repoRoot(), 'dist', 'build.json');
+export function artifacts(): Artifacts {
+  const manifest = join(repoRoot(), 'dist', 'build.json');
+  const release = existsSync(manifest)
+    ? (JSON.parse(readFileSync(manifest, 'utf8')) as NonNullable<Artifacts['release']>)
+    : null;
 
-  if (!existsSync(file)) {
-    return null;
-  }
+  const apks = androidBuilds()
+    .map((build) => ({ file: build.file, modified: build.modified, bytes: statSync(build.id).size, formFactor: build.formFactor }))
+    .sort((a, b) => b.modified.localeCompare(a.modified));
 
-  const built = JSON.parse(readFileSync(file, 'utf8')) as Artifacts & { assets?: { name: string; bytes: number }[] };
-
-  return { ...built, assets: (built.assets ?? []).map(({ name, bytes }) => ({ name, bytes })) };
+  return {
+    apks,
+    release: release
+      ? { version: release.version, commit: release.commit, branch: release.branch, dirty: release.dirty, builtAt: release.builtAt }
+      : null,
+  };
 }
 
 /**
@@ -169,7 +218,8 @@ export async function pruneRelease(tag: string, previous: string, say: (line: st
   }
 
   const repo = await repoSlug();
-  const published = await run('gh', ['release', 'view', tag, '-R', repo, '--json', 'tagName'], { timeoutMs: 30_000 });
+  const env = await ghEnv();
+  const published = await run('gh', ['release', 'view', tag, '-R', repo, '--json', 'tagName'], { timeoutMs: 30_000, env });
 
   if (published.code !== 0) {
     say(`orb-insights: not pruning ${previous}; ${tag} is not visible on GitHub yet.`);
@@ -179,7 +229,7 @@ export async function pruneRelease(tag: string, previous: string, say: (line: st
 
   say(`orb-insights: deleting ${previous} and its tag.`);
 
-  const deleted = await run('gh', ['release', 'delete', previous, '-R', repo, '--cleanup-tag', '--yes'], { timeoutMs: 60_000 });
+  const deleted = await run('gh', ['release', 'delete', previous, '-R', repo, '--cleanup-tag', '--yes'], { timeoutMs: 60_000, env });
 
   if (deleted.code !== 0) {
     say(`orb-insights: could not delete ${previous}: ${deleted.stderr.trim()}`);
@@ -474,6 +524,10 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
     return job;
   }
 
+  // A release publishes with gh, as the repository's owner (see `ghEnv`). Asked for
+  // before the job starts, since spawning cannot wait on it.
+  const releaseEnv = recipe === 'androidRelease' ? ghEnvSync() : {};
+
   const child =
     spec.machine === 'local'
       ? // Node from PATH, not process.execPath: in the window that is Electron itself.
@@ -481,7 +535,7 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
           cwd: repoRoot(),
           windowsHide: true,
           detached: process.platform !== 'win32',
-          env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+          env: { ...process.env, ...releaseEnv, NO_COLOR: '1', FORCE_COLOR: '0' },
           stdio: ['ignore', 'pipe', 'pipe'],
         })
       : spawn('ssh', [...SshOptions, macHost(), macScript(args, spec.needsKeychain === true)], {

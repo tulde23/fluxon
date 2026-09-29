@@ -26,6 +26,9 @@ export interface RunOptions {
 
   /** Written to the command's stdin, then closed: how a file reaches the Mac without scp. */
   readonly input?: string | Buffer;
+
+  /** Added to the inherited environment, for this command only. */
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 export const macHost = (): string => process.env['ORB_INSIGHTS_MAC_HOST']?.trim() || 'mac';
@@ -46,7 +49,10 @@ export function shellQuote(value: string): string {
 
 export function run(command: string, args: readonly string[], options: RunOptions = {}): Promise<RunResult> {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { windowsHide: true });
+    const child = spawn(command, args, {
+      windowsHide: true,
+      env: options.env ? { ...process.env, ...options.env } : undefined,
+    });
 
     child.stdin.on('error', () => undefined);
     child.stdin.end(options.input ?? '');

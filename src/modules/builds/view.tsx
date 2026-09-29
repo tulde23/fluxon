@@ -358,25 +358,32 @@ function Builds() {
 
         <section className="card">
           <h3>{t('artifacts.title')}</h3>
-          {artifacts ? (
-            <>
-              <p className="small">
-                {t('artifacts.summary', {
-                  version: artifacts.version ?? '?',
-                  branch: artifacts.branch ?? '?',
-                  commit: artifacts.commit?.slice(0, 7) ?? '?',
-                  dirty: artifacts.dirty ? t('artifacts.dirty') : '',
-                  when: artifacts.builtAt ? new Date(artifacts.builtAt).toLocaleString() : '?',
-                })}
-              </p>
-              {artifacts.assets.map((asset) => (
-                <code key={asset.name} className="address block">
-                  {t('artifacts.asset', { name: asset.name, size: (asset.bytes / 1024 / 1024).toFixed(1) })}
-                </code>
-              ))}
-            </>
+          {artifacts && artifacts.apks.length > 0 ? (
+            artifacts.apks.map((apk) => (
+              <div key={apk.file} className="apk">
+                <div className="small">
+                  {t('artifacts.apk', {
+                    when: new Date(apk.modified).toLocaleString(),
+                    size: (apk.bytes / 1024 / 1024).toFixed(1),
+                    kind: apk.formFactor === 'watch' ? t('artifacts.watch') : t('artifacts.phone'),
+                  })}
+                </div>
+                <code className="address block">{apk.file}</code>
+              </div>
+            ))
           ) : (
             <p className="muted small">{t('artifacts.none')}</p>
+          )}
+          {artifacts?.release && (
+            <p className="muted small">
+              {t('artifacts.release', {
+                version: artifacts.release.version ?? '?',
+                branch: artifacts.release.branch ?? '?',
+                commit: artifacts.release.commit?.slice(0, 7) ?? '?',
+                dirty: artifacts.release.dirty ? t('artifacts.dirty') : '',
+                when: artifacts.release.builtAt ? new Date(artifacts.release.builtAt).toLocaleString() : '?',
+              })}
+            </p>
           )}
         </section>
       </div>

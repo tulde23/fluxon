@@ -7,7 +7,7 @@
 import type { MainModule } from '../../shared/module.ts';
 import { BuildsChannels as C, BuildsEvents } from './api.ts';
 import { RecipeIds, type RecipeId, type RecipeOptions } from './recipes.ts';
-import { allCode, artifacts, cancelJob, listJobs, matchMac, startJob, suggestTag } from './service.ts';
+import { allCode, artifacts, cancelJob, dismissJob, listJobs, matchMac, startJob, suggestTag } from './service.ts';
 
 function recipe(value: unknown): RecipeId {
   if (typeof value !== 'string' || !(RecipeIds as readonly string[]).includes(value)) {
@@ -45,6 +45,13 @@ export const buildsMain: MainModule = {
       }
 
       return cancelJob(jobId);
+    });
+    ipc.handle(C.dismiss, (_event, jobId: unknown) => {
+      if (typeof jobId !== 'string') {
+        throw new Error('Expected a job');
+      }
+
+      dismissJob(jobId);
     });
     ipc.handle(C.jobs, () => listJobs());
     ipc.handle(C.artifacts, () => artifacts());

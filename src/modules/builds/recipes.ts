@@ -38,8 +38,23 @@ export type OptionId =
   | 'uploadOnly'
   | 'pushBuildNumber';
 
+/**
+ * The checkouts a build writes to, which is what decides whether two can run at once.
+ *
+ * Not the machine: one job per machine was the rule until 2026-09-29, and it stopped a
+ * watch build waiting on a phone build that shares nothing with it. What two builds
+ * must not share is a tree one of them rewrites. `phone` is `client/android`, which
+ * every phone build's prebuild deletes and regenerates (a second build in there fails
+ * on a half-deleted tree, CLAUDE.md "A Gradle daemon will break the next build");
+ * `wear` is the separate `watch/wear` Gradle project; `mac` is the Mac's checkout,
+ * which every iOS recipe builds in and `orb sync` writes into. Mac jobs also share one
+ * pid file for Cancel (service.ts), which `mac` covers too.
+ */
+export type Workspace = 'phone' | 'wear' | 'mac';
+
 export interface Recipe {
   readonly machine: MachineId;
+  readonly uses: readonly Workspace[];
   readonly group: 'android' | 'ios';
 
   /** A GitHub release needs a tag, and a guessed one is refused (see `orb release`). */
@@ -58,12 +73,13 @@ export interface Recipe {
 }
 
 export const Recipes: Record<RecipeId, Recipe> = {
-  androidPhone: { machine: 'local', group: 'android', options: [] },
-  androidWatch: { machine: 'local', group: 'android', options: [] },
-  androidBoth: { machine: 'local', group: 'android', options: [] },
-  androidDebug: { machine: 'local', group: 'android', options: [] },
+  androidPhone: { machine: 'local', uses: ['phone'], group: 'android', options: [] },
+  androidWatch: { machine: 'local', uses: ['wear'], group: 'android', options: [] },
+  androidBoth: { machine: 'local', uses: ['phone', 'wear'], group: 'android', options: [] },
+  androidDebug: { machine: 'local', uses: ['phone'], group: 'android', options: [] },
   androidRelease: {
     machine: 'local',
+    uses: ['phone', 'wear'],
     group: 'android',
     needsTag: true,
     // `pruneOld` is not an orb flag: it is a step orb-insights runs after `orb release`
@@ -72,21 +88,27 @@ export const Recipes: Record<RecipeId, Recipe> = {
   },
 
   // Runs here and writes there: `orb sync` copies this working tree to the Mac.
-  syncMac: { machine: 'local', group: 'ios', options: [] },
-  iosPrebuild: { machine: 'mac', group: 'ios', options: ['clean'] },
-  iosPods: { machine: 'mac', group: 'ios', options: [] },
-  iosSimulator: { machine: 'mac', group: 'ios', options: [] },
-  iosSimulatorRelease: { machine: 'mac', group: 'ios', options: [] },
-  iosWatch: { machine: 'mac', group: 'ios', options: ['link'] },
+  syncMac: { machine: 'local', uses: ['mac'], group: 'ios', options: [] },
+  iosPrebuild: { machine: 'mac', uses: ['mac'], group: 'ios', options: ['clean'] },
+  iosPods: { machine: 'mac', uses: ['mac'], group: 'ios', options: [] },
+  iosSimulator: { machine: 'mac', uses: ['mac'], group: 'ios', options: [] },
+  iosSimulatorRelease: { machine: 'mac', uses: ['mac'], group: 'ios', options: [] },
+  iosWatch: { machine: 'mac', uses: ['mac'], group: 'ios', options: ['link'] },
   // `pushBuildNumber` is a step after the upload (service.ts), never an orb flag.
   iosRelease: {
     machine: 'mac',
+    uses: ['mac'],
     group: 'ios',
     needsKeychain: true,
     log: '/tmp/ios.log',
     options: ['noUpload', 'uploadOnly', 'pushBuildNumber'],
   },
 };
+
+/** Whether two recipes write to a checkout in common, and so cannot run at once. */
+export function conflicts(a: RecipeId, b: RecipeId): boolean {
+  return Recipes[a].uses.some((workspace) => Recipes[b].uses.includes(workspace));
+}
 
 /** Where the repository is on the Mac (CLAUDE.md, "Reaching the machines"). */
 export const MacRepo = '~/development/orbit';

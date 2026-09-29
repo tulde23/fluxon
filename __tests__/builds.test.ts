@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { isProblem, isTag, nextTag, orbArgs, RecipeIds, Recipes, stripAnsi } from '../src/modules/builds/recipes.ts';
+import { conflicts, isProblem, isTag, nextTag, orbArgs, RecipeIds, Recipes, stripAnsi } from '../src/modules/builds/recipes.ts';
 import { detachedFiles, detachedFollow, detachedLaunch, detachedRunner, macScript, pruneRelease } from '../src/modules/builds/service.ts';
 
 describe('recipes', () => {
@@ -181,5 +181,46 @@ describe('the TestFlight job, detached under script', () => {
   it("cleans what script writes: the ^D it echoes and the pty's carriage returns", () => {
     expect(stripAnsi('^D\b\bline one\r')).toBe('line one');
     expect(stripAnsi('\u0004\b\bline one')).toBe('line one');
+  });
+});
+
+describe('which builds can run together', () => {
+  it('lets a watch build run beside a phone build, which share no checkout', () => {
+    expect(conflicts('androidWatch', 'androidPhone')).toBe(false);
+    expect(conflicts('androidWatch', 'androidDebug')).toBe(false);
+  });
+
+  it('lets the Mac build while this PC builds Android', () => {
+    expect(conflicts('iosSimulator', 'androidPhone')).toBe(false);
+    expect(conflicts('iosRelease', 'androidRelease')).toBe(false);
+  });
+
+  it('keeps every phone build apart, since each regenerates client/android', () => {
+    for (const a of ['androidPhone', 'androidDebug', 'androidBoth', 'androidRelease'] as const) {
+      for (const b of ['androidPhone', 'androidDebug', 'androidBoth', 'androidRelease'] as const) {
+        expect(conflicts(a, b)).toBe(true);
+      }
+    }
+  });
+
+  it('keeps a both-builds job apart from a watch build', () => {
+    expect(conflicts('androidBoth', 'androidWatch')).toBe(true);
+    expect(conflicts('androidRelease', 'androidWatch')).toBe(true);
+  });
+
+  it('runs one thing at a time in the Mac checkout, orb sync included', () => {
+    const mac = RecipeIds.filter((id) => Recipes[id].machine === 'mac');
+
+    for (const a of [...mac, 'syncMac'] as const) {
+      for (const b of [...mac, 'syncMac'] as const) {
+        expect(conflicts(a, b)).toBe(true);
+      }
+    }
+  });
+
+  it('gives every recipe at least one checkout, so none runs unguarded', () => {
+    for (const id of RecipeIds) {
+      expect(Recipes[id].uses.length).toBeGreaterThan(0);
+    }
   });
 });

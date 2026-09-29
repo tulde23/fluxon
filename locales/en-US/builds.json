@@ -90,7 +90,7 @@
   "passwordHint": "Unlocks the keychain in the ssh session so codesign can sign. Sent once, on stdin, and kept nowhere.",
   "run": "Run",
   "busy": "Busy",
-  "busyHint": "A build is already running on that machine.",
+  "busyHint": "Waiting for {{command}}, which uses the same checkout.",
   "console": {
     "empty": "Run a recipe to see its output here.",
     "follow": "Follow",
@@ -105,7 +105,14 @@
       "failed": "Failed in {{elapsed}} (exit {{code}})",
       "cancelled": "Cancelled after {{elapsed}}"
     },
-    "noProblems": "No problem lines yet."
+    "noProblems": "No problem lines yet.",
+    "close": "Close",
+    "state": {
+      "running": "Running",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    }
   },
   "artifacts": {
     "title": "Android builds on this PC",

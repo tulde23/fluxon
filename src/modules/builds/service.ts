@@ -337,6 +337,28 @@ export function dismissJob(jobId: string): void {
 const PidFile = '/tmp/orb-insights-build.pid';
 
 /**
+ * Refuses to start while a job this tool started earlier is still running on the Mac.
+ *
+ * The lock in this process (`blockerOf`) forgets everything when orb-insights restarts,
+ * and a TestFlight run is detached precisely so it survives that. So a fresh window
+ * saw nothing running and started a second archive into the same DerivedData, and
+ * both failed on each other's missing files ("unable to rename temporary", "disk I/O
+ * error" on build.db), with the second run's `: > log` truncating the first's log as
+ * it went (2026-09-29). The Mac is the only place that knows, so it is asked there,
+ * first, before any unlock reads stdin or the log is touched.
+ *
+ * Alive is not enough: a pid is reused, and a stale file naming some unrelated process
+ * would block every build. So the process must also be `orb` or the `script` a detached
+ * job runs under.
+ */
+export const StillRunningCode = 75;
+
+const StillRunning =
+  `if [ -f ${PidFile} ] && P=$(cat ${PidFile}) && kill -0 "$P" 2>/dev/null && ps -p "$P" -o command= | grep -qE "orb|script"; then `
+  + `echo "orb-insights: a build started earlier is still running on the Mac (pid $P), probably from before orb-insights restarted. `
+  + `Wait for it to finish, or cancel it there. A TestFlight run logs to /tmp/ios.log."; exit ${StillRunningCode}; fi; `;
+
+/**
  * The remote side of a Mac job. The password, if any, arrives on stdin and goes
  * straight into `security` from a shell builtin, so it never appears in an argument
  * list the Mac's process table would show, in the command echoed to the window, or
@@ -344,7 +366,7 @@ const PidFile = '/tmp/orb-insights-build.pid';
  * with `kill -- -pid` takes xcodebuild and everything under it.
  */
 export function macScript(args: string[], keychain: boolean): string {
-  return `${MacPath} cd ${MacRepo} || exit 1; echo $$ > ${PidFile}; ${keychain ? Unlock : ''}exec orb ${args.map(shellQuote).join(' ')}`;
+  return `${MacPath} ${StillRunning}cd ${MacRepo} || exit 1; echo $$ > ${PidFile}; ${keychain ? Unlock : ''}exec orb ${args.map(shellQuote).join(' ')}`;
 }
 
 /** Reads the first line of stdin as the password and unlocks the login keychain with it. */
@@ -385,7 +407,7 @@ export function detachedRunner(args: string[], log: string): string {
 export function detachedLaunch(log: string, keychain: boolean): string {
   const { exit, runner } = detachedFiles(log);
 
-  return `${MacPath} ${keychain ? Unlock : ''}cat > ${runner} && rm -f ${exit} && : > ${log} && `
+  return `${MacPath} ${StillRunning}${keychain ? Unlock : ''}cat > ${runner} && rm -f ${exit} && : > ${log} && `
     + `/bin/sh -c 'set -m; nohup script -q ${log} /bin/sh ${runner} </dev/null >/dev/null 2>&1 & echo $! > ${PidFile}'`;
 }
 

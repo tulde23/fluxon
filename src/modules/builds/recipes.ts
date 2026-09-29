@@ -45,9 +45,10 @@ export type OptionId =
  *
  * Not the machine: one job per machine was the rule until 2026-09-29, and it stopped a
  * watch build waiting on a phone build that shares nothing with it. What two builds
- * must not share is a tree one of them rewrites. `phone` is `client/android`, which
- * every phone build's prebuild deletes and regenerates (a second build in there fails
- * on a half-deleted tree, CLAUDE.md "A Gradle daemon will break the next build");
+ * must not share is a tree one of them rewrites. `phone` is `client/android`: two Gradle
+ * builds in one project fight over its build directories and locks, and the bundle and
+ * the GitHub release also prebuild, which deletes and regenerates the whole tree under
+ * whatever else is building in it (CLAUDE.md "A Gradle daemon will break the next build");
  * `wear` is the separate `watch/wear` Gradle project; `mac` is the Mac's checkout,
  * which every iOS recipe builds in and `orb sync` writes into. Mac jobs also share one
  * pid file for Cancel (service.ts), which `mac` covers too.

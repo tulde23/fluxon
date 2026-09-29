@@ -98,7 +98,8 @@
     "confirmUninstall": "Uninstall Orbit from {{name}}?",
     "done": "Done: {{action}}.",
     "needsMetro": "needs Metro",
-    "noMetro": "standalone"
+    "noMetro": "standalone",
+    "refreshBuilds": "Look for new builds"
   },
   "logs": {
     "start": "Start",

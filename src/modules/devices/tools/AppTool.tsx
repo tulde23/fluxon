@@ -26,16 +26,39 @@ export function AppTool({ device, caps }: ToolProps) {
     setInfo(await window.orb.devices.appInfo(device.id).catch(() => null));
   }, [device.id, caps.info]);
 
+  /*
+   * The builds on disk, re-read on demand and whenever a build job finishes.
+   *
+   * It was read once, when this tab opened for a device, so a build finished while it
+   * was open (run from the Builds module beside it, which is the whole workflow) was
+   * missing from the list until the device was chosen again. The choice is kept when
+   * it is still there, and otherwise moves to the newest.
+   */
+  const loadBuilds = useCallback(async () => {
+    if (!caps.install) {
+      return;
+    }
+
+    const found = await window.orb.devices.builds(device.id);
+
+    setBuilds(found);
+    setBuildId((current) => (found.some((build) => build.id === current) ? current : (found[0]?.id ?? '')));
+  }, [device.id, caps.install]);
+
   useEffect(() => {
     void refresh();
+    void loadBuilds();
+  }, [refresh, loadBuilds]);
 
-    if (caps.install) {
-      void window.orb.devices.builds(device.id).then((found) => {
-        setBuilds(found);
-        setBuildId(found[0]?.id ?? '');
-      });
-    }
-  }, [device.id, caps.install, refresh]);
+  useEffect(
+    () =>
+      window.orb.builds.onJob((job) => {
+        if (job.status === 'succeeded') {
+          void loadBuilds();
+        }
+      }),
+    [loadBuilds],
+  );
 
   const act = (action: AppAction, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) {
@@ -91,6 +114,9 @@ export function AppTool({ device, caps }: ToolProps) {
               </select>
               <button onClick={installChosen} disabled={busy !== null || !buildId}>
                 {busy === 'install' ? t('app.installing') : t('app.install')}
+              </button>
+              <button className="secondary" onClick={() => void loadBuilds()} title={t('app.refreshBuilds')} aria-label={t('app.refreshBuilds')}>
+                ↻
               </button>
             </div>
           )}

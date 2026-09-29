@@ -30,6 +30,12 @@ describe('recipes', () => {
     expect(Recipes.androidWearBundle.uses).toEqual(['wear']);
   });
 
+  it('upload to Play only when asked, after the bundle is built and checked', () => {
+    expect(orbArgs('androidBundle', { bump: true, upload: true })).toEqual(['build', 'bundle', '--bump', '--upload']);
+    expect(orbArgs('androidWearBundle', { upload: true })).toEqual(['build', 'bundle', 'watch', '--upload']);
+    expect(orbArgs('androidBundle', { bump: true })).not.toContain('--upload');
+  });
+
   it('build the Play bundle, bumping versionCode only when asked', () => {
     expect(orbArgs('androidBundle')).toEqual(['build', 'bundle']);
     expect(orbArgs('androidBundle', { bump: true, skipPrebuild: true })).toEqual(['build', 'bundle', '--bump', '--skip-prebuild']);

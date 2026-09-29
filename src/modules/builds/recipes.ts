@@ -34,6 +34,7 @@ export type OptionId =
   | 'watchOnly'
   | 'skipPrebuild'
   | 'bump'
+  | 'upload'
   | 'publishOnly'
   | 'pruneOld'
   | 'link'
@@ -83,8 +84,9 @@ export const Recipes: Record<RecipeId, Recipe> = {
   androidDebug: { machine: 'local', uses: ['phone'], group: 'android', options: [] },
 
   // The signed App Bundle for Google Play, checked for its signer (`orb build bundle`).
-  androidBundle: { machine: 'local', uses: ['phone'], group: 'android', options: ['bump', 'skipPrebuild'] },
-  androidWearBundle: { machine: 'local', uses: ['wear'], group: 'android', options: ['bump'] },
+  // `upload` sends the bundle just built to Play's internal testing (`orb play`).
+  androidBundle: { machine: 'local', uses: ['phone'], group: 'android', options: ['bump', 'skipPrebuild', 'upload'] },
+  androidWearBundle: { machine: 'local', uses: ['wear'], group: 'android', options: ['bump', 'upload'] },
   androidRelease: {
     machine: 'local',
     uses: ['phone', 'wear'],
@@ -150,9 +152,15 @@ export function orbArgs(id: RecipeId, options: RecipeOptions = {}): string[] {
     case 'androidDebug':
       return ['build', 'debug'];
     case 'androidWearBundle':
-      return ['build', 'bundle', 'watch', ...(offered('bump') ? ['--bump'] : [])];
+      return ['build', 'bundle', 'watch', ...(offered('bump') ? ['--bump'] : []), ...(offered('upload') ? ['--upload'] : [])];
     case 'androidBundle':
-      return ['build', 'bundle', ...(offered('bump') ? ['--bump'] : []), ...(offered('skipPrebuild') ? ['--skip-prebuild'] : [])];
+      return [
+        'build',
+        'bundle',
+        ...(offered('bump') ? ['--bump'] : []),
+        ...(offered('skipPrebuild') ? ['--skip-prebuild'] : []),
+        ...(offered('upload') ? ['--upload'] : []),
+      ];
     case 'androidRelease': {
       if (!options.tag || !isTag(options.tag)) {
         throw new Error('A release needs a tag such as v1.0.0-alpha.3');

@@ -157,9 +157,40 @@
   color: #b9c7d6;
 }
 
-.console-line.problem-line {
-  color: var(--danger);
+/*
+ * Line tones (lineTone.ts). Errors and warnings are the loudest and bold; the
+ * compiler's command lines, which are most of an Xcode log, recede so the rest can
+ * be read. Colours sit on the console's own near-black, not the page's.
+ */
+.console-line.tone-error {
+  color: #ff6b6b;
   font-weight: 600;
+}
+
+.console-line.tone-warning {
+  color: #f5b94a;
+}
+
+.console-line.tone-success {
+  color: #5fd38d;
+  font-weight: 600;
+}
+
+.console-line.tone-info {
+  color: #7fb6ff;
+}
+
+.console-line.tone-noise {
+  color: #4f6275;
+}
+
+.console-line .step-head {
+  color: #c79bff;
+  font-weight: 600;
+}
+
+.console-line .step-rest {
+  color: #6f8398;
 }
 
 .console-foot {

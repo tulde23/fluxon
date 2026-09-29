@@ -7,6 +7,7 @@ import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import type { Artifacts, CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
 import { isProblem, isTag, type OptionId, orbArgs, type RecipeId, RecipeIds, type RecipeOptions, Recipes } from './recipes.ts';
+import { lineTone } from './lineTone.ts';
 import './builds.css';
 
 const t = createT(buildsText);
@@ -434,11 +435,22 @@ function Builds() {
         >
           {!job && <p className="muted">{t('console.empty')}</p>}
           {job && problemsOnly && shown.length === 0 && <p className="muted">{t('console.noProblems')}</p>}
-          {shown.map((line, index) => (
-            <div key={index} className={isProblem(line) ? 'console-line problem-line' : 'console-line'}>
-              {line}
-            </div>
-          ))}
+          {shown.map((line, index) => {
+            const { tone, head } = lineTone(line);
+
+            return (
+              <div key={index} className={`console-line tone-${tone}`}>
+                {head ? (
+                  <>
+                    <span className="step-head">{line.slice(0, head)}</span>
+                    <span className="step-rest">{line.slice(head)}</span>
+                  </>
+                ) : (
+                  line
+                )}
+              </div>
+            );
+          })}
           <div ref={bottom} />
         </div>
         {job && <div className="console-foot muted small">{t('console.lines', { count: job.lines.length })}</div>}

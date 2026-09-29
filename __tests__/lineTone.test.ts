@@ -54,4 +54,27 @@ describe('build log line tones', () => {
     expect(tone('Command exit status: 1')).toBe('plain');
     expect(tone('1 warning generated.')).toBe('plain');
   });
+
+  describe('an Android build', () => {
+    it('marks the task that broke, and javac errors', () => {
+      expect(tone('> Task :app:compileReleaseKotlin FAILED')).toBe('error');
+      expect(tone('/client/android/app/src/main/java/app/stayorbit/MainApplication.java:14: error: cannot find symbol')).toBe('error');
+    });
+
+    it('marks javac and Gradle warnings', () => {
+      expect(tone('/client/modules/orbit-motion/android/src/main/java/Foo.java:22: warning: [deprecation] getParcelableExtra')).toBe('warning');
+      expect(tone('w: file:///client/modules/orbit-motion/android/src/main/java/OrbitLocationService.kt:88:13 Unused variable')).toBe('warning');
+      expect(tone("Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.")).toBe('warning');
+    });
+
+    it('dims the native compiler and javac notes', () => {
+      expect(tone('C/C++: ninja: Entering directory `/client/node_modules/react-native-screens/android/.cxx/RelWithDebInfo/x86_64')).toBe('noise');
+      expect(tone('Note: Some input files use or override a deprecated API.')).toBe('noise');
+    });
+
+    it('highlights the project and task names', () => {
+      expect(lineTone('> Configure project :app')).toEqual({ tone: 'step', head: '> Configure project :app'.length });
+      expect(lineTone('> Task :app:mergeReleaseResources UP-TO-DATE')).toEqual({ tone: 'step', head: '> Task :app:mergeReleaseResources'.length });
+    });
+  });
 });

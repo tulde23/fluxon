@@ -25,15 +25,19 @@ const Errors = [
   /^[^ ]+:\d+:\d+: (fatal )?error:/, // clang and swiftc: file:line:col: error:
   /^(fatal )?error: /, // xcodebuild, clang without a location, ld
   /\*\* [A-Z ]+FAILED \*\*/, // ** ARCHIVE FAILED **
+  /^[^ ]+:\d+: error:/, // javac: file:line: error:
   /^e: /, // Kotlin
   /^FAILURE: |^BUILD FAILED|^\* What went wrong:/, // Gradle
+  /^> Task \S+ FAILED$/, // the Gradle task that broke
   /^\s*(✖|×|ERROR:?) /, // orb, and Expo's ERROR
   /^\[!\] .*(error|failed)/i, // CocoaPods refusing
 ];
 
 const Warnings = [
   /^[^ ]+:\d+:\d+: warning:/,
+  /^[^ ]+:\d+: warning:/, // javac
   /^warning: /,
+  /^Deprecated Gradle features were used/,
   /^w: /, // Kotlin
   /^\s*(⚠|WARNING:?|warn\b)/, // orb, CocoaPods, npm
   /^\[!\] /, // CocoaPods advice
@@ -52,7 +56,12 @@ const Infos = [/^\s*(ℹ|›|▸) /];
  * The indented detail under an Xcode step: the `cd`, the response file, and the
  * compiler invocation itself, which is where the width of an Xcode log comes from.
  */
-const Noises = [/^ {4}(cd |export |builtin-|Using response file|\/)/, /^\s*─{3,}\s*$/];
+const Noises = [
+  /^ {4}(cd |export |builtin-|Using response file|\/)/,
+  /^\s*─{3,}\s*$/,
+  /^C\/C\+\+: /, // CMake and ninja under Gradle, one line per native file
+  /^Note: /, // javac's deprecation notes, repeated for every module
+];
 
 /**
  * A step: Xcode's `CompileC /path …`, `PhaseScriptExecution Name /path`, and Gradle's
@@ -60,7 +69,7 @@ const Noises = [/^ {4}(cd |export |builtin-|Using response file|\/)/, /^\s*─{3
  * by an argument, which is the shape of every xcodebuild action.
  */
 const XcodeStep = /^([A-Z][A-Za-z]{2,})\s+\S/;
-const GradleTask = /^> Task /;
+const GradleTask = /^> (Task|Configure project) /;
 
 export function lineTone(line: string): LineTone {
   if (Errors.some((pattern) => pattern.test(line))) {
@@ -85,7 +94,7 @@ export function lineTone(line: string): LineTone {
 
   if (GradleTask.test(line)) {
     // The task name is the part to read; UP-TO-DATE and friends are the dim part.
-    const name = /^> Task \S+/.exec(line)?.[0] ?? '';
+    const name = /^> (Task|Configure project) \S+/.exec(line)?.[0] ?? '';
 
     return { tone: 'step', head: name.length };
   }

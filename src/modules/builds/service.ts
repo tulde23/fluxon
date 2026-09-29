@@ -9,9 +9,8 @@ import { join } from 'node:path';
 import { MacPath, macHost, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { androidBuilds } from '../devices/app.ts';
-import type { MachineId } from '../../shared/types.ts';
 import type { Artifacts, CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
-import { isTag, MacRepo, nextTag, orbArgs, type RecipeId, type RecipeOptions, Recipes, stripAnsi } from './recipes.ts';
+import { conflicts, isTag, MacRepo, nextTag, orbArgs, type RecipeId, type RecipeOptions, Recipes, stripAnsi } from './recipes.ts';
 
 const git = (args: string[]) => run('git', ['-C', repoRoot(), ...args], { timeoutMs: 20_000 });
 
@@ -62,6 +61,14 @@ export const allCode = () => Promise.all([localCode(), macCode()]);
  * only, so a Mac branch that has moved on its own is reported rather than overwritten.
  */
 export async function matchMac(): Promise<CodeState> {
+  // Moving the Mac's checkout under a build that is reading it is the collision
+  // `Workspace` exists to prevent, whichever button asked for it.
+  const building = [...jobs.values()].find((entry) => entry.job.status === 'running' && Recipes[entry.job.recipe].uses.includes('mac'));
+
+  if (building) {
+    throw new Error(`Waiting for ${building.job.command}, which is using the Mac's checkout`);
+  }
+
   const local = await localCode();
   const branch = local.branch ?? '';
 
@@ -315,7 +322,16 @@ export function listJobs(): JobWithLines[] {
   return [...jobs.values()].map(({ job, lines }) => ({ ...job, lines }));
 }
 
-const runningOn = (machine: MachineId) => [...jobs.values()].find((entry) => entry.job.machine === machine && entry.job.status === 'running');
+/** The running job a recipe would collide with, if any (see `Workspace`). */
+export const blockerOf = (recipe: RecipeId) =>
+  [...jobs.values()].find((entry) => entry.job.status === 'running' && conflicts(entry.job.recipe, recipe))?.job;
+
+/** Removes a finished job from the list, so a closed tab stays closed after a reload. */
+export function dismissJob(jobId: string): void {
+  if (jobs.get(jobId)?.job.status !== 'running') {
+    jobs.delete(jobId);
+  }
+}
 
 /** The remote script's pid file, so a cancel can end the whole process group on the Mac. */
 const PidFile = '/tmp/orb-insights-build.pid';
@@ -323,7 +339,7 @@ const PidFile = '/tmp/orb-insights-build.pid';
 /**
  * Refuses to start while a job this tool started earlier is still running on the Mac.
  *
- * The lock in this process (`runningOn`) forgets everything when orb-insights restarts,
+ * The lock in this process (`blockerOf`) forgets everything when orb-insights restarts,
  * and a TestFlight run is detached precisely so it survives that. So a fresh window
  * saw nothing running and started a second archive into the same DerivedData, and
  * both failed on each other's missing files ("unable to rename temporary", "disk I/O
@@ -414,8 +430,10 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
   const spec = Recipes[recipe];
   const args = orbArgs(recipe, options);
 
-  if (runningOn(spec.machine)) {
-    throw new Error('A build is already running on that machine');
+  const blocker = blockerOf(recipe);
+
+  if (blocker) {
+    throw new Error(`Waiting for ${blocker.command}, which uses the same checkout`);
   }
 
   if (spec.needsKeychain && !password) {

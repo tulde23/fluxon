@@ -10,6 +10,7 @@ export const BuildsChannels = {
   matchMac: 'builds:match-mac',
   start: 'builds:start',
   cancel: 'builds:cancel',
+  dismiss: 'builds:dismiss',
   jobs: 'builds:jobs',
   artifacts: 'builds:artifacts',
   suggestTag: 'builds:suggest-tag',
@@ -98,6 +99,9 @@ export interface BuildsApi {
    */
   start(recipe: RecipeId, options: RecipeOptions, password?: string): Promise<Job>;
   cancel(jobId: string): Promise<void>;
+
+  /** Forgets a finished job, so its closed tab does not come back on a reload. */
+  dismiss(jobId: string): Promise<void>;
   jobs(): Promise<readonly JobWithLines[]>;
   artifacts(): Promise<Artifacts | null>;
   suggestTag(): Promise<TagSuggestion>;
@@ -112,6 +116,7 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   matchMac: () => invoke(C.matchMac) as Promise<CodeState>,
   start: (recipe, options, password) => invoke(C.start, recipe, options, password) as Promise<Job>,
   cancel: (jobId) => invoke(C.cancel, jobId) as Promise<void>,
+  dismiss: (jobId) => invoke(C.dismiss, jobId) as Promise<void>,
   jobs: () => invoke(C.jobs) as Promise<readonly JobWithLines[]>,
   artifacts: () => invoke(C.artifacts) as Promise<Artifacts | null>,
   suggestTag: () => invoke(C.suggestTag) as Promise<TagSuggestion>,

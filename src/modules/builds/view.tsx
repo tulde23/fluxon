@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
-import type { MachineId } from '../../shared/types.ts';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import type { Artifacts, CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
-import { isProblem, isTag, type OptionId, orbArgs, type RecipeId, RecipeIds, type RecipeOptions, Recipes } from './recipes.ts';
+import { conflicts, isProblem, isTag, type OptionId, orbArgs, type RecipeId, RecipeIds, type RecipeOptions, Recipes } from './recipes.ts';
 import './builds.css';
 
 const t = createT(buildsText);
@@ -26,6 +25,7 @@ const elapsed = (from: string, to?: string) => {
  *
  * Every recipe is an `orb` command (recipes.ts); this screen chooses one, shows the
  * exact command, and streams its output into a console that follows the newest line.
+ * Builds that share no checkout run side by side, each in its own tab (`Workspace`).
  * Above the recipes, which code each machine holds, because an iOS build builds
  * whatever the Mac has checked out, and that is often not what this PC has.
  */
@@ -108,6 +108,10 @@ function Builds() {
           : [...current, { ...job, lines: [] }],
       );
 
+      // A new job with no tab chosen gets chosen; one started beside a tab being read
+      // does not pull the view away from it (start() selects its own).
+      setSelectedJob((current) => current ?? job.id);
+
       if (job.status !== 'running') {
         // What a finished build changes: the APKs in dist/, the Mac's checkout, and
         // after a release, which release is the latest.
@@ -128,17 +132,33 @@ function Builds() {
   }, [refreshCode, refreshSuggestion]);
 
   const job = jobs.find((candidate) => candidate.id === selectedJob) ?? null;
-  const running = (machine: MachineId) => jobs.some((candidate) => candidate.machine === machine && candidate.status === 'running');
 
+  /** The running job a recipe would have to wait for, the same rule main enforces. */
+  const blocker = (recipe: RecipeId) => jobs.find((candidate) => candidate.status === 'running' && conflicts(candidate.recipe, recipe));
+  const macBusy = jobs.some((candidate) => candidate.status === 'running' && Recipes[candidate.recipe].uses.includes('mac'));
+
+  /** A closed tab hands the view to its neighbour, the way a browser does. */
+  const close = (id: string) => {
+    const at = jobs.findIndex((candidate) => candidate.id === id);
+    const rest = jobs.filter((candidate) => candidate.id !== id);
+
+    setJobs(rest);
+    setSelectedJob((current) => (current === id ? (rest[Math.min(at, rest.length - 1)]?.id ?? null) : current));
+    void window.orb.builds.dismiss(id);
+  };
+
+  const anyRunning = jobs.some((candidate) => candidate.status === 'running');
+
+  // Every running tab shows its time, not only the one on screen.
   useEffect(() => {
-    if (job?.status !== 'running') {
+    if (!anyRunning) {
       return;
     }
 
     const timer = setInterval(() => setTick((tick) => tick + 1), 1000);
 
     return () => clearInterval(timer);
-  }, [job?.status]);
+  }, [anyRunning]);
 
   const shown = useMemo(() => (job ? (problemsOnly ? job.lines.filter(isProblem) : job.lines) : []), [job, problemsOnly]);
 
@@ -251,10 +271,10 @@ function Builds() {
           {code && <p className={differs ? 'warn-text small' : 'muted small'}>{differs ? t('code.differs') : t('code.same')}</p>}
           {differs && (
             <div className="row wrap">
-              <button onClick={() => void matchMac()} disabled={codeBusy !== null || running('mac')} title={t('code.matchHint')}>
+              <button onClick={() => void matchMac()} disabled={codeBusy !== null || macBusy} title={t('code.matchHint')}>
                 {codeBusy === 'match' ? t('code.matching') : t('code.match')}
               </button>
-              <button className="secondary" onClick={() => void start('syncMac')} disabled={running('local')} title={t('code.syncHint')}>
+              <button className="secondary" onClick={() => void start('syncMac')} disabled={blocker('syncMac') !== undefined} title={t('code.syncHint')}>
                 {t('code.sync')}
               </button>
             </div>
@@ -268,7 +288,8 @@ function Builds() {
             {RecipeIds.filter((id) => Recipes[id].group === group && id !== 'syncMac').map((id) => {
               const spec = Recipes[id];
               const hasForm = spec.options.length > 0 || spec.needsTag || spec.needsKeychain;
-              const busy = running(spec.machine);
+              const waitingFor = blocker(id);
+              const busy = waitingFor !== undefined;
               const chosen = optionsFor(id);
               let preview = '';
 
@@ -297,7 +318,7 @@ function Builds() {
                         </svg>
                       </button>
                     )}
-                    <button onClick={() => void start(id)} disabled={busy} title={busy ? t('busyHint') : preview}>
+                    <button onClick={() => void start(id)} disabled={busy} title={waitingFor ? t('busyHint', { command: waitingFor.command }) : preview}>
                       {busy ? t('busy') : t('run')}
                     </button>
                   </div>
@@ -389,17 +410,41 @@ function Builds() {
       </div>
 
       <div className="console">
+        {jobs.length > 0 && (
+          <div className="console-tabs" role="tablist">
+            {jobs.map((candidate) => (
+              <div
+                key={candidate.id}
+                role="tab"
+                tabIndex={0}
+                aria-selected={candidate.id === selectedJob}
+                className={candidate.id === selectedJob ? 'console-tab selected' : 'console-tab'}
+                title={`${common(`machines.${candidate.machine}`)} · ${candidate.command}`}
+                onClick={() => setSelectedJob(candidate.id)}
+                onKeyDown={(event) => (event.key === 'Enter' || event.key === ' ') && setSelectedJob(candidate.id)}
+              >
+                <span className={`tab-dot ${candidate.status}`} aria-label={t(`console.state.${candidate.status}`)} />
+                <span className="tab-name">{t(`recipes.${candidate.recipe}.label`)}</span>
+                <span className="tab-time muted">{elapsed(candidate.startedAt, candidate.endedAt)}</span>
+                {candidate.status !== 'running' && (
+                  <button
+                    className="tab-close"
+                    aria-label={t('console.close')}
+                    title={t('console.close')}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      close(candidate.id);
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
         <div className="console-bar">
-          <select value={selectedJob ?? ''} onChange={(event) => setSelectedJob(event.target.value)} disabled={jobs.length === 0}>
-            {jobs
-              .slice()
-              .reverse()
-              .map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>
-                  {common(`machines.${candidate.machine}`)} · {candidate.command}
-                </option>
-              ))}
-          </select>
+          {job && <code className="console-command">{common(`machines.${job.machine}`)} · {job.command}</code>}
           {job && (
             <span className={`job-status ${job.status}`}>
               {t(`console.status.${job.status}`, { elapsed: elapsed(job.startedAt, job.endedAt), code: job.exitCode ?? '?' })}

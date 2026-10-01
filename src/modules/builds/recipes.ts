@@ -85,7 +85,9 @@ export const Recipes: Record<RecipeId, Recipe> = {
 
   // The signed App Bundle for Google Play, checked for its signer (`orb build bundle`).
   // `upload` sends the bundle just built to Play's internal testing (`orb play`).
-  androidBundle: { machine: 'local', uses: ['phone'], group: 'android', options: ['bump', 'skipPrebuild', 'upload'] },
+  // `pushBuildNumber` puts the versionCode on master once the bundle is built, the step
+  // iosRelease has after its upload (service.ts); never an orb flag.
+  androidBundle: { machine: 'local', uses: ['phone'], group: 'android', options: ['bump', 'skipPrebuild', 'upload', 'pushBuildNumber'] },
   androidWearBundle: { machine: 'local', uses: ['wear'], group: 'android', options: ['bump', 'upload'] },
   androidRelease: {
     machine: 'local',

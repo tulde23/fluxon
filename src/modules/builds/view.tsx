@@ -45,8 +45,9 @@ function Builds() {
     // TestFlight refuses a number it has seen, and master has to know which one was used.
     iosRelease: { pushBuildNumber: true },
 
-    // Play refuses a versionCode it has accepted, and only after the upload.
-    androidBundle: { bump: true },
+    // Play refuses a versionCode it has accepted, and only after the upload; and master
+    // has to know which one was used, the same as TestFlight's build number.
+    androidBundle: { bump: true, pushBuildNumber: true },
     androidWearBundle: { bump: true },
   });
   const [suggestion, setSuggestion] = useState<TagSuggestion | 'loading' | { error: string }>('loading');

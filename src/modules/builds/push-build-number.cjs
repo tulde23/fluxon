@@ -1,9 +1,11 @@
 /**
- * Runs on the Mac, after `orb ios release` uploaded a build: puts that build number on
- * master, and nothing else.
+ * After a release build, puts its build number on master, and nothing else.
  *
- * Sent to `node -` over ssh by service.ts, from the repository on the Mac, so it works
- * whatever the Mac has checked out and needs nothing installed there but Node and git.
+ * `node - ios` on the Mac, after `orb ios release` uploaded to TestFlight: sent over ssh
+ * by service.ts, from the repository there, so it needs nothing installed but Node and
+ * git. `node push-build-number.cjs android <repo>` on this PC, after the App Bundle
+ * recipe built the bundle for Play: the versionCode, which used to stay an uncommitted
+ * edit and blocked the next pull every time master moved (twice on 2026-10-01).
  *
  * TWO WAYS TO GET THE NUMBER THERE
  *   On master, with nothing ahead of origin/master but the bump the release committed,
@@ -42,7 +44,19 @@ const succeeds = (...args) => {
   }
 };
 const reason = (error) => (error.stderr || error.message || String(error)).trim();
-const buildNumber = (text) => Number(JSON.parse(text).expo.ios.buildNumber);
+
+// Which number: iOS's build number, a string in app.json, or Android's versionCode, a
+// number. Each has its own pattern for the one-line edit and its own commit message.
+const android = process.argv[2] === 'android';
+
+if (process.argv[3]) {
+  process.chdir(process.argv[3]);
+}
+
+const buildNumber = (text) => Number(android ? JSON.parse(text).expo.android.versionCode : JSON.parse(text).expo.ios.buildNumber);
+const pattern = android ? /("versionCode"\s*:\s*)\d+()/ : /("buildNumber"\s*:\s*")\d+(")/;
+const label = android ? 'the Android version code' : 'the iOS build number';
+const machine = android ? 'this checkout' : 'the Mac';
 
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
 const uploaded = buildNumber(fs.readFileSync(path.join('client', 'app.json'), 'utf8'));
@@ -53,6 +67,23 @@ function reconcileMaster() {
   }
 
   git('fetch', '--quiet', 'origin', 'master');
+
+  /*
+   * The bump left uncommitted, as an Android build leaves it: an edit to app.json that
+   * is now exactly what master holds. Discarded, or the move below refuses ("Entry
+   * 'client/app.json' not uptodate") and the next pull stops the same way. Only when it
+   * is the one changed file and identical to master's, so nothing anybody wrote is lost.
+   */
+  const dirty = git('status', '--porcelain', '--untracked-files=no');
+
+  if (dirty === 'M client/app.json' || dirty === ' M client/app.json') {
+    const local = fs.readFileSync(path.join('client', 'app.json'), 'utf8').replace(/\r\n/g, '\n');
+    const master = git('show', 'origin/master:client/app.json').replace(/\r\n/g, '\n');
+
+    if (local.trimEnd() === master.trimEnd()) {
+      git('checkout', '--', 'client/app.json');
+    }
+  }
 
   if (git('rev-parse', 'HEAD') === git('rev-parse', 'origin/master')) {
     return;
@@ -67,9 +98,9 @@ function reconcileMaster() {
 
   if ((own === '' || own === 'client/app.json') && onMasterNow >= uploaded) {
     git('reset', '--quiet', '--keep', 'origin/master');
-    console.log("moved the Mac's master onto origin/master, so its next pull does not diverge.");
+    console.log(`moved ${machine}'s master onto origin/master, so its next pull does not diverge.`);
   } else {
-    console.log("the Mac's master has work of its own beyond the build number; left as it is.");
+    console.log(`${machine}'s master has work of its own beyond the build number; left as it is.`);
   }
 }
 
@@ -88,14 +119,14 @@ function pushOneLine(onMaster) {
     const text = fs.readFileSync(file, 'utf8');
 
     // A textual edit of the one value, so master's formatting is kept exactly.
-    const next = text.replace(/("buildNumber"\s*:\s*")\d+(")/, `$1${uploaded}$2`);
+    const next = text.replace(pattern, `$1${uploaded}$2`);
 
     if (next === text) {
-      throw new Error("could not find expo.ios.buildNumber in master's client/app.json");
+      throw new Error(`could not find ${label} in master's client/app.json`);
     }
 
     fs.writeFileSync(file, next);
-    git('-C', dir, 'commit', '--quiet', '-am', `Bump the iOS build number to ${uploaded}`);
+    git('-C', dir, 'commit', '--quiet', '-am', `Bump ${label} to ${uploaded}`);
     git('-C', dir, 'push', '--quiet', 'origin', 'HEAD:master');
     console.log(`pushed build ${uploaded} to master (was ${onMaster}).`);
   } finally {

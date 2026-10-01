@@ -296,6 +296,26 @@ async function pushBuildNumber(say: (line: string) => void): Promise<boolean> {
   return result.code === 0;
 }
 
+/**
+ * After a Play bundle is built, puts its versionCode on master: the same script as the
+ * iOS step, run here against this checkout. The bump used to stay an uncommitted edit,
+ * and the next pull refused every time master had moved.
+ */
+async function pushVersionCode(say: (line: string) => void): Promise<boolean> {
+  const script = join(repoRoot(), 'tools', 'orb-insights', 'src', 'modules', 'builds', 'push-build-number.cjs');
+  const result = await run('node', [script, 'android', repoRoot()], { timeoutMs: 120_000 });
+
+  for (const line of [text(result), result.stderr].join('\n').split('\n').map((part) => part.trim()).filter(Boolean)) {
+    say(`orb-insights: ${line}`);
+  }
+
+  if (result.code !== 0) {
+    say('orb-insights: the bundle itself was built; only the version code did not reach master.');
+  }
+
+  return result.code === 0;
+}
+
 export interface JobSink {
   output(jobId: string, lines: string[]): void;
   job(job: Job): void;
@@ -486,6 +506,12 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
     // Nothing reached Apple with --no-upload, so there is no number to record.
     if (code === 0 && recipe === 'iosRelease' && options.pushBuildNumber && !options.noUpload && !entry.cancelled) {
       if (!(await pushBuildNumber(push).catch(() => false))) {
+        code = 1;
+      }
+    }
+
+    if (code === 0 && recipe === 'androidBundle' && options.pushBuildNumber && !entry.cancelled) {
+      if (!(await pushVersionCode(push).catch(() => false))) {
         code = 1;
       }
     }

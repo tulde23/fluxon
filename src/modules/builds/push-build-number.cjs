@@ -69,18 +69,26 @@ function reconcileMaster() {
   git('fetch', '--quiet', 'origin', 'master');
 
   /*
-   * The bump left uncommitted, as an Android build leaves it: an edit to app.json that
-   * is now exactly what master holds. Discarded, or the move below refuses ("Entry
-   * 'client/app.json' not uptodate") and the next pull stops the same way. Only when it
-   * is the one changed file and identical to master's, so nothing anybody wrote is lost.
+   * The bump left uncommitted, as an Android build leaves it. Discarded, or the move
+   * below refuses ("Entry 'client/app.json' not uptodate") and the next pull stops the
+   * same way. Only when it is the one changed file and nothing anybody wrote is lost:
+   * either it is exactly what master holds, or it is exactly this build's own bump on
+   * top of the commit checked out, and master has that number or a later one.
+   *
+   * The second case is the one that matters when both apps are built at once. On
+   * 2026-10-03 the iOS release pushed build 45 while the Android bundle was building,
+   * so master's app.json differed from this checkout's in the iOS line as well, the
+   * first test failed, and the move refused.
    */
   const dirty = git('status', '--porcelain', '--untracked-files=no');
 
   if (dirty === 'M client/app.json' || dirty === ' M client/app.json') {
-    const local = fs.readFileSync(path.join('client', 'app.json'), 'utf8').replace(/\r\n/g, '\n');
-    const master = git('show', 'origin/master:client/app.json').replace(/\r\n/g, '\n');
+    const normal = (text) => text.replace(/\r\n/g, '\n').trimEnd();
+    const local = normal(fs.readFileSync(path.join('client', 'app.json'), 'utf8'));
+    const master = normal(git('show', 'origin/master:client/app.json'));
+    const ownBump = normal(git('show', 'HEAD:client/app.json').replace(pattern, `$1${uploaded}$2`));
 
-    if (local.trimEnd() === master.trimEnd()) {
+    if (local === master || (local === ownBump && buildNumber(master) >= uploaded)) {
       git('checkout', '--', 'client/app.json');
     }
   }
@@ -151,8 +159,23 @@ try {
     pushOneLine(onMaster);
   }
 
-  reconcileMaster();
 } catch (error) {
   console.error(`could not push build ${uploaded} to master: ${reason(error)}`);
   process.exitCode = 1;
+}
+
+/*
+ * Apart from the push, and reported apart from it. When this failed it used to be
+ * reported as "could not push build N to master" straight after the line saying it had
+ * been pushed, and the caller then said the number "did not reach master", so a build
+ * that was fine looked as if it needed redoing (2026-10-03). The number is on master
+ * either way; what failed is only this checkout catching up, so the exit is still 0.
+ */
+if (process.exitCode !== 1) {
+  try {
+    reconcileMaster();
+  } catch (error) {
+    console.error(`build ${uploaded} is on master, but ${machine} could not be moved onto it: ${reason(error)}`);
+    console.error('run git status there; pulling once the change it names is dealt with fixes it.');
+  }
 }

@@ -1,0 +1,163 @@
+# orb-insights: every device on both machines
+
+`tools/orb-insights` (issue #75) is an Electron window, and `orb dev` is the same
+engine in the terminal: one list of the emulators and phones on this PC and the iOS
+simulators on the Mac, with boot-and-wait, screenshots from either, and a doctor per
+machine. `npm run dev` there, or `orb dev app`.
+
+- **Everything is a module**, one folder under `src/modules/<id>/`: `api.ts` (its IPC
+  channels and bridge, free of Node and React), `service.ts` (the work), `main.ts` (its
+  handlers), `view.tsx` (its screen, sidebar icon and group), `cli.ts` (its commands),
+  and `locales/en-US/<id>.json`. `src/engine/` is the adb/simctl/ssh layer the modules
+  share; `common.json` is the vocabulary they share (machines, kinds, states).
+  - **Adding one is the folder plus an id in `ModuleIds`** (`src/shared/module.ts`),
+    then one line in each of four registries — `src/main/modules.ts`,
+    `src/preload/bridges.ts`, `src/renderer/src/modules.ts`, `src/cli.ts`. They are
+    separate bundles, so they cannot share one list; each is a `Record<ModuleId, …>`,
+    so a missed registration fails the typecheck. `modules.test.ts` checks every
+    channel is prefixed `<id>:` and that the preload exposes exactly the modules.
+  - **The sidebar is full height, grouped (`GroupIds`) and collapsible to icons**;
+    the choice of module and the collapsed state are per-viewer conveniences in
+    `localStorage`. Every module stays mounted and the others are hidden, so leaving
+    Devices mid-boot or mid-refresh loses nothing.
+  - **The Orbit mark is read from `client/assets`**, never copied: `@orbit-assets` in
+    `electron.vite.config.ts`, which also has to allow that directory for the dev
+    server. The window and taskbar icon is `client/assets/icon.png`, the same way.
+
+- **A device is addressed by id, never by name** — `local:serial:emulator-5554`,
+  `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
+  a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the
+  model, and a physical device is drawn in the warning colour.
+- **The Mac is `ssh mac`** in BatchMode (`ORB_INSIGHTS_MAC_HOST` overrides), so the
+  tool holds no credential. Every value that reaches a remote command line is
+  validated (`isUdid`, `isSafeName`) *and* single-quoted; the window can send a device
+  id and nothing else, and the preload exposes four named calls rather than a generic
+  `invoke`.
+- **`simctl io … screenshot -` does not write to stdout.** It writes a file named `-`
+  in the Mac's home directory. The engine uses a temp file and removes it even when
+  the capture fails.
+- **The engine is Node built-ins only**, so `orb dev` runs its TypeScript with
+  `--experimental-strip-types` and no build. Keep it erasable-only: no enums, no
+  parameter properties, no JSON imports in anything `src/cli.ts` reaches.
+- **No `"type": "module"` in its package.json.** electron-vite then emits CommonJS for
+  main and preload, which a sandboxed preload requires.
+- Its text is in `tools/orb-insights/locales/en-US/`, one file per module plus
+  `common`, `shell` and `cli`, shared by the window and the CLI, per *User-facing text*.
+- **Devices has seven tools beside the screen**: App (install from `dist/` or
+  DerivedData, launch, stop, clear, uninstall, `am crash`), Logs, Location (a fix or a
+  route), Links, Conditions (airplane, battery, dark mode, Doze), Push (simulator only)
+  and Diagnostics (`exit-info`, or the Mac's crash reports); plus tapping and typing on
+  an Android screenshot, and floating Download and Record buttons on it. What a device
+  can do is one function, `capabilities` in `devices/api.ts`, which the window uses to
+  explain a disabled control and **main checks again on every call**. A location is
+  never simulated on a physical device.
+  - **`adb shell` runs its arguments through the device's own `sh`**, so quoting for
+    this side protects nothing there. Every device command is one string with each
+    value `shellQuote`d (`adbShell`), and on the Mac that string is quoted again for
+    the Mac's shell. Proven with `orbit://x;reboot`: the link opened as a string and
+    the emulator stayed up.
+  - **`logcat -T <n>` counts before `--uid` filters**, so `-T 300 --uid=…` means "Orbit's
+    share of the last 300 lines of everything", which for an idle app is nothing, and
+    the log opened blank. The stream uses `--uid` with no `-T`. The uid, not the pid,
+    because the pid changes on exactly the restarts somebody is watching for.
+  - **`simctl io recordVideo` runs until SIGINT, and closing ssh does not deliver one**
+    to a process writing nothing to it. It runs detached on the Mac with its pid in
+    `/tmp`, is stopped with `kill -INT`, and the file comes back over the same ssh.
+    Android's `screenrecord` is stopped with `pkill -INT` for the same reason, and caps
+    itself at three minutes. Both were checked for a `moov` atom, which a recording
+    killed rather than interrupted lacks.
+  - **`adb emu geo fix` takes longitude first**, and the emulator records a fix only
+    while something holds a location request: on an emulator where Orbit is not
+    sharing, `dumpsys location` goes on showing the default position after an `OK`.
+- **A Wear watch connects over Wi-Fi from Devices → Connect a watch**: discovery,
+  pairing once with the code under "Pair new device", then connecting with the address
+  on the Wireless debugging screen (`orb dev wifi scan|pair|connect` in the terminal).
+  Verified 2026-09-28 on the Pixel Watch 2: paired, connected, screenshot over Wi-Fi, and
+  offered only the watch APKs.
+  - **adb on Windows has no mDNS daemon** ("mdns daemon unavailable") until the server
+    is started with `ADB_MDNS_OPENSCREEN=1`. orb-insights sets it for every adb it
+    runs, but it only counts for a server started with it, so the panel offers
+    "Restart adb" when another tool started the server first. The restart drops every
+    device for a few seconds; USB and emulators come back on their own.
+  - **A paired watch is two adb transports**: the `ip:port` it was connected with, and
+    the `adb-<serial>-…._adb-tls-connect._tcp` name discovery connects it under
+    automatically. The list merges them by `ro.serialno` and keeps the discovery name,
+    which survives the port changing; two rows for one wrist is the confusion #75 is
+    about.
+  - **A physical watch is known by `ro.build.characteristics`**, which contains `watch`
+    on Wear OS. Its model and product ("Pixel_Watch_2", "eos") say nothing of the kind.
+  - **Shut down** is `adb emu kill` for an emulator and `simctl shutdown` for a
+    simulator, and is offered only for what Boot could have started, never a physical
+    device.
+- **Hot reload on the emulator is Builds → Debug APK, then Devices → Metro.** `orb build
+  debug` builds the phone's debug variant for x86_64 only (`expo run:android` builds
+  the attached device's ABI and dies on the emulator naming `libreactnative.so`). The
+  App tab marks it "needs Metro", sets up `adb reverse tcp:8081 tcp:8081` by serial when
+  installing it, and has Start/Stop for `expo start --dev-client`, which runs as its own
+  process rather than a build job and stops when orb-insights quits. Connect & open
+  launches `exp+orbit://expo-development-client/?url=http://127.0.0.1:8081`, the link
+  that skips the dev client's server picker.
+- **Builds runs `orb` commands and nothing else** (`builds/recipes.ts`): Android on
+  this PC, Xcode on the Mac over ssh, output streamed into a console that follows the
+  newest line, with "Problems only" using the narrow patterns from *Filter that log
+  narrowly* (root `CLAUDE.md`). Jobs run side by side, one console tab each, unless they share a checkout
+  (`Workspace` in `recipes.ts`): every phone build regenerates `client/android`, the Wear
+  build has `watch/wear` to itself, and every iOS recipe and `orb sync` share the Mac's
+  tree, so a blocked Run names the job it waits for. It shows which commit each machine holds,
+  because an iOS build builds whatever the Mac has checked out; "Put the Mac on this
+  branch" fetches and fast-forwards there, refused when the Mac is dirty or the branch
+  is unpushed, and "Sync working tree" is `orb sync mac:~/development/orbit`.
+  - **TestFlight is signed over ssh by unlocking the keychain in the same session.**
+    Measured 2026-09-28: `codesign` over ssh fails with `errSecInternalComponent`, and
+    after `security unlock-keychain` in that session it signs and verifies. The
+    password is typed into the window, written once to the ssh session's **stdin**,
+    read with a shell builtin and piped into `security`, so it is never in an argument
+    list the Mac's process table shows, never in the command echoed back, never
+    stored. A test pins that the script reads stdin and never uses `-p`.
+  - **While somebody is logged in at the Mac the password is not checked**: the login
+    keychain is already open and the unlock only attaches the ssh session to it, so a
+    wrong password still succeeds. It matters after a reboot or logout, when the
+    keychain really is locked.
+  - **TestFlight runs detached, as `script -q /tmp/ios.log orb ios release`**, and the
+    console follows that log over a second ssh session. So the release survives the
+    window closing or the network dropping, which a job tied to one ssh pipe does not
+    (its `orb` dies on the next write), and `/tmp/ios.log` holds the whole run on the
+    Mac afterwards. The launch unlocks the keychain and starts the job in the same ssh
+    session, so it inherits the unlocked security session; the password is the first
+    line of stdin and the runner the rest, written by `cat`, so no argument is quoted
+    three shells deep. `script` needs `/bin/sh` with `set -m` to run without a
+    terminal (zsh refuses job control there), and writes `^D` and `
+` into the log,
+    which the console strips.
+  - **After an upload, the build number reaches master without leaving the Mac
+    diverged** (`builds/push-build-number.cjs`). On master with only the bump ahead,
+    the release's own commit is pushed; anywhere else master gets a one-line commit
+    on top of origin/master; and a Mac on master whose only extra is that number is
+    then moved onto origin's master. A second, separate bump commit on each side is
+    what made `git pull` on the Mac stop at "You have divergent branches" (2026-09-28).
+    That Mac also held 117 files `orb sync` had copied in untracked, identical to
+    master's but for CRLF, which would have blocked the pull next.
+  - **The App Bundle recipe does the same for Android's versionCode** (2026-10-01):
+    `push-build-number.cjs android <repo>` runs on this PC once the bundle is built.
+    The bump used to stay an uncommitted edit to `client/app.json` and blocked the next
+    pull whenever master had moved (twice in one day). Afterwards, an uncommitted
+    `client/app.json` that is master's file, or exactly this build's own bump (what is
+    left when the iOS release pushes first, as on 2026-10-03), is discarded and the
+    checkout moved onto origin's master; any other uncommitted change leaves it alone.
+    A failure there is reported as the checkout not catching up, never as the number
+    not reaching master, and does not fail the build.
+  - **`orb sync` sends git's copy of the working tree, not Windows' bytes**
+    (2026-09-29). It tarred files as they sat on disk, which on Windows is CRLF, so
+    every sync left the Mac with every text file "modified" by a carriage return and
+    scripts flipped executable by Windows' tar, and `git pull` there stopped. It now
+    stages the tree into a throwaway index and sends `git archive` at LF, so the Mac's
+    `git status` shows only real edits. Untracked, unignored files still go too.
+  - **A Mac job is cancelled on the Mac.** The remote script `exec`s `orb` after writing
+    its pid, and Cancel walks the process tree from it, children first, over a second
+    ssh; closing the client alone leaves xcodebuild running, and so does killing the
+    process group once `script` is involved, since it starts its command in a new
+    session on its own pty. Verified:
+    `** BUILD INTERRUPTED **` and nothing left behind. A local job is cancelled with
+    `taskkill /T` for Gradle's tree. **Do not cancel a phone build during its
+    prebuild**: that step deletes and regenerates `client/android` (see *A Gradle daemon
+    will break the next build* in `client/CLAUDE.md`).

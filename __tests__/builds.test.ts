@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { conflicts, isProblem, isTag, nextTag, orbArgs, RecipeIds, Recipes, stripAnsi } from '../src/modules/builds/recipes.ts';
+import { conflicts, isProblem, isTag, nextTag, orbArgs, RecipeIds, Recipes, stopsGradleFirst, stripAnsi } from '../src/modules/builds/recipes.ts';
 import { detachedFiles, detachedFollow, detachedLaunch, detachedRunner, macScript, pruneRelease, StillRunningCode } from '../src/modules/builds/service.ts';
 
 describe('recipes', () => {
@@ -65,6 +65,30 @@ describe('recipes', () => {
     expect(isTag('v1.0.0')).toBe(true);
     expect(isTag('v1.0.0-alpha.3')).toBe(true);
     expect(isTag('1.0.0')).toBe(false);
+  });
+});
+
+describe('stopping Gradle daemons before a build', () => {
+  // A daemon holding client/android breaks the prebuild that rewrites it (EBUSY).
+  it('stops them before anything that builds in client/android', () => {
+    for (const recipe of ['androidPhone', 'androidDebug', 'androidBundle', 'androidBoth', 'androidRelease'] as const) {
+      expect(stopsGradleFirst(recipe, [])).toBe(true);
+    }
+  });
+
+  it('leaves them for the Wear build and the Mac', () => {
+    expect(stopsGradleFirst('androidWatch', [])).toBe(false);
+    expect(stopsGradleFirst('androidWearBundle', [])).toBe(false);
+    expect(stopsGradleFirst('iosRelease', [])).toBe(false);
+  });
+
+  it('leaves them while another Android build runs, which shares them', () => {
+    expect(stopsGradleFirst('androidPhone', ['androidWatch'])).toBe(false);
+    expect(stopsGradleFirst('androidBundle', ['androidWearBundle'])).toBe(false);
+  });
+
+  it('is not held back by a build on the Mac', () => {
+    expect(stopsGradleFirst('androidBundle', ['iosRelease'])).toBe(true);
   });
 });
 

@@ -117,6 +117,21 @@ export const Recipes: Record<RecipeId, Recipe> = {
   },
 };
 
+/**
+ * Whether to stop this PC's Gradle and Kotlin daemons before a recipe starts.
+ *
+ * A daemon left by Android Studio, or by an earlier build, holds files under
+ * `client/android`, and the prebuild a phone build runs deletes and regenerates that
+ * tree: it fails partway with EBUSY and leaves it half-deleted (CLAUDE.md "A Gradle
+ * daemon will break the next build"). So a recipe that builds in `phone` stops them
+ * first, unless another Android job is running: daemons are shared between Gradle
+ * projects, and the Wear build may run beside a phone build by design.
+ */
+export function stopsGradleFirst(recipe: RecipeId, running: readonly RecipeId[]): boolean {
+  return Recipes[recipe].uses.includes('phone')
+    && !running.some((other) => Recipes[other].group === 'android' && Recipes[other].machine === 'local');
+}
+
 /** Whether two recipes write to a checkout in common, and so cannot run at once. */
 export function conflicts(a: RecipeId, b: RecipeId): boolean {
   return Recipes[a].uses.some((workspace) => Recipes[b].uses.includes(workspace));

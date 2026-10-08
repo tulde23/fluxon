@@ -10,7 +10,7 @@ import { MacPath, macHost, onLines, run, runShellOnMac, shellQuote, SshOptions, 
 import { repoRoot } from '../../engine/repo.ts';
 import { androidBuilds } from '../devices/app.ts';
 import type { Artifacts, CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
-import { conflicts, isTag, MacRepo, nextTag, orbArgs, type RecipeId, type RecipeOptions, Recipes, stripAnsi } from './recipes.ts';
+import { conflicts, isTag, MacRepo, nextTag, orbArgs, type RecipeId, type RecipeOptions, Recipes, stopsGradleFirst, stripAnsi } from './recipes.ts';
 
 const git = (args: string[]) => run('git', ['-C', repoRoot(), ...args], { timeoutMs: 20_000 });
 
@@ -346,6 +346,38 @@ export function listJobs(): JobWithLines[] {
 export const blockerOf = (recipe: RecipeId) =>
   [...jobs.values()].find((entry) => entry.job.status === 'running' && conflicts(entry.job.recipe, recipe))?.job;
 
+/**
+ * Stops this PC's Gradle and Kotlin daemons, picked by command line rather than by
+ * name: several unrelated java processes usually run, Android Studio among them
+ * (CLAUDE.md's recovery). A daemon holds no unsaved state, so this costs a cold build.
+ * The number stopped, or null when they could not be listed.
+ */
+function stopGradleDaemons(): number | null {
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync('powershell', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "$d = @(Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { $_.CommandLine -match 'GradleDaemon|KotlinCompileDaemon' }); "
+          + '$d | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; $d.Count',
+      ], { encoding: 'utf8', windowsHide: true, timeout: 20_000 });
+
+      return Number.parseInt(out.trim(), 10) || 0;
+    }
+
+    const list = execFileSync('pgrep', ['-f', 'GradleDaemon|KotlinCompileDaemon'], { encoding: 'utf8' }).trim();
+    const pids = list.split(/\s+/).filter(Boolean);
+
+    execFileSync('pkill', ['-f', 'GradleDaemon|KotlinCompileDaemon']);
+
+    return pids.length;
+  } catch (error) {
+    // pgrep answers 1 when nothing matches, which is the ordinary case.
+    return (error as { status?: number }).status === 1 ? 0 : null;
+  }
+}
+
 /** Removes a finished job from the list, so a closed tab stays closed after a reload. */
 export function dismissJob(jobId: string): void {
   if (jobs.get(jobId)?.job.status !== 'running') {
@@ -588,6 +620,25 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
     );
 
     return job;
+  }
+
+  // Before a phone build: no stale Gradle daemon holding client/android (stopsGradleFirst).
+  if (spec.machine === 'local' && spec.uses.includes('phone')) {
+    const others = [...jobs.values()]
+      .filter((other) => other.job.id !== job.id && other.job.status === 'running')
+      .map((other) => other.job.recipe);
+
+    if (stopsGradleFirst(recipe, others)) {
+      const stopped = stopGradleDaemons();
+
+      push(stopped === null
+        ? 'orb-insights: could not check for Gradle daemons; if the prebuild fails with EBUSY, stop them and run it again.'
+        : stopped > 0
+          ? `orb-insights: stopped ${stopped} Gradle/Kotlin daemon(s) before the build, so the prebuild can rewrite client/android. The first compile is a cold one.`
+          : 'orb-insights: no Gradle daemons running.');
+    } else {
+      push('orb-insights: another Android build is running, so its Gradle daemons were left alone.');
+    }
   }
 
   // A release publishes with gh, as the repository's owner (see `ghEnv`). Asked for

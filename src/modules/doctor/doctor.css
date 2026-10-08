@@ -1,24 +1,164 @@
 .doctor {
   flex: 1;
   overflow-y: auto;
-  padding: 12px 20px;
-  max-width: 880px;
+  padding: 14px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.check {
+/* The answer first: everything fine, or how many things are not. */
+.doctor-summary {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--muted);
+  border-radius: 8px;
+}
+
+.doctor-summary.ok {
+  border-left-color: var(--ok);
+}
+
+.doctor-summary.ok > svg {
+  color: var(--ok);
+}
+
+.doctor-summary.warn {
+  border-left-color: var(--warn);
+}
+
+.doctor-summary.warn > svg {
+  color: var(--warn);
+}
+
+.doctor-summary strong {
+  font-size: 15px;
+}
+
+.doctor-rerun {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.doctor-rerun:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.spinning {
+  animation: doctor-spin 1s linear infinite;
+}
+
+@keyframes doctor-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The two machines side by side, one under the other when the window is narrow. */
+.doctor-machines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.doctor-machine {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
 }
 
-.check .hint {
-  flex-basis: 100%;
-  margin: 0;
+.doctor-machine h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.doctor-machine h2 svg {
   color: var(--muted);
+}
+
+/* Icon, name, the fact found; the fix underneath, across the row, when there is one. */
+.doctor-check {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 7px 6px;
+  border-radius: 6px;
+}
+
+.doctor-check + .doctor-check {
+  border-top: 1px solid var(--line);
+}
+
+.doctor-check .name {
+  font-weight: 600;
+}
+
+.doctor-check .value {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--navy);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.doctor-status {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+
+.doctor-status.ok {
+  color: var(--ok);
+  background: rgba(47, 191, 113, 0.14);
+}
+
+.doctor-status.warn {
+  color: var(--warn);
+  background: rgba(242, 169, 59, 0.14);
+}
+
+.doctor-status.missing {
+  color: var(--danger);
+  background: rgba(239, 77, 77, 0.14);
+}
+
+.doctor-check .fix {
+  grid-column: 2 / -1;
+  margin: 6px 0 2px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--navy);
+  border-left: 3px solid var(--warn);
+  border-radius: 4px;
+}
+
+.doctor-check.missing .fix {
+  border-left-color: var(--danger);
 }

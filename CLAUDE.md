@@ -7,7 +7,7 @@ machine. `npm run dev` there, or `orb dev app`.
 
 - **Everything is a module**, one folder under `src/modules/<id>/`: `api.ts` (its IPC
   channels and bridge, free of Node and React), `service.ts` (the work), `main.ts` (its
-  handlers), `view.tsx` (its screen, sidebar icon and group), `cli.ts` (its commands),
+  handlers), `view.tsx` (its screen, and the icon and title on its tab), `cli.ts` (its commands),
   and `locales/en-US/<id>.json`. `src/engine/` is the adb/simctl/ssh layer the modules
   share; `common.json` is the vocabulary they share (machines, kinds, states).
   - **Adding one is the folder plus an id in `ModuleIds`** (`src/shared/module.ts`),
@@ -16,10 +16,15 @@ machine. `npm run dev` there, or `orb dev app`.
     separate bundles, so they cannot share one list; each is a `Record<ModuleId, …>`,
     so a missed registration fails the typecheck. `modules.test.ts` checks every
     channel is prefixed `<id>:` and that the preload exposes exactly the modules.
-  - **The sidebar is full height, grouped (`GroupIds`) and collapsible to icons**;
-    the choice of module and the collapsed state are per-viewer conveniences in
-    `localStorage`. Every module stays mounted and the others are hidden, so leaving
-    Devices mid-boot or mid-refresh loses nothing.
+  - **A bar across the top holds a tab per module, icon and name** (`TopBar.tsx`,
+    2026-10-08). It replaced a grouped, collapsible sidebar that three modules did not
+    need, and that was the first of four columns on Devices. The chosen module is a
+    per-viewer convenience in `localStorage`. Every module stays mounted and the others
+    are hidden, so leaving Devices mid-boot or mid-refresh loses nothing.
+  - **A status bar along the bottom** (`StatusBar.tsx`) says whether the PC and the Mac
+    answer, whether they hold the same commit (compared in full: `--short` differs in
+    length between repositories), devices running, Metro, and what is building. Status
+    only, from the calls the tabs already make; it never blocks the window opening.
   - **The Orbit mark is read from `client/assets`**, never copied: `@orbit-assets` in
     `electron.vite.config.ts`, which also has to allow that directory for the dev
     server. The window and taskbar icon is `client/assets/icon.png`, the same way.
@@ -97,6 +102,12 @@ machine. `npm run dev` there, or `orb dev app`.
   process rather than a build job and stops when orb-insights quits. Connect & open
   launches `exp+orbit://expo-development-client/?url=http://127.0.0.1:8081`, the link
   that skips the dev client's server picker.
+- **The Builds page is a compact list beside the console** (2026-10-08): one row per
+  recipe with a platform-coloured icon; clicking the row opens its description and
+  options, ▶ runs it. Which code each machine holds is the console's top bar, with the
+  match, sync and refresh as icon buttons. `Hidden` in `builds/view.tsx` keeps recipes
+  in the code and in `orb` but off the page: Sync (the bar's button), the GitHub release,
+  Prebuild and Pods (TestFlight regenerates the project when the build number moved).
 - **Builds runs `orb` commands and nothing else** (`builds/recipes.ts`): Android on
   this PC, Xcode on the Mac over ssh, output streamed into a console that follows the
   newest line, with "Problems only" using the narrow patterns from *Filter that log

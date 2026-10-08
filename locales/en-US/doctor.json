@@ -46,5 +46,10 @@
     "machineHeading": "{{machine}}",
     "checkLine": "  {{status}}  {{label}}{{value}}",
     "hintLine": "        {{hint}}"
+  },
+  "summary": {
+    "allGood": "Everything checks out",
+    "one": "1 thing to fix",
+    "other": "{{count}} things to fix"
   }
 }

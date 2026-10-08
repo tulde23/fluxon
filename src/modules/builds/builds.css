@@ -2,7 +2,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(360px, 440px) 1fr;
+  grid-template-columns: minmax(260px, 320px) 1fr;
 }
 
 .builds-side {
@@ -57,8 +57,64 @@
 }
 
 .recipe {
-  padding: 8px 0;
-  border-top: 1px solid var(--line);
+  padding: 3px 0;
+}
+
+.recipes {
+  gap: 2px;
+}
+
+.recipes h3 {
+  margin-bottom: 4px;
+}
+
+/* The row opens on a click anywhere but ▶; ▶ runs. */
+.recipe-row {
+  display: grid;
+  grid-template-columns: 1fr 30px;
+  align-items: center;
+  gap: 6px;
+}
+
+.recipe-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  border-radius: 5px;
+}
+
+.recipe-toggle:hover {
+  background: var(--raised);
+}
+
+.recipe-toggle .chevron {
+  flex: none;
+  color: var(--muted);
+}
+
+.recipe-toggle .name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recipe-toggle .has-options {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.icon-button.pressed {
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 
 .recipe:first-of-type {
@@ -303,4 +359,55 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* Which code each machine would build, above the console's own controls. */
+.code-bar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  background: var(--bar);
+}
+
+.code-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.code-chip + .code-chip {
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.icon-button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.icon-button.primary {
+  background: var(--primary);
+  color: #fff;
+}
+
+/* The picture of what a recipe makes, in its platform's colour. */
+.recipe-icon {
+  flex: none;
+}
+
+.recipe-icon.android {
+  color: #3ddc84;
+}
+
+.recipe-icon.ios {
+  color: #5ac8fa;
 }

@@ -4,7 +4,7 @@ import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
-import type { Artifacts, CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
+import type { CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
 import { shortCommit } from './api.ts';
 import { conflicts, isProblem, isTag, type OptionId, orbArgs, type RecipeId, RecipeIds, type RecipeOptions, Recipes } from './recipes.ts';
 import { lineTone } from './lineTone.ts';
@@ -31,11 +31,19 @@ const elapsed = (from: string, to?: string) => {
  * Above the recipes, which code each machine holds, because an iOS build builds
  * whatever the Mac has checked out, and that is often not what this PC has.
  */
+/**
+ * Recipes that stay in the code and in `orb`, but are not offered on this page
+ * (2026-10-08). Sync is the Code bar's button. The GitHub release is no longer how a
+ * build is shared. Prebuild and Pods run inside TestFlight whenever the build number
+ * moved, which is every release; after a native change at the same number, or before a
+ * simulator build, `orb ios prebuild` in a terminal is still the way.
+ */
+const Hidden: ReadonlySet<RecipeId> = new Set(['syncMac', 'androidRelease', 'iosPrebuild', 'iosPods']);
+
 function Builds() {
   const [code, setCode] = useState<readonly CodeState[] | null>(null);
   const [codeBusy, setCodeBusy] = useState<'refresh' | 'match' | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
-  const [artifacts, setArtifacts] = useState<Artifacts | null>(null);
   const [jobs, setJobs] = useState<JobWithLines[]>([]);
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<RecipeId | null>(null);
@@ -97,7 +105,6 @@ function Builds() {
   useEffect(() => {
     void refreshCode();
     void refreshSuggestion();
-    void window.orb.builds.artifacts().then(setArtifacts);
     void window.orb.builds.jobs().then((found) => {
       setJobs([...found]);
       setSelectedJob((current) => current ?? found.at(-1)?.id ?? null);
@@ -120,9 +127,8 @@ function Builds() {
       setSelectedJob((current) => current ?? job.id);
 
       if (job.status !== 'running') {
-        // What a finished build changes: the APKs in dist/, the Mac's checkout, and
-        // after a release, which release is the latest.
-        void window.orb.builds.artifacts().then(setArtifacts);
+        // What a finished build changes here: the Mac's checkout. (The APKs it made are
+        // offered on Devices -> App; the card listing them here went on 2026-10-08.)
         void refreshCode();
 
         if (job.recipe === 'androidRelease') {
@@ -249,50 +255,16 @@ function Builds() {
   return (
     <div className="builds">
       <div className="builds-side">
-        <section className="card">
-          <div className="row">
-            <h3 className="grow">{t('code.title')}</h3>
-            <button className="secondary" onClick={() => void refreshCode()} disabled={codeBusy !== null}>
-              {t('code.refresh')}
-            </button>
-          </div>
-          {code?.map((state) => (
-            <div key={state.machine} className="code-line">
-              <strong>{common(`machines.${state.machine}`)}</strong>
-              {state.reachable ? (
-                <>
-                  <span className={state.dirty ? 'warn-text small' : 'muted small'}>
-                    {state.dirty ? t('code.dirty', { count: state.dirty }) : t('code.clean')}
-                    {state.machine === 'local' && state.unpushed === null && ` · ${t('code.noUpstream')}`}
-                    {state.machine === 'local' && (state.unpushed ?? 0) > 0 && ` · ${t('code.unpushed', { count: state.unpushed ?? 0 })}`}
-                  </span>
-                  <code className="branch" title={state.subject}>
-                    {t('code.branch', { branch: state.branch ?? '?', commit: shortCommit(state.commit) })}
-                  </code>
-                </>
-              ) : (
-                <span className="problem small">{t('code.unreachable', { error: state.error ?? '' })}</span>
-              )}
-            </div>
-          ))}
-          {code && <p className={differs ? 'warn-text small' : 'muted small'}>{differs ? t('code.differs') : t('code.same')}</p>}
-          {differs && (
-            <div className="row wrap">
-              <button onClick={() => void matchMac()} disabled={codeBusy !== null || macBusy} title={t('code.matchHint')}>
-                {codeBusy === 'match' ? t('code.matching') : t('code.match')}
-              </button>
-              <button className="secondary" onClick={() => void start('syncMac')} disabled={blocker('syncMac') !== undefined} title={t('code.syncHint')}>
-                {t('code.sync')}
-              </button>
-            </div>
-          )}
-          {codeError && <p className="problem small">{common('error', { error: codeError })}</p>}
-        </section>
-
         {(['android', 'ios'] as const).map((group) => (
-          <section key={group} className="card">
+          /*
+            One line per recipe (2026-10-08): its name and ▶ to run. Clicking the row
+            opens it, showing the description and the options when there are any. The
+            description under every name made the column a wall of text that had to be
+            scrolled to reach iOS; an ⓘ to hover was tried and read as doing nothing.
+          */
+          <section key={group} className="card recipes">
             <h3>{t(`groups.${group}`)}</h3>
-            {RecipeIds.filter((id) => Recipes[id].group === group && id !== 'syncMac').map((id) => {
+            {RecipeIds.filter((id) => Recipes[id].group === group && !Hidden.has(id)).map((id) => {
               const spec = Recipes[id];
               const hasForm = spec.options.length > 0 || spec.needsTag || spec.needsKeychain;
               const waitingFor = blocker(id);
@@ -308,29 +280,34 @@ function Builds() {
 
               return (
                 <div key={id} className={expanded === id ? 'recipe open' : 'recipe'}>
-                  <div className="row">
-                    <div className="grow">
-                      <div className="name">{t(`recipes.${id}.label`)}</div>
-                      <div className="muted small">{t(`recipes.${id}.hint`)}</div>
-                    </div>
-                    {hasForm && (
-                      <button
-                        className="icon-toggle"
-                        onClick={() => setExpanded(expanded === id ? null : id)}
-                        aria-expanded={expanded === id}
-                        aria-label={t(`recipes.${id}.label`)}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d={expanded === id ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
-                        </svg>
-                      </button>
-                    )}
-                    <button onClick={() => void start(id)} disabled={busy} title={waitingFor ? t('busyHint', { command: waitingFor.command }) : preview}>
-                      {busy ? t('busy') : t('run')}
+                  <div className="recipe-row">
+                    <button
+                      className="recipe-toggle"
+                      onClick={() => setExpanded(expanded === id ? null : id)}
+                      aria-expanded={expanded === id}
+                      title={t(`recipes.${id}.label`)}
+                    >
+                      <svg className="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d={expanded === id ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} />
+                      </svg>
+                      <svg className={`recipe-icon ${group}`} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d={RecipeGlyphs[id]} />
+                      </svg>
+                      <span className="name">{t(`recipes.${id}.label`)}</span>
+                      {hasForm && <span className="has-options small muted">{t('hasOptions')}</span>}
                     </button>
+                    <IconButton
+                      primary
+                      label={busy ? t('busy') : t('runRecipe', { recipe: t(`recipes.${id}.label`) })}
+                      hint={waitingFor ? t('busyHint', { command: waitingFor.command }) : preview}
+                      disabled={busy}
+                      onClick={() => void start(id)}
+                      path={Glyphs.run}
+                    />
                   </div>
                   {expanded === id && (
                     <div className="recipe-form">
+                      <p className="muted small">{t(`recipes.${id}.hint`)}</p>
                       {spec.needsTag && (
                         <label className="stack">
                           <span className="small muted">{t('tag')}</span>
@@ -383,37 +360,6 @@ function Builds() {
             })}
           </section>
         ))}
-
-        <section className="card">
-          <h3>{t('artifacts.title')}</h3>
-          {artifacts && artifacts.apks.length > 0 ? (
-            artifacts.apks.map((apk) => (
-              <div key={apk.file} className="apk">
-                <div className="small">
-                  {t('artifacts.apk', {
-                    when: new Date(apk.modified).toLocaleString(),
-                    size: (apk.bytes / 1024 / 1024).toFixed(1),
-                    kind: apk.formFactor === 'watch' ? t('artifacts.watch') : t('artifacts.phone'),
-                  })}
-                </div>
-                <code className="address block">{apk.file}</code>
-              </div>
-            ))
-          ) : (
-            <p className="muted small">{t('artifacts.none')}</p>
-          )}
-          {artifacts?.release && (
-            <p className="muted small">
-              {t('artifacts.release', {
-                version: artifacts.release.version ?? '?',
-                branch: artifacts.release.branch ?? '?',
-                commit: artifacts.release.commit?.slice(0, 7) ?? '?',
-                dirty: artifacts.release.dirty ? t('artifacts.dirty') : '',
-                when: artifacts.release.builtAt ? new Date(artifacts.release.builtAt).toLocaleString() : '?',
-              })}
-            </p>
-          )}
-        </section>
       </div>
 
       <div className="console">
@@ -450,13 +396,58 @@ function Builds() {
             ))}
           </div>
         )}
-        <div className="console-bar">
-          {job && <code className="console-command">{common(`machines.${job.machine}`)} · {job.command}</code>}
-          {job && (
-            <span className={`job-status ${job.status}`}>
-              {t(`console.status.${job.status}`, { elapsed: elapsed(job.startedAt, job.endedAt), code: job.exitCode ?? '?' })}
+        {/*
+          Which code each machine would build, in the console's toolbar (2026-10-08). It was
+          a card above the recipes; up here it shares one bar with the console's own controls,
+          and the recipes start at the top. The status bar says it in a few words everywhere.
+        */}
+        <div className="console-bar code-bar">
+          {code?.map((state) => (
+            <span key={state.machine} className="code-chip" title={state.subject}>
+              <strong>{common(`machines.${state.machine}`)}</strong>
+              {state.reachable ? (
+                <>
+                  <code className="branch">{t('code.branch', { branch: state.branch ?? '?', commit: shortCommit(state.commit) })}</code>
+                  <span className={state.dirty ? 'warn-text small' : 'muted small'}>
+                    {state.dirty ? t('code.dirty', { count: state.dirty }) : t('code.clean')}
+                    {state.machine === 'local' && state.unpushed === null && ` · ${t('code.noUpstream')}`}
+                    {state.machine === 'local' && (state.unpushed ?? 0) > 0 && ` · ${t('code.unpushed', { count: state.unpushed ?? 0 })}`}
+                  </span>
+                </>
+              ) : (
+                <span className="problem small">{t('code.unreachable', { error: state.error ?? '' })}</span>
+              )}
             </span>
+          ))}
+          {code && (
+            <span className={differs ? 'warn-text small' : 'muted small'}>{differs ? t('code.differs') : t('code.same')}</span>
           )}
+          {differs && (
+            <>
+              <IconButton
+                primary
+                label={codeBusy === 'match' ? t('code.matching') : t('code.match')}
+                hint={t('code.matchHint')}
+                disabled={codeBusy !== null || macBusy}
+                onClick={() => void matchMac()}
+                path={Glyphs.branch}
+              />
+              <IconButton
+                label={t('code.sync')}
+                hint={t('code.syncHint')}
+                disabled={blocker('syncMac') !== undefined}
+                onClick={() => void start('syncMac')}
+                path={Glyphs.upload}
+              />
+            </>
+          )}
+          {codeError && <span className="problem small">{common('error', { error: codeError })}</span>}
+          <IconButton
+            label={t('code.refresh')}
+            disabled={codeBusy !== null}
+            onClick={() => void refreshCode()}
+            path={Glyphs.refresh}
+          />
           <span className="spacer" />
           <label className="toggle">
             <input type="checkbox" checked={problemsOnly} onChange={(event) => setProblemsOnly(event.target.checked)} />
@@ -466,15 +457,28 @@ function Builds() {
             <input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} />
             {t('console.follow')}
           </label>
-          <button className="secondary" onClick={() => void copy()} disabled={!job}>
-            {copied ? t('console.copied') : t('console.copy')}
-          </button>
+          <IconButton
+            label={copied ? t('console.copied') : t('console.copy')}
+            disabled={!job}
+            onClick={() => void copy()}
+            path={copied ? Glyphs.copied : Glyphs.copy}
+            pressed={copied}
+          />
           {job?.status === 'running' && (
             <button className="danger" onClick={() => void window.orb.builds.cancel(job.id)}>
               {t('console.cancel')}
             </button>
           )}
         </div>
+        {/* The chosen build's command and how it stands, only while there is one. */}
+        {job && (
+          <div className="console-bar">
+            <code className="console-command">{common(`machines.${job.machine}`)} · {job.command}</code>
+            <span className={`job-status ${job.status}`}>
+              {t(`console.status.${job.status}`, { elapsed: elapsed(job.startedAt, job.endedAt), code: job.exitCode ?? '?' })}
+            </span>
+          </div>
+        )}
         <div
           className="console-lines"
           onWheel={(event) => {
@@ -554,9 +558,89 @@ const Icon = (
   </svg>
 );
 
+/*
+ * What each recipe makes, as a picture beside its name (2026-10-08): a phone, a watch,
+ * both, a bug for the debug build, a package for a Play bundle, a laptop for the
+ * simulator, brackets for the watch sources and a paper plane for TestFlight. Coloured
+ * by platform in the CSS. Every recipe has one, hidden or not, so a new recipe without
+ * a picture fails the typecheck.
+ */
+const Phone = 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2';
+const Watch = 'M9 2h6l1 4H8zM9 22h6l1-4H8zM8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z';
+const Package = 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8';
+const Laptop = 'M4 5h16v10H4zM2 19h20';
+
+const RecipeGlyphs: Record<RecipeId, string> = {
+  androidPhone: Phone,
+  androidWatch: Watch,
+  androidBoth: 'M4 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM17 9h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM18 6h2M18 18h2',
+  androidDebug: 'M8 6a4 4 0 0 1 8 0M7 9h10v6a5 5 0 0 1-10 0zM12 9v11M3 13h4M17 13h4M4 7l3 2M20 7l-3 2M4 19l3-2M20 19l-3-2',
+  androidBundle: Package,
+  androidWearBundle: 'M17 8 10 4 3 8v7l7 4 7-4zM3 8l7 4 7-4M10 12v7M19 12h3v6h-3z',
+  androidRelease: Package,
+  syncMac: 'M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+  iosPrebuild: 'M12 2 2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
+  iosPods: Package,
+  iosSimulator: Laptop,
+  iosSimulatorRelease: 'M4 5h16v10H4zM2 19h20M13 7l-3 4h4l-3 4',
+  iosWatch: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
+  iosRelease: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
+};
+
+/** Stroke paths for the Code bar's icon buttons, on a 24-unit grid. */
+const Glyphs = {
+  // A branch: two commits on a line and one leaving it.
+  branch: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9',
+  // Up out of a tray: this PC's tree, sent to the Mac.
+  upload: 'M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+  refresh: 'M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5',
+  // Two sheets, the front one offset; a tick once the output is on the clipboard.
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  copied: 'M20 6 9 17l-5-5',
+  // A play triangle.
+  run: 'M7 4l13 8-13 8z',
+} as const;
+
+/**
+ * An icon in place of words, with them as its tooltip and accessible name (2026-10-08):
+ * the Code bar shares one line with the console's controls, and three labelled buttons
+ * did not fit beside the two machines. The hint, when there is one, follows the name.
+ */
+function IconButton({
+  label,
+  hint,
+  path,
+  primary = false,
+  pressed,
+  disabled,
+  onClick,
+}: {
+  readonly label: string;
+  readonly hint?: string;
+  readonly path: string;
+  readonly primary?: boolean;
+  readonly pressed?: boolean;
+  readonly disabled?: boolean;
+  readonly onClick: () => void;
+}) {
+  return (
+    <button
+      className={primary ? 'icon-button primary' : pressed ? 'icon-button pressed' : 'icon-button'}
+      aria-label={label}
+      aria-pressed={pressed}
+      title={hint ? `${label}: ${hint}` : label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={path} />
+      </svg>
+    </button>
+  );
+}
+
 export const buildsView: ModuleView = {
   title: t('title'),
-  group: 'build',
   icon: Icon,
   View: Builds,
 };

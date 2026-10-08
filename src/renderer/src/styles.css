@@ -5,7 +5,7 @@
  */
 :root {
   --navy: #0d1b2a;
-  --sidebar: #0a1622;
+  --bar: #0a1622;
   --surface: #13263a;
   --raised: #1a3149;
   --line: #24405e;
@@ -16,8 +16,6 @@
   --ok: #2fbf71;
   --warn: #f2a93b;
   --danger: #ef4d4d;
-  --sidebar-width: 232px;
-  --sidebar-collapsed: 64px;
   color-scheme: dark;
 }
 
@@ -67,45 +65,28 @@ h2 {
   margin: 18px 0 8px;
 }
 
-/* The frame: a full-height sidebar beside the stage. */
+/* The frame: a bar across the top, the stage below it. */
 
 .shell {
   display: flex;
-  height: 100%;
-}
-
-.sidebar {
-  flex: 0 0 var(--sidebar-width);
-  width: var(--sidebar-width);
-  height: 100%;
-  display: flex;
   flex-direction: column;
-  background: var(--sidebar);
-  border-right: 1px solid var(--line);
-  transition: flex-basis 160ms ease, width 160ms ease;
-  overflow: hidden;
+  height: 100%;
 }
 
-.sidebar.collapsed {
-  flex-basis: var(--sidebar-collapsed);
-  width: var(--sidebar-collapsed);
-}
-
-.sidebar-head {
+.topbar {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 56px;
-  padding: 0 12px 0 18px;
+  height: 52px;
+  padding: 0 16px 0 18px;
+  background: var(--bar);
   border-bottom: 1px solid var(--line);
-}
 
-.sidebar.collapsed .sidebar-head {
-  flex-direction: column;
-  justify-content: center;
-  gap: 6px;
-  height: 84px;
-  padding: 0;
+  /* Raised over the module, so the content reads as sitting beneath the bar. */
+  position: relative;
+  z-index: 10;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
 .mark {
@@ -117,115 +98,265 @@ h2 {
 .brand {
   font-weight: 700;
   white-space: nowrap;
+  margin-right: 18px;
 }
 
-.collapse {
-  margin-left: auto;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  background: var(--raised);
-  color: var(--muted);
-  border-radius: 5px;
+.tabs {
+  display: flex;
+  align-self: stretch;
+  gap: 4px;
 }
 
-.sidebar.collapsed .collapse {
-  margin-left: 0;
-}
-
-.collapse:hover {
-  color: var(--text);
-}
-
-.sidebar-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 8px 10px 16px;
-}
-
-.group h3 {
-  margin: 16px 8px 6px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.group hr {
-  margin: 12px 8px;
-  border: 0;
-  border-top: 1px solid var(--line);
-}
-
-.item {
+.tab {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 8px 12px;
-  margin: 2px 0;
+  gap: 8px;
+  padding: 0 14px;
   background: transparent;
   color: var(--muted);
-  border-radius: 6px;
-  text-align: left;
+  border-radius: 0;
   white-space: nowrap;
 }
 
-.sidebar.collapsed .item {
-  justify-content: center;
-  padding: 10px 0;
-}
-
-.item:hover {
-  background: var(--surface);
+.tab:hover {
   color: var(--text);
+  background: var(--surface);
 }
 
-/* The active module: tinted, with an accent bar on the leading edge. */
-.item.active {
-  background: var(--primary-soft);
+/* The active module: its colour, with an underline on the bar's lower edge. */
+.tab.active {
   color: var(--primary);
   font-weight: 600;
 }
 
-.item.active::before {
+.tab.active::after {
   content: '';
   position: absolute;
-  left: 0;
-  top: 6px;
-  bottom: 6px;
-  width: 3px;
-  border-radius: 2px;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 2px 2px 0 0;
   background: var(--primary);
 }
 
-.item svg {
+.tab svg {
   flex: none;
 }
 
 .stage {
   flex: 1;
+  min-height: 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
+
+  /* A little room under the bar's shadow, so the content does not start against it. */
+  padding-top: 8px;
 }
 
-.stage-head {
+/* The status bar: one line along the bottom, status only. */
+.statusbar {
+  flex: none;
   display: flex;
   align-items: center;
-  height: 56px;
-  padding: 0 20px;
+  gap: 18px;
+  height: 26px;
+  padding: 0 14px;
+  background: var(--bar);
+  border-top: 1px solid var(--line);
+
+  /* The same lift as the top bar, facing up, and fainter: it is status, not navigation. */
+  position: relative;
+  z-index: 10;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.3);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.statusbar-spacer {
+  flex: 1;
+}
+
+.status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.status-item.ok .status-dot { background: var(--ok); }
+.status-item.warn { color: var(--warn); }
+.status-item.warn .status-dot { background: var(--warn); }
+.status-item.danger .status-dot { background: var(--danger); }
+.status-item.busy .status-dot { background: var(--primary); animation: status-pulse 1.2s ease-in-out infinite; }
+.status-item.unknown .status-dot { background: transparent; border: 1px solid var(--muted); }
+
+@keyframes status-pulse {
+  50% { opacity: 0.3; }
+}
+
+button.status-item.clickable {
+  background: transparent;
+  border: 0;
+  padding: 0 6px;
+  height: 100%;
+  border-radius: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.status-item.clickable:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* A panel from the right, over the module. Always mounted, so it slides both ways. */
+.drawer-scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+  z-index: 20;
+}
+
+.drawer-scrim.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(420px, 92vw);
+  display: flex;
+  flex-direction: column;
+  background: var(--navy);
+  border-left: 1px solid var(--line);
+  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35);
+  transform: translateX(calc(100% + 40px));
+  visibility: hidden;
+
+  /* Hidden only once it has slid out, so closing animates too. */
+  transition: transform 200ms ease, visibility 0s linear 200ms;
+  z-index: 21;
+}
+
+.drawer.open {
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform 200ms ease, visibility 0s;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 12px 0 18px;
   border-bottom: 1px solid var(--line);
 }
 
-.stage-head h1 {
+.drawer-head h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
+}
+
+.drawer-close {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.drawer-close:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 18px;
+}
+
+.drawer-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.drawer-row {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-align: left;
+  font: inherit;
+}
+
+button.drawer-row:hover {
+  border-color: var(--primary);
+}
+
+.drawer-row.checkable {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.drawer-command {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drawer-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.gradle-panel .warn {
+  color: var(--warn);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .module {

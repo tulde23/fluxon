@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { MacPath, macHost, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { androidBuilds } from '../devices/app.ts';
-import type { Artifacts, CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
+import type { Artifacts, CodeState, GradleDaemon, Job, JobWithLines, TagSuggestion } from './api.ts';
 import { conflicts, isTag, MacRepo, nextTag, orbArgs, type RecipeId, type RecipeOptions, Recipes, stopsGradleFirst, stripAnsi } from './recipes.ts';
 
 const git = (args: string[]) => run('git', ['-C', repoRoot(), ...args], { timeoutMs: 20_000 });
@@ -346,6 +346,92 @@ export function listJobs(): JobWithLines[] {
 export const blockerOf = (recipe: RecipeId) =>
   [...jobs.values()].find((entry) => entry.job.status === 'running' && conflicts(entry.job.recipe, recipe))?.job;
 
+/** The pattern that picks Gradle's and Kotlin's daemons out of every java process. */
+const DaemonPattern = 'GradleDaemon|KotlinCompileDaemon';
+
+/**
+ * The Gradle and Kotlin daemons running on this PC, for the status bar, or null when they
+ * could not be listed. Picked by command line, as `stopGradleDaemons` does: several sit
+ * idle after a build, each holding memory, until the next phone build stops them.
+ */
+export async function gradleDaemons(): Promise<GradleDaemon[] | null> {
+  if (process.platform !== 'win32') {
+    const result = await run('ps', ['-Ao', 'pid=,rss=,command='], { timeoutMs: 20_000 });
+
+    if (result.code !== 0) {
+      return null;
+    }
+
+    return text(result).split('\n')
+      .map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/))
+      .filter((m): m is RegExpMatchArray => m !== null && new RegExp(DaemonPattern).test(m[3] ?? ''))
+      .map((m) => describeDaemon(Number(m[1]), m[3] ?? '', null, Math.round(Number(m[2]) / 1024), null));
+  }
+
+  const result = await run('powershell', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    `@(Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -match '${DaemonPattern}' } | `
+      + 'ForEach-Object { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; '
+      + '[pscustomobject]@{ pid = $_.ProcessId; cmd = $_.CommandLine; threads = $p.Threads.Count; '
+      + 'mb = [math]::Round($p.WorkingSet64 / 1MB); started = $p.StartTime.ToString("o") } }) | ConvertTo-Json -Compress',
+  ], { timeoutMs: 20_000 });
+
+  if (result.code !== 0) {
+    return null;
+  }
+
+  const raw = text(result).trim();
+
+  if (!raw) {
+    return [];
+  }
+
+  const parsed = JSON.parse(raw) as unknown;
+  const rows = (Array.isArray(parsed) ? parsed : [parsed]) as { pid: number; cmd: string; threads: number; mb: number; started: string }[];
+
+  return rows.map((row) => describeDaemon(row.pid, row.cmd, row.threads, row.mb, row.started));
+}
+
+/** What a daemon's command line says it is: Gradle or Kotlin, and Gradle's version. */
+function describeDaemon(pid: number, command: string, threads: number | null, memoryMb: number, startedAt: string | null): GradleDaemon {
+  const kotlin = /KotlinCompileDaemon/.test(command);
+  const version = command.match(/gradle-daemon-main-([\d.]+)\.jar/)?.[1] ?? command.match(/gradle-([\d.]+)/)?.[1] ?? null;
+
+  return { pid, kind: kotlin ? 'kotlin' : 'gradle', version: kotlin ? null : version, threads, memoryMb, startedAt };
+}
+
+/**
+ * Stops the chosen daemons, from the status bar's panel. Refused while a build on this PC
+ * is running: it is using one of them, and stopping it kills the build halfway, which
+ * during a prebuild leaves `client/android` half-deleted (CLAUDE.md).
+ *
+ * Only ids that are daemons right now are stopped. The window sends numbers, and this
+ * must not become a way to end any process on the PC that it names.
+ */
+export async function stopGradleDaemonsById(pids: readonly number[]): Promise<number> {
+  const building = [...jobs.values()].find((entry) => entry.job.status === 'running' && entry.job.machine === 'local');
+
+  if (building) {
+    throw new Error(`Waiting for ${building.job.command}, which is using Gradle`);
+  }
+
+  const daemons = await gradleDaemons();
+  const allowed = new Set((daemons ?? []).map((daemon) => daemon.pid));
+  const chosen = pids.filter((pid) => allowed.has(pid));
+
+  for (const pid of chosen) {
+    try {
+      process.kill(pid);
+    } catch {
+      // Already gone between the list and the stop, which is the outcome wanted.
+    }
+  }
+
+  return chosen.length;
+}
+
 /**
  * Stops this PC's Gradle and Kotlin daemons, picked by command line rather than by
  * name: several unrelated java processes usually run, Android Studio among them
@@ -359,7 +445,7 @@ function stopGradleDaemons(): number | null {
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        "$d = @(Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { $_.CommandLine -match 'GradleDaemon|KotlinCompileDaemon' }); "
+        `$d = @(Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -match '${DaemonPattern}' }); `
           + '$d | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; $d.Count',
       ], { encoding: 'utf8', windowsHide: true, timeout: 20_000 });
 

@@ -1,7 +1,6 @@
 {
   "title": "Builds",
   "code": {
-    "title": "Code",
     "refresh": "Refresh",
     "branch": "{{branch}} at {{commit}}",
     "dirty": "{{count}} uncommitted",
@@ -124,15 +123,6 @@
       "cancelled": "Cancelled"
     }
   },
-  "artifacts": {
-    "title": "Android builds on this PC",
-    "apk": "{{kind}} · {{when}} · {{size}} MB",
-    "phone": "Phone",
-    "watch": "Watch",
-    "none": "No APK built here yet.",
-    "release": "Last GitHub release: {{version}} from {{branch}} at {{commit}}{{dirty}}, {{when}}",
-    "dirty": ", with uncommitted changes"
-  },
   "cli": {
     "line": "{{machine}}: {{branch}} at {{commit}}, {{dirty}}  {{subject}}",
     "unreachable": "{{machine}}: could not reach it. {{error}}",
@@ -146,5 +136,7 @@
     "use": "Use {{tag}}",
     "pruneNamed": "Delete {{tag}} and its tag once the new release is on GitHub",
     "pruneNothing": "No previous release to delete."
-  }
+  },
+  "runRecipe": "Run {{recipe}}",
+  "hasOptions": "options"
 }

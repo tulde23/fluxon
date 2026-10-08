@@ -8,20 +8,16 @@
  *
  * Main, preload, renderer and CLI are separate bundles, so each keeps its own list of
  * modules. Every one of those lists is a record keyed by `ModuleId`, so adding an id
- * here without registering it everywhere is a type error rather than a sidebar entry
+ * here without registering it everywhere is a type error rather than a tab
  * that does nothing.
  */
 import type { IpcMain } from 'electron';
 
-/** Every module, in sidebar order. */
+/** Every module, in the order of the tabs. */
 export const ModuleIds = ['devices', 'builds', 'doctor'] as const;
 
 export type ModuleId = (typeof ModuleIds)[number];
 
-/** The sidebar's headings. A module names one; empty groups are not drawn. */
-export const GroupIds = ['devices', 'build', 'setup'] as const;
-
-export type GroupId = (typeof GroupIds)[number];
 
 /**
  * How a bridge reaches the main process. Only the preload holds a real one.

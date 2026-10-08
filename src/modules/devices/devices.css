@@ -168,7 +168,7 @@
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--line);
-  background: var(--sidebar);
+  background: var(--bar);
 }
 
 .tool-tabs {

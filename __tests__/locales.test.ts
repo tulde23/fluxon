@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import common from '../locales/en-US/common.json';
 import doctor from '../locales/en-US/doctor.json';
-import shell from '../locales/en-US/shell.json';
 import type { CheckId } from '../src/modules/doctor/api.ts';
-import { GroupIds } from '../src/shared/module.ts';
 import type { DeviceKind, DeviceState } from '../src/shared/types.ts';
 
 /*
@@ -27,9 +25,5 @@ describe('locales/en-US', () => {
   it('names every kind and state', () => {
     expect(Object.keys(common.kind).sort()).toEqual([...Kinds].sort());
     expect(Object.keys(common.state).sort()).toEqual([...States].sort());
-  });
-
-  it('names every sidebar group', () => {
-    expect(Object.keys(shell.groups).sort()).toEqual([...GroupIds].sort());
   });
 });

@@ -7,7 +7,18 @@
 import type { MainModule } from '../../shared/module.ts';
 import { BuildsChannels as C, BuildsEvents } from './api.ts';
 import { RecipeIds, type RecipeId, type RecipeOptions } from './recipes.ts';
-import { allCode, artifacts, cancelJob, dismissJob, listJobs, matchMac, startJob, suggestTag } from './service.ts';
+import {
+  allCode,
+  artifacts,
+  cancelJob,
+  dismissJob,
+  gradleDaemons,
+  listJobs,
+  matchMac,
+  startJob,
+  stopGradleDaemonsById,
+  suggestTag,
+} from './service.ts';
 
 function recipe(value: unknown): RecipeId {
   if (typeof value !== 'string' || !(RecipeIds as readonly string[]).includes(value)) {
@@ -32,6 +43,9 @@ function options(value: unknown): RecipeOptions {
 export const buildsMain: MainModule = {
   register(ipc, emit) {
     ipc.handle(C.code, () => allCode());
+    ipc.handle(C.gradleDaemons, () => gradleDaemons());
+    ipc.handle(C.stopGradle, (_event, pids: unknown) =>
+      stopGradleDaemonsById(Array.isArray(pids) ? pids.filter((pid): pid is number => Number.isInteger(pid) && pid > 0) : []));
     ipc.handle(C.matchMac, () => matchMac());
     ipc.handle(C.start, (_event, id: unknown, opts: unknown, password: unknown) =>
       startJob(recipe(id), options(opts), typeof password === 'string' && password.length <= 256 ? password : undefined, {

@@ -1,11 +1,60 @@
 {
   "brand": "orb-insights",
   "nav": "Modules",
-  "collapse": "Collapse the sidebar",
-  "expand": "Expand the sidebar",
-  "groups": {
-    "devices": "Devices",
-    "build": "Build",
-    "setup": "Setup"
+  "status": {
+    "pc": "This PC",
+    "mac": "MacBook",
+    "code": "{{branch}} at {{commit}}, same on both",
+    "codeDiffers": "Different code: this PC {{pc}}, Mac {{mac}}",
+    "devices": {
+      "one": "1 device running",
+      "other": "{{count}} devices running"
+    },
+    "metroOn": "Metro running",
+    "metroOff": "Metro off",
+    "building": {
+      "one": "Building: {{command}}",
+      "other": "{{count}} builds running"
+    },
+    "last": {
+      "succeeded": "Last build succeeded",
+      "failed": "Last build failed",
+      "cancelled": "Last build cancelled"
+    },
+    "idle": "No builds yet",
+    "gradle": {
+      "one": "1 Gradle daemon",
+      "other": "{{count}} Gradle daemons"
+    }
+  },
+  "drawer": {
+    "close": "Close"
+  },
+  "builds": {
+    "title": "Builds",
+    "none": "No builds yet this session.",
+    "status": {
+      "running": "Running",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "when": "{{machine}}, started {{time}}"
+  },
+  "gradle": {
+    "title": "Gradle daemons",
+    "lead": "Gradle and Kotlin keep these running after a build so the next one starts faster. Each holds memory. A phone build stops them all before it starts.",
+    "none": "None running.",
+    "kotlin": "Kotlin daemon",
+    "gradle": "Gradle daemon",
+    "gradleVersion": "Gradle {{version}}",
+    "detail": "pid {{pid}} · {{memory}} MB · {{threads}} threads · started {{time}}",
+    "building": "A build is running on this PC. Stopping a daemon now would stop it halfway.",
+    "stopChosen": "Stop selected ({{count}})",
+    "stopAll": "Stop all",
+    "stopped": {
+      "one": "Stopped 1 daemon.",
+      "other": "Stopped {{count}} daemons."
+    }
   }
 }

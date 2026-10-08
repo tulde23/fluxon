@@ -7,6 +7,8 @@ import type { RecipeId, RecipeOptions } from './recipes.ts';
 
 export const BuildsChannels = {
   code: 'builds:code',
+  gradleDaemons: 'builds:gradle-daemons',
+  stopGradle: 'builds:stop-gradle',
   matchMac: 'builds:match-mac',
   start: 'builds:start',
   cancel: 'builds:cancel',
@@ -56,6 +58,16 @@ export interface Job {
   readonly startedAt: string;
   readonly endedAt?: string;
   readonly exitCode?: number;
+}
+
+/** A Gradle or Kotlin daemon on this PC. Threads and start time are Windows only. */
+export interface GradleDaemon {
+  readonly pid: number;
+  readonly kind: 'gradle' | 'kotlin';
+  readonly version: string | null;
+  readonly threads: number | null;
+  readonly memoryMb: number;
+  readonly startedAt: string | null;
 }
 
 export interface JobWithLines extends Job {
@@ -109,6 +121,10 @@ export interface BuildsApi {
   /** Forgets a finished job, so its closed tab does not come back on a reload. */
   dismiss(jobId: string): Promise<void>;
   jobs(): Promise<readonly JobWithLines[]>;
+  /** Gradle and Kotlin daemons running on this PC, or null when they could not be listed. */
+  gradleDaemons(): Promise<readonly GradleDaemon[] | null>;
+  /** Stops the chosen ones; refused while a build on this PC is running. The number stopped. */
+  stopGradle(pids: readonly number[]): Promise<number>;
   artifacts(): Promise<Artifacts | null>;
   suggestTag(): Promise<TagSuggestion>;
   onOutput(listener: (batch: OutputBatch) => void): () => void;
@@ -124,6 +140,8 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   cancel: (jobId) => invoke(C.cancel, jobId) as Promise<void>,
   dismiss: (jobId) => invoke(C.dismiss, jobId) as Promise<void>,
   jobs: () => invoke(C.jobs) as Promise<readonly JobWithLines[]>,
+  gradleDaemons: () => invoke(C.gradleDaemons) as Promise<readonly GradleDaemon[] | null>,
+  stopGradle: (pids) => invoke(C.stopGradle, pids) as Promise<number>,
   artifacts: () => invoke(C.artifacts) as Promise<Artifacts | null>,
   suggestTag: () => invoke(C.suggestTag) as Promise<TagSuggestion>,
   onOutput: (listener) => on(BuildsEvents.output, (payload) => listener(payload as OutputBatch)),

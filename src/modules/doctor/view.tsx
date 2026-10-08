@@ -5,13 +5,46 @@ import { createT } from '../../shared/i18n.ts';
 import type { MachineId } from '../../shared/types.ts';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
-import type { Check } from './api.ts';
+import type { Check, CheckStatus } from './api.ts';
 import './doctor.css';
 
 const t = createT(doctorText);
 
 const Machines: readonly MachineId[] = ['local', 'mac'];
 
+/*
+ * Stroke paths on a 24-unit grid. The status of a check is said by its icon and its
+ * colour together, never by colour alone.
+ */
+const StatusGlyph: Record<CheckStatus, string> = {
+  ok: 'M20 6 9 17l-5-5',
+  warn: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+  missing: 'M18 6 6 18M6 6l12 12',
+};
+
+const MachineGlyph: Record<MachineId, string> = {
+  // A desktop: this PC.
+  local: 'M3 4h18v12H3zM8 20h8M12 16v4',
+  // A laptop: the MacBook.
+  mac: 'M4 5h16v10H4zM2 19h20',
+};
+
+const Refresh = 'M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5';
+
+function Glyph({ path, size = 16, className }: { readonly path: string; readonly size?: number; readonly className?: string }) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={path} />
+    </svg>
+  );
+}
+
+/**
+ * What each machine has, and what it lacks (2026-10-08 layout): a summary across the
+ * top, the two machines side by side, and per check a status icon, its name and the
+ * fact it found, with the way to fix it beneath when it is not OK. It was a single
+ * column of badges and prose that read as a log rather than as an answer.
+ */
 function Doctor() {
   const [checks, setChecks] = useState<readonly Check[] | null>(null);
   const [running, setRunning] = useState(false);
@@ -34,31 +67,59 @@ function Doctor() {
     void run();
   }, [run]);
 
+  const failing = checks?.filter((check) => check.status !== 'ok').length ?? 0;
+
   return (
     <div className="doctor">
-      <div className="toolbar">
-        <span className="muted">{t('intro')}</span>
-        <span className="spacer" />
-        <button onClick={() => void run()} disabled={running}>
-          {running ? t('running') : t('run')}
-        </button>
-      </div>
-      {error && <p className="problem">{common('error', { error })}</p>}
-      {Machines.map((machine) => (
-        <div key={machine} className="machine">
-          <h2>{common(`machines.${machine}`)}</h2>
-          {checks
-            ?.filter((check) => check.machine === machine)
-            .map((check) => (
-              <div key={check.id} className={`check ${check.status}`}>
-                <span className={`badge ${check.status}`}>{t(`status.${check.status}`)}</span>
-                <span className="name">{t(`checks.${check.id}.label`)}</span>
-                {check.value && <code className="address">{check.value}</code>}
-                {check.status !== 'ok' && <p className="hint">{t(`checks.${check.id}.hint`)}</p>}
-              </div>
-            ))}
+      <header className={`doctor-summary ${checks === null ? 'pending' : failing === 0 ? 'ok' : 'warn'}`}>
+        <Glyph
+          size={22}
+          path={checks === null ? Refresh : failing === 0 ? StatusGlyph.ok : StatusGlyph.warn}
+          className={running ? 'spinning' : undefined}
+        />
+        <div className="grow">
+          <strong>
+            {checks === null
+              ? t('running')
+              : failing === 0
+                ? t('summary.allGood')
+                : failing === 1
+                  ? t('summary.one')
+                  : t('summary.other', { count: failing })}
+          </strong>
+          <div className="muted small">{t('intro')}</div>
         </div>
-      ))}
+        <button className="doctor-rerun" onClick={() => void run()} disabled={running} aria-label={t('run')} title={t('run')}>
+          <Glyph path={Refresh} className={running ? 'spinning' : undefined} />
+        </button>
+      </header>
+
+      {error && <p className="problem">{common('error', { error })}</p>}
+
+      <div className="doctor-machines">
+        {Machines.map((machine) => {
+          const mine = checks?.filter((check) => check.machine === machine) ?? [];
+
+          return (
+            <section key={machine} className="doctor-machine">
+              <h2>
+                <Glyph path={MachineGlyph[machine]} size={18} />
+                {common(`machines.${machine}`)}
+              </h2>
+              {mine.map((check) => (
+                <div key={check.id} className={`doctor-check ${check.status}`}>
+                  <span className={`doctor-status ${check.status}`} title={t(`status.${check.status}`)}>
+                    <Glyph path={StatusGlyph[check.status]} size={14} />
+                  </span>
+                  <span className="name">{t(`checks.${check.id}.label`)}</span>
+                  {check.value && <code className="value" title={check.value}>{check.value}</code>}
+                  {check.status !== 'ok' && <p className="fix">{t(`checks.${check.id}.hint`)}</p>}
+                </div>
+              ))}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -74,7 +135,6 @@ const Icon = (
 
 export const doctorView: ModuleView = {
   title: t('title'),
-  group: 'setup',
   icon: Icon,
   View: Doctor,
 };

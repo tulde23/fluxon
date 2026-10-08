@@ -566,7 +566,6 @@ const Icon = (
 
 export const devicesView: ModuleView = {
   title: t('title'),
-  group: 'devices',
   icon: Icon,
   View: Devices,
 };

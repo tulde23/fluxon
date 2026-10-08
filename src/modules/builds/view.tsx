@@ -5,6 +5,7 @@ import { createT } from '../../shared/i18n.ts';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import type { Artifacts, CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
+import { shortCommit } from './api.ts';
 import { conflicts, isProblem, isTag, type OptionId, orbArgs, type RecipeId, RecipeIds, type RecipeOptions, Recipes } from './recipes.ts';
 import { lineTone } from './lineTone.ts';
 import './builds.css';
@@ -266,7 +267,7 @@ function Builds() {
                     {state.machine === 'local' && (state.unpushed ?? 0) > 0 && ` · ${t('code.unpushed', { count: state.unpushed ?? 0 })}`}
                   </span>
                   <code className="branch" title={state.subject}>
-                    {t('code.branch', { branch: state.branch ?? '?', commit: state.commit ?? '?' })}
+                    {t('code.branch', { branch: state.branch ?? '?', commit: shortCommit(state.commit) })}
                   </code>
                 </>
               ) : (

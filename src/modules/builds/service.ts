@@ -17,7 +17,7 @@ const git = (args: string[]) => run('git', ['-C', repoRoot(), ...args], { timeou
 export async function localCode(): Promise<CodeState> {
   const [branch, commit, subject, status, upstream] = await Promise.all([
     git(['rev-parse', '--abbrev-ref', 'HEAD']),
-    git(['rev-parse', '--short', 'HEAD']),
+    git(['rev-parse', 'HEAD']),
     git(['log', '-1', '--format=%s']),
     git(['status', '--porcelain']),
     git(['rev-list', '--count', '@{u}..HEAD']),
@@ -37,7 +37,7 @@ export async function localCode(): Promise<CodeState> {
 
 export async function macCode(): Promise<CodeState> {
   const result = await runShellOnMac(
-    `cd ${MacRepo} && git rev-parse --abbrev-ref HEAD && git rev-parse --short HEAD && git log -1 --format=%s `
+    `cd ${MacRepo} && git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git log -1 --format=%s `
       + `&& git status --porcelain | wc -l`,
     { timeoutMs: 20_000 },
   );

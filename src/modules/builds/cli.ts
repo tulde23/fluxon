@@ -8,6 +8,7 @@ import type Common from '../../../locales/en-US/common.json';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
 import { allCode, matchMac } from './service.ts';
+import { shortCommit } from './api.ts';
 
 const t = loadT<typeof Builds>('builds');
 const common = loadT<typeof Common>('common');
@@ -32,7 +33,7 @@ const code: CliCommand = {
           ? t('cli.line', {
               machine,
               branch: state.branch ?? '?',
-              commit: state.commit ?? '?',
+              commit: shortCommit(state.commit),
               dirty: state.dirty ? t('code.dirty', { count: state.dirty }) : t('code.clean'),
               subject: state.subject ?? '',
             })
@@ -50,7 +51,7 @@ const match: CliCommand = {
   async run() {
     const state = await matchMac();
 
-    console.log(t('cli.moved', { branch: state.branch ?? '?', commit: state.commit ?? '?' }));
+    console.log(t('cli.moved', { branch: state.branch ?? '?', commit: shortCommit(state.commit) }));
 
     return 0;
   },

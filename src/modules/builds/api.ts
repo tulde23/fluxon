@@ -27,6 +27,12 @@ export interface CodeState {
   readonly reachable: boolean;
   readonly error?: string;
   readonly branch?: string;
+  /**
+   * The full commit id, never git's shortened one: `--short` is as long as that
+   * repository needs to stay unambiguous, so the same commit came back as `2d5eab3` on
+   * this PC and `2d5eab31` on the Mac, and the window said they differed. Compared in
+   * full; shortened only for display, by `shortCommit`.
+   */
   readonly commit?: string;
   readonly subject?: string;
 
@@ -123,3 +129,6 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   onOutput: (listener) => on(BuildsEvents.output, (payload) => listener(payload as OutputBatch)),
   onJob: (listener) => on(BuildsEvents.job, (payload) => listener(payload as Job)),
 });
+
+/** A commit id as people read it: the first seven characters, the same on every machine. */
+export const shortCommit = (commit: string | undefined): string => (commit ? commit.slice(0, 7) : '?');

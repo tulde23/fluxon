@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { openFailure } from '../src/modules/devices/metro.ts';
 import { oneTransportEach, parseDeviceId } from '../src/modules/devices/service.ts';
 
 describe('parseDeviceId', () => {
@@ -44,5 +45,23 @@ describe('oneTransportEach', () => {
       { state: 'offline', kind: 'physical', serial: 'a' },
       { state: 'offline', kind: 'physical', serial: 'b' },
     ])).toHaveLength(2);
+  });
+});
+
+describe('openFailure', () => {
+  // `am start` prints "Starting: Intent" first whether or not anything started.
+  it('names an app that is not installed instead of echoing the first line', () => {
+    const out = [
+      'Starting: Intent { act=android.intent.action.VIEW dat=exp+orbit://expo-development-client/... }',
+      'Error: Activity not started, unable to resolve Intent { act=android.intent.action.VIEW dat=exp+orbit://expo-development-client/... flg=0x10000000 }',
+    ].join('\n');
+
+    expect(openFailure(out, '')).toMatch(/not installed/);
+  });
+
+  it('keeps any other error line, without the Starting line', () => {
+    const out = 'Starting: Intent { act=android.intent.action.VIEW }\nError: Activity class does not exist.';
+
+    expect(openFailure(out, '')).toBe('Error: Activity class does not exist.');
   });
 });

@@ -162,7 +162,31 @@ export async function connectToMetro(device: Device, open: boolean): Promise<voi
     const started = await adbShell(device.machine, serial, `am start -a android.intent.action.VIEW -d ${shellQuote(DevClientUrl)}`);
 
     if (started.code !== 0 || /Error:/.test(text(started))) {
-      throw new Error(text(started).trim() || started.stderr.trim() || 'Could not open the app on Metro');
+      throw new Error(openFailure(text(started), started.stderr));
     }
   }
+}
+
+/**
+ * What went wrong, from `am start`'s output.
+ *
+ * It opens with "Starting: Intent { ... }" whether or not anything started, and the
+ * reason is on a later line. Passing the whole output on showed only that first line,
+ * so a debug build that was never installed read as "Failed: Starting: Intent", which
+ * says nothing (2026-10-09). The common case is named in words: no app on the device
+ * handles the dev client's link.
+ */
+export function openFailure(stdout: string, stderr: string): string {
+  const all = `${stdout}\n${stderr}`;
+
+  if (/unable to resolve Intent/i.test(all)) {
+    return 'Orbit is not installed on this device as a debug build, so nothing opens the dev client link. Install the debug APK first.';
+  }
+
+  const error = all
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.startsWith('Error'));
+
+  return error ?? (all.trim() || 'Could not open the app on Metro');
 }

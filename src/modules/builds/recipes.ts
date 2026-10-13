@@ -17,6 +17,8 @@ export const RecipeIds = [
   'androidDebug',
   'androidBundle',
   'androidWearBundle',
+  'androidUploadAgain',
+  'androidWearUploadAgain',
   'androidRelease',
   'syncMac',
   'iosPrebuild',
@@ -76,6 +78,13 @@ export interface Recipe {
    */
   readonly log?: string;
   readonly options: readonly OptionId[];
+
+  /**
+   * Sends a bundle already in `dist/` to Play and builds nothing: the form it sends.
+   * Such a recipe runs no Gradle, so it never stops the daemons (`stopsGradleFirst`),
+   * and it is started only from a failed bundle job's Upload again, never on its own.
+   */
+  readonly uploads?: BundleForm;
 }
 
 export const Recipes: Record<RecipeId, Recipe> = {
@@ -91,6 +100,13 @@ export const Recipes: Record<RecipeId, Recipe> = {
   androidBundle: { machine: 'local', uses: ['phone'], group: 'android', options: ['bump', 'skipPrebuild', 'upload', 'pushBuildNumber'] },
   // `pushBuildNumber` the same, for the Wear versionCode in watch/wear/app/build.gradle.kts.
   androidWearBundle: { machine: 'local', uses: ['wear'], group: 'android', options: ['bump', 'upload', 'pushBuildNumber'] },
+  // Upload again: the bundle a failed bundle job built and Play never took, sent with
+  // `orb play upload --aab` and not rebuilt. It reads only dist/, but it holds the same
+  // checkout as the bundle job, because the version-code push that may follow commits,
+  // pushes and moves that checkout onto origin's master (push-build-number.cjs), which
+  // must not happen under a prebuild or a --bump. Never offered as a row (view.tsx).
+  androidUploadAgain: { machine: 'local', uses: ['phone'], group: 'android', options: [], uploads: 'phone' },
+  androidWearUploadAgain: { machine: 'local', uses: ['wear'], group: 'android', options: [], uploads: 'watch' },
   androidRelease: {
     machine: 'local',
     uses: ['phone', 'wear'],
@@ -131,7 +147,8 @@ export const Recipes: Record<RecipeId, Recipe> = {
  */
 export function stopsGradleFirst(recipe: RecipeId, running: readonly RecipeId[]): boolean {
   return Recipes[recipe].uses.includes('phone')
-    && !running.some((other) => Recipes[other].group === 'android' && Recipes[other].machine === 'local');
+    && !Recipes[recipe].uploads
+    && !running.some((other) => Recipes[other].group === 'android' && Recipes[other].machine === 'local' && !Recipes[other].uploads);
 }
 
 /** Whether two recipes write to a checkout in common, and so cannot run at once. */
@@ -199,6 +216,11 @@ export function orbArgs(id: RecipeId, options: RecipeOptions = {}, macRepo: stri
         ...(offered('publishOnly') ? ['--publish-only'] : []),
       ];
     }
+    case 'androidUploadAgain':
+    case 'androidWearUploadAgain':
+      // Its one argument is a file a failed job built, which no option can name; the
+      // service composes it with `uploadArgs` from what that job remembered.
+      throw new Error('Upload again starts from a bundle job that built its bundle and failed to upload it');
     case 'syncMac':
       return ['sync', `mac:${macRepo}`];
     case 'iosPrebuild':
@@ -223,6 +245,73 @@ export function orbArgs(id: RecipeId, options: RecipeOptions = {}, macRepo: stri
         ...(offered('uploadOnly') ? ['--upload-only'] : []),
       ];
   }
+}
+
+/** Which app a Play bundle is: the phone's, or the Wear app's in the same listing. */
+export type BundleForm = 'phone' | 'watch';
+
+/**
+ * What a bundle job that failed after building leaves behind, for Upload again.
+ *
+ * `pushBuildNumber` is the failed job's own choice, carried over: the version-code push
+ * it skipped because the job failed is the one a successful re-upload owes.
+ */
+export interface BuiltBundle {
+  readonly file: string;
+  readonly form: BundleForm;
+  readonly pushBuildNumber: boolean;
+}
+
+/**
+ * A bundle's file name as `orb build bundle` writes it into `dist/`:
+ * `orbit-1.0.0-54.aab`, `orbit-wear-1.0.0-100054.aab`. A name and nothing else, so no
+ * separator, no `..`, and no other extension can reach the upload's command line.
+ */
+export function isBundleFile(name: string): boolean {
+  return name.length <= 80 && /^orbit(?:-wear)?-\d+(?:\.\d+){1,3}-\d{1,9}\.aab$/.test(name);
+}
+
+/** The form a bundle's name says it is; only meaningful for a name `isBundleFile` accepts. */
+export const bundleFormOf = (name: string): BundleForm => (name.startsWith('orbit-wear-') ? 'watch' : 'phone');
+
+/**
+ * The bundle a job's output says it built and copied into `dist/`, or undefined.
+ *
+ * Read from the line `orb build bundle` prints once the bundle is signed, checked and
+ * copied (build.mjs, `Console.success` after `copyFileSync`): `✔   orbit-1.0.0-54.aab
+ * (76 MB) in dist/`. Nothing before it means the bundle is there, so a job that failed
+ * in the prebuild, Gradle or the signer check answers undefined. The last such line
+ * wins, though a job prints one.
+ */
+export function builtBundleIn(lines: readonly string[]): { file: string; form: BundleForm } | undefined {
+  for (let at = lines.length - 1; at >= 0; at -= 1) {
+    const file = /^\s*✔\s+(\S+\.aab) \(\d+ MB\) in dist\/\s*$/.exec(stripAnsi(lines[at] ?? ''))?.[1];
+
+    if (file && isBundleFile(file)) {
+      return { file, form: bundleFormOf(file) };
+    }
+  }
+
+  return undefined;
+}
+
+/** The Upload again recipe for each form, so its job holds that form's checkout. */
+export const uploadRecipeFor = (form: BundleForm): RecipeId => (form === 'watch' ? 'androidWearUploadAgain' : 'androidUploadAgain');
+
+/**
+ * The arguments after `orb` that send one bundle to Play: `play upload [watch] --aab
+ * <dist>/<file>`, the same call `orb build bundle --upload` makes once it has built.
+ * `dist` is the repository's `dist/` folder, from the service; the name is checked here
+ * and must agree with the form, so a phone job can never send the watch's bundle to the
+ * phone's track or the other way about. Pure, and separators are not this file's to
+ * choose, so it joins with `/`, which Node on Windows accepts.
+ */
+export function uploadArgs(bundle: { file: string; form: BundleForm }, dist: string): string[] {
+  if (!isBundleFile(bundle.file) || bundleFormOf(bundle.file) !== bundle.form) {
+    throw new Error(`Not a ${bundle.form} bundle in dist/: ${bundle.file}`);
+  }
+
+  return ['play', 'upload', ...(bundle.form === 'watch' ? ['watch'] : []), '--aab', `${dist.replace(/[\\/]+$/, '')}/${bundle.file}`];
 }
 
 /**

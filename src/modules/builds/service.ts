@@ -10,7 +10,22 @@ import { MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, Ssh
 import { repoRoot } from '../../engine/repo.ts';
 import { androidBuilds } from '../devices/app.ts';
 import type { Artifacts, CodeState, GradleDaemon, Job, JobWithLines, TagSuggestion } from './api.ts';
-import { conflicts, isTag, nextTag, orbArgs, type RecipeId, type RecipeOptions, Recipes, stopsGradleFirst, stripAnsi } from './recipes.ts';
+import {
+  type BuiltBundle,
+  builtBundleIn,
+  conflicts,
+  isBundleFile,
+  isTag,
+  nextTag,
+  orbArgs,
+  type RecipeId,
+  type RecipeOptions,
+  Recipes,
+  stopsGradleFirst,
+  stripAnsi,
+  uploadArgs,
+  uploadRecipeFor,
+} from './recipes.ts';
 
 const git = (args: string[]) => run('git', ['-C', repoRoot(), ...args], { timeoutMs: 20_000 });
 
@@ -306,7 +321,7 @@ async function pushBuildNumber(say: (line: string) => void): Promise<boolean> {
  * and the next pull refused every time master had moved. The phone's is in app.json, the
  * Wear app's in its Gradle file; the script knows both (`form`).
  */
-async function pushVersionCode(say: (line: string) => void, form: 'android' | 'wear' = 'android'): Promise<boolean> {
+async function pushVersionCode(say: (line: string) => void, form: 'android' | 'wear' = 'android', step = 'the bundle itself was built'): Promise<boolean> {
   const script = join(repoRoot(), 'tools', 'orb-insights', 'src', 'modules', 'builds', 'push-build-number.cjs');
   const result = await run('node', [script, form, repoRoot()], { timeoutMs: 120_000 });
 
@@ -315,7 +330,7 @@ async function pushVersionCode(say: (line: string) => void, form: 'android' | 'w
   }
 
   if (result.code !== 0) {
-    say('orb-insights: the bundle itself was built; only the version code did not reach master.');
+    say(`orb-insights: ${step}; only the version code did not reach master.`);
   }
 
   return result.code === 0;
@@ -339,6 +354,9 @@ interface Running {
   lines: string[];
   child?: ChildProcess;
   cancelled: boolean;
+
+  /** A failed bundle job's bundle, for Upload again (`leftoverBundle`). */
+  bundle?: BuiltBundle;
 }
 
 const jobs = new Map<string, Running>();
@@ -569,9 +587,74 @@ export function detachedFollow(log: string): string {
     + `sleep 1; kill $T; echo; echo "${ExitMarker}$(cat ${exit})"'`;
 }
 
+/** The repository's `dist/`, where `orb build bundle` leaves every bundle it built. */
+const distDir = () => join(repoRoot(), 'dist');
+
+/**
+ * The bundle a finished Play bundle job leaves for Upload again, or undefined.
+ *
+ * Only when `orb` itself failed (`exit`, before any step orb-insights adds) after
+ * printing that the bundle was in `dist/`, and the file is still there. After the bundle
+ * line the only thing `orb build bundle` does is the upload, so that failure is the
+ * upload's. A job whose upload went through and whose version-code push then failed has
+ * an `orb` exit of 0 and gets nothing, since Play would refuse the same versionCode twice.
+ */
+function leftoverBundle(recipe: RecipeId, options: RecipeOptions, exit: number | null, lines: readonly string[]): BuiltBundle | undefined {
+  if ((recipe !== 'androidBundle' && recipe !== 'androidWearBundle') || exit === 0) {
+    return undefined;
+  }
+
+  const built = builtBundleIn(lines);
+  const form = recipe === 'androidWearBundle' ? 'watch' : 'phone';
+
+  if (!built || built.form !== form || !existsSync(join(distDir(), built.file))) {
+    return undefined;
+  }
+
+  return { ...built, pushBuildNumber: options.pushBuildNumber === true };
+}
+
 export function startJob(recipe: RecipeId, options: RecipeOptions, password: string | undefined, sink: JobSink): Job {
+  return launch(recipe, orbArgs(recipe, options, macRepo()), options, password, sink);
+}
+
+/**
+ * Upload again: sends the bundle a failed bundle job built to Play, as a job of its own
+ * (`androidUploadAgain`, `androidWearUploadAgain`), with its own log, Cancel and state.
+ *
+ * The window names a job and nothing else; the file is the one this process read from
+ * that job's output and checked was in `dist/` (`leftoverBundle`). It is checked again
+ * here, name and presence, because time has passed since: a `dist/` cleared in between
+ * is refused here rather than by `orb play` after the job has started. The name goes to
+ * `orb` as one argument of a spawn with no shell, like every recipe's.
+ *
+ * Built for the bare `Play refused: fetch failed` of 2026-10-13, twice: the bundle was
+ * built and signed and only the upload failed, so the job failed, skipped its
+ * version-code push, and both were done again by hand from a terminal.
+ */
+export function uploadAgain(jobId: string, sink: JobSink): Job {
+  const original = jobs.get(jobId);
+  const bundle = original?.bundle;
+
+  if (!original || original.job.status !== 'failed' || !bundle) {
+    throw new Error('That job left no bundle to upload again');
+  }
+
+  if (!isBundleFile(bundle.file) || !existsSync(join(distDir(), bundle.file))) {
+    throw new Error(`dist/${bundle.file} is not there any more; build the bundle again`);
+  }
+
+  return launch(uploadRecipeFor(bundle.form), uploadArgs(bundle, distDir()), {}, undefined, sink, { from: original, bundle });
+}
+
+/** What an Upload again job carries: the bundle it sends, and the job it came from. */
+interface Again {
+  readonly from: Running;
+  readonly bundle: BuiltBundle;
+}
+
+function launch(recipe: RecipeId, args: string[], options: RecipeOptions, password: string | undefined, sink: JobSink, again?: Again): Job {
   const spec = Recipes[recipe];
-  const args = orbArgs(recipe, options, macRepo());
 
   const blocker = blockerOf(recipe);
 
@@ -645,6 +728,14 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
       }
     }
 
+    // The push the failed bundle job skipped, now that Play has the bundle: the same step
+    // with the same form, only if that job had asked for it. Its lines join this job's log.
+    if (code === 0 && again && again.bundle.pushBuildNumber && !entry.cancelled) {
+      if (!(await pushVersionCode(push, again.bundle.form === 'watch' ? 'wear' : 'android', 'the upload itself succeeded').catch(() => false))) {
+        code = 1;
+      }
+    }
+
     if (code === 0 && recipe === 'androidRelease' && options.pruneOld && options.previous && options.tag && !entry.cancelled) {
       await pruneRelease(options.tag, options.previous, push).catch((error: unknown) =>
         push(`orb-insights: could not prune: ${error instanceof Error ? error.message : String(error)}`),
@@ -658,14 +749,27 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
       batch = [];
     }
 
+    const status = entry.cancelled ? 'cancelled' : code === 0 ? 'succeeded' : 'failed';
+
+    entry.bundle = status === 'failed' ? leftoverBundle(recipe, options, exit, entry.lines) : undefined;
     entry.job = {
       ...entry.job,
-      status: entry.cancelled ? 'cancelled' : code === 0 ? 'succeeded' : 'failed',
+      status,
       endedAt: new Date().toISOString(),
       exitCode: code ?? undefined,
+      ...(entry.bundle ? { bundle: entry.bundle } : {}),
     };
     entry.child = undefined;
     sink.job(entry.job);
+
+    // Play has that bundle now, and refuses a versionCode it holds, so the failed job
+    // stops offering to send it. Only once Play took it: an upload that failed again
+    // leaves the button where it was, for a third try.
+    if (again && exit === 0 && !entry.cancelled && again.from.bundle && jobs.has(again.from.job.id)) {
+      again.from.bundle = undefined;
+      again.from.job = { ...again.from.job, bundle: undefined };
+      sink.job(again.from.job);
+    }
   };
 
   /** Streams a process into the job, finishing with the code it reports. */
@@ -720,7 +824,8 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
   }
 
   // Before a phone build: no stale Gradle daemon holding client/android (stopsGradleFirst).
-  if (spec.machine === 'local' && spec.uses.includes('phone')) {
+  // An upload builds nothing, so it has nothing to say about daemons either.
+  if (spec.machine === 'local' && spec.uses.includes('phone') && !spec.uploads) {
     const others = [...jobs.values()]
       .filter((other) => other.job.id !== job.id && other.job.status === 'running')
       .map((other) => other.job.recipe);

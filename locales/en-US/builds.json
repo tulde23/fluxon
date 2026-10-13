@@ -45,6 +45,14 @@
       "label": "Play bundle, watch",
       "hint": "The Wear OS app's signed .aab for the same Play listing, checked for the upload key. Lands in dist/orbit-wear-<version>-<code>.aab."
     },
+    "androidUploadAgain": {
+      "label": "Upload again",
+      "hint": "Sends a Play bundle that was built but not uploaded, from dist/, without building it again."
+    },
+    "androidWearUploadAgain": {
+      "label": "Upload again, watch",
+      "hint": "Sends a watch Play bundle that was built but not uploaded, from dist/, without building it again."
+    },
     "androidRelease": {
       "label": "GitHub release",
       "hint": "Builds both and publishes a prerelease under the tag."
@@ -138,5 +146,10 @@
     "pruneNothing": "No previous release to delete."
   },
   "runRecipe": "Run {{recipe}}",
-  "hasOptions": "options"
+  "hasOptions": "options",
+  "again": {
+    "button": "Upload again",
+    "hint": "The bundle was built; only the upload failed. Sends dist/{{file}} to Play internal testing as it is, without building it again.",
+    "hintPush": "The bundle was built; only the upload failed. Sends dist/{{file}} to Play internal testing as it is, without building it again, then pushes its version code to master."
+  }
 }

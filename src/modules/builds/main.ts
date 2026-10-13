@@ -18,6 +18,7 @@ import {
   startJob,
   stopGradleDaemonsById,
   suggestTag,
+  uploadAgain,
 } from './service.ts';
 
 function recipe(value: unknown): RecipeId {
@@ -53,6 +54,16 @@ export const buildsMain: MainModule = {
         job: (job) => emit(BuildsEvents.job, job),
       }),
     );
+    ipc.handle(C.uploadAgain, (_event, jobId: unknown) => {
+      if (typeof jobId !== 'string') {
+        throw new Error('Expected a job');
+      }
+
+      return uploadAgain(jobId, {
+        output: (id, lines) => emit(BuildsEvents.output, { jobId: id, lines }),
+        job: (job) => emit(BuildsEvents.job, job),
+      });
+    });
     ipc.handle(C.cancel, (_event, jobId: unknown) => {
       if (typeof jobId !== 'string') {
         throw new Error('Expected a job');

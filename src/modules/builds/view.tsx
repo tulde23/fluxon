@@ -6,7 +6,19 @@ import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import type { CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
 import { shortCommit } from './api.ts';
-import { conflicts, isProblem, isTag, type OptionId, orbArgs, type RecipeId, RecipeIds, type RecipeOptions, Recipes } from './recipes.ts';
+import {
+  type BuiltBundle,
+  conflicts,
+  isProblem,
+  isTag,
+  type OptionId,
+  orbArgs,
+  type RecipeId,
+  RecipeIds,
+  type RecipeOptions,
+  Recipes,
+  uploadRecipeFor,
+} from './recipes.ts';
 import { lineTone } from './lineTone.ts';
 import './builds.css';
 
@@ -38,7 +50,16 @@ const elapsed = (from: string, to?: string) => {
  * moved, which is every release; after a native change at the same number, or before a
  * simulator build, `orb ios prebuild` in a terminal is still the way.
  */
-const Hidden: ReadonlySet<RecipeId> = new Set(['syncMac', 'androidRelease', 'iosPrebuild', 'iosPods']);
+const Hidden: ReadonlySet<RecipeId> = new Set([
+  'syncMac',
+  'androidRelease',
+  'iosPrebuild',
+  'iosPods',
+  // Upload again sends a bundle a failed job built, so it is a button on that job's
+  // console and never a row: on its own it would have nothing to send.
+  'androidUploadAgain',
+  'androidWearUploadAgain',
+]);
 
 function Builds() {
   const [code, setCode] = useState<readonly CodeState[] | null>(null);
@@ -62,6 +83,7 @@ function Builds() {
   const [suggestion, setSuggestion] = useState<TagSuggestion | 'loading' | { error: string }>('loading');
   const [password, setPassword] = useState('');
   const [formError, setFormError] = useState<{ recipe: RecipeId; text: string } | null>(null);
+  const [againError, setAgainError] = useState<{ jobId: string; text: string } | null>(null);
   const [follow, setFollow] = useState(true);
   const [problemsOnly, setProblemsOnly] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -118,7 +140,9 @@ function Builds() {
     const offJob = window.orb.builds.onJob((job: Job) => {
       setJobs((current) =>
         current.some((existing) => existing.id === job.id)
-          ? current.map((existing) => (existing.id === job.id ? { ...existing, ...job } : existing))
+          ? // Replaced rather than merged, keeping only the lines: main sends the whole job,
+            // and a field it has dropped (a bundle uploaded since) must go here too.
+            current.map((existing) => (existing.id === job.id ? { ...job, lines: existing.lines } : existing))
           : [...current, { ...job, lines: [] }],
       );
 
@@ -222,6 +246,20 @@ function Builds() {
       if (spec.needsKeychain) {
         setPassword('');
       }
+    }
+  };
+
+  /** Upload again, from a bundle job that built its bundle and failed to send it. */
+  const uploadAgain = async (from: JobWithLines) => {
+    setAgainError(null);
+
+    try {
+      const started = await window.orb.builds.uploadAgain(from.id);
+
+      setSelectedJob(started.id);
+      setFollow(true);
+    } catch (error) {
+      setAgainError({ jobId: from.id, text: message(error) });
     }
   };
 
@@ -477,6 +515,10 @@ function Builds() {
             <span className={`job-status ${job.status}`}>
               {t(`console.status.${job.status}`, { elapsed: elapsed(job.startedAt, job.endedAt), code: job.exitCode ?? '?' })}
             </span>
+            {job.status === 'failed' && job.bundle && (
+              <AgainButton bundle={job.bundle} waitingFor={blocker(uploadRecipeFor(job.bundle.form))} onClick={() => void uploadAgain(job)} />
+            )}
+            {againError?.jobId === job.id && <span className="problem small">{againError.text}</span>}
           </div>
         )}
         <div
@@ -511,6 +553,32 @@ function Builds() {
         {job && <div className="console-foot muted small">{t('console.lines', { count: job.lines.length })}</div>}
       </div>
     </div>
+  );
+}
+
+/**
+ * Upload again, on a Play bundle job whose bundle was built and whose upload failed
+ * (2026-10-13: `Play refused: fetch failed`, twice). It sends that file as it is, as a
+ * new job, and pushes the version code afterwards when the failed job had been asked to.
+ * Waits, like a recipe's ▶, while something holds the same checkout.
+ */
+function AgainButton({
+  bundle,
+  waitingFor,
+  onClick,
+}: {
+  readonly bundle: BuiltBundle;
+  readonly waitingFor?: Job;
+  readonly onClick: () => void;
+}) {
+  const hint = waitingFor
+    ? t('busyHint', { command: waitingFor.command })
+    : t(bundle.pushBuildNumber ? 'again.hintPush' : 'again.hint', { file: bundle.file });
+
+  return (
+    <button className="primary" title={hint} disabled={waitingFor !== undefined} onClick={onClick}>
+      {t('again.button')}
+    </button>
   );
 }
 
@@ -577,6 +645,9 @@ const RecipeGlyphs: Record<RecipeId, string> = {
   androidDebug: 'M8 6a4 4 0 0 1 8 0M7 9h10v6a5 5 0 0 1-10 0zM12 9v11M3 13h4M17 13h4M4 7l3 2M20 7l-3 2M4 19l3-2M20 19l-3-2',
   androidBundle: Package,
   androidWearBundle: 'M17 8 10 4 3 8v7l7 4 7-4zM3 8l7 4 7-4M10 12v7M19 12h3v6h-3z',
+  // An arrow up out of a box: a bundle already made, sent again.
+  androidUploadAgain: 'M12 14V3M7 8l5-5 5 5M3 12v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7',
+  androidWearUploadAgain: 'M12 14V3M7 8l5-5 5 5M3 12v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7',
   androidRelease: Package,
   syncMac: 'M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
   iosPrebuild: 'M12 2 2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5',

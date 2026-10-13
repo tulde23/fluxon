@@ -3,7 +3,7 @@
  */
 import type { Transport } from '../../shared/module.ts';
 import type { MachineId } from '../../shared/types.ts';
-import type { RecipeId, RecipeOptions } from './recipes.ts';
+import type { BuiltBundle, RecipeId, RecipeOptions } from './recipes.ts';
 
 export const BuildsChannels = {
   code: 'builds:code',
@@ -11,6 +11,7 @@ export const BuildsChannels = {
   stopGradle: 'builds:stop-gradle',
   matchMac: 'builds:match-mac',
   start: 'builds:start',
+  uploadAgain: 'builds:upload-again',
   cancel: 'builds:cancel',
   dismiss: 'builds:dismiss',
   jobs: 'builds:jobs',
@@ -58,6 +59,13 @@ export interface Job {
   readonly startedAt: string;
   readonly endedAt?: string;
   readonly exitCode?: number;
+
+  /**
+   * A Play bundle job that built its bundle and then failed, with the bundle still in
+   * `dist/`: what Upload again sends. Only then; a job that failed before the bundle
+   * existed, or whose upload went through and a later step failed, has none.
+   */
+  readonly bundle?: BuiltBundle;
 }
 
 /** A Gradle or Kotlin daemon on this PC. Threads and start time are Windows only. */
@@ -116,6 +124,13 @@ export interface BuildsApi {
    * written to the ssh session's stdin to unlock the keychain there, and kept nowhere.
    */
   start(recipe: RecipeId, options: RecipeOptions, password?: string): Promise<Job>;
+
+  /**
+   * Sends the bundle a failed job built to Play, as a new job, without building again.
+   * Only the job is named: the file is the one main remembered from that job's output,
+   * so the window cannot choose what gets uploaded.
+   */
+  uploadAgain(jobId: string): Promise<Job>;
   cancel(jobId: string): Promise<void>;
 
   /** Forgets a finished job, so its closed tab does not come back on a reload. */
@@ -137,6 +152,7 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   code: () => invoke(C.code) as Promise<readonly CodeState[]>,
   matchMac: () => invoke(C.matchMac) as Promise<CodeState>,
   start: (recipe, options, password) => invoke(C.start, recipe, options, password) as Promise<Job>,
+  uploadAgain: (jobId) => invoke(C.uploadAgain, jobId) as Promise<Job>,
   cancel: (jobId) => invoke(C.cancel, jobId) as Promise<void>,
   dismiss: (jobId) => invoke(C.dismiss, jobId) as Promise<void>,
   jobs: () => invoke(C.jobs) as Promise<readonly JobWithLines[]>,

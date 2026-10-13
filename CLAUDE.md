@@ -187,6 +187,15 @@ machine. `npm run dev` there, or `orb dev app`.
     checkout moved onto origin's master; any other uncommitted change leaves it alone.
     A failure there is reported as the checkout not catching up, never as the number
     not reaching master, and does not fail the build.
+  - **A bundle that was built and not uploaded gets Upload again** (2026-10-13, after
+    `Play refused: fetch failed` twice). When a bundle job's `orb` fails after printing
+    `✔   orbit-…-<code>.aab (N MB) in dist/` and the file is still there, the job
+    remembers it (`Job.bundle`) and its console offers Upload again: a new job
+    (`androidUploadAgain`/`androidWearUploadAgain`, `builds:upload-again`) running
+    `orb play upload [watch] --aab <that file>`, then the version-code push the failed
+    job skipped, if it had asked for one. The window names only the job, never the file.
+    A job whose upload went through and whose push then failed gets nothing: Play would
+    refuse the same versionCode.
   - **`orb sync` sends git's copy of the working tree, not Windows' bytes**
     (2026-09-29). It tarred files as they sat on disk, which on Windows is CRLF, so
     every sync left the Mac with every text file "modified" by a carriage return and

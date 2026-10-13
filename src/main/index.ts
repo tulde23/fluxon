@@ -14,13 +14,15 @@ import { ModuleIds } from '../shared/module.ts';
 import { MainModules } from './modules.ts';
 
 /**
- * The app's own icon, read from where `npm run icons` writes it, never copied here.
+ * Its own icon: the Orbit mark on Electric Blue, so it is told apart from the app in the
+ * taskbar. Written by `npm run icons` in client/ from the one source mark, never drawn
+ * by hand, so it follows the mark when the mark changes.
  *
  * orb-insights only ever runs from inside the repository (it is never packaged), so the
- * path is stable, and a copy would be one more bitmap to forget when the mark changes.
- * out/main is four levels below the root, in both `dev` and a build.
+ * path is stable. out/main is two levels below tools/orb-insights, in both `dev` and a
+ * build.
  */
-const Icon = join(__dirname, '..', '..', '..', '..', 'client', 'assets', 'icon.png');
+const Icon = join(__dirname, '..', '..', 'assets', 'icon.png');
 
 function createWindow(): void {
   const window = new BrowserWindow({

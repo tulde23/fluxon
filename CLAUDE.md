@@ -27,7 +27,9 @@ machine. `npm run dev` there, or `orb dev app`.
     only, from the calls the tabs already make; it never blocks the window opening.
   - **The Orbit mark is read from `client/assets`**, never copied: `@orbit-assets` in
     `electron.vite.config.ts`, which also has to allow that directory for the dev
-    server. The window and taskbar icon is `client/assets/icon.png`, the same way.
+    server. The window and taskbar icon is its own, `assets/icon.png`: the mark on
+    Electric Blue so it is told apart from the app, written by `npm run icons` in
+    `client/` from the same source, never by hand.
 
 - **A device is addressed by id, never by name** — `local:serial:emulator-5554`,
   `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched

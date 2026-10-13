@@ -1,0 +1,28 @@
+# Packages the window as one portable .exe: `npm run package`, into dist/ (gitignored).
+#
+# Only the window is packaged; `orb dev` runs from source in the repository as before. A
+# packaged copy still needs the repository on this PC (builds, git, the Mac's checkout)
+# and finds it through Settings, defaulting to the folder it was built from
+# (`builtFrom` in src/engine/repo.ts).
+#
+# Unsigned: Windows SmartScreen warns the first time it is run ("More info", then "Run
+# anyway"). It is a tool for this PC, not something distributed.
+appId: app.stayorbit.orbinsights
+productName: orb-insights
+directories:
+  output: dist
+  buildResources: assets
+files:
+  - out/**/*
+  - assets/**/*
+asar: true
+win:
+  target:
+    - target: portable
+      arch: [x64]
+  icon: assets/icon.png
+portable:
+  artifactName: orb-insights-${version}.exe
+mac:
+  target: dir
+  icon: assets/icon.png

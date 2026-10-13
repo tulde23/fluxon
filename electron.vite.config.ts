@@ -6,6 +6,12 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 const OrbitAssets = resolve(__dirname, '../../client/assets');
 
 /**
+ * The repository this is built from, for a packaged copy that runs from elsewhere
+ * (`builtFrom` in src/engine/repo.ts). A default only: Settings overrides it.
+ */
+const BuiltFrom = resolve(__dirname, '../..');
+
+/**
  * Three builds, one per Electron process.
  *
  * `main` runs the engine (Node), `preload` is the one bridge the window is given, and
@@ -14,6 +20,7 @@ const OrbitAssets = resolve(__dirname, '../../client/assets');
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
+    define: { __ORB_BUILT_FROM__: JSON.stringify(BuiltFrom) },
     build: { rollupOptions: { input: resolve(__dirname, 'src/main/index.ts') } },
   },
   preload: {

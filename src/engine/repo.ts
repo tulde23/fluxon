@@ -5,8 +5,9 @@
  * bundled into `out/main` by electron-vite, and as source from `src/` under Node's type
  * stripping. Counting `..` would be right for one and wrong for the other, so the
  * default walks up until it finds the directory holding `client/app.json`. That needs
- * orb-insights to be running from inside the repository; a copy that is not (packaged,
- * or run from elsewhere) is told where it is in Settings.
+ * orb-insights to be running from inside the repository. A packaged copy is not, so it
+ * falls back to the folder it was built from (`builtFrom`), and failing that is told
+ * where it is in Settings.
  */
 import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -55,8 +56,20 @@ function walkUp(): string | null {
   }
 }
 
+/**
+ * The repository a packaged copy was built from, baked in by electron.vite.config.ts as
+ * `__ORB_BUILT_FROM__`, while it still holds the repository. So an .exe built on this PC
+ * works the moment it opens, wherever it is kept. Absent under Node's type stripping
+ * (`orb dev`), which always runs from inside the repository and walks up.
+ */
+function builtFrom(): string | null {
+  const baked = typeof __ORB_BUILT_FROM__ === 'string' ? __ORB_BUILT_FROM__ : undefined;
+
+  return baked && isRepoFolder(baked) ? baked : null;
+}
+
 export const repoSetting = (): SettingState =>
-  resolveSetting('repo', { accepts: isRepoFolder, normalise: tidyFolder, fallback: walkUp });
+  resolveSetting('repo', { accepts: isRepoFolder, normalise: tidyFolder, fallback: () => walkUp() ?? builtFrom() });
 
 export function repoRoot(): string {
   const root = repoSetting().value;

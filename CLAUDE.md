@@ -51,6 +51,14 @@ machine. `npm run dev` there, or `orb dev app`.
     remote shell lines *unquoted*, so `~` expands, which is why `isSafeMacPath` refuses
     anything that would need quoting instead of quoting it. A test fails if
     `development/orbit` appears anywhere else in `src/`.
+- **`npm run package` makes one portable `.exe`** (`dist/orb-insights-<version>.exe`,
+  `electron-builder.yml`): the window only, with the blue icon; `orb dev` stays source.
+  It still needs the repository on this PC and finds it through Settings, defaulting to
+  the folder it was **built from** (`__ORB_BUILT_FROM__`, baked into the main bundle by
+  `electron.vite.config.ts`, used only while that folder still holds `client/app.json`).
+  So **build it from the checkout you use**, not a worktree you will delete. Unsigned, so
+  SmartScreen warns on first run, and it runs the code it was built from: rebuild after
+  a pull.
 - **A device is addressed by id, never by name** — `local:serial:emulator-5554`,
   `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
   a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the

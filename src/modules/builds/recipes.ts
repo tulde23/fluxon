@@ -89,7 +89,8 @@ export const Recipes: Record<RecipeId, Recipe> = {
   // `pushBuildNumber` puts the versionCode on master once the bundle is built, the step
   // iosRelease has after its upload (service.ts); never an orb flag.
   androidBundle: { machine: 'local', uses: ['phone'], group: 'android', options: ['bump', 'skipPrebuild', 'upload', 'pushBuildNumber'] },
-  androidWearBundle: { machine: 'local', uses: ['wear'], group: 'android', options: ['bump', 'upload'] },
+  // `pushBuildNumber` the same, for the Wear versionCode in watch/wear/app/build.gradle.kts.
+  androidWearBundle: { machine: 'local', uses: ['wear'], group: 'android', options: ['bump', 'upload', 'pushBuildNumber'] },
   androidRelease: {
     machine: 'local',
     uses: ['phone', 'wear'],

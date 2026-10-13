@@ -57,7 +57,7 @@ function Builds() {
     // Play refuses a versionCode it has accepted, and only after the upload; and master
     // has to know which one was used, the same as TestFlight's build number.
     androidBundle: { bump: true, pushBuildNumber: true },
-    androidWearBundle: { bump: true },
+    androidWearBundle: { bump: true, pushBuildNumber: true },
   });
   const [suggestion, setSuggestion] = useState<TagSuggestion | 'loading' | { error: string }>('loading');
   const [password, setPassword] = useState('');

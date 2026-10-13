@@ -303,11 +303,12 @@ async function pushBuildNumber(say: (line: string) => void): Promise<boolean> {
 /**
  * After a Play bundle is built, puts its versionCode on master: the same script as the
  * iOS step, run here against this checkout. The bump used to stay an uncommitted edit,
- * and the next pull refused every time master had moved.
+ * and the next pull refused every time master had moved. The phone's is in app.json, the
+ * Wear app's in its Gradle file; the script knows both (`form`).
  */
-async function pushVersionCode(say: (line: string) => void): Promise<boolean> {
+async function pushVersionCode(say: (line: string) => void, form: 'android' | 'wear' = 'android'): Promise<boolean> {
   const script = join(repoRoot(), 'tools', 'orb-insights', 'src', 'modules', 'builds', 'push-build-number.cjs');
-  const result = await run('node', [script, 'android', repoRoot()], { timeoutMs: 120_000 });
+  const result = await run('node', [script, form, repoRoot()], { timeoutMs: 120_000 });
 
   for (const line of [text(result), result.stderr].join('\n').split('\n').map((part) => part.trim()).filter(Boolean)) {
     say(`orb-insights: ${line}`);
@@ -634,6 +635,12 @@ export function startJob(recipe: RecipeId, options: RecipeOptions, password: str
 
     if (code === 0 && recipe === 'androidBundle' && options.pushBuildNumber && !entry.cancelled) {
       if (!(await pushVersionCode(push).catch(() => false))) {
+        code = 1;
+      }
+    }
+
+    if (code === 0 && recipe === 'androidWearBundle' && options.pushBuildNumber && !entry.cancelled) {
+      if (!(await pushVersionCode(push, 'wear').catch(() => false))) {
         code = 1;
       }
     }

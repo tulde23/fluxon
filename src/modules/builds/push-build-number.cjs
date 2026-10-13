@@ -5,7 +5,9 @@
  * by service.ts, from the repository there, so it needs nothing installed but Node and
  * git. `node push-build-number.cjs android <repo>` on this PC, after the App Bundle
  * recipe built the bundle for Play: the versionCode, which used to stay an uncommitted
- * edit and blocked the next pull every time master moved (twice on 2026-10-01).
+ * edit and blocked the next pull every time master moved (twice on 2026-10-01). `node
+ * push-build-number.cjs wear <repo>` after the Wear bundle: its versionCode, in
+ * watch/wear/app/build.gradle.kts.
  *
  * TWO WAYS TO GET THE NUMBER THERE
  *   On master, with nothing ahead of origin/master but the bump the release committed,
@@ -45,21 +47,51 @@ const succeeds = (...args) => {
 };
 const reason = (error) => (error.stderr || error.message || String(error)).trim();
 
-// Which number: iOS's build number, a string in app.json, or Android's versionCode, a
-// number. Each has its own pattern for the one-line edit and its own commit message.
-const android = process.argv[2] === 'android';
+/*
+ * Which number, and where it lives. iOS's build number is a string in app.json and the
+ * phone's versionCode a number there; the Wear app's versionCode is in its own Gradle
+ * file (100001 and up), which the Wear bundle's --bump raised and nothing committed, so
+ * it sat in the working tree after every Wear release (2026-10-13) and blocked the next
+ * pull exactly as the phone's used to. Each has its own file, its own pattern for the
+ * one-line edit, and its own commit message.
+ */
+const Modes = {
+  ios: {
+    file: 'client/app.json',
+    read: (text) => Number(JSON.parse(text).expo.ios.buildNumber),
+    pattern: /("buildNumber"\s*:\s*")\d+(")/,
+    label: 'the iOS build number',
+    machine: 'the Mac',
+  },
+  android: {
+    file: 'client/app.json',
+    read: (text) => Number(JSON.parse(text).expo.android.versionCode),
+    pattern: /("versionCode"\s*:\s*)\d+()/,
+    label: 'the Android version code',
+    machine: 'this checkout',
+  },
+  wear: {
+    file: 'watch/wear/app/build.gradle.kts',
+    read: (text) => Number(text.match(/versionCode\s*=\s*(\d+)/)?.[1]),
+    pattern: /(versionCode\s*=\s*)\d+()/,
+    label: 'the Wear version code',
+    machine: 'this checkout',
+  },
+};
+
+const mode = Modes[process.argv[2]] ?? Modes.ios;
 
 if (process.argv[3]) {
   process.chdir(process.argv[3]);
 }
 
-const buildNumber = (text) => Number(android ? JSON.parse(text).expo.android.versionCode : JSON.parse(text).expo.ios.buildNumber);
-const pattern = android ? /("versionCode"\s*:\s*)\d+()/ : /("buildNumber"\s*:\s*")\d+(")/;
-const label = android ? 'the Android version code' : 'the iOS build number';
-const machine = android ? 'this checkout' : 'the Mac';
+// The file as git names it (forward slashes), and as the disk does from a root.
+const { file: versionFile, pattern, label, machine } = mode;
+const buildNumber = mode.read;
+const localPath = (root = '.') => path.join(root, ...versionFile.split('/'));
 
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
-const uploaded = buildNumber(fs.readFileSync(path.join('client', 'app.json'), 'utf8'));
+const uploaded = buildNumber(fs.readFileSync(localPath(), 'utf8'));
 
 function reconcileMaster() {
   if (branch !== 'master') {
@@ -70,7 +102,7 @@ function reconcileMaster() {
 
   /*
    * The bump left uncommitted, as an Android build leaves it. Discarded, or the move
-   * below refuses ("Entry 'client/app.json' not uptodate") and the next pull stops the
+   * below refuses ("Entry '<the version file>' not uptodate") and the next pull stops the
    * same way. Only when it is the one changed file and nothing anybody wrote is lost:
    * either it is exactly what master holds, or it is exactly this build's own bump on
    * top of the commit checked out, and master has that number or a later one.
@@ -82,14 +114,14 @@ function reconcileMaster() {
    */
   const dirty = git('status', '--porcelain', '--untracked-files=no');
 
-  if (dirty === 'M client/app.json' || dirty === ' M client/app.json') {
+  if (dirty === `M ${versionFile}` || dirty === ` M ${versionFile}`) {
     const normal = (text) => text.replace(/\r\n/g, '\n').trimEnd();
-    const local = normal(fs.readFileSync(path.join('client', 'app.json'), 'utf8'));
-    const master = normal(git('show', 'origin/master:client/app.json'));
-    const ownBump = normal(git('show', 'HEAD:client/app.json').replace(pattern, `$1${uploaded}$2`));
+    const local = normal(fs.readFileSync(localPath(), 'utf8'));
+    const master = normal(git('show', `origin/master:${versionFile}`));
+    const ownBump = normal(git('show', `HEAD:${versionFile}`).replace(pattern, `$1${uploaded}$2`));
 
     if (local === master || (local === ownBump && buildNumber(master) >= uploaded)) {
-      git('checkout', '--', 'client/app.json');
+      git('checkout', '--', versionFile);
     }
   }
 
@@ -102,9 +134,9 @@ function reconcileMaster() {
   // nothing of the Mac's is lost by taking origin's master, whatever else moved there.
   const base = git('merge-base', 'HEAD', 'origin/master');
   const own = git('diff', '--name-only', base, 'HEAD');
-  const onMasterNow = buildNumber(git('show', 'origin/master:client/app.json'));
+  const onMasterNow = buildNumber(git('show', `origin/master:${versionFile}`));
 
-  if ((own === '' || own === 'client/app.json') && onMasterNow >= uploaded) {
+  if ((own === '' || own === versionFile) && onMasterNow >= uploaded) {
     git('reset', '--quiet', '--keep', 'origin/master');
     console.log(`moved ${machine}'s master onto origin/master, so its next pull does not diverge.`);
   } else {
@@ -123,14 +155,14 @@ function pushOneLine(onMaster) {
   git('worktree', 'add', '--quiet', '--detach', dir, 'origin/master');
 
   try {
-    const file = path.join(dir, 'client', 'app.json');
+    const file = localPath(dir);
     const text = fs.readFileSync(file, 'utf8');
 
     // A textual edit of the one value, so master's formatting is kept exactly.
     const next = text.replace(pattern, `$1${uploaded}$2`);
 
     if (next === text) {
-      throw new Error(`could not find ${label} in master's client/app.json`);
+      throw new Error(`could not find ${label} in master's ${versionFile}`);
     }
 
     fs.writeFileSync(file, next);
@@ -145,14 +177,14 @@ function pushOneLine(onMaster) {
 try {
   git('fetch', '--quiet', 'origin', 'master');
 
-  const onMaster = buildNumber(git('show', 'origin/master:client/app.json'));
+  const onMaster = buildNumber(git('show', `origin/master:${versionFile}`));
 
   if (!Number.isInteger(uploaded) || uploaded <= onMaster) {
     console.log(`master already has build ${onMaster}; nothing to push.`);
   } else if (
     branch === 'master'
     && succeeds('merge-base', '--is-ancestor', 'origin/master', 'HEAD')
-    && git('diff', '--name-only', 'origin/master', 'HEAD') === 'client/app.json'
+    && git('diff', '--name-only', 'origin/master', 'HEAD') === versionFile
   ) {
     pushOwnCommit();
   } else {

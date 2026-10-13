@@ -1,0 +1,57 @@
+/**
+ * The settings module's bridge and its data. Free of Node and React, like every api.ts.
+ *
+ * The window names a setting and offers a value; it never names a file or a command.
+ * Main validates both before anything is saved or run (main.ts, service.ts).
+ */
+import type { Transport } from '../../shared/module.ts';
+import type { SettingCheck, SettingKey, SettingState } from '../../shared/settings.ts';
+
+export type { SettingCheck, SettingCheckStatus, SettingKey, SettingSource, SettingState } from '../../shared/settings.ts';
+
+/** Every setting's effective value and source, and where they are saved. */
+export interface SettingsSnapshot {
+  readonly file: string;
+  readonly settings: readonly SettingState[];
+}
+
+/** What a save did: `check.status` is `ok` when it was saved, and says why when not. */
+export interface SaveResult {
+  readonly check: SettingCheck;
+  readonly snapshot: SettingsSnapshot;
+}
+
+export const SettingsChannels = {
+  list: 'settings:list',
+  save: 'settings:save',
+  reset: 'settings:reset',
+  check: 'settings:check',
+  browse: 'settings:browse',
+} as const;
+
+export interface SettingsApi {
+  list(): Promise<SettingsSnapshot>;
+
+  /**
+   * Judges, then saves. A folder here must be the right folder; a Mac value need only be
+   * safe, since the Mac may be off. What was refused is not saved.
+   */
+  save(key: SettingKey, value: string): Promise<SaveResult>;
+
+  /** Forgets the saved value, so the environment or the default applies again. */
+  reset(key: SettingKey): Promise<SettingsSnapshot>;
+
+  /** Checks a value without saving it; with none, checks what is in effect now. */
+  check(key: SettingKey, value?: string): Promise<SettingCheck>;
+
+  /** A folder picker for the two local folders. Null when cancelled. */
+  browse(key: SettingKey, current?: string): Promise<string | null>;
+}
+
+export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
+  list: () => invoke(SettingsChannels.list) as Promise<SettingsSnapshot>,
+  save: (key, value) => invoke(SettingsChannels.save, key, value) as Promise<SaveResult>,
+  reset: (key) => invoke(SettingsChannels.reset, key) as Promise<SettingsSnapshot>,
+  check: (key, value) => invoke(SettingsChannels.check, key, value) as Promise<SettingCheck>,
+  browse: (key, current) => invoke(SettingsChannels.browse, key, current) as Promise<string | null>,
+});

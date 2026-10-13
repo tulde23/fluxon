@@ -11,7 +11,7 @@
   "checks": {
     "adb": {
       "label": "adb",
-      "hint": "Install the Android SDK platform-tools, or set ANDROID_HOME to the SDK."
+      "hint": "Install the Android SDK platform-tools, or name the SDK folder in Settings (or ANDROID_HOME)."
     },
     "emulator": {
       "label": "Android emulator",
@@ -23,7 +23,7 @@
     },
     "ssh": {
       "label": "SSH to the MacBook",
-      "hint": "ssh has to reach the Mac without a password prompt: the host alias \"mac\" in ~/.ssh/config, or ORB_INSIGHTS_MAC_HOST."
+      "hint": "ssh has to reach the Mac without a password prompt: the host alias \"mac\" in ~/.ssh/config, or another host in Settings (or ORB_INSIGHTS_MAC_HOST)."
     },
     "xcode": {
       "label": "Xcode",
@@ -39,7 +39,7 @@
     },
     "macRepo": {
       "label": "Orbit repository on the Mac",
-      "hint": "Clone the repository to that path. orb sync and orb ios expect it there."
+      "hint": "Clone the repository to that path, or change the path in Settings. orb sync and orb ios run there."
     }
   },
   "cli": {

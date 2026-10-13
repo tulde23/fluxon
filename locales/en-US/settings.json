@@ -1,0 +1,71 @@
+{
+  "title": "Settings",
+  "intro": "Where orb-insights finds the repository, the Android SDK and the Mac. The window and orb dev share them, saved in",
+  "inUse": "In use",
+  "nothingFound": "Nothing found",
+  "source": {
+    "env": "from {{name}}",
+    "setting": "saved setting",
+    "default": "default"
+  },
+  "savedStatus": {
+    "overridden": "Saved {{value}}, but {{name}} is set and wins. Unset it to use the saved value.",
+    "invalid": "Saved {{value}} is not usable any more, so the default applies."
+  },
+  "ignoredEnv": "{{name}} is set but is not usable here, so it is ignored.",
+  "savedLabel": "Saved value",
+  "actions": {
+    "save": "Save",
+    "reset": "Reset to default",
+    "browse": "Browse…",
+    "check": "Check",
+    "test": "Test connection"
+  },
+  "checking": "Checking…",
+  "saved": "Saved.",
+  "reset": "Saved value removed.",
+  "keys": {
+    "repo": {
+      "label": "Repository folder",
+      "hint": "The Orbit checkout on this PC, the folder holding client/app.json. By default, the one orb-insights is running from.",
+      "browseTitle": "Choose the Orbit repository folder",
+      "ok": "That is the Orbit repository.",
+      "notFound": "There is no client/app.json in that folder, so it is not the Orbit repository."
+    },
+    "androidSdk": {
+      "label": "Android SDK folder",
+      "hint": "Where adb and the emulator are. By default ANDROID_HOME, ANDROID_SDK_ROOT, then where Android Studio installs it.",
+      "browseTitle": "Choose the Android SDK folder",
+      "ok": "adb is there.",
+      "notFound": "There is no platform-tools/adb in that folder, so it is not an Android SDK."
+    },
+    "macHost": {
+      "label": "Mac SSH host",
+      "hint": "The host, or the alias in ~/.ssh/config, that reaches the MacBook without a password prompt. By default ORB_INSIGHTS_MAC_HOST, then \"mac\".",
+      "ok": "ssh reached it.",
+      "unsafe": "Only letters, digits and . _ - @, and not starting with -."
+    },
+    "macRepo": {
+      "label": "Mac repository path",
+      "hint": "Where the Orbit repository is on the Mac. Builds, Sync, simulator installs and the doctor all use it.",
+      "ok": "The Orbit repository is there.",
+      "notFound": "There is no client/app.json at that path on the Mac.",
+      "unsafe": "A full path or one under ~/, in letters, digits and . _ - only: it goes into commands on the Mac unquoted."
+    }
+  },
+  "result": {
+    "empty": "Nothing to check.",
+    "notAbsolute": "Needs a full path, not a relative one.",
+    "unreachable": "Could not reach the Mac: {{detail}}",
+    "unreachableBare": "Could not reach the Mac."
+  },
+  "cli": {
+    "file": "Settings file: {{file}}",
+    "line": "  {{label}}  {{value}}  ({{source}})",
+    "savedLine": "      {{note}}",
+    "saved": "Saved {{key}}: {{value}}",
+    "refused": "Not saved. {{reason}}",
+    "unset": "Removed the saved {{key}}. In use now: {{value}} ({{source}})",
+    "unknownKey": "Unknown setting \"{{key}}\". The settings are: {{keys}}"
+  }
+}

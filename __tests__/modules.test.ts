@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BuildsChannels, BuildsEvents } from '../src/modules/builds/api.ts';
 import { DevicesChannels, DevicesEvents } from '../src/modules/devices/api.ts';
 import { DoctorChannels } from '../src/modules/doctor/api.ts';
+import { SettingsChannels } from '../src/modules/settings/api.ts';
 import { createApi } from '../src/preload/bridges.ts';
 import { type ModuleId, ModuleIds, type Transport } from '../src/shared/module.ts';
 
@@ -10,6 +11,7 @@ const Channels: Record<ModuleId, readonly string[]> = {
   devices: [...Object.values(DevicesChannels), ...Object.values(DevicesEvents)],
   builds: [...Object.values(BuildsChannels), ...Object.values(BuildsEvents)],
   doctor: Object.values(DoctorChannels),
+  settings: Object.values(SettingsChannels),
 };
 
 const quiet: Transport = { invoke: async () => undefined, on: () => () => undefined };
@@ -41,11 +43,13 @@ describe('modules', () => {
     await api.devices.boot('local:avd:Pixel_10_Pro');
     await api.devices.link('local:serial:emulator-5554', 'orbit://join/ABC123', false);
     await api.doctor.run();
+    await api.settings.save('macHost', 'studio');
 
     expect(sent).toEqual([
       ['devices:boot', 'local:avd:Pixel_10_Pro'],
       ['devices:link', 'local:serial:emulator-5554', 'orbit://join/ABC123', false],
       ['doctor:run'],
+      ['settings:save', 'macHost', 'studio'],
     ]);
   });
 

@@ -7,6 +7,7 @@
  * itself. Pure, so the window can show the exact command before it runs and the tests
  * can pin every line.
  */
+import { DefaultMacRepo } from '../../shared/settings.ts';
 import type { MachineId } from '../../shared/types.ts';
 
 export const RecipeIds = [
@@ -137,9 +138,6 @@ export function conflicts(a: RecipeId, b: RecipeId): boolean {
   return Recipes[a].uses.some((workspace) => Recipes[b].uses.includes(workspace));
 }
 
-/** Where the repository is on the Mac (CLAUDE.md, "Reaching the machines"). */
-export const MacRepo = '~/development/orbit';
-
 export type RecipeOptions = Partial<Record<OptionId, boolean>> & {
   readonly tag?: string;
 
@@ -155,8 +153,12 @@ export function isTag(value: string): boolean {
 /**
  * The arguments after `orb`. Options a recipe does not offer are ignored rather than
  * passed, so the window cannot add a flag the recipe never named.
+ *
+ * `macRepo` is where Sync sends the tree. This file is pure, so it cannot read Settings
+ * itself: the service passes the effective `macRepo()`, and only the window's preview
+ * of a recipe falls back to the default.
  */
-export function orbArgs(id: RecipeId, options: RecipeOptions = {}): string[] {
+export function orbArgs(id: RecipeId, options: RecipeOptions = {}, macRepo: string = DefaultMacRepo): string[] {
   const offered = (option: OptionId) => Recipes[id].options.includes(option) && options[option] === true;
 
   switch (id) {
@@ -197,7 +199,7 @@ export function orbArgs(id: RecipeId, options: RecipeOptions = {}): string[] {
       ];
     }
     case 'syncMac':
-      return ['sync', `mac:${MacRepo}`];
+      return ['sync', `mac:${macRepo}`];
     case 'iosPrebuild':
       return ['ios', 'prebuild', ...(offered('clean') ? ['--clean'] : [])];
     case 'iosPods':

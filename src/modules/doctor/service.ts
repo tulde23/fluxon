@@ -7,13 +7,10 @@
  */
 import type { MachineId } from '../../shared/types.ts';
 import { adbVersion, listAvds } from '../../engine/android.ts';
-import { run, runOn, runShellOnMac, text } from '../../engine/exec.ts';
+import { macRepo, run, runOn, runShellOnMac, text } from '../../engine/exec.ts';
 import { listSimulators } from '../../engine/ios.ts';
 import { localEmulator } from '../../engine/sdk.ts';
 import type { Check } from './api.ts';
-
-/** Where the repository is on the Mac (CLAUDE.md, "Reaching the machines"). */
-export const MacRepoPath = '~/development/orbit';
 
 export async function runDoctor(): Promise<Check[]> {
   const [local, mac] = await Promise.all([localChecks(), macChecks()]);
@@ -48,11 +45,13 @@ async function macChecks(): Promise<Check[]> {
     return [{ machine, id: 'ssh', status: 'missing', value: ssh.stderr.trim().split(/\r?\n/).at(-1) }];
   }
 
+  // Unquoted on purpose so `~` expands; `macRepo()` only ever returns a path that is safe so.
+  const repoPath = macRepo();
   const [xcode, simulators, adb, repo] = await Promise.all([
     runOn(machine, 'xcodebuild', ['-version'], { timeoutMs: 20_000 }),
     listSimulators().catch(() => null),
     adbVersion(machine),
-    runShellOnMac(`test -d ${MacRepoPath}/.git`, { timeoutMs: 15_000 }),
+    runShellOnMac(`test -d ${repoPath}/.git`, { timeoutMs: 15_000 }),
   ]);
 
   const xcodeVersion = /^Xcode\s+(\S+)/m.exec(text(xcode))?.[1];
@@ -68,7 +67,7 @@ async function macChecks(): Promise<Check[]> {
     // An Android SDK on the Mac is optional: iOS work needs none. So its absence warns.
     adb ? { machine, id: 'macAdb', status: 'ok', value: adb } : { machine, id: 'macAdb', status: 'warn' },
     repo.code === 0
-      ? { machine, id: 'macRepo', status: 'ok', value: MacRepoPath }
-      : { machine, id: 'macRepo', status: 'missing', value: MacRepoPath },
+      ? { machine, id: 'macRepo', status: 'ok', value: repoPath }
+      : { machine, id: 'macRepo', status: 'missing', value: repoPath },
   ];
 }

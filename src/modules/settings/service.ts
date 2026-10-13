@@ -1,0 +1,137 @@
+/**
+ * The settings' effective values, and checking, saving and forgetting them. Words come
+ * from the window and the CLI; this answers in data (`SettingCheck`).
+ *
+ * A value is shaped first (trimmed, a folder resolved, a Mac path without its trailing
+ * slash), then judged. A folder on this PC is judged on disk, so Save refuses one that
+ * is not what it claims. A Mac value is judged by its shape alone when saved, because
+ * the Mac may be asleep and a setting has to be fixable while it is; Test asks the Mac.
+ */
+import { runShellOn, runShellOnMac, text } from '../../engine/exec.ts';
+import { isAbsolute } from 'node:path';
+
+import { isRepoFolder, repoSetting } from '../../engine/repo.ts';
+import { isSdkFolder, sdkSetting } from '../../engine/sdk.ts';
+import {
+  clearSetting,
+  macHostSetting,
+  macRepoSetting,
+  saveSetting,
+  settingsFile,
+  tidyFolder,
+} from '../../engine/settings.ts';
+import {
+  isSafeHost,
+  isSafeMacPath,
+  normaliseMacPath,
+  type SettingCheck,
+  type SettingKey,
+  SettingKeys,
+  type SettingState,
+} from '../../shared/settings.ts';
+import type { SaveResult, SettingsSnapshot } from './api.ts';
+
+const States: Record<SettingKey, () => SettingState> = {
+  repo: repoSetting,
+  androidSdk: sdkSetting,
+  macHost: macHostSetting,
+  macRepo: macRepoSetting,
+};
+
+export const isSettingKey = (value: unknown): value is SettingKey =>
+  typeof value === 'string' && (SettingKeys as readonly string[]).includes(value);
+
+export function snapshot(): SettingsSnapshot {
+  return { file: settingsFile(), settings: SettingKeys.map((key) => States[key]()) };
+}
+
+/** A value as it would be stored. */
+export function shape(key: SettingKey, value: string): string {
+  return key === 'macRepo' ? normaliseMacPath(value) : key === 'macHost' ? value.trim() : tidyFolder(value);
+}
+
+/**
+ * What can be known without asking the Mac: empty, the wrong shape, or (on this PC) not
+ * the folder it should be. `ok` from here means "worth saving", and for a local folder
+ * also "right".
+ */
+export function judge(key: SettingKey, raw: string): SettingCheck {
+  const value = shape(key, raw);
+
+  if (!value) {
+    return { key, status: 'empty' };
+  }
+
+  switch (key) {
+    case 'repo':
+    case 'androidSdk': {
+      if (!isAbsolute(value)) {
+        return { key, status: 'notAbsolute', value };
+      }
+
+      return { key, status: (key === 'repo' ? isRepoFolder(value) : isSdkFolder(value)) ? 'ok' : 'notFound', value };
+    }
+    case 'macHost':
+      return { key, status: isSafeHost(value) ? 'ok' : 'unsafe', value };
+    case 'macRepo':
+      return { key, status: isSafeMacPath(value) ? 'ok' : 'unsafe', value };
+  }
+}
+
+/** The last line ssh wrote, which is the one that says why. */
+const lastLine = (stderr: string): string | undefined => stderr.trim().split(/\r?\n/).at(-1) || undefined;
+
+/**
+ * A value judged, and for the Mac's two, tried: the host with `ssh … true`, the path
+ * by looking for `client/app.json` there over the host in effect. With no value, what
+ * is in effect now is checked.
+ */
+export async function checkSetting(key: SettingKey, value?: string): Promise<SettingCheck> {
+  const candidate = value?.trim() ? value : (States[key]().value ?? '');
+  const judged = judge(key, candidate);
+
+  if (judged.status !== 'ok' || !judged.value) {
+    return judged;
+  }
+
+  if (key === 'macHost') {
+    // `judge` has passed it through `isSafeHost`: a plain argument to ssh, never an option.
+    const result = await runShellOn(judged.value, 'true', { timeoutMs: 15_000 });
+
+    return result.code === 0 ? judged : { key, status: 'unreachable', value: judged.value, detail: lastLine(result.stderr) };
+  }
+
+  if (key === 'macRepo') {
+    // Unquoted so `~` expands, which `isSafeMacPath` makes safe: no character in it
+    // means anything to the shell.
+    const result = await runShellOnMac(`test -f ${judged.value}/client/app.json && echo found`, { timeoutMs: 15_000 });
+
+    if (text(result).includes('found')) {
+      return judged;
+    }
+
+    // ssh's own failures exit 255; anything else is the test answering no.
+    return result.code === 255
+      ? { key, status: 'unreachable', value: judged.value, detail: lastLine(result.stderr) }
+      : { key, status: 'notFound', value: judged.value };
+  }
+
+  return judged;
+}
+
+/** Saves a value `judge` passes. One it does not is refused, and the check says why. */
+export function saveValue(key: SettingKey, raw: string): SaveResult {
+  const check = judge(key, raw);
+
+  if (check.status === 'ok' && check.value) {
+    saveSetting(key, check.value);
+  }
+
+  return { check, snapshot: snapshot() };
+}
+
+export function resetValue(key: SettingKey): SettingsSnapshot {
+  clearSetting(key);
+
+  return snapshot();
+}

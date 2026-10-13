@@ -14,7 +14,7 @@
 import type { IpcMain } from 'electron';
 
 /** Every module, in the order of the tabs. */
-export const ModuleIds = ['devices', 'builds', 'doctor'] as const;
+export const ModuleIds = ['devices', 'builds', 'doctor', 'settings'] as const;
 
 export type ModuleId = (typeof ModuleIds)[number];
 

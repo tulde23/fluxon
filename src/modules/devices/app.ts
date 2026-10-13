@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { adbShell, runAdb } from '../../engine/android.ts';
-import { runOn, runShellOnMac, shellQuote, text } from '../../engine/exec.ts';
+import { macRepo, runOn, runShellOnMac, shellQuote, text } from '../../engine/exec.ts';
 import { type InstalledApp, parseExitInfo, parsePackageInfo } from '../../engine/parse.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import type { Device } from '../../shared/types.ts';
@@ -56,7 +56,8 @@ export function androidBuilds(): Build[] {
  */
 async function simulatorBuilds(): Promise<Build[]> {
   const result = await runShellOnMac(
-    'find ~/Library/Developer/Xcode/DerivedData ~/development/orbit/client/ios/build -maxdepth 6 '
+    // The Mac repository path is safe unquoted (isSafeMacPath), which `~` needs to expand.
+    `find ~/Library/Developer/Xcode/DerivedData ${macRepo()}/client/ios/build -maxdepth 6 `
       + String.raw`\( -name Orbit.app -o -name OrbitWatch.app \) -path '*simulator*' -not -path '*Index.noindex*' `
       + String.raw`-exec stat -f '%m %N' {} + 2>/dev/null`,
     { timeoutMs: 30_000 },

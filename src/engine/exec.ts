@@ -2,8 +2,8 @@
  * Running a command on this PC or on the MacBook.
  *
  * The Mac is reached with the system `ssh` and the host alias from ~/.ssh/config
- * (`mac` unless ORB_INSIGHTS_MAC_HOST says otherwise), so orb-insights holds no key and
- * no password: whatever `ssh mac` already does, it does.
+ * (`mac` unless ORB_INSIGHTS_MAC_HOST or Settings says otherwise; see settings.ts), so
+ * orb-insights holds no key and no password: whatever `ssh mac` already does, it does.
  *
  * Commands are argument arrays, never strings, on this side. The one place a string is
  * built is the remote command line ssh has to be given, and every argument in it is
@@ -13,6 +13,9 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 
 import type { MachineId } from '../shared/types.ts';
+import { macHost } from './settings.ts';
+
+export { macHost, macRepo } from './settings.ts';
 
 export interface RunResult {
   readonly code: number;
@@ -30,8 +33,6 @@ export interface RunOptions {
   /** Added to the inherited environment, for this command only. */
   readonly env?: Readonly<Record<string, string>>;
 }
-
-export const macHost = (): string => process.env['ORB_INSIGHTS_MAC_HOST']?.trim() || 'mac';
 
 /**
  * The Mac's PATH for a non-interactive ssh session, which reads no profile: Homebrew
@@ -105,7 +106,15 @@ export function runOn(
 
 /** A raw shell line on the Mac, for the few things that need a pipe or a temp file. */
 export function runShellOnMac(line: string, options: RunOptions = {}): Promise<RunResult> {
-  return run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', macHost(), `${MacPath} ${line}`], options);
+  return runShellOn(macHost(), line, options);
+}
+
+/**
+ * The same on a host named explicitly: how Settings tests a host before it is saved.
+ * The caller validates it (`isSafeHost`); it is an argument to ssh, never a shell word.
+ */
+export function runShellOn(host: string, line: string, options: RunOptions = {}): Promise<RunResult> {
+  return run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', host, `${MacPath} ${line}`], options);
 }
 
 export const text = (result: RunResult): string => result.stdout.toString('utf8');

@@ -1,0 +1,240 @@
+/**
+ * The saved settings: one JSON file shared by the window and `orb dev`, and how each
+ * value's effective form is chosen.
+ *
+ * The file is where the platform keeps per-user configuration, worked out here from
+ * `os` and the environment rather than from Electron's `app.getPath`, because the CLI
+ * has no Electron and the two must read the same file:
+ * `%APPDATA%\orb-insights\settings.json`, `~/Library/Application Support/orb-insights/`
+ * on macOS, `$XDG_CONFIG_HOME` (or `~/.config`) elsewhere.
+ *
+ * Nothing here throws at startup. A missing file is no settings, and so is a malformed
+ * one: a hand edit gone wrong must not stop the window opening, since the window is
+ * where it gets fixed.
+ *
+ * Every reader asks again on every call, so a save (from the window, or from `orb dev
+ * settings set` while the window is open) is in effect at the next command with no
+ * restart. The parsed file is kept only until its size or modification time changes.
+ */
+import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+
+import {
+  DefaultMacHost,
+  DefaultMacRepo,
+  isSafeHost,
+  isSafeMacPath,
+  normaliseMacPath,
+  SettingEnv,
+  type SettingKey,
+  SettingKeys,
+  type SettingState,
+} from '../shared/settings.ts';
+
+export type SavedSettings = Partial<Record<SettingKey, string>>;
+
+let override: string | undefined;
+
+/** Points the store at another file, for tests. Undefined puts it back. */
+export function useSettingsFile(file: string | undefined): void {
+  override = file;
+  cache = undefined;
+}
+
+export function settingsFile(): string {
+  if (override) {
+    return override;
+  }
+
+  const home = homedir();
+  const base =
+    process.platform === 'win32'
+      ? process.env['APPDATA'] || join(home, 'AppData', 'Roaming')
+      : process.platform === 'darwin'
+        ? join(home, 'Library', 'Application Support')
+        : process.env['XDG_CONFIG_HOME'] || join(home, '.config');
+
+  return join(base, 'orb-insights', 'settings.json');
+}
+
+let cache: { file: string; stamp: string; values: SavedSettings } | undefined;
+
+/** The saved values. Only known keys holding non-empty strings survive the read. */
+export function readSettings(): SavedSettings {
+  const file = settingsFile();
+  let stamp: string;
+
+  try {
+    const stat = statSync(file);
+
+    stamp = `${stat.mtimeMs}:${stat.size}`;
+  } catch {
+    return {};
+  }
+
+  if (cache && cache.file === file && cache.stamp === stamp) {
+    return cache.values;
+  }
+
+  let values: SavedSettings = {};
+
+  try {
+    const raw: unknown = JSON.parse(readFileSync(file, 'utf8'));
+
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const record = raw as Record<string, unknown>;
+
+      values = Object.fromEntries(
+        SettingKeys.flatMap((key) => {
+          const value = record[key];
+
+          return typeof value === 'string' && value.trim() ? [[key, value.trim()]] : [];
+        }),
+      );
+    }
+  } catch {
+    values = {};
+  }
+
+  cache = { file, stamp, values };
+
+  return values;
+}
+
+/**
+ * Replaces the file with these values, atomically: written beside it under another
+ * name, then renamed over it. A reader (the other process: the window or the CLI) sees
+ * the old file or the new one, never half of one.
+ */
+export function writeSettings(values: SavedSettings): void {
+  const file = settingsFile();
+  const known = Object.fromEntries(SettingKeys.flatMap((key) => (values[key] ? [[key, values[key]]] : [])));
+  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+
+  mkdirSync(dirname(file), { recursive: true });
+
+  try {
+    writeFileSync(temp, `${JSON.stringify(known, null, 2)}\n`, 'utf8');
+    renameSync(temp, file);
+  } catch (error) {
+    try {
+      unlinkSync(temp);
+    } catch {
+      // Never written, or already renamed: nothing to clean up.
+    }
+
+    throw error;
+  }
+
+  cache = undefined;
+}
+
+export function saveSetting(key: SettingKey, value: string): void {
+  writeSettings({ ...readSettings(), [key]: value });
+}
+
+export function clearSetting(key: SettingKey): void {
+  const next = { ...readSettings() };
+
+  delete next[key];
+  writeSettings(next);
+}
+
+/**
+ * A folder on this PC as stored: trimmed, and resolved when absolute, so `D:\Sdk\` and
+ * `D:\Sdk` are one value. A relative one is left as typed for `accepts` to refuse: it
+ * would mean something different from the window and from every shell `orb` runs in.
+ */
+export function tidyFolder(value: string): string {
+  const trimmed = value.trim();
+
+  return isAbsolute(trimmed) ? resolve(trimmed) : trimmed;
+}
+
+export interface Resolution {
+  /** Whether a value, from any source, is usable. */
+  readonly accepts: (value: string) => boolean;
+
+  /** Tidies a value before it is judged: trailing slashes, whitespace. */
+  readonly normalise?: (value: string) => string;
+
+  /** The built-in default, or what discovery finds. Called only when needed. */
+  readonly fallback: () => string | null;
+}
+
+/**
+ * Environment (`SettingEnv`), then saved setting, then default, taking the first that is usable.
+ *
+ * An unusable value is passed over rather than used, and said so: a saved repository
+ * folder that has since been deleted falls back to the walk-up, and a Mac path holding
+ * a shell metacharacter never reaches a command line whichever source it came from.
+ */
+export function resolveSetting(key: SettingKey, how: Resolution): SettingState {
+  const tidy = how.normalise ?? ((value: string) => value.trim());
+  let ignoredEnv: string | undefined;
+  let fromEnv: { name: string; value: string } | undefined;
+
+  for (const name of SettingEnv[key]) {
+    const raw = process.env[name]?.trim();
+
+    if (!raw) {
+      continue;
+    }
+
+    const value = tidy(raw);
+
+    if (how.accepts(value)) {
+      fromEnv = { name, value };
+      break;
+    }
+
+    ignoredEnv ??= name;
+  }
+
+  const savedRaw = readSettings()[key];
+  const saved = savedRaw === undefined ? undefined : tidy(savedRaw);
+  const savedUsable = saved !== undefined && how.accepts(saved);
+  const extra = ignoredEnv ? { ignoredEnv } : {};
+
+  if (fromEnv) {
+    return {
+      key,
+      value: fromEnv.value,
+      source: 'env',
+      envName: fromEnv.name,
+      ...(saved !== undefined ? { saved, savedStatus: 'overridden' as const } : {}),
+      ...extra,
+    };
+  }
+
+  if (savedUsable) {
+    return { key, value: saved, source: 'setting', saved, savedStatus: 'inEffect', ...extra };
+  }
+
+  return {
+    key,
+    value: how.fallback(),
+    source: 'default',
+    ...(saved !== undefined ? { saved, savedStatus: 'invalid' as const } : {}),
+    ...extra,
+  };
+}
+
+export const macHostSetting = (): SettingState =>
+  resolveSetting('macHost', { accepts: isSafeHost, fallback: () => DefaultMacHost });
+
+export const macRepoSetting = (): SettingState =>
+  resolveSetting('macRepo', { accepts: isSafeMacPath, normalise: normaliseMacPath, fallback: () => DefaultMacRepo });
+
+/**
+ * The ssh host for the Mac. Always a value `isSafeHost` accepts: the default is one,
+ * and anything else that is not is passed over.
+ */
+export const macHost = (): string => macHostSetting().value ?? DefaultMacHost;
+
+/**
+ * Where the repository is on the Mac, safe to put into a remote shell line unquoted
+ * (see `isSafeMacPath`), which every caller does so that `~` expands.
+ */
+export const macRepo = (): string => macRepoSetting().value ?? DefaultMacRepo;

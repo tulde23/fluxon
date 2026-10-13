@@ -6,11 +6,11 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { MacPath, macHost, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
+import { MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { androidBuilds } from '../devices/app.ts';
 import type { Artifacts, CodeState, GradleDaemon, Job, JobWithLines, TagSuggestion } from './api.ts';
-import { conflicts, isTag, MacRepo, nextTag, orbArgs, type RecipeId, type RecipeOptions, Recipes, stopsGradleFirst, stripAnsi } from './recipes.ts';
+import { conflicts, isTag, nextTag, orbArgs, type RecipeId, type RecipeOptions, Recipes, stopsGradleFirst, stripAnsi } from './recipes.ts';
 
 const git = (args: string[]) => run('git', ['-C', repoRoot(), ...args], { timeoutMs: 20_000 });
 
@@ -37,7 +37,7 @@ export async function localCode(): Promise<CodeState> {
 
 export async function macCode(): Promise<CodeState> {
   const result = await runShellOnMac(
-    `cd ${MacRepo} && git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git log -1 --format=%s `
+    `cd ${macRepo()} && git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git log -1 --format=%s `
       + `&& git status --porcelain | wc -l`,
     { timeoutMs: 20_000 },
   );
@@ -86,7 +86,7 @@ export async function matchMac(): Promise<CodeState> {
 
   const b = shellQuote(branch);
   const result = await runShellOnMac(
-    `cd ${MacRepo} && [ -z "$(git status --porcelain)" ] || { echo 'The Mac has uncommitted changes; commit or stash them there first.' >&2; exit 3; }; `
+    `cd ${macRepo()} && [ -z "$(git status --porcelain)" ] || { echo 'The Mac has uncommitted changes; commit or stash them there first.' >&2; exit 3; }; `
       + `git fetch --quiet origin ${b} && { git checkout --quiet ${b} 2>/dev/null || git checkout --quiet -b ${b} --track origin/${b}; } `
       + `&& git merge --ff-only --quiet origin/${b}`,
     { timeoutMs: 120_000 },
@@ -252,8 +252,11 @@ export async function pruneRelease(tag: string, previous: string, say: (line: st
   return true;
 }
 
-/** Where `orb ios build --release` leaves the app, relative to the Mac's repository. */
-const ReleaseApp = `${MacRepo}/client/ios/build/Build/Products/Release-iphonesimulator/Orbit.app`;
+/**
+ * Where `orb ios build --release` leaves the app, inside the Mac's repository. A function,
+ * so it follows a change to the Mac repository path in Settings.
+ */
+const releaseApp = () => `${macRepo()}/client/ios/build/Build/Products/Release-iphonesimulator/Orbit.app`;
 
 /**
  * Proves a no-Metro simulator build is one: the app holds a `main.jsbundle` written
@@ -263,10 +266,11 @@ const ReleaseApp = `${MacRepo}/client/ios/build/Build/Products/Release-iphonesim
  */
 async function verifyReleaseBundle(startedAt: string, say: (line: string) => void): Promise<boolean> {
   const since = Math.floor(Date.parse(startedAt) / 1000);
-  const result = await runShellOnMac(`B=${ReleaseApp}/main.jsbundle; [ -f "$B" ] && [ "$(stat -f %m "$B")" -ge ${since} ]`);
+  const app = releaseApp();
+  const result = await runShellOnMac(`B=${app}/main.jsbundle; [ -f "$B" ] && [ "$(stat -f %m "$B")" -ge ${since} ]`);
 
   if (result.code === 0) {
-    say(`orb-insights: ${ReleaseApp} has its JavaScript bundled in; it runs without Metro.`);
+    say(`orb-insights: ${app} has its JavaScript bundled in; it runs without Metro.`);
 
     return true;
   }
@@ -283,7 +287,7 @@ async function verifyReleaseBundle(startedAt: string, say: (line: string) => voi
  */
 async function pushBuildNumber(say: (line: string) => void): Promise<boolean> {
   const script = readFileSync(join(repoRoot(), 'tools', 'orb-insights', 'src', 'modules', 'builds', 'push-build-number.cjs'), 'utf8');
-  const result = await runShellOnMac(`cd ${MacRepo} && node -`, { input: script, timeoutMs: 120_000 });
+  const result = await runShellOnMac(`cd ${macRepo()} && node -`, { input: script, timeoutMs: 120_000 });
 
   for (const line of [text(result), result.stderr].join('\n').split('\n').map((part) => part.trim()).filter(Boolean)) {
     say(`orb-insights: ${line}`);
@@ -504,7 +508,7 @@ const StillRunning =
  * with `kill -- -pid` takes xcodebuild and everything under it.
  */
 export function macScript(args: string[], keychain: boolean): string {
-  return `${MacPath} ${StillRunning}cd ${MacRepo} || exit 1; echo $$ > ${PidFile}; ${keychain ? Unlock : ''}exec orb ${args.map(shellQuote).join(' ')}`;
+  return `${MacPath} ${StillRunning}cd ${macRepo()} || exit 1; echo $$ > ${PidFile}; ${keychain ? Unlock : ''}exec orb ${args.map(shellQuote).join(' ')}`;
 }
 
 /** Reads the first line of stdin as the password and unlocks the login keychain with it. */
@@ -527,7 +531,7 @@ export const detachedFiles = (log: string) => {
  * file, since nothing waits on the process to collect it.
  */
 export function detachedRunner(args: string[], log: string): string {
-  return ['#!/bin/sh', MacPath, `cd ${MacRepo} || exit 1`, `orb ${args.map(shellQuote).join(' ')}`, `echo $? > ${detachedFiles(log).exit}`, ''].join('\n');
+  return ['#!/bin/sh', MacPath, `cd ${macRepo()} || exit 1`, `orb ${args.map(shellQuote).join(' ')}`, `echo $? > ${detachedFiles(log).exit}`, ''].join('\n');
 }
 
 /**
@@ -566,7 +570,7 @@ export function detachedFollow(log: string): string {
 
 export function startJob(recipe: RecipeId, options: RecipeOptions, password: string | undefined, sink: JobSink): Job {
   const spec = Recipes[recipe];
-  const args = orbArgs(recipe, options);
+  const args = orbArgs(recipe, options, macRepo());
 
   const blocker = blockerOf(recipe);
 

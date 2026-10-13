@@ -31,11 +31,31 @@ machine. `npm run dev` there, or `orb dev app`.
     Electric Blue so it is told apart from the app, written by `npm run icons` in
     `client/` from the same source, never by hand.
 
+- **Settings is the last tab** (`modules/settings`, `orb dev settings [set <key> <value> |
+  unset <key>]`, 2026-10-13): the repository folder, the Android SDK folder, the Mac's
+  ssh host and the Mac's repository path, so a copy running outside the repository can
+  be told where things are. One JSON file for the window and the CLI, located with `os`
+  rather than Electron (`%APPDATA%\orb-insights\settings.json`, `~/Library/Application
+  Support/orb-insights/` on macOS, `$XDG_CONFIG_HOME` or `~/.config` elsewhere), written
+  atomically, and a missing or malformed file is no settings rather than a crash.
+  - **Environment, then saved setting, then default**, per value (`resolveSetting` in
+    `engine/settings.ts`): `ANDROID_HOME`/`ANDROID_SDK_ROOT` and `ORB_INSIGHTS_MAC_HOST`
+    still win, and a saved value they override is shown as not in effect. An unusable
+    value from any source (a folder without `client/app.json` or `platform-tools/adb`,
+    an unsafe host or path) is passed over and named, never used.
+  - **Every reader asks on every call** (`repoRoot()`, `localAdb()`, `macHost()`,
+    `macRepo()`), so a save is in effect at the next command with no restart; the parse
+    is cached on the file's size and mtime, and only the walk-up is cached for good.
+  - **The Mac repository path is one value**, `DefaultMacRepo` in `shared/settings.ts`
+    read through `macRepo()`; builds, devices and the doctor had a copy each. It goes into
+    remote shell lines *unquoted*, so `~` expands, which is why `isSafeMacPath` refuses
+    anything that would need quoting instead of quoting it. A test fails if
+    `development/orbit` appears anywhere else in `src/`.
 - **A device is addressed by id, never by name** — `local:serial:emulator-5554`,
   `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
   a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the
   model, and a physical device is drawn in the warning colour.
-- **The Mac is `ssh mac`** in BatchMode (`ORB_INSIGHTS_MAC_HOST` overrides), so the
+- **The Mac is `ssh mac`** in BatchMode (`ORB_INSIGHTS_MAC_HOST` or Settings overrides), so the
   tool holds no credential. Every value that reaches a remote command line is
   validated (`isUdid`, `isSafeName`) *and* single-quoted; the window can send a device
   id and nothing else, and the preload exposes four named calls rather than a generic

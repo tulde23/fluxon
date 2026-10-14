@@ -23,6 +23,7 @@ import {
   type Key,
 } from './api.ts';
 import { appAction, appInfo, diagnostics, install, listBuilds, readConfig } from './app.ts';
+import { dumpDevice } from './dump.ts';
 import { connectToMetro, metroStatus, startMetro, stopMetro } from './metro.ts';
 import { downloadScreenshot, startRecording, stopRecording, wasSaved } from './capture.ts';
 import { key, openLink, push, setCondition, tap, type } from './control.ts';
@@ -82,7 +83,7 @@ const coords = (value: unknown) => {
   return coordinate(raw['latitude'], raw['longitude']);
 };
 
-/** Where downloads and recordings go: the user's Downloads, in a folder of its own. */
+/** Where downloads, recordings and captures go: the user's Downloads, in a folder of its own. */
 const outputDir = () => join(app.getPath('downloads'), 'orb-insights');
 
 export const devicesMain: MainModule = {
@@ -113,6 +114,9 @@ export const devicesMain: MainModule = {
 
       return diagnostics(await able(id, device.platform === 'android' ? 'exits' : 'crashReports'));
     });
+
+    // Holds coordinates (the location dumps), so it goes to this PC's disk and nowhere else.
+    ipc.handle(C.dump, async (_event, id: unknown) => dumpDevice(join(outputDir(), 'captures'), await able(id, 'dump')));
 
     ipc.handle(C.logsStart, async (_event, id: unknown) =>
       startLogs(await able(id, 'logs'), {

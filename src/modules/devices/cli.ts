@@ -14,6 +14,7 @@ import { type AppAction, type Capabilities, capabilities } from './api.ts';
 import { appAction, appInfo, diagnostics, install, listBuilds } from './app.ts';
 import { startRecording, stopRecording } from './capture.ts';
 import { openLink, push } from './control.ts';
+import { dumpDevice } from './dump.ts';
 import { setLocation, startRoute } from './location.ts';
 import { startLogs } from './logs.ts';
 import { connect, discover, discoveryAvailable, pair } from '../../engine/android.ts';
@@ -362,6 +363,30 @@ const record: CliCommand = {
     }),
 };
 
+/*
+ * The same capture as Diagnostics → Capture. Into the current folder unless one is
+ * named; what it saves holds coordinates and stays on this PC.
+ */
+const capture: CliCommand = {
+  name: 'capture',
+  usage: 'capture <id> [folder]            save logs and dumps to a dated folder',
+  run: ([id, folder], json) =>
+    guarded(async () => {
+      const result = await dumpDevice(folder ?? process.cwd(), await device(id, 'dump'));
+
+      if (json) {
+        console.log(JSON.stringify(result, null, 2));
+
+        return result.failed.length === 0 ? 0 : 1;
+      }
+
+      console.log(t('cli.captured', { folder: result.folder }));
+      result.failed.forEach((part) => console.log(t('cli.captureFailedLine', { part })));
+
+      return result.failed.length === 0 ? 0 : 1;
+    }),
+};
+
 const wifi: CliCommand = {
   name: 'wifi',
   usage: 'wifi [scan | pair <ip:port> <code> | connect <ip:port>]  a watch over Wi-Fi',
@@ -421,5 +446,6 @@ export const devicesCli: readonly CliCommand[] = [
   pushCommand,
   logs,
   record,
+  capture,
   wifi,
 ];

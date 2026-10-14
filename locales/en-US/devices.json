@@ -36,7 +36,9 @@
     "badCoordinate": "Expected lat,lon, such as 35.2271,-80.8431.",
     "recording": "Recording. Press Enter to stop.",
     "streaming": "Streaming Orbit's log. Ctrl+C to stop.",
-    "serviceLine": "  {{serial}}  {{kind}}  {{address}}"
+    "serviceLine": "  {{serial}}  {{kind}}  {{address}}",
+    "captured": "Saved to {{folder}}",
+    "captureFailedLine": "  Could not read {{part}}"
   },
   "screen": {
     "empty": "Choose a device to see its screen.",
@@ -198,7 +200,12 @@
     "noExits": "No recorded exits.",
     "crashesTitle": "Crash reports on the Mac",
     "noCrashes": "No crash reports.",
-    "memory": "rss {{rss}}"
+    "memory": "rss {{rss}}",
+    "captureTitle": "Capture everything",
+    "captureHint": "Saves the full log, why Orbit last ended, its services, Doze, and who has been asking for location, into one dated folder on this PC. The phone's logs wrap in minutes, so capture soon after whatever happened. The files hold the device's recent positions.",
+    "capture": "Capture",
+    "captured": "Saved to {{folder}}.",
+    "captureFailed": "Could not read: {{parts}}."
   },
   "panel": {
     "resize": "Drag to resize. Double-click to reset."

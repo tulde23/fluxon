@@ -373,6 +373,7 @@ export function LocationTool({ device, caps }: ToolProps) {
                   total: clock(progress.total),
                 })}
               </p>
+              {progress.error && <p className="problem small">{t('location.refused', { error: progress.error })}</p>}
             </div>
           )}
         </section>

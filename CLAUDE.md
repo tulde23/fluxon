@@ -206,6 +206,12 @@ machine. `npm run dev` there, or `orb dev app`.
     gets a `geo fix` a second with altitude, satellites and the speed in knots; a
     simulator gets each leg as `simctl location start` waypoints at the cruise, because
     an ssh call a second is slower than the fixes. Leaving the tab stops the trip.
+    - **The waypoints go over stdin (`start -`), never as arguments** (2026-10-14). The
+      ssh command line from Windows is cut at about 8 KB, some 350 waypoints: a longer
+      leg was shortened, or refused by zsh (`unmatched '`), and the failure was
+      swallowed, so the simulator sat at the start while the tab counted down. A refused
+      fix or leg now rides on the progress (`error`) and shows under the bar, and a
+      simulator stage that failed is sent again the next second.
   - **The Links tab says whether Android verified Orbit's app-link claim** (2026-10-14,
     `pm get-app-links`, `parseAppLinks`), with Check again (`pm verify-app-links
     --re-verify`). Found the day it was built: the Pixel's Play copy read `1024`, not

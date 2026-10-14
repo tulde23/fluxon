@@ -215,6 +215,7 @@
       "arriving": "Arrived, staying put"
     },
     "progress": "{{stage}} · {{mph}} mph · {{at}} of {{total}}",
+    "refused": "The device did not take the last position, so it may not be where the trip says. Trying again each second. {{error}}",
     "arrived": "Trip finished.",
     "invalid": "Not a coordinate. Use lat,lon, such as 35.2271,-80.8431."
   },

@@ -226,6 +226,9 @@ export interface TripProgress {
   readonly stage: TripStageKind;
   readonly at?: Coords;
   readonly metresPerSecond: number;
+
+  /** What the device refused last, until a later fix or leg lands. */
+  readonly error?: string;
   readonly done: boolean;
 }
 

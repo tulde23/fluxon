@@ -102,16 +102,28 @@ async function androidFix(device: Device, at: Coordinate, metresPerSecond: numbe
   }
 }
 
+/**
+ * A leg's waypoints as `simctl location start -` reads them from stdin: `lat,lon`, one a line.
+ *
+ * Over stdin, never as arguments (2026-10-14). As arguments, the ssh command line from
+ * this PC was cut at about 8 KB, which is some 350 waypoints, a drive of five miles or
+ * so. Cut between two waypoints, the simulator drove a shortened leg ("Parsed 350
+ * waypoints" of 455); cut inside one, zsh refused the whole line (`unmatched '`) and the
+ * simulator sat at the start while the tab counted the trip down as if it were moving.
+ */
+export function waypointLines(route: readonly Coordinate[]): string {
+  return route.map((point) => `${point.latitude},${point.longitude}
+`).join('');
+}
+
 /** A simulator leg: its waypoints at the leg's cruise, moved by the simulator itself. */
 async function simulatorLeg(device: Device, route: readonly Coordinate[], metresPerSecond: number): Promise<void> {
-  const result = await runOn('mac', 'xcrun', [
-    'simctl',
-    'location',
-    device.address ?? '',
-    'start',
-    `--speed=${metresPerSecond.toFixed(2)}`,
-    ...route.map((point) => `${point.latitude},${point.longitude}`),
-  ]);
+  const result = await runOn(
+    'mac',
+    'xcrun',
+    ['simctl', 'location', device.address ?? '', 'start', `--speed=${metresPerSecond.toFixed(2)}`, '-'],
+    { input: waypointLines(route) },
+  );
 
   if (result.code !== 0) {
     throw new Error(result.stderr.trim() || 'Could not start the leg');
@@ -134,6 +146,7 @@ export async function startTrip(device: Device, onProgress: (progress: TripProgr
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastStage = -1;
+  let failure: string | undefined;
 
   running.set(device.id, {
     stop: () => {
@@ -166,11 +179,15 @@ export async function startTrip(device: Device, onProgress: (progress: TripProgr
             await setLocation(device, fix.at);
           }
         }
-      } catch {
-        // One refused fix is not worth abandoning a trip over; the next may land.
-      }
 
-      lastStage = index;
+        // Only once it took: a simulator's stage that failed is told again next second.
+        lastStage = index;
+        failure = undefined;
+      } catch (caught) {
+        // One refused fix is not worth abandoning a trip over; the next may land. It is
+        // said, though: swallowed, a refused leg looked exactly like a trip running.
+        failure = caught instanceof Error ? caught.message : String(caught);
+      }
     }
 
     const done = seconds >= total;
@@ -182,6 +199,7 @@ export async function startTrip(device: Device, onProgress: (progress: TripProgr
       stage: stage?.kind ?? 'arriving',
       at: fix?.at,
       metresPerSecond: fix?.speed ?? 0,
+      error: failure,
       done,
     });
 

@@ -8,7 +8,7 @@
 # Unsigned: Windows SmartScreen warns the first time it is run ("More info", then "Run
 # anyway"). It is a tool for this PC, not something distributed.
 appId: app.stayorbit.orbinsights
-productName: orb-insights
+productName: Orb Studio
 directories:
   output: dist
   buildResources: assets
@@ -22,7 +22,7 @@ win:
       arch: [x64]
   icon: assets/icon.png
 portable:
-  artifactName: orb-insights-${version}.exe
+  artifactName: orb-studio-${version}.exe
 mac:
   target: dir
   icon: assets/icon.png

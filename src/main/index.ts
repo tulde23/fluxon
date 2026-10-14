@@ -31,7 +31,7 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     backgroundColor: '#0D1B2A',
-    title: 'orb-insights',
+    title: 'Orb Studio',
     icon: Icon,
     autoHideMenuBar: true,
     webPreferences: {

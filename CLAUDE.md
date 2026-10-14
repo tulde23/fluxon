@@ -5,6 +5,14 @@ engine in the terminal: one list of the emulators and phones on this PC and the 
 simulators on the Mac, with boot-and-wait, screenshots from either, and a doctor per
 machine. `npm run dev` there, or `orb dev app`.
 
+- **It is called Orb Studio wherever a person reads it** (2026-10-14): the window and
+  tab title, the top bar's brand, the settings text, and the packaged `.exe`'s product
+  name and file. **The identifiers stay `orb-insights`**: the folder, the package name,
+  the settings file's directory (`%APPDATA%\orb-insights\`, so saved settings carry
+  over), and `app.stayorbit.orb-insights` as the Windows app id, which a pinned
+  taskbar icon is attached to. The packaged app's own browser storage follows the
+  product name, so its remembered tab starts fresh once.
+
 - **Everything is a module**, one folder under `src/modules/<id>/`: `api.ts` (its IPC
   channels and bridge, free of Node and React), `service.ts` (the work), `main.ts` (its
   handlers), `view.tsx` (its screen, and the icon and title on its tab), `cli.ts` (its commands),
@@ -51,7 +59,7 @@ machine. `npm run dev` there, or `orb dev app`.
     remote shell lines *unquoted*, so `~` expands, which is why `isSafeMacPath` refuses
     anything that would need quoting instead of quoting it. A test fails if
     `development/orbit` appears anywhere else in `src/`.
-- **`npm run package` makes one portable `.exe`** (`dist/orb-insights-<version>.exe`,
+- **`npm run package` makes one portable `.exe`** (`dist/orb-studio-<version>.exe`,
   `electron-builder.yml`): the window only, with the blue icon; `orb dev` stays source.
   It still needs the repository on this PC and finds it through Settings, defaulting to
   the folder it was **built from** (`__ORB_BUILT_FROM__`, baked into the main bundle by

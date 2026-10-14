@@ -65,6 +65,16 @@ export const Glyphs = {
   home: 'M3 11 12 3l9 8M5 9.5V20h5v-6h4v6h5V9.5',
   // Two stacked cards: Android's recent apps.
   recents: 'M8 8h12v12H8zM4 16V4h12',
+  // Four tiles: an app.
+  apps: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  // Lines of text, ragged: a log.
+  lines: 'M4 6h16M4 10h12M4 14h16M4 18h9',
+  // Three sliders: conditions set on the device.
+  sliders: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
+  // A bell: a notification.
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+  // A pulse line: what the device says about itself.
+  pulse: 'M3 12h4l3-7 4 14 3-7h4',
   // A dot inside two rings: live, refreshing on its own.
   live: 'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8',
 } as const;

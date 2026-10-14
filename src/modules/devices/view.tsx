@@ -36,6 +36,26 @@ const Tools = {
 
 type ToolId = keyof typeof Tools;
 
+/** Each tab's picture, beside its name. A tool without one fails the typecheck. */
+const ToolGlyphs: Record<ToolId, string> = {
+  app: Glyphs.apps,
+  logs: Glyphs.lines,
+  location: Glyphs.pin,
+  links: Glyphs.pair,
+  conditions: Glyphs.sliders,
+  push: Glyphs.bell,
+  diagnostics: Glyphs.pulse,
+};
+
+/**
+ * A tab that cannot be used on this device, with why. Only Location so far: Orbit never
+ * simulates a position on a physical device (`capabilities`), so its whole tab is off
+ * there rather than a tab of controls that each say so.
+ */
+function unavailableTool(id: ToolId, device: Device): string | null {
+  return id === 'location' && device.kind === 'physical' ? t('reasons.virtualOnly') : null;
+}
+
 /** Per-viewer conveniences; see App.tsx on storage. */
 const ChosenKey = 'orb-insights.devices.chosen';
 const ToolKey = 'orb-insights.devices.tool';
@@ -346,7 +366,9 @@ function Devices() {
   });
 
   const png = shot && chosen && shot.deviceId === chosen.id ? shot.png : null;
-  const Tool = Tools[tool];
+  // A remembered tab that this device cannot use shows App instead, and stays remembered.
+  const shownTool: ToolId = chosen && unavailableTool(tool, chosen) ? 'app' : tool;
+  const Tool = Tools[shownTool];
 
   return (
     <div className="devices">
@@ -526,7 +548,18 @@ function Devices() {
             />
             <nav className="tool-tabs" role="tablist">
               {(Object.keys(Tools) as ToolId[]).map((id) => (
-                <button key={id} role="tab" aria-selected={id === tool} className={id === tool ? 'tool-tab active' : 'tool-tab'} onClick={() => chooseTool(id)}>
+                <button
+                  key={id}
+                  role="tab"
+                  aria-selected={id === shownTool}
+                  className={id === shownTool ? 'tool-tab active' : 'tool-tab'}
+                  disabled={unavailableTool(id, chosen) !== null}
+                  title={unavailableTool(id, chosen) ?? undefined}
+                  onClick={() => chooseTool(id)}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d={ToolGlyphs[id]} />
+                  </svg>
                   {t(`tabs.${id}`)}
                 </button>
               ))}

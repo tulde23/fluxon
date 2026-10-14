@@ -4,7 +4,7 @@
  */
 import { adbShell } from '../../engine/android.ts';
 import { runOn, shellQuote, text } from '../../engine/exec.ts';
-import { defaultLogBufferBytes, parseLogBuffers, parseOldestEpoch } from '../../engine/parse.ts';
+import { type AppLinkState, defaultLogBufferBytes, parseAppLinks, parseLogBuffers, parseOldestEpoch } from '../../engine/parse.ts';
 import type { Device } from '../../shared/types.ts';
 import { Bundles, type Condition, type Key, type LogBuffers, suggestedLogBufferSize } from './api.ts';
 
@@ -40,6 +40,23 @@ export async function openLink(device: Device, url: string, forceOrbit: boolean)
 
   check('Open', await simctl(['openurl', device.address ?? '', url]));
 }
+
+/**
+ * Android's verdict on Orbit's app-link claim, after `--re-verify` when asked: the
+ * verifier then fetches `assetlinks.json` again, which takes a few seconds, so the
+ * answer is read after a short wait rather than straight away.
+ */
+export async function appLinks(device: Device, recheck: boolean): Promise<AppLinkState[]> {
+  if (recheck) {
+    check('Verify', await shell(device, `pm verify-app-links --re-verify ${shellQuote(Bundles.android)}`));
+    await new Promise((resolve) => setTimeout(resolve, ReverifyWaitMs));
+  }
+
+  return parseAppLinks(text(check('App links', await shell(device, `pm get-app-links ${shellQuote(Bundles.android)}`))));
+}
+
+/** How long Android's verifier is given to fetch and judge the file again. */
+const ReverifyWaitMs = 6_000;
 
 /** Three properties, one per line, in the order `defaultLogBufferBytes` takes them. */
 async function logDefaultBytes(device: Device): Promise<number> {

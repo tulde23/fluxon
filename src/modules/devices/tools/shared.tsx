@@ -28,11 +28,15 @@ export function reason(device: Device, need: keyof Capabilities): string {
   }
 
   if (need === 'push') {
-    return t('reasons.simulatorOnly');
+    return device.platform === 'android' ? t('reasons.pushAndroid') : t('reasons.simulatorOnly');
   }
 
   if (need === 'location') {
     return t('reasons.virtualOnly');
+  }
+
+  if (need === 'battery') {
+    return t('reasons.batteryVirtualOnly');
   }
 
   if ((need === 'install' || need === 'record') && device.platform === 'android') {

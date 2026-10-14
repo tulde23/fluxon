@@ -363,3 +363,44 @@ export function parseOldestEpoch(stdout: string): number | undefined {
 
   return undefined;
 }
+
+/** One host an app claims, and what Android's verifier decided about it. */
+export interface AppLinkState {
+  readonly host: string;
+
+  /** `verified`, `none`, `approved`, … or a number from 1024 up, which is the verifier's own. */
+  readonly state: string;
+  readonly verified: boolean;
+}
+
+/**
+ * `pm get-app-links <pkg>`: the hosts under "Domain verification state". The
+ * signatures above them are left where they are: nothing here needs them.
+ *
+ * Only `verified` (and `approved`, a person's choice in Settings) opens the app; the
+ * codes from 1024 up are what Google's verifier records when the site's
+ * `assetlinks.json` does not list the installed copy's key (2026-10-14, a Play phone).
+ */
+export function parseAppLinks(stdout: string): AppLinkState[] {
+  const states: AppLinkState[] = [];
+  let inside = false;
+
+  for (const line of stdout.split(/\r?\n/)) {
+    if (/Domain verification state:/.test(line)) {
+      inside = true;
+    } else if (inside) {
+      const match = /^\s+([a-z0-9.-]+\.[a-z]{2,}):\s*(\S+)\s*$/i.exec(line);
+
+      if (!match) {
+        inside = /^\s{6,}/.test(line);
+        continue;
+      }
+
+      const state = match[2]!;
+
+      states.push({ host: match[1]!, state, verified: state === 'verified' || state === 'approved' });
+    }
+  }
+
+  return states;
+}

@@ -8,11 +8,11 @@
  */
 import type { LocationRequest, LocationUsers } from '../../engine/fusedLocation.ts';
 import type { LinkPeer, WearLink } from '../../engine/wearLink.ts';
-import type { ExitRecord, InstalledApp, InstallSource, LogBuffer, MdnsService } from '../../engine/parse.ts';
+import type { AppLinkState, ExitRecord, InstalledApp, InstallSource, LogBuffer, MdnsService } from '../../engine/parse.ts';
 import type { Transport } from '../../shared/module.ts';
 import type { Device, DeviceList } from '../../shared/types.ts';
 
-export type { ExitRecord, InstalledApp, InstallSource, LocationUsers, LogBuffer, MdnsService };
+export type { AppLinkState, ExitRecord, InstalledApp, InstallSource, LocationUsers, LogBuffer, MdnsService };
 
 /** What the network offers: whether adb can look at all, and what it found. */
 export interface WirelessScan {
@@ -44,6 +44,7 @@ export const DevicesChannels = {
   tripStart: 'devices:trip-start',
   tripStop: 'devices:trip-stop',
   link: 'devices:link',
+  appLinks: 'devices:app-links',
   condition: 'devices:condition',
   logBuffers: 'devices:log-buffers',
   download: 'devices:download',
@@ -267,8 +268,19 @@ export function capabilities(device: Device) {
     logs: running,
     location: running && virtual,
     links: running,
+
+    /** Android's record of whether the app-link claim verified, and asking it again. */
+    appLinks: running && android,
     airplane: running && android,
-    battery: running,
+    /*
+     * Never a physical device (2026-10-14). `dumpsys battery set level` on a real phone
+     * fakes the level Orbit reads and reports, so a test would send its family a real
+     * low-battery alert, and the fake outlives the test until somebody resets it.
+     */
+    battery: running && virtual,
+
+    /** Giving the real level back is harmless anywhere, and undoes a fake set before. */
+    batteryReset: running,
 
     /** A simulator's battery is its status bar, not a battery the app can read. */
     batteryIsCosmetic: ios,
@@ -332,6 +344,9 @@ export interface DevicesApi {
   tripStop(deviceId: string): Promise<void>;
   onTrip(listener: (progress: TripProgress) => void): () => void;
   link(deviceId: string, url: string, forceOrbit: boolean): Promise<void>;
+
+  /** Whether Android verified Orbit's app-link claim, after asking again when `recheck`. */
+  appLinks(deviceId: string, recheck: boolean): Promise<readonly AppLinkState[]>;
   condition(deviceId: string, condition: Condition): Promise<void>;
   logBuffers(deviceId: string): Promise<LogBuffers>;
 
@@ -400,6 +415,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   onTrip: (listener) => on(DevicesEvents.trip, (payload) => listener(payload as TripProgress)),
   onRoute: (listener) => on(DevicesEvents.route, (payload) => listener(payload as RouteProgress)),
   link: (id, url, forceOrbit) => invoke(C.link, id, url, forceOrbit) as Promise<void>,
+  appLinks: (id, recheck) => invoke(C.appLinks, id, recheck) as Promise<readonly AppLinkState[]>,
   condition: (id, condition) => invoke(C.condition, id, condition) as Promise<void>,
   logBuffers: (id) => invoke(C.logBuffers, id) as Promise<LogBuffers>,
   download: (id, png) => invoke(C.download, id, png) as Promise<{ file: string }>,

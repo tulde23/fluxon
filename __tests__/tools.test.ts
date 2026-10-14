@@ -204,3 +204,15 @@ Some Printer	_ipp._tcp	192.168.68.20:631
     expect(isWatchCharacteristics('')).toBe(false);
   });
 });
+
+describe('app links', () => {
+  it('reads each host and whether it verified', async () => {
+    const { parseAppLinks } = await import('../src/engine/parse.ts');
+    const phone = '  app.stayorbit:\n    ID: 0409\n    Signatures: [0D:E0]\n    Domain verification state:\n      stayorbit.app: 1024\n';
+    const emulator = phone.replace('1024', 'verified');
+
+    expect(parseAppLinks(phone)).toEqual([{ host: 'stayorbit.app', state: '1024', verified: false }]);
+    expect(parseAppLinks(emulator)).toEqual([{ host: 'stayorbit.app', state: 'verified', verified: true }]);
+    expect(parseAppLinks('')).toEqual([]);
+  });
+});

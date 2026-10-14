@@ -832,3 +832,170 @@ body.resizing {
   box-shadow: 0 0 0 1px var(--navy);
   transition: left 0.9s linear;
 }
+
+/* The Links tab (LinksTool.tsx). */
+.links .code-field {
+  width: 130px;
+  letter-spacing: 0.12em;
+  font-weight: 600;
+}
+
+.link-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.link-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.link-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.claims {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.claim {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.claim.ok {
+  border-color: var(--ok);
+}
+
+.claim.warn {
+  border-color: var(--warn);
+}
+
+.claim-state {
+  font-weight: 600;
+}
+
+.claim.ok .claim-state {
+  color: var(--ok);
+}
+
+.claim.warn .claim-state {
+  color: var(--warn);
+}
+
+button.tag-chip.mono {
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+  padding-right: 9px;
+}
+
+button.screen-chip {
+  padding-right: 9px;
+}
+
+/* The Push tab (PushTool.tsx): what happened, as chips coloured by tier, and a preview. */
+.push-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button.push-kind {
+  padding: 5px 11px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tier);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+button.push-kind:hover,
+button.push-kind.active {
+  color: var(--text);
+}
+
+button.push-kind.active {
+  background: var(--primary-soft);
+  border-color: var(--tier);
+}
+
+.tier-alert {
+  --tier: var(--danger);
+}
+
+.tier-checkIn {
+  --tier: var(--primary);
+}
+
+.tier-activity {
+  --tier: var(--muted);
+}
+
+/* Drawn the way iOS draws a banner: app row, bold title, body. */
+.push-preview {
+  max-width: 380px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(232, 238, 245, 0.08);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tier);
+  backdrop-filter: blur(6px);
+}
+
+.push-app {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.push-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--navy);
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+.badge.push-tier {
+  background: var(--tier);
+  color: white;
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+.push-when {
+  margin-left: auto;
+  text-transform: none;
+}
+
+.push-title {
+  font-weight: 700;
+}
+
+.push-body {
+  color: #c9d6e3;
+}

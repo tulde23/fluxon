@@ -29,7 +29,7 @@ import { dumpDevice } from './dump.ts';
 import { watchLink } from './watchLink.ts';
 import { connectToMetro, metroStatus, startMetro, stopMetro } from './metro.ts';
 import { downloadScreenshot, saveLog, startRecording, stopRecording, wasSaved } from './capture.ts';
-import { key, openLink, push, readLogBuffers, setCondition, tap, type } from './control.ts';
+import { appLinks, key, openLink, push, readLogBuffers, setCondition, tap, type } from './control.ts';
 import { startRoute, setLocation, stopRoute } from './location.ts';
 import { startLogs, stopLogs } from './logs.ts';
 import { planDeviceTrip, startTrip, stopTrip } from './trip.ts';
@@ -196,12 +196,13 @@ export const devicesMain: MainModule = {
     );
     ipc.handle(C.tripStop, async (_event, id: unknown) => stopTrip(await able(id, 'location')));
 
+    ipc.handle(C.appLinks, async (_event, id: unknown, recheck: unknown) => appLinks(await able(id, 'appLinks'), recheck === true));
     ipc.handle(C.link, async (_event, id: unknown, url: unknown, forceOrbit: unknown) =>
       openLink(await able(id, 'links'), link(url), forceOrbit === true),
     );
     ipc.handle(C.condition, async (_event, id: unknown, value: unknown) => {
       const chosen = condition(value);
-      const need = chosen.kind === 'batteryReset' ? 'battery' : chosen.kind === 'logBuffersReset' ? 'logBuffers' : chosen.kind;
+      const need = chosen.kind === 'logBuffersReset' ? 'logBuffers' : chosen.kind;
 
       await setCondition(await able(id, need), chosen);
     });

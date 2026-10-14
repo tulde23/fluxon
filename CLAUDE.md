@@ -197,6 +197,22 @@ machine. `npm run dev` there, or `orb dev app`.
     gets a `geo fix` a second with altitude, satellites and the speed in knots; a
     simulator gets each leg as `simctl location start` waypoints at the cruise, because
     an ssh call a second is slower than the fixes. Leaving the tab stops the trip.
+  - **The Links tab says whether Android verified Orbit's app-link claim** (2026-10-14,
+    `pm get-app-links`, `parseAppLinks`), with Check again (`pm verify-app-links
+    --re-verify`). Found the day it was built: the Pixel's Play copy read `1024`, not
+    `verified`, because `assetlinks.json` lists only the debug key, so every Play
+    install opens a tapped invite in the browser. Play's app-signing key belongs in
+    `ORBIT_APP_LINK_ANDROID_SHA256` too. The tab also opens any screen by its `orbit://`
+    route (`Screens`, the expo-router paths with `(tabs)` dropped).
+  - **Battery can be set only on an emulator or simulator** (`battery`; `batteryReset`
+    is everywhere). On a real phone `dumpsys battery set level` fakes what Orbit reads
+    and reports, so a test would send the family a real low-battery alert.
+  - **The Push tab is every loop notification in the server's own words**
+    (`EventService.Wording`, copied into `push.kinds` with `{{name}}` and `{{place}}`),
+    coloured by the tier `UrgencyFor` gives it. Change the server's wording and these
+    with it. **Android has no push door**: only Play services may deliver to Orbit's
+    messaging service, so `simctl push` has no adb equivalent on an emulator or a phone;
+    a real event from another member through FCM is the way.
   - **Record and Download sit in the top bar**, not over the screenshot's corner, where
     they covered the device's own buttons.
   - **`logcat -T <n>` counts before `--uid` filters**, so `-T 300 --uid=…` means "Orbit's

@@ -129,6 +129,14 @@ export function ConditionsTool({ device, caps }: ToolProps) {
           </div>
           {caps.batteryIsCosmetic && <p className="muted small">{t('conditions.batteryCosmetic')}</p>}
         </Gate>
+        {!caps.battery && caps.batteryReset && device.kind === 'physical' && (
+          <div className="row">
+            <button className="secondary" onClick={() => apply({ kind: 'batteryReset' })} disabled={busy !== null}>
+              {t('conditions.reset')}
+            </button>
+            <span className="muted small">{t('conditions.batteryResetHint')}</span>
+          </div>
+        )}
       </section>
 
       <section>

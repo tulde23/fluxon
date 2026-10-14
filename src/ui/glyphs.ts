@@ -75,6 +75,8 @@ export const Glyphs = {
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
   // A pulse line: what the device says about itself.
   pulse: 'M3 12h4l3-7 4 14 3-7h4',
+  // Angle brackets: the source, as text.
+  code: 'M8 7l-5 5 5 5M16 7l5 5-5 5',
   // Two arrows passing: swap two things.
   swap: 'M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
   // A dot in a ring: record the screen.

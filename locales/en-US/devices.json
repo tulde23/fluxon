@@ -83,7 +83,9 @@
   "reasons": {
     "notRunning": "Boot the device first.",
     "androidOnly": "Android only.",
+    "pushAndroid": "iOS simulators only. Android accepts a push only from Google Play services, so nothing on this PC can hand one to Orbit, on an emulator or a phone. A real event raised by another loop member reaches it through FCM.",
     "simulatorOnly": "iOS simulators only.",
+    "batteryVirtualOnly": "Emulators and simulators only: on a real device the level Orbit reports would be faked, and its family would get a real low-battery alert.",
     "virtualOnly": "Emulators and simulators only: a real device's position comes from its own GPS.",
     "localOnly": "Only for devices on this PC, where the Android builds are."
   },
@@ -219,13 +221,50 @@
     "invalid": "Not a coordinate. Use lat,lon, such as 35.2271,-80.8431."
   },
   "links": {
+    "invite": "Invite",
     "code": "Invite code",
-    "invite": "Open the invite",
+    "kinds": {
+      "app": "App link",
+      "web": "Web link"
+    },
+    "kindHints": {
+      "app": "Orbit's own scheme: opens Orbit if it is installed, and nothing otherwise.",
+      "web": "The address an invite is sent as. Opens Orbit when Android verified the claim below, otherwise the website."
+    },
+    "open": "Open",
+    "openWith": "Open with",
+    "withAndroid": "Let Android choose",
+    "withAndroidHint": "As a tap in Messages would: a verified claim opens Orbit, an unverified one the browser.",
+    "withOrbit": "Orbit",
+    "withOrbitHint": "Hands the link to Orbit directly, whatever the claim says.",
+    "claim": "App-link claim",
+    "checking": "Asking Android…",
+    "noClaim": "Android holds no claim for Orbit.",
+    "verified": "Verified",
+    "verifiedHint": "Android checked the site's assetlinks.json against this copy's key, so a tapped invite opens Orbit.",
+    "unverified": "Not verified ({{state}})",
+    "unverifiedHint": "A tapped invite opens the website. Usually the site's assetlinks.json does not list the key this copy is signed with: a Play install needs Play's app-signing key there.",
+    "recheck": "Check again",
+    "recheckHint": "Asks Android to fetch assetlinks.json and verify again, then reads the result. Takes a few seconds.",
+    "screens": "Open a screen",
+    "screenNames": {
+      "map": "Map",
+      "timeline": "Timeline",
+      "places": "Places",
+      "newPlace": "New place",
+      "loop": "Loop",
+      "invite": "Invite someone",
+      "checkIn": "Check in",
+      "settings": "Settings",
+      "alerts": "Notifications",
+      "devices": "Devices",
+      "report": "Report a problem",
+      "subscribe": "Subscribe",
+      "help": "Help"
+    },
     "custom": "Any link",
     "customPlaceholder": "orbit://… or https://…",
-    "open": "Open",
-    "forceOrbit": "Open in Orbit directly",
-    "forceOrbitHint": "Unticked, Android chooses, which is how to check that the app-link claim verified: a verified claim opens Orbit, an unverified one the browser.",
+    "recent": "Recent",
     "opened": "Opened {{url}}"
   },
   "conditions": {
@@ -233,6 +272,7 @@
     "on": "On",
     "off": "Off",
     "battery": "Battery level",
+    "batteryResetHint": "Gives back the real level, if one was faked here before.",
     "batteryCosmetic": "The simulator's status bar only; the app reads nothing from it.",
     "set": "Set",
     "reset": "Reset",
@@ -258,39 +298,83 @@
     }
   },
   "push": {
-    "intro": "Delivered to the simulator directly, not through APNs: it shows how Orbit presents a notification and where tapping it goes.",
-    "presets": "Presets",
-    "payload": "Payload",
-    "send": "Send",
-    "sent": "Sent.",
-    "samples": {
-      "sos": {
-        "label": "SOS",
-        "title": "SOS from Dana",
-        "body": "Dana needs help. Tap to see where."
+    "what": "What happened",
+    "who": "Who",
+    "name": "Their name",
+    "place": "The place",
+    "preview": "Preview",
+    "appName": "Orbit",
+    "now": "now",
+    "tiers": {
+      "alert": "Alarm",
+      "checkIn": "Check-in",
+      "activity": "Activity"
+    },
+    "tierHints": {
+      "alert": "The alarm channel: loudest, and Get help is exempt from every mute.",
+      "checkIn": "Something a person chose to say: audible, but never overriding Do Not Disturb.",
+      "activity": "Routine comings and goings: the channel somebody may mute without losing the alarms."
+    },
+    "kinds": {
+      "help": {
+        "label": "Get help",
+        "title": "{{name}} needs help",
+        "body": "{{name}} asked for help. Open Orbit to see where they are."
+      },
+      "lowBattery": {
+        "label": "Low battery",
+        "title": "{{name}} — Low battery",
+        "body": "{{name}}: Battery at 12%"
       },
       "checkIn": {
         "label": "Check-in",
-        "title": "Miles checked in",
-        "body": "Miles is fine."
+        "title": "{{name}} — Check-in",
+        "body": "{{name}} checked in"
+      },
+      "speed": {
+        "label": "Speed",
+        "title": "{{name}} — Speed",
+        "body": "{{name}} drove over their speed alert"
+      },
+      "signedOut": {
+        "label": "Signed out",
+        "title": "{{name}} — Signed out",
+        "body": "{{name}} signed out of Orbit, so their location is not being shared"
+      },
+      "childPhone": {
+        "label": "Sign-in attempt",
+        "title": "{{name}}'s phone",
+        "body": "Somebody tried to sign in to Orbit on {{name}}'s phone with a different account."
       },
       "arrive": {
-        "label": "Arrival",
-        "title": "Priya arrived at School",
-        "body": "Just now"
+        "label": "Arrived",
+        "title": "{{name}} Arrived",
+        "body": "{{name}} arrived at {{place}}"
       },
       "leave": {
         "label": "Left",
-        "title": "Theo left Home",
-        "body": "Just now"
+        "title": "{{name}} Left",
+        "body": "{{name}} left {{place}}"
       },
-      "battery": {
-        "label": "Low battery",
-        "title": "Rafi's phone is low",
-        "body": "12% battery"
+      "offline": {
+        "label": "Not updating",
+        "title": "{{name}} — Not updating",
+        "body": "{{name}}'s phone is not updating"
+      },
+      "appClosed": {
+        "label": "Orbit closed",
+        "title": "{{name}} — Orbit closed",
+        "body": "{{name}} closed Orbit"
       }
     },
-    "sampleNote": "The event ids are made up, so a tap opens a screen that finds nothing."
+    "send": "Send to the simulator",
+    "sendHint": "simctl push: straight to the simulator, not through APNs. It tests how Orbit draws the notification and where a tap goes, not delivery.",
+    "sent": "Sent: {{title}}",
+    "editJson": "Edit the JSON",
+    "useFields": "Use the fields",
+    "editJsonHint": "The payload as sent, to change what the fields do not: the type, the ids, the sound.",
+    "payload": "Payload",
+    "sampleNote": "The event and loop ids are made up, so a tap opens a screen that finds nothing."
   },
   "diagnostics": {
     "refresh": "Refresh",

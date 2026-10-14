@@ -154,6 +154,9 @@
 }
 
 .tool-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: transparent;
   color: var(--muted);
   border-radius: 6px 6px 0 0;

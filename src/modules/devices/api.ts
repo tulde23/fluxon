@@ -28,6 +28,7 @@ export const DevicesChannels = {
   app: 'devices:app',
   appInfo: 'devices:app-info',
   diagnostics: 'devices:diagnostics',
+  dump: 'devices:dump',
   logsStart: 'devices:logs-start',
   logsStop: 'devices:logs-stop',
   location: 'devices:location',
@@ -106,6 +107,15 @@ export interface Diagnostics {
   readonly crashes?: readonly string[];
 }
 
+/** Where a capture went, and which of its parts could not be read. */
+export interface DumpResult {
+  readonly folder: string;
+
+  /** Its manifest, which is what Show in folder selects. */
+  readonly file: string;
+  readonly failed: readonly string[];
+}
+
 export interface LogLines {
   readonly deviceId: string;
   readonly lines: readonly string[];
@@ -150,6 +160,9 @@ export function capabilities(device: Device) {
     crash: running && android,
     info: running,
     exits: running && android,
+
+    /** Logs and dumps into a folder (dump.ts). Android only: a simulator has none of them. */
+    dump: running && android,
     crashReports: ios,
     logs: running,
     location: running && virtual,
@@ -187,6 +200,9 @@ export interface DevicesApi {
   app(deviceId: string, action: AppAction): Promise<void>;
   appInfo(deviceId: string): Promise<InstalledApp | null>;
   diagnostics(deviceId: string): Promise<Diagnostics>;
+
+  /** Saves the device's logs and dumps to a dated folder on this PC. */
+  dump(deviceId: string): Promise<DumpResult>;
   logsStart(deviceId: string): Promise<void>;
   logsStop(): Promise<void>;
   onLogLines(listener: (batch: LogLines) => void): () => void;
@@ -245,6 +261,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   app: (id, action) => invoke(C.app, id, action) as Promise<void>,
   appInfo: (id) => invoke(C.appInfo, id) as Promise<InstalledApp | null>,
   diagnostics: (id) => invoke(C.diagnostics, id) as Promise<Diagnostics>,
+  dump: (id) => invoke(C.dump, id) as Promise<DumpResult>,
   logsStart: (id) => invoke(C.logsStart, id) as Promise<void>,
   logsStop: () => invoke(C.logsStop) as Promise<void>,
   onLogLines: (listener) => on(DevicesEvents.logLines, (payload) => listener(payload as LogLines)),

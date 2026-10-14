@@ -94,6 +94,16 @@ machine. `npm run dev` there, or `orb dev app`.
   can do is one function, `capabilities` in `devices/api.ts`, which the window uses to
   explain a disabled control and **main checks again on every call**. A location is
   never simulated on a physical device.
+  - **Diagnostics → Capture saves everything to one dated folder** (`dump.ts`, `orb dev
+    capture <id> [folder]`, 2026-10-14): logcat (`-d -b all`), the buffer sizes,
+    `exit-info`, Orbit's services, Doze, `dumpsys location`, Play services' location dump
+    (the only record of *which* app asked for GPS), the package and the device's clock,
+    plus `manifest.json` naming the build and any part that could not be read. The window
+    writes to `Downloads/orb-insights/captures/<device>/<local time>/`. Android only. It
+    exists because a Pixel's main log held two minutes and a watch's about one, so the
+    morning's question was already overwritten by the time anyone asked it. **The files
+    hold the device's recent positions**: they stay on this PC and nothing uploads them.
+    A part that fails is recorded, never thrown; the CLI exits 1 when any did.
   - **`adb shell` runs its arguments through the device's own `sh`**, so quoting for
     this side protects nothing there. Every device command is one string with each
     value `shellQuote`d (`adbShell`), and on the Mac that string is quoted again for

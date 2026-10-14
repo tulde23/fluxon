@@ -1,5 +1,6 @@
 /**
- * Keeping what a device showed: the screenshot on screen, and a recording.
+ * Keeping what a device showed: the screenshot on screen, and a recording. (Its logs
+ * and dumps are `dump.ts`, which registers its manifest here.)
  *
  * Files go to one folder the caller names (the window uses Downloads/orb-insights),
  * named after the device and the moment. Only files saved here can be revealed, so
@@ -17,6 +18,9 @@ import type { Device } from '../../shared/types.ts';
 const saved = new Set<string>();
 
 export const wasSaved = (file: string) => saved.has(file);
+
+/** For a file saved elsewhere in this module (a capture's manifest), so it can be revealed. */
+export const markSaved = (file: string) => void saved.add(file);
 
 function fileFor(dir: string, device: Device, extension: string): string {
   mkdirSync(dir, { recursive: true });

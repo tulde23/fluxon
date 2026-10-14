@@ -4,6 +4,8 @@ import shellText from '../../../locales/en-US/shell.json';
 import { shortCommit, type CodeState, type GradleDaemon, type Job } from '../../modules/builds/api.ts';
 import type { DeviceList } from '../../shared/types.ts';
 import { createT } from '../../shared/i18n.ts';
+import { Glyphs } from '../../ui/glyphs.ts';
+import { IconButton } from '../../ui/IconButton.tsx';
 import { message } from '../../ui/module.ts';
 import { Drawer } from './Drawer.tsx';
 
@@ -274,19 +276,19 @@ function GradlePanel({
       {note ? <p className="small">{note}</p> : null}
 
       <div className="drawer-actions">
-        <button
-          className="secondary"
+        <IconButton
+          label={t('gradle.stopChosen', { count: chosen.size })}
+          path={Glyphs.stop}
           disabled={working || building || chosen.size === 0}
           onClick={() => void stop([...chosen])}
-        >
-          {t('gradle.stopChosen', { count: chosen.size })}
-        </button>
-        <button
+        />
+        <IconButton
+          tone="primary"
+          label={t('gradle.stopAll')}
+          path={Glyphs.stopAll}
           disabled={working || building || daemons.length === 0}
           onClick={() => void stop(daemons.map((daemon) => daemon.pid))}
-        >
-          {t('gradle.stopAll')}
-        </button>
+        />
       </div>
     </div>
   );

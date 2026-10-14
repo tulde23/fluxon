@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
 import { message, type ModuleView } from '../../ui/module.ts';
+import { Glyphs } from '../../ui/glyphs.ts';
+import { IconButton } from '../../ui/IconButton.tsx';
 import { common } from '../../ui/text.ts';
 import type { CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
 import { shortCommit } from './api.ts';
@@ -335,7 +337,7 @@ function Builds() {
                       {hasForm && <span className="has-options small muted">{t('hasOptions')}</span>}
                     </button>
                     <IconButton
-                      primary
+                      tone="primary"
                       label={busy ? t('busy') : t('runRecipe', { recipe: t(`recipes.${id}.label`) })}
                       hint={waitingFor ? t('busyHint', { command: waitingFor.command }) : preview}
                       disabled={busy}
@@ -463,7 +465,7 @@ function Builds() {
           {differs && (
             <>
               <IconButton
-                primary
+                tone="primary"
                 label={codeBusy === 'match' ? t('code.matching') : t('code.match')}
                 hint={t('code.matchHint')}
                 disabled={codeBusy !== null || macBusy}
@@ -503,9 +505,7 @@ function Builds() {
             pressed={copied}
           />
           {job?.status === 'running' && (
-            <button className="danger" onClick={() => void window.orb.builds.cancel(job.id)}>
-              {t('console.cancel')}
-            </button>
+            <IconButton tone="danger" label={t('console.cancel')} path={Glyphs.stop} onClick={() => void window.orb.builds.cancel(job.id)} />
           )}
         </div>
         {/* The chosen build's command and how it stands, only while there is one. */}
@@ -576,9 +576,7 @@ function AgainButton({
     : t(bundle.pushBuildNumber ? 'again.hintPush' : 'again.hint', { file: bundle.file });
 
   return (
-    <button className="primary" title={hint} disabled={waitingFor !== undefined} onClick={onClick}>
-      {t('again.button')}
-    </button>
+    <IconButton tone="primary" label={t('again.button')} hint={hint} path={Glyphs.upload} disabled={waitingFor !== undefined} onClick={onClick} />
   );
 }
 
@@ -657,58 +655,6 @@ const RecipeGlyphs: Record<RecipeId, string> = {
   iosWatch: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
   iosRelease: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
 };
-
-/** Stroke paths for the Code bar's icon buttons, on a 24-unit grid. */
-const Glyphs = {
-  // A branch: two commits on a line and one leaving it.
-  branch: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9',
-  // Up out of a tray: this PC's tree, sent to the Mac.
-  upload: 'M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
-  refresh: 'M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5',
-  // Two sheets, the front one offset; a tick once the output is on the clipboard.
-  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
-  copied: 'M20 6 9 17l-5-5',
-  // A play triangle.
-  run: 'M7 4l13 8-13 8z',
-} as const;
-
-/**
- * An icon in place of words, with them as its tooltip and accessible name (2026-10-08):
- * the Code bar shares one line with the console's controls, and three labelled buttons
- * did not fit beside the two machines. The hint, when there is one, follows the name.
- */
-function IconButton({
-  label,
-  hint,
-  path,
-  primary = false,
-  pressed,
-  disabled,
-  onClick,
-}: {
-  readonly label: string;
-  readonly hint?: string;
-  readonly path: string;
-  readonly primary?: boolean;
-  readonly pressed?: boolean;
-  readonly disabled?: boolean;
-  readonly onClick: () => void;
-}) {
-  return (
-    <button
-      className={primary ? 'icon-button primary' : pressed ? 'icon-button pressed' : 'icon-button'}
-      aria-label={label}
-      aria-pressed={pressed}
-      title={hint ? `${label}: ${hint}` : label}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d={path} />
-      </svg>
-    </button>
-  );
-}
 
 export const buildsView: ModuleView = {
   title: t('title'),

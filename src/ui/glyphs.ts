@@ -1,0 +1,70 @@
+/**
+ * Stroke paths for icon buttons, on a 24-unit grid, drawn at 16 pixels by `IconButton`.
+ *
+ * One shape per action, shared across modules so the same act looks the same wherever
+ * it is offered: Stop is one square whether it stops a log, a route or Metro. Each
+ * must still read at 16 pixels, which rules out anything with fine interior detail.
+ */
+export const Glyphs = {
+  // A branch: two commits on a line and one leaving it.
+  branch: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9',
+  // Up out of a tray: something on this PC, sent away.
+  upload: 'M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+  // Down into a tray: something put onto the device.
+  install: 'M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+  // An arc with an arrowhead: ask again.
+  refresh: 'M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5',
+  // Two sheets, the front one offset; a tick once the output is on the clipboard.
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  copied: 'M20 6 9 17l-5-5',
+  // A play triangle: start, launch, run.
+  run: 'M7 4l13 8-13 8z',
+  // A square: stop whatever is running.
+  stop: 'M6 6h12v12H6z',
+  // Two squares, one behind the other: stop every one of them.
+  stopAll: 'M4 9h11v11H4zM9 4h11v11',
+  // A circle broken at the top with a line through the gap: power.
+  power: 'M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0',
+  // A camera body and lens.
+  camera: 'M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  // Two arcs over a dot: the wireless panel.
+  wireless: 'M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01',
+  // Two plug halves pulled apart: disconnect.
+  unplug: 'M7 17l-4 4M17 7l4-4M9 11l-3 3 4 4 3-3M15 13l3-3-4-4-3 3',
+  // Two plug halves pushed together: connect.
+  plug: 'M7 17l-4 4M17 7l4-4M8 12l4 4M12 8l4 4M9 11l-3 3 4 4 3-3M15 13l3-3-4-4-3 3',
+  // A chain of two links: pair.
+  pair: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  // A cross: close a panel, dismiss.
+  close: 'M6 6l12 12M18 6 6 18',
+  // A folder: choose one.
+  folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+  // A tick in a circle: check that a value works.
+  check: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12l3 3 5-6',
+  // A floppy disk: save.
+  save: 'M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 3v6h8V3M7 21v-7h10v7',
+  // An arrow curling back: undo to the default.
+  reset: 'M3 7v5h5M3.5 12a9 9 0 1 0 2.6-6.4L3 8',
+  // A bin: remove for good.
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3',
+  // An eraser: wipe what is shown, or an app's data.
+  erase: 'M20 20H8l-5-5 10-10 8 8-6 7M7 10l7 7',
+  // A lightning bolt: crash it on purpose.
+  crash: 'M13 2 4 14h7l-1 8 9-12h-7z',
+  // A box with an arrow out of its corner: open a link.
+  open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  // A map pin: put the device here.
+  pin: 'M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  // A route between two points: travel.
+  route: 'M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 15V9a3 3 0 0 1 3-3h7M18 9v6a3 3 0 0 1-3 3H8',
+  // A paper plane: send.
+  send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
+  // An arrow pointing left: Android's Back.
+  back: 'M19 12H5M11 6l-6 6 6 6',
+  // A house: Android's Home.
+  home: 'M3 11 12 3l9 8M5 9.5V20h5v-6h4v6h5V9.5',
+  // Two stacked cards: Android's recent apps.
+  recents: 'M8 8h12v12H8zM4 16V4h12',
+  // A dot inside two rings: live, refreshing on its own.
+  live: 'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8',
+} as const;

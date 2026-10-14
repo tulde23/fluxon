@@ -112,11 +112,6 @@
   font-weight: 400;
 }
 
-.icon-button.pressed {
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-
 .recipe:first-of-type {
   border-top: 0;
 }
@@ -378,25 +373,6 @@
 .code-chip + .code-chip {
   padding-left: 12px;
   border-left: 1px solid var(--line);
-}
-
-.icon-button {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  background: var(--raised);
-  color: var(--muted);
-}
-
-.icon-button:hover:not(:disabled) {
-  color: var(--text);
-}
-
-.icon-button.primary {
-  background: var(--primary);
-  color: #fff;
 }
 
 /* The picture of what a recipe makes, in its platform's colour. */

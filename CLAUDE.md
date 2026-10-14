@@ -33,6 +33,16 @@ machine. `npm run dev` there, or `orb dev app`.
     answer, whether they hold the same commit (compared in full: `--short` differs in
     length between repositories), devices running, Metro, and what is building. Status
     only, from the calls the tabs already make; it never blocks the window opening.
+  - **Every action is an icon, with its words as the tooltip** (2026-10-14).
+    `src/ui/IconButton.tsx` and the shapes in `src/ui/glyphs.ts`, one per act, so Stop is
+    the same square for a log, a route, Metro and a build. The label is still the
+    `aria-label` and the `title`, from the locale files as before; a hint follows it in
+    the tooltip only. `tone` keeps what colour said: `primary` for what a panel is for,
+    `danger` for what cannot be undone (Uninstall, Cancel). A label that changes with
+    state (Booting…, Copied) changes the tooltip. "Keep refreshing" became a Live toggle
+    with `aria-pressed`. **Not icons, deliberately:** tabs, list rows (devices,
+    recipes), a link inside a sentence ("Show in folder"), and buttons whose words are
+    the content, like Push's sample payloads.
   - **The Orbit mark is read from `client/assets`**, never copied: `@orbit-assets` in
     `electron.vite.config.ts`, which also has to allow that directory for the dev
     server. The window and taskbar icon is its own, `assets/icon.png`: the mark on

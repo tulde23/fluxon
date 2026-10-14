@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { Glyphs } from '../../../ui/glyphs.ts';
+import { IconButton } from '../../../ui/IconButton.tsx';
 import type { AppAction, Build, InstalledApp, MetroStatus } from '../api.ts';
 import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
 
@@ -112,12 +114,14 @@ export function AppTool({ device, caps }: ToolProps) {
                   </option>
                 ))}
               </select>
-              <button onClick={installChosen} disabled={busy !== null || !buildId}>
-                {busy === 'install' ? t('app.installing') : t('app.install')}
-              </button>
-              <button className="secondary" onClick={() => void loadBuilds()} title={t('app.refreshBuilds')} aria-label={t('app.refreshBuilds')}>
-                ↻
-              </button>
+              <IconButton
+                tone="primary"
+                label={busy === 'install' ? t('app.installing') : t('app.install')}
+                path={Glyphs.install}
+                disabled={busy !== null || !buildId}
+                onClick={installChosen}
+              />
+              <IconButton label={t('app.refreshBuilds')} path={Glyphs.refresh} onClick={() => void loadBuilds()} />
             </div>
           )}
         </Gate>
@@ -126,31 +130,32 @@ export function AppTool({ device, caps }: ToolProps) {
       <section>
         <div className="row wrap">
           <Gate device={device} caps={caps} need="launch">
-            <button onClick={() => act('launch')} disabled={busy !== null}>
-              {t('app.launch')}
-            </button>
-            <button className="secondary" onClick={() => act('stop')} disabled={busy !== null}>
-              {t('app.stop')}
-            </button>
+            <IconButton tone="primary" label={t('app.launch')} path={Glyphs.run} disabled={busy !== null} onClick={() => act('launch')} />
+            <IconButton label={t('app.stop')} path={Glyphs.stop} disabled={busy !== null} onClick={() => act('stop')} />
           </Gate>
           {caps.clear && (
-            <button className="secondary" onClick={() => act('clear', t('app.confirmClear', { name: device.name }))} disabled={busy !== null}>
-              {t('app.clear')}
-            </button>
+            <IconButton
+              label={t('app.clear')}
+              path={Glyphs.erase}
+              disabled={busy !== null}
+              onClick={() => act('clear', t('app.confirmClear', { name: device.name }))}
+            />
           )}
           {caps.uninstall && (
-            <button className="danger" onClick={() => act('uninstall', t('app.confirmUninstall', { name: device.name }))} disabled={busy !== null}>
-              {t('app.uninstall')}
-            </button>
+            <IconButton
+              tone="danger"
+              label={t('app.uninstall')}
+              path={Glyphs.trash}
+              disabled={busy !== null}
+              onClick={() => act('uninstall', t('app.confirmUninstall', { name: device.name }))}
+            />
           )}
         </div>
       </section>
 
       {caps.crash && (
         <section>
-          <button className="secondary" onClick={() => act('crash')} disabled={busy !== null}>
-            {t('app.crash')}
-          </button>
+          <IconButton label={t('app.crash')} path={Glyphs.crash} disabled={busy !== null} onClick={() => act('crash')} />
           <p className="muted small">{t('app.crashHint')}</p>
         </section>
       )}
@@ -208,7 +213,11 @@ function MetroSection({ deviceId, needed }: { deviceId: string; needed: boolean 
       {needed && !metro?.running && <p className="muted small">{t('metro.neededHint')}</p>}
       <div className="row wrap">
         {!metro?.running && (
-          <button
+          <IconButton
+            tone="primary"
+            label={t('metro.start')}
+            path={Glyphs.run}
+            disabled={busy !== null}
             onClick={() =>
               void run('start', async () => {
                 setLines([]);
@@ -218,18 +227,22 @@ function MetroSection({ deviceId, needed }: { deviceId: string; needed: boolean 
                 return t('metro.started');
               })
             }
-            disabled={busy !== null}
-          >
-            {t('metro.start')}
-          </button>
+          />
         )}
         {metro?.ours && (
-          <button className="secondary" onClick={() => void run('stop', async () => window.orb.devices.metroStop().then(refresh))} disabled={busy !== null}>
-            {t('metro.stop')}
-          </button>
+          <IconButton
+            label={t('metro.stop')}
+            path={Glyphs.stop}
+            disabled={busy !== null}
+            onClick={() => void run('stop', async () => window.orb.devices.metroStop().then(refresh))}
+          />
         )}
         {metro?.running && (
-          <button
+          <IconButton
+            tone="primary"
+            label={t('metro.connect')}
+            path={Glyphs.plug}
+            disabled={busy !== null}
             onClick={() =>
               void run('connect', async () => {
                 await window.orb.devices.metroConnect(deviceId, true);
@@ -237,10 +250,7 @@ function MetroSection({ deviceId, needed }: { deviceId: string; needed: boolean 
                 return t('metro.connected');
               })
             }
-            disabled={busy !== null}
-          >
-            {t('metro.connect')}
-          </button>
+          />
         )}
       </div>
       <p className="muted small">{t('metro.connectHint')}</p>

@@ -3,6 +3,8 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import settingsText from '../../../locales/en-US/settings.json';
 import { createT } from '../../shared/i18n.ts';
 import { LocalFolderKeys, type SettingCheck, type SettingState } from '../../shared/settings.ts';
+import { Glyphs } from '../../ui/glyphs.ts';
+import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import type { SettingsSnapshot } from './api.ts';
@@ -121,19 +123,17 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
             }}
           />
           {local && (
-            <button type="button" className="secondary" onClick={browse} disabled={busy}>
-              {t('actions.browse')}
-            </button>
+            <IconButton label={t('actions.browse')} path={Glyphs.folder} disabled={busy} onClick={browse} />
           )}
-          <button type="button" className="secondary" onClick={check} disabled={busy}>
-            {local ? t('actions.check') : t('actions.test')}
-          </button>
-          <button type="submit" disabled={busy || draft.trim() === (state.saved ?? '') || !draft.trim()}>
-            {t('actions.save')}
-          </button>
-          <button type="button" className="link muted" onClick={reset} disabled={busy || state.saved === undefined}>
-            {t('actions.reset')}
-          </button>
+          <IconButton label={local ? t('actions.check') : t('actions.test')} path={Glyphs.check} disabled={busy} onClick={check} />
+          <IconButton
+            type="submit"
+            tone="primary"
+            label={t('actions.save')}
+            path={Glyphs.save}
+            disabled={busy || draft.trim() === (state.saved ?? '') || !draft.trim()}
+          />
+          <IconButton label={t('actions.reset')} path={Glyphs.reset} disabled={busy || state.saved === undefined} onClick={reset} />
         </div>
       </label>
 

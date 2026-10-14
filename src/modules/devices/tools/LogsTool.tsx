@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { Glyphs } from '../../../ui/glyphs.ts';
+import { IconButton } from '../../../ui/IconButton.tsx';
 import { message } from '../../../ui/module.ts';
 import { common } from '../../../ui/text.ts';
 import { Gate, t, type ToolProps } from './shared.tsx';
@@ -83,15 +85,11 @@ export function LogsTool({ device, caps }: ToolProps) {
       <Gate device={device} caps={caps} need="logs">
         <div className="row">
           {running ? (
-            <button className="secondary" onClick={() => void stop()}>
-              {t('logs.stop')}
-            </button>
+            <IconButton label={t('logs.stop')} path={Glyphs.stop} onClick={() => void stop()} />
           ) : (
-            <button onClick={() => void start()}>{t('logs.start')}</button>
+            <IconButton tone="primary" label={t('logs.start')} path={Glyphs.run} onClick={() => void start()} />
           )}
-          <button className="secondary" onClick={() => setLines([])}>
-            {t('logs.clear')}
-          </button>
+          <IconButton label={t('logs.clear')} path={Glyphs.erase} onClick={() => setLines([])} />
           <label className="toggle">
             <input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} />
             {t('logs.follow')}

@@ -1,0 +1,53 @@
+/* An action as a picture; its words are the tooltip. See IconButton.tsx. */
+button.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: var(--raised);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+button.icon-button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+button.icon-button.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+button.icon-button.primary:hover:not(:disabled) {
+  color: #fff;
+}
+
+button.icon-button.danger {
+  background: transparent;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+button.icon-button.danger:hover:not(:disabled) {
+  color: var(--danger);
+  background: var(--raised);
+}
+
+button.icon-button.pressed {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.icon-spin {
+  animation: icon-spin 0.9s linear infinite;
+}
+
+@keyframes icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

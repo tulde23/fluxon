@@ -14,7 +14,7 @@ import { adbPath, adbShell } from '../../engine/android.ts';
 import { onLines, spawnOn, shellQuote, text } from '../../engine/exec.ts';
 import { parsePackageUid } from '../../engine/parse.ts';
 import type { Device } from '../../shared/types.ts';
-import { Bundles } from './api.ts';
+import { Bundles, type LogSource } from './api.ts';
 
 /** Lines are sent in batches, so a chatty log is a few messages a second, not hundreds. */
 const BatchMs = 150;
@@ -34,13 +34,21 @@ export function stopLogs(): void {
   }
 }
 
-export async function startLogs(device: Device, sink: LogSink): Promise<void> {
+/**
+ * `source` is Orbit's own lines, or everything the device logs (2026-10-14), for what
+ * Orbit's lines alone cannot show: Play services refusing a request, the system
+ * killing the process, Doze. Lines are `-v threadtime`, which carries the process id,
+ * so the window can mark the moment Orbit restarted.
+ */
+export async function startLogs(device: Device, sink: LogSink, source: LogSource = 'orbit'): Promise<void> {
   stopLogs();
 
   const serial = device.address ?? '';
   let child: ChildProcess;
 
-  if (device.platform === 'android') {
+  if (device.platform === 'android' && source === 'device') {
+    child = spawnOn(device.machine, adbPath(device.machine), ['-s', serial, 'logcat', '-v', 'threadtime']);
+  } else if (device.platform === 'android') {
     const listed = await adbShell(device.machine, serial, `pm list packages -U ${shellQuote(Bundles.android)}`);
     const uid = parsePackageUid(text(listed), Bundles.android);
 
@@ -52,7 +60,7 @@ export async function startLogs(device: Device, sink: LogSink): Promise<void> {
     // 300 lines of everything, Orbit's", which for an idle app is none, and the log
     // opened blank. Without it logcat replays all it still holds for the uid (a few
     // hundred KB at most) and then follows, and the window keeps only the newest.
-    child = spawnOn(device.machine, adbPath(device.machine), ['-s', serial, 'logcat', '-v', 'time', `--uid=${uid}`]);
+    child = spawnOn(device.machine, adbPath(device.machine), ['-s', serial, 'logcat', '-v', 'threadtime', `--uid=${uid}`]);
   } else {
     const executable = device.formFactor === 'watch' ? 'OrbitWatch' : 'Orbit';
 
@@ -65,9 +73,9 @@ export async function startLogs(device: Device, sink: LogSink): Promise<void> {
       '--style',
       'compact',
       '--level',
-      'debug',
-      '--predicate',
-      `process == "${executable}"`,
+      source === 'device' ? 'info' : 'debug',
+      // The whole simulator at debug is thousands of lines a second; at info it reads.
+      ...(source === 'device' ? [] : ['--predicate', `process == "${executable}"`]),
     ]);
   }
 

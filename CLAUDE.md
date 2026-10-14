@@ -178,6 +178,14 @@ machine. `npm run dev` there, or `orb dev app`.
     value `shellQuote`d (`adbShell`), and on the Mac that string is quoted again for
     the Mac's shell. Proven with `orbit://x;reboot`: the link opened as a string and
     the emulator stayed up.
+  - **The Logs tab reads lines into columns** (2026-10-14, `devices/logLine.ts`): time,
+    level, tag and message from `logcat -v threadtime` or `log stream --style compact`,
+    the message coloured by what it says (`colourise`: numbers and durations, `key=`,
+    strings, URLs, `[native]`, failure and success words, cadences). It starts with the
+    tab; Orbit only or the whole device (`orb dev logs <id> [device]`); level floor, tag
+    chips and text filter; a divider wherever Orbit's pid changes (a crash, a kill, an
+    update), only for Orbit's own stream, where one pid is one process; Copy and Save
+    (`Downloads/orb-insights/logs/`) take what is shown. Scrolling up stops following.
   - **`logcat -T <n>` counts before `--uid` filters**, so `-T 300 --uid=…` means "Orbit's
     share of the last 300 lines of everything", which for an idle app is nothing, and
     the log opened blank. The stream uses `--uid` with no `-T`. The uid, not the pid,

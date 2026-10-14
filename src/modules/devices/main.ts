@@ -22,12 +22,13 @@ import {
   DevicesEvents,
   type Key,
   LogBufferSizes,
+  type LogSource,
 } from './api.ts';
 import { appAction, appInfo, compareSigning, diagnostics, install, listBuilds, locationUsers, readConfig } from './app.ts';
 import { dumpDevice } from './dump.ts';
 import { watchLink } from './watchLink.ts';
 import { connectToMetro, metroStatus, startMetro, stopMetro } from './metro.ts';
-import { downloadScreenshot, startRecording, stopRecording, wasSaved } from './capture.ts';
+import { downloadScreenshot, saveLog, startRecording, stopRecording, wasSaved } from './capture.ts';
 import { key, openLink, push, readLogBuffers, setCondition, tap, type } from './control.ts';
 import { startRoute, setLocation, stopRoute } from './location.ts';
 import { startLogs, stopLogs } from './logs.ts';
@@ -133,13 +134,24 @@ export const devicesMain: MainModule = {
     // Holds coordinates (the location dumps), so it goes to this PC's disk and nowhere else.
     ipc.handle(C.dump, async (_event, id: unknown) => dumpDevice(join(outputDir(), 'captures'), await able(id, 'dump')));
 
-    ipc.handle(C.logsStart, async (_event, id: unknown) =>
-      startLogs(await able(id, 'logs'), {
-        lines: (from, lines) => emit(DevicesEvents.logLines, { deviceId: from, lines }),
-        end: (from, error) => emit(DevicesEvents.logEnd, { deviceId: from, error }),
-      }),
+    ipc.handle(C.logsStart, async (_event, id: unknown, source: unknown) =>
+      startLogs(
+        await able(id, 'logs'),
+        {
+          lines: (from, lines) => emit(DevicesEvents.logLines, { deviceId: from, lines }),
+          end: (from, error) => emit(DevicesEvents.logEnd, { deviceId: from, error }),
+        },
+        oneOf<LogSource>(source ?? 'orbit', ['orbit', 'device']),
+      ),
     );
     ipc.handle(C.logsStop, () => stopLogs());
+    ipc.handle(C.logsSave, async (_event, id: unknown, lines: unknown) => {
+      if (typeof lines !== 'string') {
+        throw new Error('Expected text');
+      }
+
+      return { file: saveLog(join(outputDir(), 'logs'), await resolveDevice(deviceId(id)), lines) };
+    });
 
     ipc.handle(C.location, async (_event, id: unknown, at: unknown) => setLocation(await able(id, 'location'), coords(at)));
     ipc.handle(C.routeStart, async (_event, id: unknown, from: unknown, to: unknown, speed: unknown) => {

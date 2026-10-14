@@ -131,14 +131,43 @@
     "refreshBuilds": "Look for new builds"
   },
   "logs": {
-    "start": "Start",
-    "stop": "Stop",
+    "title": "Logs",
+    "pause": "Pause",
+    "pauseHint": "Stops the stream. What is shown stays.",
+    "resume": "Live",
+    "resumeHint": "Starts the stream again, from what the device still holds.",
     "clear": "Clear",
     "follow": "Follow",
+    "followHint": "Keeps to the newest line. Scrolling up to read turns it off; scrolling back to the bottom turns it on.",
+    "copy": "Copy",
+    "copied": "Copied {{count}} lines.",
+    "save": "Save",
+    "saveHint": "Saves the lines shown, filters applied, to a text file in Downloads/orb-insights/logs.",
+    "saved": "Saved to {{file}}",
+    "source": "Whose lines",
+    "sources": {
+      "orbit": "Orbit only",
+      "device": "Whole device"
+    },
+    "sourceHints": {
+      "orbit": "Orbit's own lines, followed across restarts.",
+      "device": "Everything the device logs: Play services refusing a request, the system killing Orbit, Doze. Much busier."
+    },
+    "level": "Lowest level shown",
+    "floors": {
+      "V": "All",
+      "I": "Info+",
+      "W": "Warn+",
+      "E": "Errors"
+    },
     "filter": "Filter lines…",
-    "empty": "Start the stream to see Orbit's log.",
+    "tags": "Tags",
+    "allTags": "All tags",
+    "count": "{{shown}} of {{total}}",
+    "waiting": "Waiting for lines…",
+    "empty": "The stream is paused. Live starts it again.",
     "ended": "The stream ended.",
-    "count": "{{shown}} of {{total}} lines"
+    "restarted": "Orbit restarted · pid {{from}} → {{to}} · {{at}}"
   },
   "location": {
     "at": "Position",

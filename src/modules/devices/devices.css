@@ -383,6 +383,228 @@ button.sample-chip:hover {
   color: var(--danger);
 }
 
+/* The Logs tab (LogsTool.tsx): a toolbar, filters, then rows in columns. */
+.logs .log-lines {
+  max-height: calc(100vh - 400px);
+}
+
+.logs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* A choice of one, drawn as joined buttons: the log's source and its level floor. */
+.segmented {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 0;
+  border-left: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.segmented button:first-child {
+  border-left: 0;
+}
+
+.segmented button.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: live-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+button.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 9px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+button.tag-chip:hover,
+button.tag-chip.active {
+  color: var(--text);
+  border-color: var(--primary);
+}
+
+button.tag-chip.active {
+  background: var(--primary-soft);
+}
+
+.tag-count {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* One line: time, level, tag, message. The tag column is capped and its overflow ellipsed. */
+.log-row {
+  display: grid;
+  grid-template-columns: 84px 16px minmax(60px, 130px) 1fr;
+  gap: 8px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: #c9d6e3;
+}
+
+.log-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.log-row.plain,
+.log-row.meta {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.log-row.meta {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.log-time {
+  color: #6f879f;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-level {
+  text-align: center;
+  font-weight: 700;
+  border-radius: 3px;
+}
+
+.log-level.level-V,
+.log-level.level-D {
+  color: #6f879f;
+}
+
+.log-level.level-I {
+  color: #5fb3ff;
+}
+
+.log-level.level-W {
+  background: rgba(242, 169, 59, 0.18);
+  color: var(--warn);
+}
+
+.log-level.level-E,
+.log-level.level-F {
+  background: var(--danger);
+  color: white;
+}
+
+.log-tag {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #8fb7dd;
+}
+
+.log-message {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log-row.level-E .log-message,
+.log-row.level-F .log-message {
+  color: #ffb3b3;
+}
+
+.log-row.level-V .log-message,
+.log-row.level-D .log-message {
+  color: #92a6bb;
+}
+
+/* What a message says, coloured (logLine.ts `colourise`). */
+.run-native {
+  color: #b892ff;
+  font-weight: 600;
+}
+
+.run-number {
+  color: #f5c26b;
+}
+
+.run-key {
+  color: #8fb7dd;
+}
+
+.run-string {
+  color: #9be39b;
+}
+
+.run-url {
+  color: #6fb3ff;
+  text-decoration: underline;
+}
+
+.run-bad {
+  color: #ff6b6b;
+  font-weight: 600;
+}
+
+.run-good {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.run-state {
+  color: #67d4e8;
+}
+
+/* Orbit's process id changed: a crash, a kill or an update. */
+.log-restart {
+  margin: 6px 0;
+  padding: 3px 8px;
+  border-top: 1px dashed var(--warn);
+  border-bottom: 1px dashed var(--warn);
+  background: rgba(242, 169, 59, 0.08);
+  color: var(--warn);
+  text-align: center;
+  font-weight: 600;
+}
+
 .exit {
   padding: 8px 10px;
   background: var(--surface);

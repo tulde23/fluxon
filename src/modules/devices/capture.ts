@@ -34,6 +34,19 @@ function fileFor(dir: string, device: Device, extension: string): string {
   return file;
 }
 
+/** Log lines the window is showing, as text; capped so a bad call cannot fill a disk. */
+export function saveLog(dir: string, device: Device, lines: string): string {
+  if (lines.length > 20 * 1024 * 1024) {
+    throw new Error('Too much to save');
+  }
+
+  const file = fileFor(dir, device, 'log');
+
+  writeFileSync(file, lines, 'utf8');
+
+  return file;
+}
+
 /** The PNG the window is showing, those exact bytes, rather than a fresh capture. */
 export function downloadScreenshot(dir: string, device: Device, base64: string): string {
   const bytes = Buffer.from(base64, 'base64');

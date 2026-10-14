@@ -36,6 +36,7 @@ export const DevicesChannels = {
   watchLink: 'devices:watch-link',
   logsStart: 'devices:logs-start',
   logsStop: 'devices:logs-stop',
+  logsSave: 'devices:logs-save',
   location: 'devices:location',
   routeStart: 'devices:route-start',
   routeStop: 'devices:route-stop',
@@ -93,6 +94,9 @@ export interface Build {
    */
   readonly needsMetro: boolean;
 }
+
+/** Whose lines the Logs tab streams: Orbit's, or everything the device logs. */
+export type LogSource = 'orbit' | 'device';
 
 export type AppAction = 'launch' | 'stop' | 'clear' | 'uninstall' | 'crash';
 
@@ -275,7 +279,10 @@ export interface DevicesApi {
 
   /** Which watches a phone is paired to, or which phone a watch is, matched against this list. */
   watchLink(deviceId: string): Promise<WatchLink>;
-  logsStart(deviceId: string): Promise<void>;
+  logsStart(deviceId: string, source: LogSource): Promise<void>;
+
+  /** Writes the lines the window is showing to a text file on this PC, and returns where. */
+  logsSave(deviceId: string, text: string): Promise<{ file: string }>;
   logsStop(): Promise<void>;
   onLogLines(listener: (batch: LogLines) => void): () => void;
   onLogEnd(listener: (end: { deviceId: string; error?: string }) => void): () => void;
@@ -338,7 +345,8 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   dump: (id) => invoke(C.dump, id) as Promise<DumpResult>,
   locationUsers: (id) => invoke(C.locationUsers, id) as Promise<LocationUsers>,
   watchLink: (id) => invoke(C.watchLink, id) as Promise<WatchLink>,
-  logsStart: (id) => invoke(C.logsStart, id) as Promise<void>,
+  logsStart: (id, source) => invoke(C.logsStart, id, source) as Promise<void>,
+  logsSave: (id, text) => invoke(C.logsSave, id, text) as Promise<{ file: string }>,
   logsStop: () => invoke(C.logsStop) as Promise<void>,
   onLogLines: (listener) => on(DevicesEvents.logLines, (payload) => listener(payload as LogLines)),
   onLogEnd: (listener) => on(DevicesEvents.logEnd, (payload) => listener(payload as { deviceId: string; error?: string })),

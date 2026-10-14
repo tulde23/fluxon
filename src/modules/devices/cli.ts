@@ -379,9 +379,13 @@ const pushCommand: CliCommand = {
 
 const logs: CliCommand = {
   name: 'logs',
-  usage: 'logs <id>',
-  run: ([id]) =>
+  usage: 'logs <id> [device]',
+  run: ([id, scope]) =>
     guarded(async () => {
+      if (scope !== undefined && scope !== 'device') {
+        throw Usage;
+      }
+
       const target = await device(id, 'logs');
 
       console.error(t('cli.streaming'));
@@ -396,7 +400,7 @@ const logs: CliCommand = {
 
             resolve(error ? 1 : 0);
           },
-        }).catch(reject);
+        }, scope === 'device' ? 'device' : 'orbit').catch(reject);
       });
     }),
 };

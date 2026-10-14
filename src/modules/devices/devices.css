@@ -13,32 +13,6 @@
   border-bottom: 1px solid var(--line);
 }
 
-.icon-button {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  background: var(--surface);
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-
-.icon-button:hover:not(:disabled) {
-  color: var(--text);
-}
-
-.spin {
-  animation: spin 900ms linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .devices-notes {
   padding: 8px 20px 0;
 }
@@ -342,17 +316,6 @@ body.resizing .resize-handle {
 body.resizing {
   cursor: col-resize;
   user-select: none;
-}
-
-.devices-bar button.secondary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.devices-bar button.secondary.active {
-  border-color: var(--primary);
-  color: var(--primary);
 }
 
 .wireless {

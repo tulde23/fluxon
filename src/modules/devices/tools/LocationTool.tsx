@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 
+import { Glyphs } from '../../../ui/glyphs.ts';
+import { IconButton } from '../../../ui/IconButton.tsx';
 import { metresBetween, parseCoordinate } from '../validate.ts';
 import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
 
@@ -92,9 +94,7 @@ export function LocationTool({ device, caps }: ToolProps) {
           <h3>{t('location.at')}</h3>
           <div className="row">
             <input className="field" placeholder="35.2271, -80.8431" value={at} onChange={(event) => setAt(event.target.value)} />
-            <button onClick={setHere} disabled={busy !== null || !from}>
-              {t('location.set')}
-            </button>
+            <IconButton tone="primary" label={t('location.set')} path={Glyphs.pin} disabled={busy !== null || !from} onClick={setHere} />
           </div>
           <p className="muted small">{t('location.atHint')}</p>
         </section>
@@ -111,13 +111,9 @@ export function LocationTool({ device, caps }: ToolProps) {
               ))}
             </select>
             {moving ? (
-              <button className="secondary" onClick={stopRoute} disabled={busy !== null}>
-                {t('location.stop')}
-              </button>
+              <IconButton label={t('location.stop')} path={Glyphs.stop} disabled={busy !== null} onClick={stopRoute} />
             ) : (
-              <button onClick={startRoute} disabled={busy !== null || !from || !target}>
-                {t('location.start')}
-              </button>
+              <IconButton tone="primary" label={t('location.start')} path={Glyphs.route} disabled={busy !== null || !from || !target} onClick={startRoute} />
             )}
           </div>
           {moving && <p className="small">{moving}</p>}

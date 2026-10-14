@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { Glyphs } from '../../../ui/glyphs.ts';
+import { IconButton } from '../../../ui/IconButton.tsx';
 import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
 
 /**
@@ -62,9 +64,7 @@ export function PushTool({ device, caps }: ToolProps) {
         <section>
           <h3>{t('push.payload')}</h3>
           <textarea className="field mono" rows={12} spellCheck={false} value={payload} onChange={(event) => setPayload(event.target.value)} />
-          <button onClick={send} disabled={busy !== null}>
-            {t('push.send')}
-          </button>
+          <IconButton tone="primary" label={t('push.send')} path={Glyphs.send} disabled={busy !== null} onClick={send} />
         </section>
       </Gate>
       <Outcome error={error} status={status} />

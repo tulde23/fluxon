@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Device, DeviceList } from '../../shared/types.ts';
 import { DevicePicker } from '../../ui/DevicePicker.tsx';
+import { Glyphs } from '../../ui/glyphs.ts';
+import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import { capabilities, type Key } from './api.ts';
@@ -350,51 +352,40 @@ function Devices() {
     <div className="devices">
       <div className="devices-bar">
         <DevicePicker devices={list?.devices ?? []} value={chosenId} onChange={choose} />
-        <button
-          className="icon-button"
-          onClick={() => void refresh()}
-          disabled={loading}
-          aria-label={t('actions.refresh')}
-          title={t('actions.refresh')}
-        >
-          <svg className={loading ? 'spin' : undefined} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-            <path d="M21 3v6h-6" />
-          </svg>
-        </button>
+        <IconButton label={t('actions.refresh')} path={Glyphs.refresh} spinning={loading} disabled={loading} onClick={() => void refresh()} />
         {chosen && chosen.state === 'shutdown' && (
-          <button onClick={() => void boot(chosen)} disabled={busy !== null}>
-            {busy === 'boot' ? t('actions.booting') : t('actions.boot')}
-          </button>
+          <IconButton
+            tone="primary"
+            label={busy === 'boot' ? t('actions.booting') : t('actions.boot')}
+            path={Glyphs.power}
+            spinning={busy === 'boot'}
+            disabled={busy !== null}
+            onClick={() => void boot(chosen)}
+          />
         )}
         {caps?.shutdown && (
-          <button className="secondary" onClick={() => void shutdown(chosen!)} disabled={busy !== null}>
-            {busy === 'shutdown' ? t('actions.shuttingDown') : t('actions.shutdown')}
-          </button>
+          <IconButton
+            label={busy === 'shutdown' ? t('actions.shuttingDown') : t('actions.shutdown')}
+            path={Glyphs.power}
+            disabled={busy !== null}
+            onClick={() => void shutdown(chosen!)}
+          />
         )}
-        <button className={wireless ? 'secondary active' : 'secondary'} onClick={() => setWireless(!wireless)} aria-expanded={wireless}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M5 12.5a10 10 0 0 1 14 0" />
-            <path d="M8.5 16a5 5 0 0 1 7 0" />
-            <circle cx="12" cy="19.5" r="1" fill="currentColor" />
-          </svg>
-          {t('wireless.open')}
-        </button>
+        <IconButton label={t('wireless.open')} path={Glyphs.wireless} pressed={wireless} expanded={wireless} onClick={() => setWireless(!wireless)} />
         {chosen?.machine === 'local' && chosen.kind === 'physical' && chosen.address && /:\d+$|_adb-tls-connect/.test(chosen.address) && (
-          <button className="link muted" onClick={() => void disconnectChosen()}>
-            {t('wireless.disconnect')}
-          </button>
+          <IconButton label={t('wireless.disconnect')} path={Glyphs.unplug} onClick={() => void disconnectChosen()} />
         )}
         <span className="spacer" />
         {chosen && running && (
           <>
-            <label className="toggle">
-              <input type="checkbox" checked={keepRefreshing} onChange={(event) => setKeepRefreshing(event.target.checked)} />
-              {t('actions.keepRefreshing')}
-            </label>
-            <button onClick={() => void screenshot(chosen)} disabled={busy !== null}>
-              {busy === 'shot' ? t('actions.capturing') : t('actions.screenshot')}
-            </button>
+            <IconButton label={t('actions.keepRefreshing')} path={Glyphs.live} pressed={keepRefreshing} onClick={() => setKeepRefreshing(!keepRefreshing)} />
+            <IconButton
+              tone="primary"
+              label={busy === 'shot' ? t('actions.capturing') : t('actions.screenshot')}
+              path={Glyphs.camera}
+              disabled={busy !== null}
+              onClick={() => void screenshot(chosen)}
+            />
           </>
         )}
       </div>
@@ -500,9 +491,7 @@ function Devices() {
             <div className="input-bar">
               <span className="muted small hint">{t('input.hint')}</span>
               {(['back', 'home', 'recents'] as const).map((key) => (
-                <button key={key} className="secondary" onClick={() => void press(key)}>
-                  {t(`input.${key}`)}
-                </button>
+                <IconButton key={key} label={t(`input.${key}`)} path={Glyphs[key]} onClick={() => void press(key)} />
               ))}
               <input
                 className="field"
@@ -511,9 +500,7 @@ function Devices() {
                 onChange={(event) => setText(event.target.value)}
                 onKeyDown={(event) => event.key === 'Enter' && void sendText()}
               />
-              <button onClick={() => void sendText()} disabled={!text}>
-                {t('input.send')}
-              </button>
+              <IconButton tone="primary" label={t('input.send')} path={Glyphs.send} disabled={!text} onClick={() => void sendText()} />
             </div>
           )}
         </div>

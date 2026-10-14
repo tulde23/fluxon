@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { Glyphs } from '../../ui/glyphs.ts';
+import { IconButton } from '../../ui/IconButton.tsx';
 import { message } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import type { MdnsService, WirelessScan } from './api.ts';
@@ -101,9 +103,7 @@ export function WirelessPanel({ onConnected, onClose }: { onConnected: (deviceId
     <section className="wireless">
       <div className="row">
         <h3 className="grow">{t('wireless.title')}</h3>
-        <button className="link muted" onClick={onClose}>
-          {t('wireless.close')}
-        </button>
+        <IconButton label={t('wireless.close')} path={Glyphs.close} onClick={onClose} />
       </div>
 
       <div className="wireless-grid">
@@ -113,9 +113,13 @@ export function WirelessPanel({ onConnected, onClose }: { onConnected: (deviceId
           {scan && !scan.available && (
             <div className="stack">
               <p className="warn-text small">{t('wireless.unavailable')}</p>
-              <button className="secondary" onClick={restart} disabled={busy !== null}>
-                {busy === 'restart' ? t('wireless.restarting') : t('wireless.restart')}
-              </button>
+              <IconButton
+                label={busy === 'restart' ? t('wireless.restarting') : t('wireless.restart')}
+                path={Glyphs.refresh}
+                spinning={busy === 'restart'}
+                disabled={busy !== null}
+                onClick={restart}
+              />
               <p className="muted small">{t('wireless.restartHint')}</p>
             </div>
           )}
@@ -127,9 +131,13 @@ export function WirelessPanel({ onConnected, onClose }: { onConnected: (deviceId
                 <code className="address">{service.address}</code>
                 <div className="small muted">{service.kind === 'connect' ? t('wireless.kindConnect') : t('wireless.kindPairing')}</div>
               </div>
-              <button onClick={() => use(service)} disabled={busy !== null}>
-                {service.kind === 'connect' ? t('wireless.useConnect') : t('wireless.usePair')}
-              </button>
+              <IconButton
+                tone="primary"
+                label={service.kind === 'connect' ? t('wireless.useConnect') : t('wireless.usePair')}
+                path={service.kind === 'connect' ? Glyphs.plug : Glyphs.pair}
+                disabled={busy !== null}
+                onClick={() => use(service)}
+              />
             </div>
           ))}
         </div>
@@ -144,9 +152,13 @@ export function WirelessPanel({ onConnected, onClose }: { onConnected: (deviceId
               onChange={(event) => setConnectAddress(event.target.value)}
               onKeyDown={(event) => event.key === 'Enter' && connectTo(connectAddress)}
             />
-            <button onClick={() => connectTo(connectAddress)} disabled={busy !== null || !connectAddress.trim()}>
-              {busy === 'connect' ? t('wireless.connecting') : t('wireless.useConnect')}
-            </button>
+            <IconButton
+              tone="primary"
+              label={busy === 'connect' ? t('wireless.connecting') : t('wireless.useConnect')}
+              path={Glyphs.plug}
+              disabled={busy !== null || !connectAddress.trim()}
+              onClick={() => connectTo(connectAddress)}
+            />
           </div>
           <p className="muted small">{t('wireless.connectHint')}</p>
 
@@ -163,9 +175,13 @@ export function WirelessPanel({ onConnected, onClose }: { onConnected: (deviceId
               onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
               onKeyDown={(event) => event.key === 'Enter' && pairWith()}
             />
-            <button onClick={pairWith} disabled={busy !== null || !pairAddress.trim() || code.length !== 6}>
-              {busy === 'pair' ? t('wireless.pairing') : t('wireless.usePair')}
-            </button>
+            <IconButton
+              tone="primary"
+              label={busy === 'pair' ? t('wireless.pairing') : t('wireless.usePair')}
+              path={Glyphs.pair}
+              disabled={busy !== null || !pairAddress.trim() || code.length !== 6}
+              onClick={pairWith}
+            />
           </div>
           <p className="muted small">{t('wireless.pairHint')}</p>
 

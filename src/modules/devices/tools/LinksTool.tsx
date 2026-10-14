@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 
+import { Glyphs } from '../../../ui/glyphs.ts';
+import { IconButton } from '../../../ui/IconButton.tsx';
 import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
 
 /**
@@ -39,9 +41,7 @@ export function LinksTool({ device, caps }: ToolProps) {
               <code className="address grow" title={url}>
                 {url}
               </code>
-              <button onClick={() => open(url)} disabled={busy !== null || !cleanCode}>
-                {t('links.open')}
-              </button>
+              <IconButton tone="primary" label={t('links.open')} path={Glyphs.open} disabled={busy !== null || !cleanCode} onClick={() => open(url)} />
             </div>
           ))}
         </section>
@@ -50,9 +50,7 @@ export function LinksTool({ device, caps }: ToolProps) {
           <h3>{t('links.custom')}</h3>
           <div className="row">
             <input className="field" placeholder={t('links.customPlaceholder')} value={custom} onChange={(event) => setCustom(event.target.value)} />
-            <button onClick={() => open(custom.trim())} disabled={busy !== null || !custom.trim()}>
-              {t('links.open')}
-            </button>
+            <IconButton tone="primary" label={t('links.open')} path={Glyphs.open} disabled={busy !== null || !custom.trim()} onClick={() => open(custom.trim())} />
           </div>
         </section>
 

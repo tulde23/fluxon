@@ -11,6 +11,18 @@ button.icon-button {
   border: 1px solid var(--line);
 }
 
+/* With its words beside it (showLabel): as tall as the others, as wide as the words. */
+button.icon-button.labelled {
+  grid-auto-flow: column;
+  gap: 6px;
+  width: auto;
+  padding: 0 12px;
+}
+
+.icon-button-label {
+  white-space: nowrap;
+}
+
 button.icon-button:hover:not(:disabled) {
   color: var(--text);
 }

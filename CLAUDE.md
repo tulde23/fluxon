@@ -42,7 +42,9 @@ machine. `npm run dev` there, or `orb dev app`.
     state (Booting…, Copied) changes the tooltip. "Keep refreshing" became a Live toggle
     with `aria-pressed`. **Not icons, deliberately:** tabs, list rows (devices,
     recipes), a link inside a sentence ("Show in folder"), and buttons whose words are
-    the content, like Push's sample payloads.
+    the content, like Push's sample payloads. `showLabel` puts the same words beside
+    the shape for an action with room for them; the same words, never others, so the
+    text, the tooltip and the accessible name stay one string.
   - **The Orbit mark is read from `client/assets`**, never copied: `@orbit-assets` in
     `electron.vite.config.ts`, which also has to allow that directory for the dev
     server. The window and taskbar icon is its own, `assets/icon.png`: the mark on

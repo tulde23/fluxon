@@ -12,6 +12,10 @@ import './icon-button.css';
  *
  * `tone` keeps what colour said before: `primary` is the action a panel exists for,
  * `danger` cannot be undone. Without one it is an ordinary action.
+ *
+ * `showLabel` puts the same words beside the picture, for an action that has the room
+ * and is better read than recognised. The same words, never others: the visible text,
+ * the tooltip and the accessible name are one string, so they cannot drift apart.
  */
 export function IconButton({
   label,
@@ -21,6 +25,7 @@ export function IconButton({
   pressed,
   expanded,
   spinning = false,
+  showLabel = false,
   disabled,
   type = 'button',
   onClick,
@@ -32,11 +37,12 @@ export function IconButton({
   readonly pressed?: boolean;
   readonly expanded?: boolean;
   readonly spinning?: boolean;
+  readonly showLabel?: boolean;
   readonly disabled?: boolean;
   readonly type?: 'button' | 'submit';
   readonly onClick?: () => void;
 }) {
-  const classes = ['icon-button', tone, pressed ? 'pressed' : undefined].filter(Boolean).join(' ');
+  const classes = ['icon-button', tone, pressed ? 'pressed' : undefined, showLabel ? 'labelled' : undefined].filter(Boolean).join(' ');
 
   return (
     <button
@@ -63,6 +69,7 @@ export function IconButton({
       >
         <path d={path} />
       </svg>
+      {showLabel && <span className="icon-button-label">{label}</span>}
     </button>
   );
 }

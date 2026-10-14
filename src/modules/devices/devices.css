@@ -147,7 +147,7 @@
 
 .tool-tabs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 2px;
   padding: 8px 10px 0;
   border-bottom: 1px solid var(--line);

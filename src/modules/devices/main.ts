@@ -25,6 +25,7 @@ import {
 } from './api.ts';
 import { appAction, appInfo, diagnostics, install, listBuilds, locationUsers, readConfig } from './app.ts';
 import { dumpDevice } from './dump.ts';
+import { watchLink } from './watchLink.ts';
 import { connectToMetro, metroStatus, startMetro, stopMetro } from './metro.ts';
 import { downloadScreenshot, startRecording, stopRecording, wasSaved } from './capture.ts';
 import { key, openLink, push, readLogBuffers, setCondition, tap, type } from './control.ts';
@@ -120,6 +121,7 @@ export const devicesMain: MainModule = {
       return diagnostics(await able(id, device.platform === 'android' ? 'exits' : 'crashReports'));
     });
     ipc.handle(C.locationUsers, async (_event, id: unknown) => locationUsers(await able(id, 'locationUsers')));
+    ipc.handle(C.watchLink, async (_event, id: unknown) => watchLink(await able(id, 'watchLink')));
 
     // Holds coordinates (the location dumps), so it goes to this PC's disk and nowhere else.
     ipc.handle(C.dump, async (_event, id: unknown) => dumpDevice(join(outputDir(), 'captures'), await able(id, 'dump')));

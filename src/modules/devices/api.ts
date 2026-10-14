@@ -6,7 +6,8 @@
  * preload, so the two ends cannot disagree about a spelling. This file must stay free
  * of Node and of React, because the preload and the window both import it.
  */
-import type { LocationUsers } from '../../engine/fusedLocation.ts';
+import type { LocationRequest, LocationUsers } from '../../engine/fusedLocation.ts';
+import type { LinkPeer, WearLink } from '../../engine/wearLink.ts';
 import type { ExitRecord, InstalledApp, LogBuffer, MdnsService } from '../../engine/parse.ts';
 import type { Transport } from '../../shared/module.ts';
 import type { Device, DeviceList } from '../../shared/types.ts';
@@ -31,6 +32,7 @@ export const DevicesChannels = {
   diagnostics: 'devices:diagnostics',
   dump: 'devices:dump',
   locationUsers: 'devices:location-users',
+  watchLink: 'devices:watch-link',
   logsStart: 'devices:logs-start',
   logsStop: 'devices:logs-stop',
   location: 'devices:location',
@@ -152,6 +154,20 @@ export interface DumpResult {
   readonly failed: readonly string[];
 }
 
+/** A paired device, and where it is in the device list if it is connected here too. */
+export interface WatchLinkPeer extends LinkPeer {
+  /** Its device id in this list, when adb reaches it as well. */
+  readonly deviceId?: string;
+
+  /** What a watch is asking this phone for at this moment, through Wear's location shim. */
+  readonly asking?: LocationRequest;
+}
+
+/** A device's Wear pairing, never an address or a signing key (see `engine/wearLink.ts`). */
+export interface WatchLink extends Omit<WearLink, 'peers'> {
+  readonly peers: readonly WatchLinkPeer[];
+}
+
 export interface LogLines {
   readonly deviceId: string;
   readonly lines: readonly string[];
@@ -201,6 +217,9 @@ export function capabilities(device: Device) {
     dump: running && android,
     /** Play services' record of who asked for location: any Android device, real ones included. */
     locationUsers: running && android,
+
+    /** Wear's pairing, from Play services: a phone's watches or a watch's phone. */
+    watchLink: running && android,
     crashReports: ios,
     logs: running,
     location: running && virtual,
@@ -246,6 +265,9 @@ export interface DevicesApi {
   dump(deviceId: string): Promise<DumpResult>;
   /** Who has been asking the device for its location, from Play services. Never a position. */
   locationUsers(deviceId: string): Promise<LocationUsers>;
+
+  /** Which watches a phone is paired to, or which phone a watch is, matched against this list. */
+  watchLink(deviceId: string): Promise<WatchLink>;
   logsStart(deviceId: string): Promise<void>;
   logsStop(): Promise<void>;
   onLogLines(listener: (batch: LogLines) => void): () => void;
@@ -307,6 +329,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   diagnostics: (id) => invoke(C.diagnostics, id) as Promise<Diagnostics>,
   dump: (id) => invoke(C.dump, id) as Promise<DumpResult>,
   locationUsers: (id) => invoke(C.locationUsers, id) as Promise<LocationUsers>,
+  watchLink: (id) => invoke(C.watchLink, id) as Promise<WatchLink>,
   logsStart: (id) => invoke(C.logsStart, id) as Promise<void>,
   logsStop: () => invoke(C.logsStop) as Promise<void>,
   onLogLines: (listener) => on(DevicesEvents.logLines, (payload) => listener(payload as LogLines)),

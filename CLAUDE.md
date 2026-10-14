@@ -129,6 +129,24 @@ machine. `npm run dev` there, or `orb dev app`.
     coordinate-shaped number in the result. Times are the device's clock with no
     year, `MM-DD HH:MM:SS.mmm`, read beside the dump with `date` so a running span
     has a length. The log holds a few hours on a phone; read it the same morning.
+  - **Diagnostics says which phone a watch is paired to, and a phone's watches**
+    (2026-10-14, `engine/wearLink.ts`, `devices/watchLink.ts`, `orb dev watch-link
+    <id>`), from `dumpsys activity service …wearable.service.WearableService`: each
+    node's id, name, whether it is connected and nearby, whether it has Orbit, and,
+    on a phone, what each watch is asking it for now. A paired device that adb
+    reaches too is named by its device id, matched on Wear node ids (read once per
+    device with `grep -m 1 localNode:` and remembered by hardware serial).
+    - **Orbit is found by its capability, not its package**: a watch prints other
+      apps' packages as `<hidden#…>`, and `orbit_phone_app`/`orbit_watch_app` are
+      what pairing uses anyway.
+    - **It says when the two Orbits are signed with different keys**, which is the
+      DataLayer failing silently (*Both apps must be signed with the same key*, root
+      CLAUDE.md). Each app's capability entry carries its signing digest; the two are
+      compared in the parser and only the answer leaves. On 2026-10-14 the phone's
+      Orbit came from Play and the watch's was sideloaded, and they differed.
+    - **No Bluetooth address and no digest leaves the parser**: connections are read
+      for `NodeId` and `IsConnected` only, and a test fails on anything address- or
+      digest-shaped in the result.
   - **`adb shell` runs its arguments through the device's own `sh`**, so quoting for
     this side protects nothing there. Every device command is one string with each
     value `shellQuote`d (`adbShell`), and on the Mac that string is quoted again for

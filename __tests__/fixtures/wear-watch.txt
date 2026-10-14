@@ -1,0 +1,53 @@
+          com.google.android.crossdeviceaccessservice: writes/reads (2/0), bytes (676/0); sent RPC (0), Channel OPEN (0), DataItem SET (2)
+
+    #####################################
+    01-ConnectionServiceManager
+      1 connected out of 1
+      ======
+      Connection Configurations: 
+        Config: ConnectionConfiguration[ Name=server, Address=XX:XX:XX:XX:EE:FF, Type=BTC, Role=2, Enabled=true, IsConnected=true, PeerNodeId=9ad33c0c, BtlePriority=true, NodeId=9ad33c0c, PackageName=null, ConnectionRetryStrategy=0, allowedConfigPackages=[], Migrating=false, DataItemSyncEnabled=true, NodeConnectionRestrictions=null, removeConnectionWhenBondRemovedByUser=true, maxSupportedRemoteAndroidSdkVersion=0, runtimeType=1, peerSupportsBle=false, skipConnectingIfDeviceNotBonded=false]
+      ======
+
+    Stored Configs in ConfigStore
+      ConnectionConfiguration[ Name=server, Address=XX:XX:XX:XX:EE:FF, Type=BTC, Role=2, Enabled=true, IsConnected=false, PeerNodeId=null, BtlePriority=true, NodeId=9ad33c0c, PackageName=null, ConnectionRetryStrategy=0, allowedConfigPackages=[], Migrating=false, DataItemSyncEnabled=true, NodeConnectionRestrictions=null, removeConnectionWhenBondRemovedByUser=true, maxSupportedRemoteAndroidSdkVersion=0, runtimeType=1, peerSupportsBle=false, skipConnectingIfDeviceNotBonded=false]
+
+
+    #####################################
+    05-NodeService
+      New Debounce Intervals enabled: true
+      Connection Events interval (ms): 5000
+      CloudNode Events interval (ms): 25000
+
+      RouteMap:
+        localNode: NodeInternal{id='e2b4da6b', name='Google Pixel Watch 2'}
+        NodeInfos:
+          NodeInfo{cloud, id=cloud, isWatch=false, isLeaf=false, hops=2, bestRoute=NodeInternal{id='9ad33c0c', name='Pixel 10 Pro'}, connections[PeerConnection{node=9ad33c0c}]}
+          NodeInfo{Pixel 10 Pro, id=9ad33c0c, isWatch=false, isLeaf=false, hops=1, bestRoute=NodeInternal{id='9ad33c0c', name='Pixel 10 Pro'}, connections[PeerConnection{node=cloud},PeerConnection{node=e2b4da6b}]}
+          NodeInfo{Google Pixel Watch 2, id=e2b4da6b, isWatch=true, isLeaf=false, hops=0, bestRoute=e2b4da6b, connections[PeerConnection{node=9ad33c0c}]}
+
+      Reachable Nodes:
+                                  name :         id : hops : isNearby :  isWatch
+                          Pixel 10 Pro :   9ad33c0c :    1 :     true :    false
+                                 cloud :      cloud :    2 :    false :    false
+
+    #####################################
+    97-CapabilityService
+      Capabilities:
+        Initialization state: 3
+        Build fingerprint: google/eos/eos:17/CP3A.260905.002.E1/16053217:user/release-keys
+        App <<hidden#536ce204>, 1111111111111111111111111111111111111111>:
+          Node 9ad33c0c "Pixel 10 Pro" (1 hops, isWatch: false):
+            + orbit_phone_app
+        App <<hidden#536ce204>, 2222222222222222222222222222222222222222>:
+          Node e2b4da6b "Google Pixel Watch 2" (local, isWatch: true):
+            + orbit_watch_app
+        App <com.android.vending, 3333333333333333333333333333333333333333>:
+          Node e2b4da6b "Google Pixel Watch 2" (local, isWatch: true):
+            + wearsky_standalone_installed
+        App <com.citymapper.app.release, 3333333333333333333333333333333333333333>:
+          Node 9ad33c0c "Pixel 10 Pro" (1 hops, isWatch: false):
+            + fetch_data
+        App <com.fitbit.FitbitMobile, 3333333333333333333333333333333333333333>:
+          Node e2b4da6b "Google Pixel Watch 2" (local, isWatch: true):
+            - /v1.2/query_series
+    #####################################

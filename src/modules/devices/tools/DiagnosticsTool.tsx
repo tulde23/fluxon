@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { Diagnostics, DumpResult } from '../api.ts';
 import { LocationUsersSection } from './LocationUsersSection.tsx';
+import { WatchLinkSection } from './WatchLinkSection.tsx';
 import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
 
 /**
@@ -101,6 +102,7 @@ export function DiagnosticsTool({ device, caps }: ToolProps) {
       )}
       <Outcome error={error} status={status} />
 
+      {device.platform === 'android' && <WatchLinkSection device={device} caps={caps} />}
       {device.platform === 'android' && <LocationUsersSection device={device} caps={caps} />}
     </div>
   );

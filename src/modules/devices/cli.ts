@@ -19,6 +19,7 @@ import { openLink, push, readLogBuffers, setCondition } from './control.ts';
 import { dumpDevice } from './dump.ts';
 import { setLocation, startRoute } from './location.ts';
 import { startLogs } from './logs.ts';
+import { watchLink } from './watchLink.ts';
 import { connect, discover, discoveryAvailable, pair } from '../../engine/android.ts';
 import { bootById, listAll, resolveDevice, screenshotById, shutdownById } from './service.ts';
 import { link, parseCoordinate, pushPayload } from './validate.ts';
@@ -586,6 +587,64 @@ const locationUsersCommand: CliCommand = {
     }),
 };
 
+/**
+ * Which phone a watch is paired to over Wear, or which watches a phone has, each found
+ * in the device list when adb reaches it too. Never a Bluetooth address or a key.
+ */
+const watchLinkCommand: CliCommand = {
+  name: 'watch-link',
+  usage: 'watch-link <id>                  which phone a watch is paired to, or which watches a phone has',
+  run: ([id], json) =>
+    guarded(async () => {
+      const found = await watchLink(await device(id, 'watchLink'));
+
+      if (json) {
+        console.log(JSON.stringify(found, null, 2));
+
+        return 0;
+      }
+
+      const heading = (title: string) => console.log(t('cli.locationHeading', { title }));
+      const line = (text: string) => console.log(t('cli.locationLine', { text }));
+      const local = found.local;
+      const peers = found.peers.filter((peer) => peer.isWatch !== local?.isWatch);
+
+      heading(t('watchLink.title'));
+      line(
+        local
+          ? t(local.isWatch ? 'watchLink.thisWatch' : 'watchLink.thisPhone', { name: local.name, id: local.id }) +
+              (local.orbit ? '' : ` · ${t('watchLink.orbitMissingHere')}`)
+          : t('watchLink.unknown'),
+      );
+
+      if (peers.length === 0) {
+        line(t('watchLink.none'));
+      }
+
+      for (const peer of peers) {
+        const state = [
+          t(`watchLink.kind.${peer.isWatch ? 'watch' : 'phone'}`),
+          peer.connected ? t('watchLink.connected') : t('watchLink.notConnected'),
+          ...(peer.nearby ? [] : [t('watchLink.notNearby')]),
+          ...(peer.deviceId ? [`${t('watchLink.here')} (${peer.deviceId})`] : []),
+        ].join(', ');
+
+        heading(t('watchLink.peer', { name: peer.name, id: peer.id }));
+        line(state);
+
+        if (local?.orbit) {
+          line(peer.orbit ? (peer.orbitSameKey === false ? t('watchLink.differentKeys') : t('watchLink.orbitHere')) : t('watchLink.orbitMissingThere', { name: peer.name }));
+        }
+
+        if (peer.isWatch && !local?.isWatch) {
+          line(peer.asking ? t('watchLink.asking', { request: requestWords(t, peer.asking) }) : t('watchLink.notAsking'));
+        }
+      }
+
+      return 0;
+    }),
+};
+
 export const devicesCli: readonly CliCommand[] = [
   list,
   boot,
@@ -597,6 +656,7 @@ export const devicesCli: readonly CliCommand[] = [
   exits,
   locationUsersCommand,
   logbuf,
+  watchLinkCommand,
   linkCommand,
   geo,
   pushCommand,

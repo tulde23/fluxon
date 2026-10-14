@@ -284,6 +284,31 @@
       "unknown": "length unknown"
     }
   },
+  "watchLink": {
+    "title": "Paired over Wear",
+    "lead": "Play services' Wear pairing: which phone a watch is connected to, or which watches a phone has. A connected watch's location requests run on its phone.",
+    "unknown": "Play services did not say which Wear node this is.",
+    "none": "Paired to nothing over Wear.",
+    "thisPhone": "This phone is {{name}} ({{id}}) to Wear.",
+    "thisWatch": "This watch is {{name}} ({{id}}) to Wear.",
+    "peer": "{{name}} ({{id}})",
+    "kind": {
+      "watch": "watch",
+      "phone": "phone"
+    },
+    "connected": "connected now",
+    "notConnected": "not connected",
+    "notNearby": "not nearby",
+    "viaHops": "through {{hops}} hops",
+    "here": "connected here too",
+    "choose": "Choose",
+    "orbitHere": "Orbit on both",
+    "orbitMissingThere": "No Orbit on {{name}}",
+    "orbitMissingHere": "No Orbit on this device",
+    "differentKeys": "Orbit is signed with different keys on the two, so they cannot hear each other over Wear. Usually one came from Play and the other was sideloaded.",
+    "asking": "Running its location request now: {{request}}",
+    "notAsking": "Asking this phone for nothing"
+  },
   "panel": {
     "resize": "Drag to resize. Double-click to reset."
   },

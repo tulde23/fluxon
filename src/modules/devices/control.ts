@@ -4,8 +4,9 @@
  */
 import { adbShell } from '../../engine/android.ts';
 import { runOn, shellQuote, text } from '../../engine/exec.ts';
+import { defaultLogBufferBytes, parseLogBuffers, parseOldestEpoch } from '../../engine/parse.ts';
 import type { Device } from '../../shared/types.ts';
-import { Bundles, type Condition, type Key } from './api.ts';
+import { Bundles, type Condition, type Key, type LogBuffers, suggestedLogBufferSize } from './api.ts';
 
 type Result = { code: number; stdout: Buffer; stderr: string };
 
@@ -40,8 +41,49 @@ export async function openLink(device: Device, url: string, forceOrbit: boolean)
   check('Open', await simctl(['openurl', device.address ?? '', url]));
 }
 
+/** Three properties, one per line, in the order `defaultLogBufferBytes` takes them. */
+async function logDefaultBytes(device: Device): Promise<number> {
+  const result = check('getprop', await shell(device, 'getprop persist.logd.size; getprop ro.logd.size; getprop ro.config.low_ram'));
+  const [persist = '', ro = '', lowRam = ''] = text(result).split(/\r?\n/);
+
+  return defaultLogBufferBytes({ persist, ro, lowRam });
+}
+
+/**
+ * The buffers as logd reports them. Read back, unlike the other conditions, because
+ * logd is the authority on its own sizes and says so in one line each.
+ */
+export async function readLogBuffers(device: Device): Promise<LogBuffers> {
+  const result = check('logcat -g', await shell(device, 'logcat -g'));
+
+  // `head` on the device, so three lines cross adb rather than the whole buffer.
+  const oldest = await shell(device, 'logcat -d -b main -v epoch | head -n 3');
+
+  return {
+    buffers: parseLogBuffers(text(result)),
+    oldestMainMs: parseOldestEpoch(text(oldest)),
+    defaultBytes: await logDefaultBytes(device),
+    suggested: suggestedLogBufferSize(device),
+  };
+}
+
+/**
+ * `logcat -G`, which sets main, system, crash and kernel together (events and radio
+ * keep their own). It lasts until the device restarts: logd is started afresh from its
+ * properties, and setting those to make it stick would need root.
+ */
+async function setLogBuffers(device: Device, condition: Condition): Promise<void> {
+  const size = condition.kind === 'logBuffers' ? condition.size : `${Math.ceil((await logDefaultBytes(device)) / 1024)}K`;
+
+  check('logcat -G', await shell(device, `logcat -G ${shellQuote(size)}`));
+}
+
 export async function setCondition(device: Device, condition: Condition): Promise<void> {
   if (device.platform === 'android') {
+    if (condition.kind === 'logBuffers' || condition.kind === 'logBuffersReset') {
+      return setLogBuffers(device, condition);
+    }
+
     const line = {
       airplane: () => `cmd connectivity airplane-mode ${condition.kind === 'airplane' && condition.on ? 'enable' : 'disable'}`,
 

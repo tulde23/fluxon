@@ -161,7 +161,19 @@
     "dozeHint": "Forces deep idle, the state that starves background location. Unplugs the battery while on.",
     "dozeOn": "Enter",
     "dozeOff": "Exit",
-    "applied": "Applied."
+    "applied": "Applied.",
+    "logBuffers": {
+      "title": "Log buffers",
+      "line": "{{name}}: {{size}}, {{used}} used",
+      "oldest": "The main log reaches back to {{time}}.",
+      "suggested": "{{size}} (suggested)",
+      "reset": "Reset to {{size}}",
+      "kib": "{{amount}} KiB",
+      "mib": "{{amount}} MiB",
+      "hint": "How much log the device keeps. A default buffer holds a minute or two, so something a few hours old is already gone when the log is pulled. Lasts until the device restarts.",
+      "cliLine": "  {{name}}  {{size}}  {{used}} used",
+      "cliDefault": "Reset goes back to {{size}}."
+    }
   },
   "push": {
     "intro": "Delivered to the simulator directly, not through APNs: it shows how Orbit presents a notification and where tapping it goes.",

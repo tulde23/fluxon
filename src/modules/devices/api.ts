@@ -7,11 +7,11 @@
  * of Node and of React, because the preload and the window both import it.
  */
 import type { LocationUsers } from '../../engine/fusedLocation.ts';
-import type { ExitRecord, InstalledApp, MdnsService } from '../../engine/parse.ts';
+import type { ExitRecord, InstalledApp, LogBuffer, MdnsService } from '../../engine/parse.ts';
 import type { Transport } from '../../shared/module.ts';
 import type { Device, DeviceList } from '../../shared/types.ts';
 
-export type { ExitRecord, InstalledApp, LocationUsers, MdnsService };
+export type { ExitRecord, InstalledApp, LocationUsers, LogBuffer, MdnsService };
 
 /** What the network offers: whether adb can look at all, and what it found. */
 export interface WirelessScan {
@@ -38,6 +38,7 @@ export const DevicesChannels = {
   routeStop: 'devices:route-stop',
   link: 'devices:link',
   condition: 'devices:condition',
+  logBuffers: 'devices:log-buffers',
   download: 'devices:download',
   recordStart: 'devices:record-start',
   recordStop: 'devices:record-stop',
@@ -97,7 +98,40 @@ export type Condition =
   | { readonly kind: 'battery'; readonly level: number }
   | { readonly kind: 'batteryReset' }
   | { readonly kind: 'dark'; readonly on: boolean }
-  | { readonly kind: 'doze'; readonly on: boolean };
+  | { readonly kind: 'doze'; readonly on: boolean }
+  | { readonly kind: 'logBuffers'; readonly size: LogBufferSize }
+  | { readonly kind: 'logBuffersReset' };
+
+/**
+ * The sizes offered for `logcat -G`, a closed set because the value goes onto a
+ * device's command line. Android's own range is 64 KiB to 256 MiB; past 64 MiB a
+ * buffer of four is a quarter of a gigabyte of a phone's memory once it fills.
+ */
+export const LogBufferSizes = ['256K', '1M', '4M', '16M', '64M'] as const;
+
+export type LogBufferSize = (typeof LogBufferSizes)[number];
+
+/** A preset in bytes, for showing it in the same units as what logd reports. */
+export const logBufferBytes = (size: LogBufferSize): number => Number.parseInt(size, 10) * (size.endsWith('M') ? 1024 ** 2 : 1024);
+
+/**
+ * What to raise a device to: sixty-four times the default on both. Measured 2026-10-14,
+ * the Pixel 10 Pro's 256 KiB held about two minutes of its main log and the Pixel
+ * Watch 2's 64 KiB about one (it is low-RAM, which is why its default is a quarter of
+ * a phone's). How far back that reaches depends on how chatty the device is, which is
+ * why the panel shows the oldest line rather than a promise.
+ */
+export const suggestedLogBufferSize = (device: Device): LogBufferSize => (device.formFactor === 'watch' ? '4M' : '16M');
+
+/** A device's log buffers as logd reports them, and the size Reset goes back to. */
+export interface LogBuffers {
+  readonly buffers: readonly LogBuffer[];
+
+  /** When the oldest line still in the main buffer was written: how far back it reaches. */
+  readonly oldestMainMs?: number;
+  readonly defaultBytes: number;
+  readonly suggested: LogBufferSize;
+}
 
 export type Key = 'back' | 'home' | 'recents' | 'enter' | 'delete';
 
@@ -178,6 +212,9 @@ export function capabilities(device: Device) {
     batteryIsCosmetic: ios,
     dark: running,
     doze: running && android,
+
+    /** `logcat -G`: until the device restarts, and on any Android device, a phone included. */
+    logBuffers: running && android,
     record: running && (ios || device.machine === 'local'),
     input: running && android,
     push: running && ios,
@@ -219,6 +256,7 @@ export interface DevicesApi {
   onRoute(listener: (progress: RouteProgress) => void): () => void;
   link(deviceId: string, url: string, forceOrbit: boolean): Promise<void>;
   condition(deviceId: string, condition: Condition): Promise<void>;
+  logBuffers(deviceId: string): Promise<LogBuffers>;
 
   /** Saves the PNG the window is showing, exactly those bytes, and returns where. */
   download(deviceId: string, png: string): Promise<{ file: string }>;
@@ -279,6 +317,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   onRoute: (listener) => on(DevicesEvents.route, (payload) => listener(payload as RouteProgress)),
   link: (id, url, forceOrbit) => invoke(C.link, id, url, forceOrbit) as Promise<void>,
   condition: (id, condition) => invoke(C.condition, id, condition) as Promise<void>,
+  logBuffers: (id) => invoke(C.logBuffers, id) as Promise<LogBuffers>,
   download: (id, png) => invoke(C.download, id, png) as Promise<{ file: string }>,
   recordStart: (id) => invoke(C.recordStart, id) as Promise<void>,
   recordStop: (id) => invoke(C.recordStop, id) as Promise<{ file: string }>,

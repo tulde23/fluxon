@@ -21,12 +21,13 @@ import {
   DevicesChannels as C,
   DevicesEvents,
   type Key,
+  LogBufferSizes,
 } from './api.ts';
 import { appAction, appInfo, diagnostics, install, listBuilds, locationUsers, readConfig } from './app.ts';
 import { dumpDevice } from './dump.ts';
 import { connectToMetro, metroStatus, startMetro, stopMetro } from './metro.ts';
 import { downloadScreenshot, startRecording, stopRecording, wasSaved } from './capture.ts';
-import { key, openLink, push, setCondition, tap, type } from './control.ts';
+import { key, openLink, push, readLogBuffers, setCondition, tap, type } from './control.ts';
 import { startRoute, setLocation, stopRoute } from './location.ts';
 import { startLogs, stopLogs } from './logs.ts';
 import { bootById, listAll, resolveDevice, screenshotById, shutdownById } from './service.ts';
@@ -61,13 +62,17 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T {
 
 function condition(value: unknown): Condition {
   const raw = (value ?? {}) as Record<string, unknown>;
-  const kind = oneOf(raw['kind'], ['airplane', 'battery', 'batteryReset', 'dark', 'doze'] as const);
+  const kind = oneOf(raw['kind'], ['airplane', 'battery', 'batteryReset', 'dark', 'doze', 'logBuffers', 'logBuffersReset'] as const);
 
   switch (kind) {
     case 'battery':
       return { kind, level: integerIn(raw['level'], 0, 100) };
     case 'batteryReset':
+    case 'logBuffersReset':
       return { kind };
+    case 'logBuffers':
+      // One of the presets and nothing else: it becomes part of a device command line.
+      return { kind, size: oneOf(raw['size'], LogBufferSizes) };
     default:
       if (typeof raw['on'] !== 'boolean') {
         throw new Error('Expected on or off');
@@ -146,10 +151,11 @@ export const devicesMain: MainModule = {
     );
     ipc.handle(C.condition, async (_event, id: unknown, value: unknown) => {
       const chosen = condition(value);
-      const need = chosen.kind === 'batteryReset' ? 'battery' : chosen.kind;
+      const need = chosen.kind === 'batteryReset' ? 'battery' : chosen.kind === 'logBuffersReset' ? 'logBuffers' : chosen.kind;
 
       await setCondition(await able(id, need), chosen);
     });
+    ipc.handle(C.logBuffers, async (_event, id: unknown) => readLogBuffers(await able(id, 'logBuffers')));
 
     ipc.handle(C.download, async (_event, id: unknown, png: unknown) => {
       if (typeof png !== 'string') {

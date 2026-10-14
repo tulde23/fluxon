@@ -10,12 +10,12 @@ import type Devices from '../../../locales/en-US/devices.json';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
 import type { Device } from '../../shared/types.ts';
-import { type AppAction, type Capabilities, capabilities } from './api.ts';
+import { type AppAction, type Capabilities, capabilities, type LogBufferSize, LogBufferSizes } from './api.ts';
 import { clientLabel, type LocationEvent, whoseClient } from '../../engine/fusedLocation.ts';
 import { appAction, appInfo, diagnostics, install, listBuilds, locationUsers } from './app.ts';
 import { eventWords, requestWords, shortStamp, spanWords } from './locationWords.ts';
 import { startRecording, stopRecording } from './capture.ts';
-import { openLink, push } from './control.ts';
+import { openLink, push, readLogBuffers, setCondition } from './control.ts';
 import { dumpDevice } from './dump.ts';
 import { setLocation, startRoute } from './location.ts';
 import { startLogs } from './logs.ts';
@@ -257,6 +257,50 @@ const exits: CliCommand = {
       if (found.crashes?.length === 0) {
         console.log(t('cli.noCrashes'));
       }
+
+      return 0;
+    }),
+};
+
+/** Bytes in logd's units, as the window shows them. */
+const size = (bytes: number) =>
+  bytes >= 1024 ** 2
+    ? t('conditions.logBuffers.mib', { amount: +(bytes / 1024 ** 2).toFixed(1) })
+    : t('conditions.logBuffers.kib', { amount: Math.round(bytes / 1024) });
+
+const logbuf: CliCommand = {
+  name: 'logbuf',
+  usage: `logbuf <id> [${LogBufferSizes.join('|')}|reset]  how much log it keeps, until restart`,
+  run: ([id, value], json) =>
+    guarded(async () => {
+      const target = await device(id, 'logBuffers');
+
+      if (value === 'reset') {
+        await setCondition(target, { kind: 'logBuffersReset' });
+      } else if (value !== undefined) {
+        if (!(LogBufferSizes as readonly string[]).includes(value)) {
+          throw Usage;
+        }
+
+        await setCondition(target, { kind: 'logBuffers', size: value as LogBufferSize });
+      }
+
+      const found = await readLogBuffers(target);
+
+      if (json) {
+        console.log(JSON.stringify(found, null, 2));
+
+        return 0;
+      }
+
+      found.buffers.forEach((buffer) =>
+        console.log(t('conditions.logBuffers.cliLine', { name: buffer.name, size: size(buffer.sizeBytes), used: size(buffer.consumedBytes) })),
+      );
+      if (found.oldestMainMs !== undefined) {
+        console.log(t('conditions.logBuffers.oldest', { time: new Date(found.oldestMainMs).toLocaleString() }));
+      }
+
+      console.log(t('conditions.logBuffers.cliDefault', { size: size(found.defaultBytes) }));
 
       return 0;
     }),
@@ -552,6 +596,7 @@ export const devicesCli: readonly CliCommand[] = [
   appCommand,
   exits,
   locationUsersCommand,
+  logbuf,
   linkCommand,
   geo,
   pushCommand,

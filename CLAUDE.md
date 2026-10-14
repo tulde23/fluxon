@@ -100,7 +100,7 @@ machine. `npm run dev` there, or `orb dev app`.
   `common`, `shell` and `cli`, shared by the window and the CLI, per *User-facing text*.
 - **Devices has seven tools beside the screen**: App (install from `dist/` or
   DerivedData, launch, stop, clear, uninstall, `am crash`), Logs, Location (a fix or a
-  route), Links, Conditions (airplane, battery, dark mode, Doze), Push (simulator only)
+  route), Links, Conditions (airplane, battery, dark mode, Doze, log buffers), Push (simulator only)
   and Diagnostics (`exit-info`, or the Mac's crash reports); plus tapping and typing on
   an Android screenshot, and floating Download and Record buttons on it. What a device
   can do is one function, `capabilities` in `devices/api.ts`, which the window uses to
@@ -144,6 +144,22 @@ machine. `npm run dev` there, or `orb dev app`.
     Android's `screenrecord` is stopped with `pkill -INT` for the same reason, and caps
     itself at three minutes. Both were checked for a `moov` atom, which a recording
     killed rather than interrupted lacks.
+  - **Log buffers are raised with `logcat -G`, and that lasts until the device restarts**
+    (`orb dev logbuf <id> [size|reset]`, 2026-10-14). The defaults hold almost nothing:
+    the Pixel 10 Pro's 256 KiB covered about two minutes of its main log and the Pixel
+    Watch 2's 64 KiB about one (it is `ro.config.low_ram`, which halves it twice), so a
+    log pulled to explain something from that morning was empty of it. Sizes are a
+    closed set of presets (`LogBufferSizes`), suggested 16 MiB for a phone and 4 MiB for
+    a watch; Reset goes back to logd's own default (`defaultLogBufferBytes`: the
+    `persist`/`ro.logd.size` properties, then 64 or 256 KiB). Making it survive a reboot
+    would mean setting those properties, which needs root.
+    - **Both devices accept up to 256 MiB**, logd's ceiling; 512M is refused with
+      `failed to set the … log sizes` and exit 1. One `-G` sets main, system, crash and
+      kernel together; events and radio keep their own.
+    - **"Consumed" is counted in chunks of a quarter of the buffer**, so it jumps rather
+      than grows (the phone read 4 MiB used a minute after going to 16). The panel shows
+      when the oldest main line was written instead, which is the answer to "is that
+      event still in there": on the watch at 08:32, back to 08:20.
   - **`adb emu geo fix` takes longitude first**, and the emulator records a fix only
     while something holds a location request: on an emulator where Orbit is not
     sharing, `dumpsys location` goes on showing the default position after an `OK`.

@@ -242,3 +242,81 @@ export function parseMdnsServices(stdout: string): MdnsService[] {
 
 /** `getprop ro.build.characteristics`: `nosdcard,watch` on Wear OS. */
 export const isWatchCharacteristics = (stdout: string) => stdout.split(',').map((part) => part.trim()).includes('watch');
+
+export interface LogBuffer {
+  /** `main`, `system`, `crash`, `kernel`: whichever `logcat -g` reports. */
+  readonly name: string;
+  readonly sizeBytes: number;
+  readonly consumedBytes: number;
+}
+
+const Units: Record<string, number> = { b: 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3 };
+
+/** "256 KiB", "16 MiB", "61Kb", "0 B": logd's two spellings, by Android version. */
+function bytes(amount: string, unit: string): number {
+  return Math.round(Number(amount) * (Units[unit.charAt(0).toLowerCase()] ?? 1));
+}
+
+/**
+ * `logcat -g`, one line per buffer:
+ * `main: ring buffer is 64 KiB (61 KiB consumed, 154 KiB readable), max entry is …`.
+ * Older Android writes `256Kb (227Kb consumed)`. A line in neither shape is skipped
+ * rather than guessed at.
+ */
+export function parseLogBuffers(stdout: string): LogBuffer[] {
+  const buffers: LogBuffer[] = [];
+  const amount = String.raw`([\d.]+)\s*([KMG]i?B|[KMG]b|B|b)`;
+  const pattern = new RegExp(String.raw`^(\w+): ring buffer is ${amount} \(${amount} consumed`);
+
+  for (const raw of stdout.split(/\r?\n/)) {
+    const match = pattern.exec(raw.trim());
+
+    if (match) {
+      buffers.push({
+        name: match[1] ?? '',
+        sizeBytes: bytes(match[2] ?? '0', match[3] ?? 'B'),
+        consumedBytes: bytes(match[4] ?? '0', match[5] ?? 'B'),
+      });
+    }
+  }
+
+  return buffers;
+}
+
+/** A logd size property: bytes, or a number with K or M, as `logcat -G` takes them. */
+export function parseLogSize(value: string): number | undefined {
+  const match = /^(\d+)([KM]?)$/i.exec(value.trim());
+
+  if (!match) {
+    return undefined;
+  }
+
+  return Number(match[1]) * ({ '': 1, k: 1024, m: 1024 ** 2 } as Record<string, number>)[(match[2] ?? '').toLowerCase()]!;
+}
+
+/**
+ * The size logd starts with, which is what Reset goes back to: `persist.logd.size`,
+ * then `ro.logd.size`, then 64 KiB on a low-RAM device and 256 KiB on any other
+ * (logd's own order). Per-buffer properties (`ro.logd.size.main`) are not consulted:
+ * no device here sets one, and `logcat -G` sets every buffer to one size anyway.
+ */
+export function defaultLogBufferBytes(props: { persist: string; ro: string; lowRam: string }): number {
+  return parseLogSize(props.persist) ?? parseLogSize(props.ro) ?? (props.lowRam.trim() === 'true' ? 64 * 1024 : 256 * 1024);
+}
+
+/**
+ * The time of the oldest line in `logcat -v epoch` output, in milliseconds: how far
+ * back a buffer actually reaches, which its "consumed" figure does not say (logd
+ * counts that in chunks of a quarter of the buffer, so it jumps rather than grows).
+ */
+export function parseOldestEpoch(stdout: string): number | undefined {
+  for (const raw of stdout.split(/\r?\n/)) {
+    const match = /^\s*(\d+)\.(\d{3})\s/.exec(raw);
+
+    if (match) {
+      return Number(match[1]) * 1000 + Number(match[2]);
+    }
+  }
+
+  return undefined;
+}

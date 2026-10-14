@@ -61,10 +61,14 @@ const ChosenKey = 'orb-insights.devices.chosen';
 const ToolKey = 'orb-insights.devices.tool';
 const PanelKey = 'orb-insights.devices.panelWidth';
 
-/** The tool panel's width, draggable between these; the screen takes what is left. */
-const PanelMin = 320;
-const PanelMax = 760;
-const PanelDefault = 420;
+/**
+ * The tool panel's width, draggable between these; the screen takes what is left.
+ * The floor is the seven tabs on one line, icons included (2026-10-14): narrower, they
+ * wrapped onto two. A width remembered from before is raised to it.
+ */
+const PanelMin = 640;
+const PanelMax = 900;
+const PanelDefault = 640;
 
 const clampPanel = (width: number) => Math.min(PanelMax, Math.max(PanelMin, Math.round(width)));
 

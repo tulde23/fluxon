@@ -152,6 +152,11 @@ describe('capabilities', () => {
     expect(capabilities(device({ platform: 'ios', kind: 'simulator', machine: 'mac', id: 'mac:sim:D6E4557A-AE5D-4F40-832C-57B1C03054D8' })).metro).toBe(false);
   });
 
+  it('reads who is using location on any Android device, real ones included', () => {
+    expect(capabilities(device({ kind: 'physical', id: 'local:serial:55271FDCH00C7G' })).locationUsers).toBe(true);
+    expect(capabilities(device({ platform: 'ios', kind: 'simulator', machine: 'mac', id: 'mac:sim:D6E4557A-AE5D-4F40-832C-57B1C03054D8' })).locationUsers).toBe(false);
+  });
+
   it('shuts down only what Boot could have started', () => {
     expect(capabilities(device({})).shutdown).toBe(true);
     expect(capabilities(device({ kind: 'physical', id: 'local:serial:55271FDCH00C7G' })).shutdown).toBe(false);

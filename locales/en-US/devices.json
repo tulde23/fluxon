@@ -38,7 +38,11 @@
     "streaming": "Streaming Orbit's log. Ctrl+C to stop.",
     "serviceLine": "  {{serial}}  {{kind}}  {{address}}",
     "captured": "Saved to {{folder}}",
-    "captureFailedLine": "  Could not read {{part}}"
+    "captureFailedLine": "  Could not read {{part}}",
+    "locationHeading": "{{title}}",
+    "locationLine": "  {{text}}",
+    "locationEvent": "  {{at}}  {{who}}{{what}}",
+    "locationAll": "Only Orbit, watches, high accuracy, the engine and GPS are listed. Add \"all\" for every request."
   },
   "screen": {
     "empty": "Choose a device to see its screen.",
@@ -206,6 +210,67 @@
     "capture": "Capture",
     "captured": "Saved to {{folder}}.",
     "captureFailed": "Could not read: {{parts}}."
+  },
+  "locationUsers": {
+    "title": "Who is using location",
+    "lead": "Play services' own record of every request on this device. Positions are never read.",
+    "since": "The log begins at {{since}}; the device's clock says {{now}}.",
+    "nowTitle": "Asking now",
+    "noneNow": "Nothing is asking.",
+    "engine": "Serving: {{request}}",
+    "inactive": "not being served",
+    "gpsTitle": "GPS on",
+    "noGps": "GPS has not run since the log began.",
+    "delegatedGps": "This watch handed its requests to its phone {{count}} times, so its GPS ran there: look at the phone.",
+    "gpsFor": "Asking for high accuracy then: {{apps}}",
+    "gpsForNobody": "Nobody was asking for high accuracy then.",
+    "highTitle": "High accuracy, by app",
+    "noHigh": "Nothing has asked for high accuracy since the log began.",
+    "watchesTitle": "Watches this phone serves",
+    "node": "{{name}} ({{id}})",
+    "nodeAsking": "Asking this phone for {{request}}",
+    "nodeIdle": "Asking this phone for nothing",
+    "notNearby": "not nearby",
+    "timelineTitle": "Requests",
+    "everyApp": "Every app",
+    "noEvents": "Nothing to list.",
+    "beforeLog": "before {{since}}",
+    "ongoing": "still on",
+    "span": "{{from}} – {{to}} ({{duration}})",
+    "whose": {
+      "orbit": "Orbit",
+      "watch": "Watch"
+    },
+    "priority": {
+      "high": "high accuracy",
+      "balanced": "balanced",
+      "low": "low power",
+      "passive": "passive",
+      "off": "off"
+    },
+    "request": {
+      "every": "every {{interval}}",
+      "minInterval": "at most every {{interval}}",
+      "maxAge": "cached up to {{age}} old",
+      "duration": "for {{duration}}",
+      "for": "charged to {{apps}}"
+    },
+    "event": {
+      "added": "started asking: {{request}}",
+      "changed": "now asking: {{request}}",
+      "removed": "stopped asking",
+      "engine": "Engine: {{request}}",
+      "engineDelayed": "Engine, in {{delay}}: {{request}}",
+      "gpsOn": "GPS on, every {{interval}}",
+      "gpsOff": "GPS off",
+      "delegated": "Handed to the phone (node {{node}})"
+    },
+    "duration": {
+      "hours": "{{hours}}h {{minutes}}m",
+      "minutes": "{{minutes}}m {{seconds}}s",
+      "seconds": "{{seconds}}s",
+      "unknown": "length unknown"
+    }
   },
   "panel": {
     "resize": "Drag to resize. Double-click to reset."

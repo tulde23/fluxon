@@ -104,6 +104,19 @@ machine. `npm run dev` there, or `orb dev app`.
     morning's question was already overwritten by the time anyone asked it. **The files
     hold the device's recent positions**: they stay on this PC and nothing uploads them.
     A part that fails is recorded, never thrown; the CLI exits 1 when any did.
+  - **Diagnostics says who is using location on any Android device** (2026-10-14,
+    `engine/fusedLocation.ts`, `orb dev location-users <id> [all]`): Play services'
+    request log from `dumpsys activity service …GoogleLocationManagerService`, read
+    into GPS spans (and who asked for high accuracy during each), high accuracy per
+    client, who is asking now, the watches a phone serves, and the request log. It
+    exists because "who ran GPS at 05:23" took three hand-read dumps: the phone's
+    engine listed Orbit, and the request was the watch's, delegated through
+    `wearable_flp_shim`. **The engine's WorkSource is everybody being served, not who
+    asked**; the client is. **No position leaves the parser**: the dump holds the
+    device's last fixes, so nothing reads those lines and a test fails on any
+    coordinate-shaped number in the result. Times are the device's clock with no
+    year, `MM-DD HH:MM:SS.mmm`, read beside the dump with `date` so a running span
+    has a length. The log holds a few hours on a phone; read it the same morning.
   - **`adb shell` runs its arguments through the device's own `sh`**, so quoting for
     this side protects nothing there. Every device command is one string with each
     value `shellQuote`d (`adbShell`), and on the Mac that string is quoted again for

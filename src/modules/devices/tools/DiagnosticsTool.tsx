@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { Diagnostics, DumpResult } from '../api.ts';
+import { LocationUsersSection } from './LocationUsersSection.tsx';
 import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
 
 /**
@@ -10,6 +11,7 @@ import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
  *
  * Capture saves that and everything else worth keeping, logcat included, before the
  * device's small log buffers wrap (dump.ts). Android only.
+ * On Android, beneath it, who has been asking the device for its location.
  */
 export function DiagnosticsTool({ device, caps }: ToolProps) {
   const [found, setFound] = useState<Diagnostics | null>(null);
@@ -98,6 +100,8 @@ export function DiagnosticsTool({ device, caps }: ToolProps) {
         </>
       )}
       <Outcome error={error} status={status} />
+
+      {device.platform === 'android' && <LocationUsersSection device={device} caps={caps} />}
     </div>
   );
 }

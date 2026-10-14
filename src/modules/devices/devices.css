@@ -287,6 +287,39 @@
   border-color: var(--danger);
 }
 
+/* Who is using location: one requester or span to a line, wrapping on a narrow panel. */
+.location-user,
+.location-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.location-events {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.location-event.gpsOn,
+.location-event.gpsOff,
+.location-event.delegated {
+  color: var(--warn);
+}
+
+.badge.orbit {
+  background: var(--primary);
+  color: white;
+}
+
+.badge.watch {
+  background: var(--warn);
+  color: var(--navy);
+}
+
 /* A wide, invisible grip over the panel's left border, lit on hover and focus. */
 .resize-handle {
   position: absolute;

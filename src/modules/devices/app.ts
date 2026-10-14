@@ -7,6 +7,7 @@ import { join } from 'node:path';
 
 import { adbShell, runAdb } from '../../engine/android.ts';
 import { macRepo, runOn, runShellOnMac, shellQuote, text } from '../../engine/exec.ts';
+import { type LocationUsers, parseLocationUsers } from '../../engine/fusedLocation.ts';
 import { type InstalledApp, parseExitInfo, parsePackageInfo } from '../../engine/parse.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import type { Device } from '../../shared/types.ts';
@@ -189,6 +190,29 @@ export async function diagnostics(device: Device): Promise<Diagnostics> {
   );
 
   return { crashes: text(result).split('\n').filter(Boolean) };
+}
+
+/** Play services' location service, whose dump holds every request and its history. */
+const FusedLocationService = 'com.google.android.gms/com.google.android.location.internal.GoogleLocationManagerService';
+
+/**
+ * Who has been asking the device for its location, and when GPS ran for them.
+ *
+ * The device's clock is read in the same shell as the dump, in the dump's own format,
+ * so a request still running has a length. The dump never leaves this function: it
+ * holds the device's last positions, and only the parsed requests are returned.
+ */
+export async function locationUsers(device: Device): Promise<LocationUsers> {
+  const result = await adbShell(
+    device.machine,
+    device.address ?? '',
+    `date ${shellQuote('+%m-%d %H:%M:%S.000')}; dumpsys activity service ${shellQuote(FusedLocationService)}`,
+  );
+  fail('dumpsys', result);
+
+  const [now, ...rest] = text(result).split(/\r?\n/);
+
+  return parseLocationUsers(rest.join('\n'), now?.trim());
 }
 
 /**

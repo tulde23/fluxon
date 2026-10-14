@@ -6,11 +6,12 @@
  * preload, so the two ends cannot disagree about a spelling. This file must stay free
  * of Node and of React, because the preload and the window both import it.
  */
+import type { LocationUsers } from '../../engine/fusedLocation.ts';
 import type { ExitRecord, InstalledApp, MdnsService } from '../../engine/parse.ts';
 import type { Transport } from '../../shared/module.ts';
 import type { Device, DeviceList } from '../../shared/types.ts';
 
-export type { ExitRecord, InstalledApp, MdnsService };
+export type { ExitRecord, InstalledApp, LocationUsers, MdnsService };
 
 /** What the network offers: whether adb can look at all, and what it found. */
 export interface WirelessScan {
@@ -29,6 +30,7 @@ export const DevicesChannels = {
   appInfo: 'devices:app-info',
   diagnostics: 'devices:diagnostics',
   dump: 'devices:dump',
+  locationUsers: 'devices:location-users',
   logsStart: 'devices:logs-start',
   logsStop: 'devices:logs-stop',
   location: 'devices:location',
@@ -163,6 +165,8 @@ export function capabilities(device: Device) {
 
     /** Logs and dumps into a folder (dump.ts). Android only: a simulator has none of them. */
     dump: running && android,
+    /** Play services' record of who asked for location: any Android device, real ones included. */
+    locationUsers: running && android,
     crashReports: ios,
     logs: running,
     location: running && virtual,
@@ -203,6 +207,8 @@ export interface DevicesApi {
 
   /** Saves the device's logs and dumps to a dated folder on this PC. */
   dump(deviceId: string): Promise<DumpResult>;
+  /** Who has been asking the device for its location, from Play services. Never a position. */
+  locationUsers(deviceId: string): Promise<LocationUsers>;
   logsStart(deviceId: string): Promise<void>;
   logsStop(): Promise<void>;
   onLogLines(listener: (batch: LogLines) => void): () => void;
@@ -262,6 +268,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   appInfo: (id) => invoke(C.appInfo, id) as Promise<InstalledApp | null>,
   diagnostics: (id) => invoke(C.diagnostics, id) as Promise<Diagnostics>,
   dump: (id) => invoke(C.dump, id) as Promise<DumpResult>,
+  locationUsers: (id) => invoke(C.locationUsers, id) as Promise<LocationUsers>,
   logsStart: (id) => invoke(C.logsStart, id) as Promise<void>,
   logsStop: () => invoke(C.logsStop) as Promise<void>,
   onLogLines: (listener) => on(DevicesEvents.logLines, (payload) => listener(payload as LogLines)),

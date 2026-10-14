@@ -11,7 +11,9 @@ import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
 import type { Device } from '../../shared/types.ts';
 import { type AppAction, type Capabilities, capabilities } from './api.ts';
-import { appAction, appInfo, diagnostics, install, listBuilds } from './app.ts';
+import { clientLabel, type LocationEvent, whoseClient } from '../../engine/fusedLocation.ts';
+import { appAction, appInfo, diagnostics, install, listBuilds, locationUsers } from './app.ts';
+import { eventWords, requestWords, shortStamp, spanWords } from './locationWords.ts';
 import { startRecording, stopRecording } from './capture.ts';
 import { openLink, push } from './control.ts';
 import { dumpDevice } from './dump.ts';
@@ -432,6 +434,114 @@ const wifi: CliCommand = {
     }),
 };
 
+/**
+ * Who has been asking for location, and when GPS ran for them. Orbit's and a watch's
+ * requests are marked, because those are what this is for; another app's appear only
+ * when it asked for high accuracy, unless `all` is given.
+ */
+const locationUsersCommand: CliCommand = {
+  name: 'location-users',
+  usage: 'location-users <id> [all]        who asked for location, and when GPS ran',
+  run: ([id, scope], json) =>
+    guarded(async () => {
+      const found = await locationUsers(await device(id, 'locationUsers'));
+
+      if (json) {
+        console.log(JSON.stringify(found, null, 2));
+
+        return 0;
+      }
+
+      const heading = (title: string) => console.log(t('cli.locationHeading', { title }));
+      const line = (text: string) => console.log(t('cli.locationLine', { text }));
+      const whose = (event: Pick<LocationEvent, 'client' | 'request'>) => {
+        const owner = event.client ? whoseClient(event.client, event.request) : 'other';
+
+        return owner === 'other' ? '' : `[${t(`locationUsers.whose.${owner}`)}] `;
+      };
+      const since = found.since;
+
+      heading(t('locationUsers.title'));
+      line(t('locationUsers.since', { since: since ? shortStamp(since) : '', now: found.now ? shortStamp(found.now) : '' }));
+
+      heading(t('locationUsers.nowTitle'));
+
+      if (found.source) {
+        line(t('locationUsers.engine', { request: requestWords(t, found.source) }));
+      }
+
+      for (const entry of found.active.filter((active) => active.request.priority !== 'passive')) {
+        const inactive = entry.inactive ? ` (${t('locationUsers.inactive')})` : '';
+
+        line(`${whose(entry)}${clientLabel(entry.client)}  ${requestWords(t, entry.request, entry.client.packageName)}${inactive}`);
+      }
+
+      heading(t('locationUsers.gpsTitle'));
+
+      if (found.gps.length === 0) {
+        line(t('locationUsers.noGps'));
+      }
+
+      const handedOver = found.events.filter((event) => event.kind === 'delegated').length;
+
+      if (handedOver > 0) {
+        line(t('locationUsers.delegatedGps', { count: handedOver }));
+      }
+
+      for (const span of found.gps) {
+        const apps = [...new Set(span.clients.map(clientLabel))].join(', ');
+
+        line(spanWords(t, span, since, found.now));
+        line(apps ? t('locationUsers.gpsFor', { apps }) : t('locationUsers.gpsForNobody'));
+      }
+
+      heading(t('locationUsers.highTitle'));
+
+      if (found.highAccuracy.length === 0) {
+        line(t('locationUsers.noHigh'));
+      }
+
+      for (const span of found.highAccuracy) {
+        line(`${whose(span)}${clientLabel(span.client)}  ${spanWords(t, span, since, found.now)}`);
+      }
+
+      if (found.wearNodes.length > 0) {
+        heading(t('locationUsers.watchesTitle'));
+
+        for (const node of found.wearNodes) {
+          const asking = node.request
+            ? t('locationUsers.nodeAsking', { request: requestWords(t, node.request) })
+            : t('locationUsers.nodeIdle');
+
+          line(`${t('locationUsers.node', { name: node.name, id: node.id })}  ${asking}${node.nearby ? '' : ` (${t('locationUsers.notNearby')})`}`);
+        }
+      }
+
+      heading(t('locationUsers.timelineTitle'));
+
+      const all = scope === 'all';
+      const listed = found.events.filter(
+        (event) => all || !event.client || whoseClient(event.client, event.request) !== 'other' || event.request?.priority === 'high',
+      );
+
+      for (const event of listed) {
+        console.log(
+          t('cli.locationEvent', {
+            at: shortStamp(event.at),
+            who: event.client ? `${whose(event)}${clientLabel(event.client)}  ` : '',
+            what: eventWords(t, event),
+          }),
+        );
+      }
+
+      if (!all) {
+        console.log(t('cli.locationAll'));
+      }
+
+      return 0;
+    }),
+};
+
 export const devicesCli: readonly CliCommand[] = [
   list,
   boot,
@@ -441,6 +551,7 @@ export const devicesCli: readonly CliCommand[] = [
   installCommand,
   appCommand,
   exits,
+  locationUsersCommand,
   linkCommand,
   geo,
   pushCommand,

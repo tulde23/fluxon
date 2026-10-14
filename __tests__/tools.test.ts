@@ -61,8 +61,22 @@ describe('Android parsers', () => {
   it('reads the installed version', () => {
     const out = '    versionCode=2 minSdk=24 targetSdk=36\n    versionName=1.0.0\n    lastUpdateTime=2026-09-28 10:02:40\n';
 
-    expect(parsePackageInfo(out)).toEqual({ version: '1.0.0', build: '2', updated: '2026-09-28 10:02:40' });
+    expect(parsePackageInfo(out)).toEqual({ version: '1.0.0', build: '2', updated: '2026-09-28 10:02:40', source: 'unknown' });
     expect(parsePackageInfo('Unable to find package: app.stayorbit')).toBeUndefined();
+  });
+
+  it('says where the installed copy came from', () => {
+    const base = '    versionCode=55 minSdk=24 targetSdk=36\n    versionName=1.0.0\n';
+    const play = `${base}    installerPackageName=com.android.vending\n    initiatingPackageName=com.android.vending\n    pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]\n`;
+    const adbDebug = `${base}    initiatingPackageName=com.android.shell\n    installerPackageName=null\n    pkgFlags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ]\n`;
+    const adbRelease = adbDebug.replace('DEBUGGABLE ', '');
+    const other = `${base}    installerPackageName=dev.firebase.appdistribution\n    pkgFlags=[ HAS_CODE ]\n`;
+
+    expect(parsePackageInfo(play)?.source).toBe('play');
+    expect(parsePackageInfo(adbDebug)?.source).toBe('adbDebug');
+    expect(parsePackageInfo(adbRelease)?.source).toBe('adbRelease');
+    expect(parsePackageInfo(other)).toMatchObject({ source: 'other', installer: 'dev.firebase.appdistribution' });
+    expect(parsePackageInfo(base)?.source).toBe('unknown');
   });
 });
 

@@ -200,6 +200,23 @@
   margin: 0;
 }
 
+/* Labelled facts, name beside value: the App tab's installed copy. */
+.tool .facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.tool .facts dt {
+  color: var(--muted);
+}
+
+.tool .facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
 .tool .lead {
   font-weight: 600;
 }

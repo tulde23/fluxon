@@ -140,19 +140,62 @@ export function parsePackageUid(stdout: string, pkg: string): number | undefined
   return undefined;
 }
 
+/**
+ * Where the installed copy came from. Identifiers, not text: the window words each.
+ *
+ * Asked because "which Orbit is this" was answered by a version and a build number
+ * alone, and the same number can be a Play download or a sideloaded debug build signed
+ * with another key, which pair with nothing (2026-10-14: a Play phone, a sideloaded
+ * watch). TestFlight is not one: orb-insights reaches iOS only as simulators.
+ */
+export type InstallSource = 'play' | 'adbDebug' | 'adbRelease' | 'other' | 'simulator' | 'unknown';
+
 export interface InstalledApp {
   readonly version?: string;
   readonly build?: string;
   readonly updated?: string;
+  readonly source?: InstallSource;
+
+  /** The installing package when it is neither Play nor adb, so the window can name it. */
+  readonly installer?: string;
 }
 
-/** `dumpsys package <pkg>`: the first versionName, versionCode and lastUpdateTime. */
+/** Play's store, and the shell `adb install` runs as. */
+const PlayStore = 'com.android.vending';
+const AdbShell = 'com.android.shell';
+
+/**
+ * `dumpsys package <pkg>`: the first versionName, versionCode and lastUpdateTime, and
+ * the source from the installer fields. Play answers as `installerPackageName`; `adb
+ * install` leaves that null and names the shell as `initiatingPackageName`, and a debug
+ * build carries `DEBUGGABLE` in its flags.
+ */
 export function parsePackageInfo(stdout: string): InstalledApp | undefined {
   const version = /versionName=(\S+)/.exec(stdout)?.[1];
   const build = /versionCode=(\d+)/.exec(stdout)?.[1];
   const updated = /lastUpdateTime=([\d-]+ [\d:]+)/.exec(stdout)?.[1];
 
-  return version || build ? { version, build, updated } : undefined;
+  if (!version && !build) {
+    return undefined;
+  }
+
+  const installer = /installerPackageName=(\S+)/.exec(stdout)?.[1];
+  const initiator = /initiatingPackageName=(\S+)/.exec(stdout)?.[1];
+  const debuggable = /pkgFlags=\[[^\]]*\bDEBUGGABLE\b/.test(stdout);
+  const named = (value: string | undefined) => (value && value !== 'null' ? value : undefined);
+  const by = named(installer) ?? named(initiator);
+  const source: InstallSource =
+    by === undefined
+      ? 'unknown'
+      : by === PlayStore
+        ? 'play'
+        : by === AdbShell
+          ? debuggable
+            ? 'adbDebug'
+            : 'adbRelease'
+          : 'other';
+
+  return { version, build, updated, source, installer: source === 'other' ? by : undefined };
 }
 
 export interface ExitRecord {

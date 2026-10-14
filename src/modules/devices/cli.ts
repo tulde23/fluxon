@@ -211,7 +211,15 @@ const appCommand: CliCommand = {
         if (json) {
           console.log(JSON.stringify(info));
         } else {
-          console.log(info ? t('cli.appLine', { version: info.version ?? '?', build: info.build ?? '?' }) : t('cli.notInstalled'));
+          console.log(
+            info
+              ? t('cli.appLine', {
+                  version: info.version ?? '?',
+                  build: info.build ?? '?',
+                  source: t(`app.sources.${info.source ?? 'unknown'}`, { installer: info.installer ?? '' }),
+                })
+              : t('cli.notInstalled'),
+          );
         }
 
         return 0;

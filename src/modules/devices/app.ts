@@ -174,7 +174,8 @@ export async function appInfo(device: Device): Promise<InstalledApp | null> {
   );
   const [version, build] = text(result).trim().split('\n');
 
-  return result.code === 0 && version ? { version, build } : null;
+  // A simulator only ever holds what was built and installed from a Mac.
+  return result.code === 0 && version ? { version, build, source: 'simulator' } : null;
 }
 
 export async function diagnostics(device: Device): Promise<Diagnostics> {

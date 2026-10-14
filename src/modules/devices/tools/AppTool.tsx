@@ -8,6 +8,13 @@ import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
 /**
  * Orbit on this device: what is installed, installing a build, and the lifecycle.
  *
+ * Three sections in the order they are asked about (2026-10-14): what is installed, as
+ * labelled facts (version, build number, where it came from), then what can be done to
+ * it, then what can replace it. It was one line of "Orbit 1.0.0 (55)" over a row of
+ * bare icons, and which copy was on a device, Play's or a sideloaded debug build, was
+ * not answered anywhere. The actions show their words here: there is room, and an
+ * Uninstall should be read rather than recognised.
+ *
  * Installing on a physical device asks first, because it replaces the build somebody is
  * carrying around, which is the accident issue #75 is about. Clearing and uninstalling
  * ask on any device: both sign Orbit out and forget the installation id, which then
@@ -88,53 +95,46 @@ export function AppTool({ device, caps }: ToolProps) {
     });
   };
 
+  const chosenBuild = builds.find((build) => build.id === buildId);
+
   return (
     <div className="tool">
-      <Gate device={device} caps={caps} need="info">
-        <p className="lead">
-          {info === undefined
-            ? t('app.checking')
-            : info
-              ? t('app.installed', { version: info.version ?? '?', build: info.build ?? '?' })
-              : t('app.notInstalled')}
-        </p>
-      </Gate>
-
       <section>
-        <h3>{t('app.build')}</h3>
-        <Gate device={device} caps={caps} need="install">
-          {builds.length === 0 ? (
-            <p className="muted small">{t('app.noBuilds')}</p>
+        <h3>{t('app.installedHeading')}</h3>
+        <Gate device={device} caps={caps} need="info">
+          {info === undefined ? (
+            <p className="muted small">{t('app.checking')}</p>
+          ) : info === null ? (
+            <p className="lead">{t('app.notInstalled')}</p>
           ) : (
-            <div className="row">
-              <select value={buildId} onChange={(event) => setBuildId(event.target.value)}>
-                {builds.map((build) => (
-                  <option key={build.id} value={build.id}>
-                    {new Date(build.modified).toLocaleString()} · {build.needsMetro ? t('app.needsMetro') : t('app.noMetro')} · {build.file}
-                  </option>
-                ))}
-              </select>
-              <IconButton
-                tone="primary"
-                label={busy === 'install' ? t('app.installing') : t('app.install')}
-                path={Glyphs.install}
-                disabled={busy !== null || !buildId}
-                onClick={installChosen}
-              />
-              <IconButton label={t('app.refreshBuilds')} path={Glyphs.refresh} onClick={() => void loadBuilds()} />
-            </div>
+            <dl className="facts">
+              <dt>{t('app.version')}</dt>
+              <dd>{info.version ?? t('app.unknownValue')}</dd>
+              <dt>{t('app.buildNumber')}</dt>
+              <dd>{info.build ?? t('app.unknownValue')}</dd>
+              <dt>{t('app.source')}</dt>
+              <dd>{t(`app.sources.${info.source ?? 'unknown'}`, { installer: info.installer ?? '' })}</dd>
+              {info.updated && (
+                <>
+                  <dt>{t('app.updated')}</dt>
+                  <dd>{info.updated}</dd>
+                </>
+              )}
+            </dl>
           )}
         </Gate>
       </section>
 
       <section>
+        <h3>{t('app.controlHeading')}</h3>
         <div className="row wrap">
           <Gate device={device} caps={caps} need="launch">
-            <IconButton tone="primary" label={t('app.launch')} path={Glyphs.run} disabled={busy !== null} onClick={() => act('launch')} />
-            <IconButton label={t('app.stop')} path={Glyphs.stop} disabled={busy !== null} onClick={() => act('stop')} />
+            <IconButton showLabel tone="primary" label={t('app.launch')} path={Glyphs.run} disabled={busy !== null} onClick={() => act('launch')} />
+            <IconButton showLabel label={t('app.stop')} path={Glyphs.stop} disabled={busy !== null} onClick={() => act('stop')} />
           </Gate>
           {caps.clear && (
             <IconButton
+              showLabel
               label={t('app.clear')}
               path={Glyphs.erase}
               disabled={busy !== null}
@@ -143,6 +143,7 @@ export function AppTool({ device, caps }: ToolProps) {
           )}
           {caps.uninstall && (
             <IconButton
+              showLabel
               tone="danger"
               label={t('app.uninstall')}
               path={Glyphs.trash}
@@ -151,16 +152,54 @@ export function AppTool({ device, caps }: ToolProps) {
             />
           )}
         </div>
+        {caps.crash && (
+          <div className="row wrap">
+            <IconButton showLabel label={t('app.crash')} path={Glyphs.crash} disabled={busy !== null} onClick={() => act('crash')} />
+            <p className="muted small">{t('app.crashHint')}</p>
+          </div>
+        )}
       </section>
 
-      {caps.crash && (
-        <section>
-          <IconButton label={t('app.crash')} path={Glyphs.crash} disabled={busy !== null} onClick={() => act('crash')} />
-          <p className="muted small">{t('app.crashHint')}</p>
-        </section>
-      )}
+      <section>
+        <h3>{t('app.installHeading')}</h3>
+        <Gate device={device} caps={caps} need="install">
+          {builds.length === 0 ? (
+            <p className="muted small">{t('app.noBuilds')}</p>
+          ) : (
+            <>
+              <div className="row">
+                <select aria-label={t('app.buildChoice')} value={buildId} onChange={(event) => setBuildId(event.target.value)}>
+                  {builds.map((build) => (
+                    <option key={build.id} value={build.id}>
+                      {t('app.buildOption', {
+                        when: new Date(build.modified).toLocaleString(),
+                        kind: build.needsMetro ? t('app.needsMetro') : t('app.noMetro'),
+                        file: build.file,
+                      })}
+                    </option>
+                  ))}
+                </select>
+                <IconButton label={t('app.refreshBuilds')} path={Glyphs.refresh} onClick={() => void loadBuilds()} />
+              </div>
+              <div className="row wrap">
+                <IconButton
+                  showLabel
+                  tone="primary"
+                  label={busy === 'install' ? t('app.installing') : t('app.install')}
+                  path={Glyphs.install}
+                  disabled={busy !== null || !buildId}
+                  onClick={installChosen}
+                />
+                <p className="muted small">
+                  {device.kind === 'physical' ? t('app.installHintPhysical') : chosenBuild?.needsMetro ? t('app.installHintMetro') : t('app.installHint')}
+                </p>
+              </div>
+            </>
+          )}
+        </Gate>
+      </section>
 
-      {caps.metro && <MetroSection deviceId={device.id} needed={builds.find((build) => build.id === buildId)?.needsMetro === true} />}
+      {caps.metro && <MetroSection deviceId={device.id} needed={chosenBuild?.needsMetro === true} />}
 
       <Outcome error={error} status={status} />
     </div>
@@ -215,6 +254,7 @@ function MetroSection({ deviceId, needed }: { deviceId: string; needed: boolean 
         {!metro?.running && (
           <IconButton
             tone="primary"
+            showLabel
             label={t('metro.start')}
             path={Glyphs.run}
             disabled={busy !== null}
@@ -231,6 +271,7 @@ function MetroSection({ deviceId, needed }: { deviceId: string; needed: boolean 
         )}
         {metro?.ours && (
           <IconButton
+            showLabel
             label={t('metro.stop')}
             path={Glyphs.stop}
             disabled={busy !== null}
@@ -240,6 +281,7 @@ function MetroSection({ deviceId, needed }: { deviceId: string; needed: boolean 
         {metro?.running && (
           <IconButton
             tone="primary"
+            showLabel
             label={t('metro.connect')}
             path={Glyphs.plug}
             disabled={busy !== null}

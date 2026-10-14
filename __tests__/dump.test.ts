@@ -67,7 +67,7 @@ describe('dumpManifest', () => {
     );
 
     expect(manifest.failed).toEqual(['gms-location.txt']);
-    expect(manifest.app).toEqual({ version: '1.0.0', build: '100012', updated: '2026-10-14 08:13:18' });
+    expect(manifest.app).toEqual({ version: '1.0.0', build: '100012', updated: '2026-10-14 08:13:18', source: 'unknown' });
     expect(manifest.capturedAt).toBe('2026-10-14T11:51:00.000Z');
   });
 

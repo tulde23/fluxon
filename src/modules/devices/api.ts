@@ -8,11 +8,11 @@
  */
 import type { LocationRequest, LocationUsers } from '../../engine/fusedLocation.ts';
 import type { LinkPeer, WearLink } from '../../engine/wearLink.ts';
-import type { ExitRecord, InstalledApp, LogBuffer, MdnsService } from '../../engine/parse.ts';
+import type { ExitRecord, InstalledApp, InstallSource, LogBuffer, MdnsService } from '../../engine/parse.ts';
 import type { Transport } from '../../shared/module.ts';
 import type { Device, DeviceList } from '../../shared/types.ts';
 
-export type { ExitRecord, InstalledApp, LocationUsers, LogBuffer, MdnsService };
+export type { ExitRecord, InstalledApp, InstallSource, LocationUsers, LogBuffer, MdnsService };
 
 /** What the network offers: whether adb can look at all, and what it found. */
 export interface WirelessScan {

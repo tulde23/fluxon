@@ -58,6 +58,15 @@ machine. `npm run dev` there, or `orb dev app`.
     reached by sliding off its neighbour. Its build list is `BuildPicker`, the device
     picker's shape: a chip for whether the build needs Metro, the time, and the file
     cut to its last two folders (the whole path is the popover).
+  - **It lists only builds that can go on the device** (`devices/fit.ts`, 2026-10-14):
+    same platform, same form, same machine. An Android build's form is its Gradle
+    `output-metadata.json` versionCode where there is one (Wear's start at
+    `WearVersionCodeFloor`, 100000), else its name in `dist/` or the project it came out
+    of, read from the path *under the repository*; a simulator build's is its SDK folder
+    and product, which must agree, and the watch app embedded in `Orbit.app` is not
+    offered twice. A device that could not be asked whether it is a watch is judged by
+    its names (`wear`/`watch`), never taken as a phone. An empty list says which kind of
+    build the device takes and what makes one; a tvOS or visionOS simulator takes none.
   - **The device list refreshes itself every 10 seconds** (`ListRefreshMs`), quietly,
     one at a time and not while the window is hidden, so a phone plugged in or a watch
     dropping off Wi-Fi shows without pressing refresh. Tools get its count as `tick`;

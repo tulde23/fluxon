@@ -11,6 +11,7 @@ import { bootSimulator, listSimulators, simulatorScreenshot } from '../../engine
 import { isSafeName, isUdid } from '../../engine/parse.ts';
 import { localAdb } from '../../engine/sdk.ts';
 import type { Device, DeviceList, MachineId, MachineStatus } from '../../shared/types.ts';
+import { androidFormFactor } from './fit.ts';
 
 export type DeviceRef =
   | { readonly machine: MachineId; readonly type: 'serial'; readonly value: string }
@@ -77,8 +78,7 @@ function androidDevices(machine: MachineId, all: RunningAndroid[], avds: string[
     address: device.serial,
     avd: device.avd,
     hardwareSerial: device.hardwareSerial,
-    // The device's own answer first; the name only for one that could not be asked.
-    formFactor: (device.watch ?? /wear/i.test(`${device.product ?? ''} ${device.avd ?? ''}`)) ? 'watch' : 'phone',
+    formFactor: androidFormFactor(device),
   }));
 
   // An AVD that is already running appears once, as its serial.
@@ -93,7 +93,7 @@ function androidDevices(machine: MachineId, all: RunningAndroid[], avds: string[
       name: avd,
       state: 'shutdown',
       avd,
-      formFactor: /wear/i.test(avd) ? 'watch' : 'phone',
+      formFactor: androidFormFactor({ avd }),
     });
   }
 

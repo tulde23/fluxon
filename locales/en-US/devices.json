@@ -24,7 +24,6 @@
     "saved": "Saved {{file}}",
     "empty": "  No devices.",
     "done": "Done.",
-    "noBuilds": "No build fits this device.",
     "buildLine": "  {{modified}}  {{file}}",
     "installing": "Installing {{file}}…",
     "appLine": "Orbit {{version}}, build {{build}}, {{source}}",
@@ -113,7 +112,6 @@
     "installHintMetro": "Replaces the Orbit on this device. This build needs Metro, below.",
     "installHintPhysical": "Replaces the Orbit somebody is carrying around. You will be asked first.",
     "checking": "Checking…",
-    "noBuilds": "No build fits this device. orb build or orb ios build makes one.",
     "install": "Install",
     "installing": "Installing…",
     "launch": "Launch",
@@ -542,6 +540,17 @@
     "disconnect": "Disconnect",
     "invalidAddress": "An address looks like 192.168.68.57:44963.",
     "invalidCode": "The code is six digits."
+  },
+  "noBuilds": {
+    "android": {
+      "phone": "No phone build is on this PC. orb build phone makes one; a Wear OS build cannot go on a phone.",
+      "watch": "No Wear OS build is on this PC. orb build watch makes one; a phone build cannot go on a watch."
+    },
+    "ios": {
+      "phone": "No iPhone simulator build is on the Mac. orb ios build makes one; a watch build cannot go on an iPhone.",
+      "watch": "No Apple Watch simulator build is on the Mac. orb ios watch --build makes one; an iPhone build cannot go on a watch."
+    },
+    "none": "Orbit has no build for {{os}}."
   },
   "metro": {
     "title": "Debug build",

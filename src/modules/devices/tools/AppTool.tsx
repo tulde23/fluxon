@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Glyphs } from '../../../ui/glyphs.ts';
 import { IconButton } from '../../../ui/IconButton.tsx';
 import type { AppAction, Build, InstalledApp, MetroStatus } from '../api.ts';
+import { noBuildWords } from '../fit.ts';
 import { BuildPicker } from './BuildPicker.tsx';
 import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
 
@@ -216,7 +217,12 @@ export function AppTool({ device, caps, tick }: ToolProps) {
         <h3>{t('app.installHeading')}</h3>
         <Gate device={device} caps={caps} need="install">
           {builds.length === 0 ? (
-            <p className="muted small">{t('app.noBuilds')}</p>
+            // Says which kind of build this device takes, since the list holds only those
+            // (fit.ts): a phone APK beside a watch is not offered, so it is not missing.
+            <div className="row">
+              <p className="muted small">{noBuildWords(t, device)}</p>
+              <IconButton label={t('app.refreshBuilds')} path={Glyphs.refresh} onClick={() => void loadBuilds()} />
+            </div>
           ) : (
             <>
               <div className="row">

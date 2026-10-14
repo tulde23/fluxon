@@ -17,6 +17,7 @@ import { eventWords, requestWords, shortStamp, spanWords } from './locationWords
 import { startRecording, stopRecording } from './capture.ts';
 import { openLink, push, readLogBuffers, setCondition } from './control.ts';
 import { dumpDevice } from './dump.ts';
+import { noBuildWords } from './fit.ts';
 import { setLocation, startRoute } from './location.ts';
 import { startLogs } from './logs.ts';
 import { watchLink } from './watchLink.ts';
@@ -158,12 +159,13 @@ const builds: CliCommand = {
   usage: 'builds <id>',
   run: ([id], json) =>
     guarded(async () => {
-      const found = await listBuilds(await device(id, 'running'));
+      const target = await device(id, 'running');
+      const found = await listBuilds(target);
 
       if (json) {
         console.log(JSON.stringify(found, null, 2));
       } else if (found.length === 0) {
-        console.log(t('cli.noBuilds'));
+        console.log(noBuildWords(t, target));
       } else {
         found.forEach((build) => console.log(t('cli.buildLine', { modified: build.modified.slice(0, 16), file: build.file })));
       }
@@ -185,7 +187,7 @@ const installCommand: CliCommand = {
       const newest = found.find((build) => !build.needsMetro) ?? found[0];
 
       if (!newest) {
-        console.log(t('cli.noBuilds'));
+        console.log(noBuildWords(t, target));
 
         return 1;
       }

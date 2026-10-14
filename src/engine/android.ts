@@ -60,8 +60,8 @@ export async function listAndroid(machine: MachineId): Promise<RunningAndroid[]>
 
   // An emulator's AVD name is what matches it to the list of AVDs, so a running one
   // is shown once, as itself, rather than again as something that could be booted.
-  // Every running device is also asked whether it is a watch: a Pixel Watch's model is
-  // "Pixel_Watch_2" and its product "eos", neither of which says so.
+  // Every running device is also asked whether it is a watch: its own answer is the one
+  // that holds whatever the device happens to be called.
   return Promise.all(
     devices.map(async (device) => {
       if (device.state !== 'running') {
@@ -81,7 +81,10 @@ export async function listAndroid(machine: MachineId): Promise<RunningAndroid[]>
       return {
         ...device,
         avd: name ? parseAvdName(text(name)) : undefined,
-        watch: isWatchCharacteristics(characteristics),
+        // Unknown rather than "not a watch" when getprop did not answer, which over a
+        // watch's Wi-Fi is a timeout: the names then decide (devices/fit.ts), where a
+        // `false` here offered a Pixel Watch the phone's builds.
+        watch: props.code === 0 && characteristics ? isWatchCharacteristics(characteristics) : undefined,
         hardwareSerial: hardwareSerial || undefined,
       };
     }),

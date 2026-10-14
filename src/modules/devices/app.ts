@@ -3,7 +3,7 @@
  * it, what version is on there, and why it last died.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { adbShell, runAdb } from '../../engine/android.ts';
 import { apkSigner, localApkSigner, sameSigner } from '../../engine/apkSigning.ts';
@@ -15,6 +15,7 @@ import { repoRoot } from '../../engine/repo.ts';
 import type { Device } from '../../shared/types.ts';
 import { type AppAction, type Build, Bundles, type CrashReport, type Diagnostics, type DevicesConfig } from './api.ts';
 import { markSaved } from './capture.ts';
+import { androidBuildForm, buildFits, iosBuildForm } from './fit.ts';
 
 const iosBundle = (device: Device) => (device.formFactor === 'watch' ? Bundles.iosWatch : Bundles.iosPhone);
 
@@ -41,17 +42,42 @@ export function androidBuilds(): Build[] {
     join(root, 'watch', 'wear', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk'),
   ].filter((file) => existsSync(file));
 
-  return [...found, ...gradle].map((file) => ({
-    id: file,
-    machine: 'local',
-    platform: 'android',
-    formFactor: /orbit-watch|[\\/]watch[\\/]wear[\\/]/.test(file) ? 'watch' : 'phone',
-    file: file.slice(root.length + 1),
-    modified: statSync(file).mtime.toISOString(),
+  return [...found, ...gradle].flatMap((file): Build[] => {
+    const relative = file.slice(root.length + 1);
+    const formFactor = androidBuildForm(relative, gradleVersionCode(file));
 
-    // Only the phone's debug APK asks for Metro; the Wear app is Kotlin with no bundle.
-    needsMetro: /[\\/]client[\\/].*[\\/]debug[\\/]/.test(file),
-  }));
+    return formFactor
+      ? [
+          {
+            id: file,
+            machine: 'local',
+            platform: 'android',
+            formFactor,
+            file: relative,
+            modified: statSync(file).mtime.toISOString(),
+
+            // Only the phone's debug APK asks for Metro; the Wear app is Kotlin with no bundle.
+            needsMetro: formFactor === 'phone' && /^client[\\/].*[\\/]debug[\\/]/.test(relative),
+          },
+        ]
+      : [];
+  });
+}
+
+/**
+ * The versionCode Gradle wrote into `output-metadata.json` beside an APK it built, or
+ * undefined for anything else (what `dist/` holds has no such file).
+ */
+function gradleVersionCode(apk: string): number | undefined {
+  try {
+    const metadata = JSON.parse(readFileSync(join(dirname(apk), 'output-metadata.json'), 'utf8')) as {
+      elements?: { outputFile?: string; versionCode?: number }[];
+    };
+
+    return metadata.elements?.find((element) => element.outputFile === basename(apk))?.versionCode;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -71,20 +97,25 @@ async function simulatorBuilds(): Promise<Build[]> {
     .split('\n')
     .map((line) => /^(\d+) (.+)$/.exec(line.trim()))
     .filter((match): match is RegExpExecArray => match !== null)
-    .map((match) => {
+    .flatMap((match): Build[] => {
       const path = match[2] as string;
+      const formFactor = iosBuildForm(path);
 
-      return {
-        id: path,
-        machine: 'mac' as const,
-        platform: 'ios' as const,
-        formFactor: path.endsWith('OrbitWatch.app') ? ('watch' as const) : ('phone' as const),
-        file: path.replace(/^.*\/(DerivedData|client\/ios\/build)\//, '$1/'),
-        modified: new Date(Number(match[1]) * 1000).toISOString(),
+      return formFactor
+        ? [
+            {
+              id: path,
+              machine: 'mac',
+              platform: 'ios',
+              formFactor,
+              file: path.replace(/^.*\/(DerivedData|client\/ios\/build)\//, '$1/'),
+              modified: new Date(Number(match[1]) * 1000).toISOString(),
 
-        // Debug-* products load their JavaScript from Metro; Release-* carry main.jsbundle.
-        needsMetro: path.endsWith('/Orbit.app') && /\/Debug-iphonesimulator\//.test(path),
-      };
+              // Debug-* products load their JavaScript from Metro; Release-* carry main.jsbundle.
+              needsMetro: formFactor === 'phone' && /\/Debug-iphonesimulator\//.test(path),
+            },
+          ]
+        : [];
     });
 }
 
@@ -93,7 +124,7 @@ export async function listBuilds(device: Device): Promise<Build[]> {
   const all = device.platform === 'android' ? androidBuilds() : await simulatorBuilds();
 
   return all
-    .filter((build) => build.formFactor === device.formFactor)
+    .filter((build) => buildFits(build, device))
     .sort((a, b) => b.modified.localeCompare(a.modified));
 }
 

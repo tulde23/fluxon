@@ -75,6 +75,12 @@ export const Glyphs = {
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
   // A pulse line: what the device says about itself.
   pulse: 'M3 12h4l3-7 4 14 3-7h4',
+  // Two arrows passing: swap two things.
+  swap: 'M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
+  // A dot in a ring: record the screen.
+  record: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  // An arrow down onto a line: save what is shown to this PC.
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   // An arrow down to a line: keep to the newest, as a log follows.
   follow: 'M12 4v12M7 11l5 5 5-5M5 20h14',
   // A dot inside two rings: live, refreshing on its own.

@@ -459,6 +459,22 @@ function Devices() {
         {chosen && running && (
           <>
             <IconButton label={t('actions.keepRefreshing')} path={Glyphs.live} pressed={keepRefreshing} onClick={() => setKeepRefreshing(!keepRefreshing)} />
+            {/*
+              Record and Download sit here, beside the screenshot they act on, rather than
+              floating over its corner, where they covered the device's own buttons and a
+              tap meant for the screen landed on them (2026-10-14).
+            */}
+            {caps?.record && (
+              <IconButton
+                tone={recordingSince === null ? undefined : 'danger'}
+                showLabel={recordingSince !== null}
+                label={recordingSince === null ? t('fab.record') : t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
+                hint={recordingSince === null && chosen.platform === 'android' ? t('fab.recordLimit', { minutes: AndroidRecordMinutes }) : undefined}
+                path={recordingSince === null ? Glyphs.record : Glyphs.stop}
+                onClick={() => void toggleRecording()}
+              />
+            )}
+            <IconButton label={t('fab.download')} path={Glyphs.download} disabled={!png} onClick={() => void download()} />
             <IconButton
               tone="primary"
               label={busy === 'shot' ? t('actions.capturing') : t('actions.screenshot')}
@@ -517,42 +533,6 @@ function Devices() {
                   alt={t('screen.alt', { name: chosen.name })}
                   onClick={(event) => void tapAt(event)}
                 />
-                <div className="fabs">
-                  {caps?.record && (
-                    <button
-                      className={recordingSince === null ? 'fab' : 'fab recording'}
-                      onClick={() => void toggleRecording()}
-                      aria-label={recordingSince === null ? t('fab.record') : t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
-                      data-tip={
-                        recordingSince === null
-                          ? chosen.platform === 'android'
-                            ? `${t('fab.record')}. ${t('fab.recordLimit', { minutes: AndroidRecordMinutes })}`
-                            : t('fab.record')
-                          : t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })
-                      }
-                    >
-                      {recordingSince === null ? (
-                        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                          <circle cx="12" cy="12" r="6" fill="currentColor" />
-                        </svg>
-                      ) : (
-                        <>
-                          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                            <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
-                          </svg>
-                          <span className="fab-time">{elapsed(now - recordingSince)}</span>
-                        </>
-                      )}
-                    </button>
-                  )}
-                  <button className="fab" onClick={() => void download()} aria-label={t('fab.download')} data-tip={t('fab.download')}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 4v11" />
-                      <path d="m7 10 5 5 5-5" />
-                      <path d="M5 20h14" />
-                    </svg>
-                  </button>
-                </div>
               </div>
             ) : (
               <p className="muted">

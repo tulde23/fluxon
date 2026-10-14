@@ -15,7 +15,8 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": { "@orbit-trip/*": ["../../admin/src/modules/simulator/*"] }
   },
-  "include": ["src", "__tests__", "electron.vite.config.ts"]
+  "include": ["src", "__tests__", "electron.vite.config.ts", "vitest.config.ts"]
 }

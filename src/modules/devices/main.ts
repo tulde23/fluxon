@@ -32,6 +32,8 @@ import { downloadScreenshot, saveLog, startRecording, stopRecording, wasSaved } 
 import { key, openLink, push, readLogBuffers, setCondition, tap, type } from './control.ts';
 import { startRoute, setLocation, stopRoute } from './location.ts';
 import { startLogs, stopLogs } from './logs.ts';
+import { planDeviceTrip, startTrip, stopTrip } from './trip.ts';
+import { CruiseOptionsMph, WaitOptionsMinutes } from '@orbit-trip/trip';
 import { bootById, listAll, resolveDevice, screenshotById, shutdownById } from './service.ts';
 import { coordinate, integerIn, link, point, pushPayload, typedText } from './validate.ts';
 
@@ -166,6 +168,33 @@ export const devicesMain: MainModule = {
       );
     });
     ipc.handle(C.routeStop, async (_event, id: unknown) => stopRoute(await able(id, 'location')));
+
+    // A trip's fields are checked against the same choices the portal offers.
+    ipc.handle(C.tripPlan, async (_event, id: unknown, request: unknown) => {
+      const asked = (request ?? {}) as Record<string, unknown>;
+      const cruiseMph = Number(asked.cruiseMph);
+      const wait = asked.returnAfterMinutes === null ? null : Number(asked.returnAfterMinutes);
+
+      if (!(CruiseOptionsMph as readonly number[]).includes(cruiseMph)) {
+        throw new Error('Expected one of the offered speeds');
+      }
+
+      if (wait !== null && !(WaitOptionsMinutes as readonly number[]).includes(wait)) {
+        throw new Error('Expected one of the offered waits');
+      }
+
+      return planDeviceTrip(await able(id, 'location'), {
+        mode: oneOf<'drive' | 'walk'>(asked.mode, ['drive', 'walk']),
+        cruiseMph,
+        from: coords(asked.from),
+        to: coords(asked.to),
+        returnAfterMinutes: wait,
+      });
+    });
+    ipc.handle(C.tripStart, async (_event, id: unknown) =>
+      startTrip(await able(id, 'location'), (progress) => emit(DevicesEvents.trip, progress)),
+    );
+    ipc.handle(C.tripStop, async (_event, id: unknown) => stopTrip(await able(id, 'location')));
 
     ipc.handle(C.link, async (_event, id: unknown, url: unknown, forceOrbit: unknown) =>
       openLink(await able(id, 'links'), link(url), forceOrbit === true),

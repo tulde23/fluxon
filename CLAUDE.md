@@ -186,6 +186,19 @@ machine. `npm run dev` there, or `orb dev app`.
     chips and text filter; a divider wherever Orbit's pid changes (a crash, a kill, an
     update), only for Orbit's own stream, where one pid is one process; Copy and Save
     (`Downloads/orb-insights/logs/`) take what is shown. Scrolling up stops following.
+  - **The Location tab plays the admin portal's simulator trips into the device**
+    (2026-10-14, `devices/trip.ts`, `tools/LocationTool.tsx`, `tools/TripMap.tsx`).
+    `trip.ts` and `geo.ts` are **imported from `admin/src/modules/simulator` through the
+    `@orbit-trip` alias** (electron.vite.config.ts, tsconfig `paths`, vitest.config.ts),
+    never copied, so both simulators move people the same way. Roads come from FOSSGIS's
+    OSRM, fetched by main, so the window's CSP opens only to OpenFreeMap's tiles. Main
+    keeps the plan between Plan and Start, so Start runs what was drawn, and fields are
+    checked against the portal's own `CruiseOptionsMph` and `WaitOptionsMinutes`. Android
+    gets a `geo fix` a second with altitude, satellites and the speed in knots; a
+    simulator gets each leg as `simctl location start` waypoints at the cruise, because
+    an ssh call a second is slower than the fixes. Leaving the tab stops the trip.
+  - **Record and Download sit in the top bar**, not over the screenshot's corner, where
+    they covered the device's own buttons.
   - **`logcat -T <n>` counts before `--uid` filters**, so `-T 300 --uid=…` means "Orbit's
     share of the last 300 lines of everything", which for an idle app is nothing, and
     the log opened blank. The stream uses `--uid` with no `-T`. The uid, not the pid,

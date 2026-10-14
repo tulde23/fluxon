@@ -755,3 +755,80 @@ body.resizing {
   min-height: 0;
   max-height: 220px;
 }
+
+/* The Location tab (LocationTool.tsx): a map, the two points, then the trip. */
+.trip-map {
+  flex: none;
+  height: 320px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.pin-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid white;
+}
+
+.pin-dot.from {
+  background: var(--ok);
+}
+
+.pin-dot.to {
+  background: var(--danger);
+}
+
+.trip-points dd {
+  gap: 6px;
+}
+
+.spot-new .field {
+  width: 170px;
+}
+
+.trip-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* One segment per stage, sized by its length; the marker is now. */
+.trip-bar {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 10px;
+}
+
+.trip-stage {
+  flex-basis: 0;
+  border-radius: 3px;
+  background: var(--raised);
+}
+
+.trip-stage.travelling {
+  background: var(--primary);
+}
+
+.trip-stage.waiting {
+  background: var(--warn);
+}
+
+.trip-stage.settling,
+.trip-stage.arriving {
+  background: #4a6480;
+}
+
+.trip-now {
+  position: absolute;
+  top: -3px;
+  width: 3px;
+  height: 16px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: white;
+  box-shadow: 0 0 0 1px var(--navy);
+  transition: left 0.9s linear;
+}

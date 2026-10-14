@@ -170,22 +170,52 @@
     "restarted": "Orbit restarted · pid {{from}} → {{to}} · {{at}}"
   },
   "location": {
-    "at": "Position",
-    "atHint": "lat,lon, as pasted from a map.",
-    "set": "Set",
-    "to": "Move to",
-    "speed": "Speed",
-    "speeds": {
-      "walk": "Walking",
-      "cycle": "Cycling",
-      "drive": "Driving",
-      "highway": "Highway"
+    "clickSets": "A click on the map sets",
+    "clickHint": "Click the map to place it.",
+    "picks": {
+      "from": "Start",
+      "to": "Destination"
     },
-    "start": "Start route",
-    "stop": "Stop",
-    "moving": "Moving: step {{step}} of {{steps}}",
-    "movingSimulator": "Moving. The simulator steps itself, about {{minutes}} min.",
-    "arrived": "Arrived.",
+    "pickHints": {
+      "from": "Where the trip begins, and where Set puts the device.",
+      "to": "Where the trip goes."
+    },
+    "set": "Put the device here",
+    "setHint": "Moves the device to the start at once, no trip: a fix where it is.",
+    "placed": "The device is at the start.",
+    "swap": "Swap start and destination",
+    "spots": "Saved",
+    "spotHint": "Sets the start or the destination, whichever a click sets. Right-click to forget it.",
+    "spotName": "Name the destination…",
+    "saveSpot": "Save the destination",
+    "trip": "Trip",
+    "mode": "Travelling by",
+    "modes": {
+      "drive": "Drive",
+      "walk": "Walk"
+    },
+    "cruise": "Cruising speed",
+    "cruiseHint": "Slower for the first and last 300 m, as pulling out and parking are. The speed each fix reports is the speed Orbit records and alerts on.",
+    "mph": "{{mph}} mph",
+    "return": "Coming back",
+    "returnHint": "One way, or wait at the destination this long and drive back.",
+    "oneWay": "One way",
+    "backAfter": "Back after {{minutes}} min",
+    "planning": "Finding the roads…",
+    "planned": "{{miles}} mi · {{time}} in real time, settling and arriving included",
+    "needPoints": "Pick a start and a destination.",
+    "start": "Start trip",
+    "startHint": "Stands at the start for {{settle}} s so the departure is clean, travels the roads in real time, then stays {{arrive}} min after arriving, so Orbit closes the drive as a parked phone would.",
+    "stop": "Stop trip",
+    "stopped": "Stopped. The device stays where it was.",
+    "stages": {
+      "settling": "Settling at the start",
+      "travelling": "Travelling",
+      "waiting": "Waiting at the destination",
+      "arriving": "Arrived, staying put"
+    },
+    "progress": "{{stage}} · {{mph}} mph · {{at}} of {{total}}",
+    "arrived": "Trip finished.",
     "invalid": "Not a coordinate. Use lat,lon, such as 35.2271,-80.8431."
   },
   "links": {

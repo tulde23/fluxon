@@ -40,6 +40,9 @@ export const DevicesChannels = {
   location: 'devices:location',
   routeStart: 'devices:route-start',
   routeStop: 'devices:route-stop',
+  tripPlan: 'devices:trip-plan',
+  tripStart: 'devices:trip-start',
+  tripStop: 'devices:trip-stop',
   link: 'devices:link',
   condition: 'devices:condition',
   logBuffers: 'devices:log-buffers',
@@ -68,6 +71,7 @@ export const DevicesEvents = {
   logLines: 'devices:log-lines',
   logEnd: 'devices:log-end',
   route: 'devices:route',
+  trip: 'devices:trip',
   metroLines: 'devices:metro-lines',
   metroEnd: 'devices:metro-end',
 } as const;
@@ -185,6 +189,37 @@ export interface RouteProgress {
   readonly steps?: number;
 }
 
+/** A trip as the window asks for it (trip.ts, the admin portal's model). */
+export interface TripRequest {
+  readonly mode: 'drive' | 'walk';
+  readonly cruiseMph: number;
+  readonly from: Coords;
+  readonly to: Coords;
+
+  /** Minutes at the destination before coming back, or null for one way. */
+  readonly returnAfterMinutes: number | null;
+}
+
+export type TripStageKind = 'settling' | 'travelling' | 'waiting' | 'arriving';
+
+/** A planned trip, for drawing and for saying how long it takes. */
+export interface TripSummary {
+  readonly legs: readonly (readonly Coords[])[];
+  readonly metres: number;
+  readonly seconds: number;
+  readonly stages: readonly { readonly kind: TripStageKind; readonly start: number; readonly end: number }[];
+}
+
+export interface TripProgress {
+  readonly deviceId: string;
+  readonly seconds: number;
+  readonly total: number;
+  readonly stage: TripStageKind;
+  readonly at?: Coords;
+  readonly metresPerSecond: number;
+  readonly done: boolean;
+}
+
 export interface DevicesConfig {
   /** Where invite links point, read from the app's own configuration. */
   readonly webUrl?: string;
@@ -290,6 +325,12 @@ export interface DevicesApi {
   routeStart(deviceId: string, from: Coords, to: Coords, speed: number): Promise<void>;
   routeStop(deviceId: string): Promise<void>;
   onRoute(listener: (progress: RouteProgress) => void): () => void;
+
+  /** Finds the roads for a trip and keeps the plan, so Start runs what was drawn. */
+  tripPlan(deviceId: string, request: TripRequest): Promise<TripSummary>;
+  tripStart(deviceId: string): Promise<void>;
+  tripStop(deviceId: string): Promise<void>;
+  onTrip(listener: (progress: TripProgress) => void): () => void;
   link(deviceId: string, url: string, forceOrbit: boolean): Promise<void>;
   condition(deviceId: string, condition: Condition): Promise<void>;
   logBuffers(deviceId: string): Promise<LogBuffers>;
@@ -353,6 +394,10 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   location: (id, at) => invoke(C.location, id, at) as Promise<void>,
   routeStart: (id, from, to, speed) => invoke(C.routeStart, id, from, to, speed) as Promise<void>,
   routeStop: (id) => invoke(C.routeStop, id) as Promise<void>,
+  tripPlan: (id, request) => invoke(C.tripPlan, id, request) as Promise<TripSummary>,
+  tripStart: (id) => invoke(C.tripStart, id) as Promise<void>,
+  tripStop: (id) => invoke(C.tripStop, id) as Promise<void>,
+  onTrip: (listener) => on(DevicesEvents.trip, (payload) => listener(payload as TripProgress)),
   onRoute: (listener) => on(DevicesEvents.route, (payload) => listener(payload as RouteProgress)),
   link: (id, url, forceOrbit) => invoke(C.link, id, url, forceOrbit) as Promise<void>,
   condition: (id, condition) => invoke(C.condition, id, condition) as Promise<void>,

@@ -999,3 +999,69 @@ button.push-kind.active {
 .push-body {
   color: #c9d6e3;
 }
+
+/* The Diagnostics tab (DiagnosticsTool.tsx): summary cards, then one part at a time. */
+.diag-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.diag-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--line);
+  border-radius: 8px;
+}
+
+.diag-card.ok {
+  border-top-color: var(--ok);
+}
+
+.diag-card.warn {
+  border-top-color: var(--warn);
+}
+
+.diag-card.bad {
+  border-top-color: var(--danger);
+}
+
+.diag-card-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.diag-card-value {
+  font-weight: 600;
+}
+
+.crash-frames {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 6px;
+}
+
+.crash-frame {
+  display: grid;
+  grid-template-columns: minmax(90px, 170px) 1fr;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.crash-frame span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crash-image {
+  color: #8fb7dd;
+}

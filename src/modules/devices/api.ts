@@ -7,6 +7,7 @@
  * of Node and of React, because the preload and the window both import it.
  */
 import type { LocationRequest, LocationUsers } from '../../engine/fusedLocation.ts';
+import type { CrashSummary } from '../../engine/ipsReport.ts';
 import type { LinkPeer, WearLink } from '../../engine/wearLink.ts';
 import type { AppLinkState, ExitRecord, InstalledApp, InstallSource, LogBuffer, MdnsService } from '../../engine/parse.ts';
 import type { Transport } from '../../shared/module.ts';
@@ -31,6 +32,7 @@ export const DevicesChannels = {
   appInfo: 'devices:app-info',
   signing: 'devices:signing',
   diagnostics: 'devices:diagnostics',
+  crashSave: 'devices:crash-save',
   dump: 'devices:dump',
   locationUsers: 'devices:location-users',
   watchLink: 'devices:watch-link',
@@ -147,12 +149,18 @@ export interface LogBuffers {
 
 export type Key = 'back' | 'home' | 'recents' | 'enter' | 'delete';
 
+export interface CrashReport {
+  /** The report's name on the Mac, which is also how it is saved. */
+  readonly file: string;
+  readonly summary: CrashSummary;
+}
+
 export interface Diagnostics {
   /** Android: why each recent process ended. */
   readonly exits?: readonly ExitRecord[];
 
-  /** A simulator: crash report names on the Mac, newest first. */
-  readonly crashes?: readonly string[];
+  /** A simulator: its crash reports on the Mac, newest first, read into summaries. */
+  readonly crashes?: readonly CrashReport[];
 }
 
 /** Where a capture went, and which of its parts could not be read. */
@@ -319,6 +327,9 @@ export interface DevicesApi {
   signing(deviceId: string, buildId: string): Promise<boolean | null>;
   diagnostics(deviceId: string): Promise<Diagnostics>;
 
+  /** Copies one of a simulator's crash reports to this PC, and returns where. */
+  crashSave(deviceId: string, file: string): Promise<{ file: string }>;
+
   /** Saves the device's logs and dumps to a dated folder on this PC. */
   dump(deviceId: string): Promise<DumpResult>;
   /** Who has been asking the device for its location, from Play services. Never a position. */
@@ -398,6 +409,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   appInfo: (id) => invoke(C.appInfo, id) as Promise<InstalledApp | null>,
   signing: (id, buildId) => invoke(C.signing, id, buildId) as Promise<boolean | null>,
   diagnostics: (id) => invoke(C.diagnostics, id) as Promise<Diagnostics>,
+  crashSave: (id, file) => invoke(C.crashSave, id, file) as Promise<{ file: string }>,
   dump: (id) => invoke(C.dump, id) as Promise<DumpResult>,
   locationUsers: (id) => invoke(C.locationUsers, id) as Promise<LocationUsers>,
   watchLink: (id) => invoke(C.watchLink, id) as Promise<WatchLink>,

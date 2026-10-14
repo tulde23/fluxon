@@ -377,17 +377,46 @@
     "sampleNote": "The event and loop ids are made up, so a tap opens a screen that finds nothing."
   },
   "diagnostics": {
+    "title": "Diagnostics",
     "refresh": "Refresh",
-    "exitsTitle": "Why Orbit last ended",
+    "reading": "Reading…",
+    "cards": {
+      "process": "Orbit's process",
+      "location": "Location",
+      "wear": "Wear link",
+      "crashes": "Crashes"
+    },
+    "lastExit": "Last ended: {{reason}}",
     "noExits": "No recorded exits.",
-    "crashesTitle": "Crash reports on the Mac",
-    "noCrashes": "No crash reports.",
     "memory": "rss {{rss}}",
-    "captureTitle": "Capture everything",
-    "captureHint": "Saves the full log, why Orbit last ended, its services, Doze, and who has been asking for location, into one dated folder on this PC. The phone's logs wrap in minutes, so capture soon after whatever happened. The files hold the device's recent positions.",
+    "gpsOn": "GPS is on now",
+    "gpsOff": "GPS is off",
+    "orbitAsking": "Orbit is asking: {{request}}",
+    "orbitNotAsking": "Orbit is not asking for location.",
+    "pairedConnected": "{{name}}, connected",
+    "pairedAway": "{{name}}, not connected",
+    "morePaired": "and {{count}} more",
+    "keysDiffer": "The two Orbits are signed with different keys, so they cannot talk.",
+    "nothingPaired": "Nothing paired",
+    "crashCount": "Reports for this simulator: {{count}}",
+    "newestCrash": "Newest: {{what}}, {{time}}",
+    "noCrashes": "No crash reports for this simulator.",
+    "parts": {
+      "exits": "Exits",
+      "location": "Who is using location",
+      "wear": "Wear link",
+      "crashes": "Crashes"
+    },
     "capture": "Capture",
+    "capturing": "Capturing…",
+    "captureHint": "Saves the full log, why Orbit last ended, its services, Doze, and who has been asking for location, into one dated folder on this PC. The phone's logs wrap in minutes, so capture soon after whatever happened. The files hold the device's recent positions.",
     "captured": "Saved to {{folder}}.",
-    "captureFailed": "Could not read: {{parts}}."
+    "captureFailed": "Could not read: {{parts}}.",
+    "saveCrash": "Save the report to this PC",
+    "unknownCrash": "Crashed",
+    "crashBuild": "{{app}} {{version}} ({{build}})",
+    "thrownAt": "Exception thrown at",
+    "crashedIn": "Crashed thread"
   },
   "locationUsers": {
     "title": "Who is using location",

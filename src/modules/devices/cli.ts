@@ -261,7 +261,7 @@ const exits: CliCommand = {
         console.log(t('cli.noExits'));
       }
 
-      found.crashes?.forEach((name) => console.log(t('cli.crashLine', { name })));
+      found.crashes?.forEach((crash) => console.log(t('cli.crashLine', { name: `${crash.file}  ${crash.summary.what ?? ''}` })));
 
       if (found.crashes?.length === 0) {
         console.log(t('cli.noCrashes'));

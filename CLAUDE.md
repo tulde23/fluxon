@@ -213,6 +213,17 @@ machine. `npm run dev` there, or `orb dev app`.
     with it. **Android has no push door**: only Play services may deliver to Orbit's
     messaging service, so `simctl push` has no adb equivalent on an emulator or a phone;
     a real event from another member through FCM is the way.
+  - **Diagnostics reads everything at once into cards** (2026-10-14): Orbit's last exit,
+    whether GPS is on and what Orbit asks for, the Wear link and its keys; then one part
+    at a time below. A simulator's crash reports are read, not listed
+    (`engine/ipsReport.ts`): an `.ips` is a one-line JSON header and a JSON body, and the
+    summary is what killed it, the build, where an Objective-C exception was thrown and
+    the crashed thread's top frames. All simulators share the Mac's `DiagnosticReports`,
+    so each report is matched to the device by the simulator id in its `procPath`; a
+    report can be saved to `Downloads/orb-insights/crashes/`. A React Native fatal reads
+    as `RCTExceptionsManager reportFatal` thrown into a SIGSEGV: the JavaScript error
+    itself is in the log, not the report. Physical iPhones are not listed yet;
+    `xcrun devicectl` sees them.
   - **Record and Download sit in the top bar**, not over the screenshot's corner, where
     they covered the device's own buttons.
   - **`logcat -T <n>` counts before `--uid` filters**, so `-T 300 --uid=…` means "Orbit's

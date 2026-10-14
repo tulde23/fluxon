@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { clientLabel, type LocationClient, type LocationRequest, whoseClient } from '../../../engine/fusedLocation.ts';
 import type { LocationUsers } from '../api.ts';
 import { eventWords, requestWords, shortStamp, spanWords } from '../locationWords.ts';
-import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
+import { t } from './shared.tsx';
 
 /** Orbit's own or a watch's, marked; another app's, not. */
 function Whose({ client, request }: { client: LocationClient; request?: LocationRequest }) {
@@ -22,26 +22,8 @@ function Whose({ client, request }: { client: LocationClient; request?: Location
  * engine unless every app is asked for. No position is ever read (see
  * `engine/fusedLocation.ts`).
  */
-export function LocationUsersSection({ device, caps }: ToolProps) {
-  const [found, setFound] = useState<LocationUsers | null>(null);
+export function LocationUsersSection({ found }: { found: LocationUsers | null }) {
   const [everyApp, setEveryApp] = useState(false);
-  const { busy, error, status, run } = useAction();
-
-  const refresh = useCallback(
-    () =>
-      void run('refresh', async () => {
-        setFound(await window.orb.devices.locationUsers(device.id));
-      }),
-    [device.id, run],
-  );
-
-  useEffect(() => {
-    setFound(null);
-
-    if (caps.locationUsers) {
-      refresh();
-    }
-  }, [device.id, caps.locationUsers, refresh]);
 
   const since = found?.since;
   const now = found?.now;
@@ -53,13 +35,6 @@ export function LocationUsersSection({ device, caps }: ToolProps) {
 
   return (
     <section>
-      <Gate device={device} caps={caps} need="locationUsers">
-        <div className="row">
-          <h3 className="grow">{t('locationUsers.title')}</h3>
-          <button className="secondary" onClick={refresh} disabled={busy !== null}>
-            {t('diagnostics.refresh')}
-          </button>
-        </div>
         <p className="muted small">{t('locationUsers.lead')}</p>
 
         {found && (
@@ -153,8 +128,6 @@ export function LocationUsersSection({ device, caps }: ToolProps) {
             </div>
           </>
         )}
-      </Gate>
-      <Outcome error={error} status={status} />
     </section>
   );
 }

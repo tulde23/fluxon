@@ -2,17 +2,19 @@
  * Orbit itself on a device: which builds exist, installing one, starting and stopping
  * it, what version is on there, and why it last died.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { adbShell, runAdb } from '../../engine/android.ts';
 import { apkSigner, localApkSigner, sameSigner } from '../../engine/apkSigning.ts';
 import { macRepo, runOn, runShellOnMac, shellQuote, text } from '../../engine/exec.ts';
 import { type LocationUsers, parseLocationUsers } from '../../engine/fusedLocation.ts';
+import { parseIps } from '../../engine/ipsReport.ts';
 import { type InstalledApp, parseExitInfo, parsePackageInfo } from '../../engine/parse.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import type { Device } from '../../shared/types.ts';
-import { type AppAction, type Build, Bundles, type Diagnostics, type DevicesConfig } from './api.ts';
+import { type AppAction, type Build, Bundles, type CrashReport, type Diagnostics, type DevicesConfig } from './api.ts';
+import { markSaved } from './capture.ts';
 
 const iosBundle = (device: Device) => (device.formFactor === 'watch' ? Bundles.iosWatch : Bundles.iosPhone);
 
@@ -235,12 +237,64 @@ export async function diagnostics(device: Device): Promise<Diagnostics> {
     return { exits: parseExitInfo(text(result)) };
   }
 
-  // Simulator crashes land in the Mac's own reports, named after the process.
-  const result = await runShellOnMac(
-    "cd ~/Library/Logs/DiagnosticReports 2>/dev/null && ls -t | grep -E '^Orbit(Watch)?[-_.]' | head -20",
-  );
+  return { crashes: await simulatorCrashes(device) };
+}
 
-  return { crashes: text(result).split('\n').filter(Boolean) };
+/** Orbit's and the watch app's report names, as the Mac writes them. */
+const CrashFile = /^Orbit(Watch)?-[0-9-]+(\.ips)?$/;
+
+/** How many of the newest reports are read: each is a few hundred kilobytes over ssh. */
+const CrashesRead = 12;
+
+const Marker = '@@orb-crash@@';
+
+/**
+ * A simulator's crashes, newest first, each read into a summary (`engine/ipsReport.ts`).
+ *
+ * Simulator crashes land in the Mac's own `DiagnosticReports`, named after the process,
+ * with every simulator's together; the path inside each says which simulator it was,
+ * so only this device's are kept. One ssh call reads them all, divided by a marker.
+ */
+async function simulatorCrashes(device: Device): Promise<CrashReport[]> {
+  const result = await runShellOnMac(
+    `cd ~/Library/Logs/DiagnosticReports 2>/dev/null && for f in $(ls -t | grep -E '^Orbit(Watch)?-[0-9-]+(\\.ips)?$' | head -${CrashesRead}); do echo '${Marker}' "$f"; cat "$f"; echo; done`,
+    { timeoutMs: 60_000 },
+  );
+  const udid = (device.address ?? '').toUpperCase();
+
+  return text(result)
+    .split(`${Marker} `)
+    .slice(1)
+    .flatMap((chunk): CrashReport[] => {
+      const split = chunk.indexOf('\n');
+      const file = chunk.slice(0, split).trim();
+      const summary = CrashFile.test(file) ? parseIps(chunk.slice(split + 1)) : null;
+
+      // A report from another simulator, or one that names none, is not this device's.
+      return summary && summary.simulator === udid ? [{ file, summary }] : [];
+    });
+}
+
+/**
+ * Copies one crash report to this PC, as the Mac wrote it. The name must be one this
+ * device's list holds now, so nothing else on the Mac can be asked for.
+ */
+export async function saveCrash(dir: string, device: Device, file: string): Promise<string> {
+  if (!CrashFile.test(file) || !(await simulatorCrashes(device)).some((crash) => crash.file === file)) {
+    throw new Error("Not one of this device's crash reports");
+  }
+
+  const result = await runShellOnMac(`cat ~/Library/Logs/DiagnosticReports/${shellQuote(file)}`, { timeoutMs: 60_000 });
+
+  fail('Copying the report', result);
+  mkdirSync(dir, { recursive: true });
+
+  const target = join(dir, file.endsWith('.ips') ? file : `${file}.ips`);
+
+  writeFileSync(target, result.stdout);
+  markSaved(target);
+
+  return target;
 }
 
 /** Play services' location service, whose dump holds every request and its history. */

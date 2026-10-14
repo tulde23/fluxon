@@ -24,7 +24,7 @@ import {
   LogBufferSizes,
   type LogSource,
 } from './api.ts';
-import { appAction, appInfo, compareSigning, diagnostics, install, listBuilds, locationUsers, readConfig } from './app.ts';
+import { appAction, appInfo, compareSigning, diagnostics, install, listBuilds, locationUsers, readConfig, saveCrash } from './app.ts';
 import { dumpDevice } from './dump.ts';
 import { watchLink } from './watchLink.ts';
 import { connectToMetro, metroStatus, startMetro, stopMetro } from './metro.ts';
@@ -124,6 +124,13 @@ export const devicesMain: MainModule = {
       }
 
       return compareSigning(await able(id, 'signing'), buildId);
+    });
+    ipc.handle(C.crashSave, async (_event, id: unknown, file: unknown) => {
+      if (typeof file !== 'string') {
+        throw new Error('Expected a report');
+      }
+
+      return { file: await saveCrash(join(outputDir(), 'crashes'), await able(id, 'crashReports'), file) };
     });
     ipc.handle(C.diagnostics, async (_event, id: unknown) => {
       const device = await resolveDevice(deviceId(id));

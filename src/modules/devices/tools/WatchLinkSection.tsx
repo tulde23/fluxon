@@ -1,8 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-
 import type { WatchLink, WatchLinkPeer } from '../api.ts';
 import { requestWords } from '../locationWords.ts';
-import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
+import { t } from './shared.tsx';
 
 /** One paired device: whether it is up, whether Orbit on both ends can talk, and what it asks for. */
 function Peer({ peer, local }: { peer: WatchLinkPeer; local: WatchLink['local'] }) {
@@ -56,38 +54,12 @@ function Peer({ peer, local }: { peer: WatchLinkPeer; local: WatchLink['local'] 
  * found in the device list when adb reaches it too. No Bluetooth address and no
  * signing key is ever shown (see `engine/wearLink.ts`).
  */
-export function WatchLinkSection({ device, caps }: ToolProps) {
-  const [found, setFound] = useState<WatchLink | null>(null);
-  const { busy, error, status, run } = useAction();
-
-  const refresh = useCallback(
-    () =>
-      void run('refresh', async () => {
-        setFound(await window.orb.devices.watchLink(device.id));
-      }),
-    [device.id, run],
-  );
-
-  useEffect(() => {
-    setFound(null);
-
-    if (caps.watchLink) {
-      refresh();
-    }
-  }, [device.id, caps.watchLink, refresh]);
-
+export function WatchLinkSection({ found }: { found: WatchLink | null }) {
   const local = found?.local;
   const peers = (found?.peers ?? []).filter((peer) => peer.isWatch !== local?.isWatch);
 
   return (
     <section>
-      <Gate device={device} caps={caps} need="watchLink">
-        <div className="row">
-          <h3 className="grow">{t('watchLink.title')}</h3>
-          <button className="secondary" onClick={refresh} disabled={busy !== null}>
-            {t('diagnostics.refresh')}
-          </button>
-        </div>
         <p className="muted small">{t('watchLink.lead')}</p>
 
         {found && (
@@ -104,8 +76,6 @@ export function WatchLinkSection({ device, caps }: ToolProps) {
             ))}
           </>
         )}
-      </Gate>
-      <Outcome error={error} status={status} />
     </section>
   );
 }

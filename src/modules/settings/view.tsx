@@ -101,7 +101,7 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
 
       <div className="settings-inuse">
         <span className="muted small">{t('inUse')}</span>
-        <code className={state.value ? undefined : 'none'} title={state.value ?? undefined}>
+        <code className={state.value ? undefined : 'none'} data-tip={state.value ?? undefined}>
           {state.value ?? t('nothingFound')}
         </code>
       </div>

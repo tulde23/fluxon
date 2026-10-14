@@ -36,8 +36,8 @@ machine. `npm run dev` there, or `orb dev app`.
   - **Every action is an icon, with its words as the tooltip** (2026-10-14).
     `src/ui/IconButton.tsx` and the shapes in `src/ui/glyphs.ts`, one per act, so Stop is
     the same square for a log, a route, Metro and a build. The label is still the
-    `aria-label` and the `title`, from the locale files as before; a hint follows it in
-    the tooltip only. `tone` keeps what colour said: `primary` for what a panel is for,
+    `aria-label`, from the locale files as before; a hint sits under it in the popover
+    and is the button's `aria-description`. `tone` keeps what colour said: `primary` for what a panel is for,
     `danger` for what cannot be undone (Uninstall, Cancel). A label that changes with
     state (Booting…, Copied) changes the tooltip. "Keep refreshing" became a Live toggle
     with `aria-pressed`. **Not icons, deliberately:** tabs, list rows (devices,
@@ -45,6 +45,32 @@ machine. `npm run dev` there, or `orb dev app`.
     the content, like Push's sample payloads. `showLabel` puts the same words beside
     the shape for an action with room for them; the same words, never others, so the
     text, the tooltip and the accessible name stay one string.
+  - **Tooltips are the window's own popover, never `title`** (2026-10-14,
+    `src/ui/Popover.tsx`). An element sets `data-tip` (what it is) and `data-tip-hint`
+    (the explanation that used to be a line of small text under it); one layer mounted
+    in `App` watches the document, shows after 350 ms on hover or at once on keyboard
+    focus, sits above its element unless the top bar is in the way, and hides on
+    Escape, a press, a scroll or the window losing focus. It is `aria-hidden`: the
+    element carries its own name and description. A `title` left on an element would
+    draw the browser's tooltip on top of it, so none remain.
+  - **The App tab's Control is one button bar** (`.button-bar`): Launch, Stop, Clear
+    data and Kill joined edge to edge, Uninstall alone at the far end so it cannot be
+    reached by sliding off its neighbour. Its build list is `BuildPicker`, the device
+    picker's shape: a chip for whether the build needs Metro, the time, and the file
+    cut to its last two folders (the whole path is the popover).
+  - **The device list refreshes itself every 10 seconds** (`ListRefreshMs`), quietly,
+    one at a time and not while the window is hidden, so a phone plugged in or a watch
+    dropping off Wi-Fi shows without pressing refresh. Tools get its count as `tick`;
+    the App tab re-reads its build list on it, so a build made in a terminal appears.
+  - **The App tab says when a build is signed with another key than the installed
+    Orbit** (`engine/apkSigning.ts`), before Install fails with
+    `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Both sides are the first signer's certificate
+    from the APK's v3 (else v2) signing block, SHA-256: a local build read directly, the
+    installed one through its last ~600 KB over `exec-out tail | head`, never the whole
+    APK. **Not `dumpsys package`'s `signatures:[…]`**, which is an identity hash of a
+    system-server object and matches nothing computed from a certificate. Measured
+    2026-10-14: the Pixel's Play copy is one key, every local debug build (phone and
+    watch) the debug keystore's. Only same, different or unknown leaves main.
   - **The Orbit mark is read from `client/assets`**, never copied: `@orbit-assets` in
     `electron.vite.config.ts`, which also has to allow that directory for the dev
     server. The window and taskbar icon is its own, `assets/icon.png`: the mark on
@@ -205,10 +231,14 @@ machine. `npm run dev` there, or `orb dev app`.
   debug` builds the phone's debug variant for x86_64 only (`expo run:android` builds
   the attached device's ABI and dies on the emulator naming `libreactnative.so`). The
   App tab marks it "needs Metro", sets up `adb reverse tcp:8081 tcp:8081` by serial when
-  installing it, and has Start/Stop for `expo start --dev-client`, which runs as its own
-  process rather than a build job and stops when orb-insights quits. Connect & open
-  launches `exp+orbit://expo-development-client/?url=http://127.0.0.1:8081`, the link
-  that skips the dev client's server picker.
+  installing it, and has **one action for it, Run debug build** (2026-10-14): install
+  the chosen debug build when the device holds no sideloaded debug build, start
+  `expo start --dev-client` when nothing serves 8081 (waiting up to two minutes for
+  it), then open `exp+orbit://expo-development-client/?url=http://127.0.0.1:8081`, the
+  link that skips the dev client's server picker. Its section appears only with a
+  debug build chosen or installed, or Metro already running: Metro beside a Play or
+  release build did nothing. Metro runs as its own process rather than a build job and
+  stops when orb-insights quits; Stop Metro is offered only for one started here.
 - **The Builds page is a compact list beside the console** (2026-10-08): one row per
   recipe with a platform-coloured icon; clicking the row opens its description and
   options, ▶ runs it. Which code each machine holds is the console's top bar, with the

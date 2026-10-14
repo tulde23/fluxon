@@ -38,7 +38,7 @@ export function LinksTool({ device, caps }: ToolProps) {
           <input className="field mono" aria-label={t('links.code')} value={code} onChange={(event) => setCode(event.target.value)} />
           {invites.map((url) => (
             <div key={url} className="row">
-              <code className="address grow" title={url}>
+              <code className="address grow" data-tip={url}>
                 {url}
               </code>
               <IconButton tone="primary" label={t('links.open')} path={Glyphs.open} disabled={busy !== null || !cleanCode} onClick={() => open(url)} />

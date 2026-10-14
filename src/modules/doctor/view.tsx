@@ -89,7 +89,7 @@ function Doctor() {
           </strong>
           <div className="muted small">{t('intro')}</div>
         </div>
-        <button className="doctor-rerun" onClick={() => void run()} disabled={running} aria-label={t('run')} title={t('run')}>
+        <button className="doctor-rerun" onClick={() => void run()} disabled={running} aria-label={t('run')} data-tip={t('run')}>
           <Glyph path={Refresh} className={running ? 'spinning' : undefined} />
         </button>
       </header>
@@ -108,11 +108,11 @@ function Doctor() {
               </h2>
               {mine.map((check) => (
                 <div key={check.id} className={`doctor-check ${check.status}`}>
-                  <span className={`doctor-status ${check.status}`} title={t(`status.${check.status}`)}>
+                  <span className={`doctor-status ${check.status}`} data-tip={t(`status.${check.status}`)}>
                     <Glyph path={StatusGlyph[check.status]} size={14} />
                   </span>
                   <span className="name">{t(`checks.${check.id}.label`)}</span>
-                  {check.value && <code className="value" title={check.value}>{check.value}</code>}
+                  {check.value && <code className="value" data-tip={check.value}>{check.value}</code>}
                   {check.status !== 'ok' && <p className="fix">{t(`checks.${check.id}.hint`)}</p>}
                 </div>
               ))}

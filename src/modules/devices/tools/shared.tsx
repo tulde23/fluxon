@@ -12,6 +12,13 @@ export const t = createT(devicesText);
 export interface ToolProps {
   readonly device: Device;
   readonly caps: Capabilities;
+
+  /**
+   * Counts the device list's own refreshes (`ListRefreshMs`), so a tool can look again
+   * on the same beat rather than run a timer of its own. Optional: `Gate` takes the
+   * props without it.
+   */
+  readonly tick?: number;
 }
 
 /** Why a device cannot do something, in the words the panel shows beside the control. */

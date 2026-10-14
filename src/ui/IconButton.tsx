@@ -8,7 +8,8 @@ import './icon-button.css';
  *
  * The words are still the label, never left out: a screen reader reads `aria-label`,
  * and the tooltip is the same text, so nobody has to guess what a shape means. The
- * hint, when there is one, follows the name in the tooltip only — it is why, not what.
+ * hint, when there is one, sits under the name in the popover (`Popover.tsx`) and is the
+ * button's `aria-description` — it is why, not what.
  *
  * `tone` keeps what colour said before: `primary` is the action a panel exists for,
  * `danger` cannot be undone. Without one it is an ordinary action.
@@ -51,7 +52,9 @@ export function IconButton({
       aria-label={label}
       aria-pressed={pressed}
       aria-expanded={expanded}
-      title={hint ? `${label}: ${hint}` : label}
+      data-tip={label}
+      data-tip-hint={hint}
+      aria-description={hint}
       disabled={disabled}
       onClick={onClick}
     >

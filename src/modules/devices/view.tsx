@@ -21,6 +21,25 @@ import './devices.css';
 /** How often "keep refreshing" asks for a new screenshot. adb takes about a second. */
 const RefreshMs = 2_000;
 
+/**
+ * What the type box offers, as a list under it (2026-10-14): things typed into Orbit
+ * while testing it. Values, not sentences, so they stay in code: the seeded test
+ * accounts (`scripts/seed-demo.mjs`, `@orbit.test`, which can never reach a person) and
+ * map searches for a name, a category and an address. Never a password.
+ */
+const TypeSamples = [
+  'dana@orbit.test',
+  'miles@orbit.test',
+  'priya@orbit.test',
+  'Starbucks',
+  'BBQ',
+  'parks',
+  '1600 Amphitheatre Parkway',
+] as const;
+
+/** How often the device list refreshes itself. One list is adb here and simctl over ssh. */
+const ListRefreshMs = 10_000;
+
 /** Android's `screenrecord` limit, stated here for the hint; capture.ts enforces it. */
 const AndroidRecordMinutes = 3;
 
@@ -180,6 +199,39 @@ function Devices() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  /*
+   * The list keeps itself current (2026-10-14): a phone plugged in, a watch dropping off
+   * Wi-Fi or an emulator booted elsewhere used to wait for the refresh button. Quietly,
+   * so the button does not spin every few seconds; never two at once, since a list asks
+   * the Mac over ssh; and not while the window is hidden. A failure is left for the next
+   * tick or the button, which reports it.
+   */
+  const listing = useRef(false);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const tick = async () => {
+      if (listing.current || document.hidden) {
+        return;
+      }
+
+      listing.current = true;
+
+      try {
+        setList(await window.orb.devices.list());
+        setTick((count) => count + 1);
+      } catch {
+        // The next tick, or the refresh button, tries again.
+      } finally {
+        listing.current = false;
+      }
+    };
+
+    const timer = window.setInterval(() => void tick(), ListRefreshMs);
+
+    return () => window.clearInterval(timer);
+  }, []);
 
   const screenshot = useCallback(async (device: Device, quiet = false) => {
     if (inFlight.current) {
@@ -350,6 +402,8 @@ function Devices() {
       }
     });
 
+  const typeBox = useRef<HTMLInputElement>(null);
+
   const sendText = () =>
     guard(async () => {
       if (chosen && text) {
@@ -469,7 +523,7 @@ function Devices() {
                       className={recordingSince === null ? 'fab' : 'fab recording'}
                       onClick={() => void toggleRecording()}
                       aria-label={recordingSince === null ? t('fab.record') : t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
-                      title={
+                      data-tip={
                         recordingSince === null
                           ? chosen.platform === 'android'
                             ? `${t('fab.record')}. ${t('fab.recordLimit', { minutes: AndroidRecordMinutes })}`
@@ -491,7 +545,7 @@ function Devices() {
                       )}
                     </button>
                   )}
-                  <button className="fab" onClick={() => void download()} aria-label={t('fab.download')} title={t('fab.download')}>
+                  <button className="fab" onClick={() => void download()} aria-label={t('fab.download')} data-tip={t('fab.download')}>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M12 4v11" />
                       <path d="m7 10 5 5 5-5" />
@@ -522,11 +576,35 @@ function Devices() {
               <input
                 className="field"
                 placeholder={t('input.typePlaceholder')}
+                ref={typeBox}
+                data-tip={t('input.typePlaceholder')}
+                data-tip-hint={t('input.typeHint')}
+                aria-description={t('input.typeHint')}
                 value={text}
                 onChange={(event) => setText(event.target.value)}
                 onKeyDown={(event) => event.key === 'Enter' && void sendText()}
               />
               <IconButton tone="primary" label={t('input.send')} path={Glyphs.send} disabled={!text} onClick={() => void sendText()} />
+              {/*
+                Chips, always in view: a <datalist> offered the same values and gave no
+                sign it was there, so the box read as a bare text field.
+              */}
+              <div className="type-samples" role="group" aria-label={t('input.samples')}>
+                <span className="muted small">{t('input.samples')}</span>
+                {TypeSamples.map((sample) => (
+                  <button
+                    key={sample}
+                    type="button"
+                    className="sample-chip"
+                    onClick={() => {
+                      setText(sample);
+                      typeBox.current?.focus();
+                    }}
+                  >
+                    {sample}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -548,7 +626,7 @@ function Devices() {
                 setPanelWidth(PanelDefault);
                 keep(PanelKey, String(PanelDefault));
               }}
-              title={t('panel.resize')}
+              data-tip={t('panel.resize')}
             />
             <nav className="tool-tabs" role="tablist">
               {(Object.keys(Tools) as ToolId[]).map((id) => (
@@ -558,7 +636,7 @@ function Devices() {
                   aria-selected={id === shownTool}
                   className={id === shownTool ? 'tool-tab active' : 'tool-tab'}
                   disabled={unavailableTool(id, chosen) !== null}
-                  title={unavailableTool(id, chosen) ?? undefined}
+                  data-tip={unavailableTool(id, chosen) ?? undefined}
                   onClick={() => chooseTool(id)}
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -569,7 +647,7 @@ function Devices() {
               ))}
             </nav>
             <div className="tool-body">
-              <Tool key={chosen.id} device={chosen} caps={caps} />
+              <Tool key={chosen.id} device={chosen} caps={caps} tick={tick} />
             </div>
           </aside>
         )}

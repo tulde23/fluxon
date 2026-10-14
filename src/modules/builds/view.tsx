@@ -325,7 +325,7 @@ function Builds() {
                       className="recipe-toggle"
                       onClick={() => setExpanded(expanded === id ? null : id)}
                       aria-expanded={expanded === id}
-                      title={t(`recipes.${id}.label`)}
+                      data-tip={t(`recipes.${id}.label`)}
                     >
                       <svg className="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d={expanded === id ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} />
@@ -412,7 +412,7 @@ function Builds() {
                 tabIndex={0}
                 aria-selected={candidate.id === selectedJob}
                 className={candidate.id === selectedJob ? 'console-tab selected' : 'console-tab'}
-                title={`${common(`machines.${candidate.machine}`)} · ${candidate.command}`}
+                data-tip={`${common(`machines.${candidate.machine}`)} · ${candidate.command}`}
                 onClick={() => setSelectedJob(candidate.id)}
                 onKeyDown={(event) => (event.key === 'Enter' || event.key === ' ') && setSelectedJob(candidate.id)}
               >
@@ -423,7 +423,7 @@ function Builds() {
                   <button
                     className="tab-close"
                     aria-label={t('console.close')}
-                    title={t('console.close')}
+                    data-tip={t('console.close')}
                     onClick={(event) => {
                       event.stopPropagation();
                       close(candidate.id);
@@ -443,7 +443,7 @@ function Builds() {
         */}
         <div className="console-bar code-bar">
           {code?.map((state) => (
-            <span key={state.machine} className="code-chip" title={state.subject}>
+            <span key={state.machine} className="code-chip" data-tip={state.subject}>
               <strong>{common(`machines.${state.machine}`)}</strong>
               {state.reachable ? (
                 <>

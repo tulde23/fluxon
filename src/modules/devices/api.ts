@@ -29,6 +29,7 @@ export const DevicesChannels = {
   install: 'devices:install',
   app: 'devices:app',
   appInfo: 'devices:app-info',
+  signing: 'devices:signing',
   diagnostics: 'devices:diagnostics',
   dump: 'devices:dump',
   locationUsers: 'devices:location-users',
@@ -211,6 +212,9 @@ export function capabilities(device: Device) {
     uninstall: running,
     crash: running && android,
     info: running,
+
+    /** An Android build's key against the installed one's; the builds are on this PC. */
+    signing: running && android && device.machine === 'local',
     exits: running && android,
 
     /** Logs and dumps into a folder (dump.ts). Android only: a simulator has none of them. */
@@ -259,6 +263,9 @@ export interface DevicesApi {
   install(deviceId: string, buildId: string): Promise<void>;
   app(deviceId: string, action: AppAction): Promise<void>;
   appInfo(deviceId: string): Promise<InstalledApp | null>;
+
+  /** Whether a build is signed with the installed Orbit's key; null when unknown. */
+  signing(deviceId: string, buildId: string): Promise<boolean | null>;
   diagnostics(deviceId: string): Promise<Diagnostics>;
 
   /** Saves the device's logs and dumps to a dated folder on this PC. */
@@ -326,6 +333,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   install: (id, buildId) => invoke(C.install, id, buildId) as Promise<void>,
   app: (id, action) => invoke(C.app, id, action) as Promise<void>,
   appInfo: (id) => invoke(C.appInfo, id) as Promise<InstalledApp | null>,
+  signing: (id, buildId) => invoke(C.signing, id, buildId) as Promise<boolean | null>,
   diagnostics: (id) => invoke(C.diagnostics, id) as Promise<Diagnostics>,
   dump: (id) => invoke(C.dump, id) as Promise<DumpResult>,
   locationUsers: (id) => invoke(C.locationUsers, id) as Promise<LocationUsers>,

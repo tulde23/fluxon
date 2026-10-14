@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Glyphs } from '../../../ui/glyphs.ts';
 import { IconButton } from '../../../ui/IconButton.tsx';
 import type { AppAction, Build, InstalledApp, MetroStatus } from '../api.ts';
+import { BuildPicker } from './BuildPicker.tsx';
 import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
 
 /**
@@ -20,7 +21,7 @@ import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
  * ask on any device: both sign Orbit out and forget the installation id, which then
  * registers as a new device.
  */
-export function AppTool({ device, caps }: ToolProps) {
+export function AppTool({ device, caps, tick }: ToolProps) {
   const [info, setInfo] = useState<InstalledApp | null | undefined>(undefined);
   const [builds, setBuilds] = useState<readonly Build[]>([]);
   const [buildId, setBuildId] = useState('');
@@ -59,6 +60,40 @@ export function AppTool({ device, caps }: ToolProps) {
     void loadBuilds();
   }, [refresh, loadBuilds]);
 
+  /*
+   * Whether the chosen build is signed with the installed Orbit's key, asked whenever
+   * either changes. A different key is refused by Android, and getting past that means
+   * an uninstall, so it is said before Install is pressed rather than after it fails.
+   */
+  const [sameKey, setSameKey] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    setSameKey(null);
+
+    if (!caps.signing || !info || !buildId) {
+      return;
+    }
+
+    let current = true;
+
+    window.orb.devices
+      .signing(device.id, buildId)
+      .then((same) => current && setSameKey(same))
+      .catch(() => current && setSameKey(null));
+
+    return () => {
+      current = false;
+    };
+  }, [device.id, caps.signing, info, buildId]);
+
+  // And on the device list's beat, for a build made outside the window (`orb build` in a
+  // terminal, Android Studio): a directory read here, one ssh listing for a simulator.
+  useEffect(() => {
+    if (tick) {
+      void loadBuilds().catch(() => undefined);
+    }
+  }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(
     () =>
       window.orb.builds.onJob((job) => {
@@ -80,6 +115,18 @@ export function AppTool({ device, caps }: ToolProps) {
 
       return t('app.done', { action: t(`app.${action}`) });
     });
+  };
+
+  /** Run debug build's first step, when the device holds no debug build: as Install. */
+  const installForDebug = async (): Promise<boolean> => {
+    if (device.kind === 'physical' && !window.confirm(t('app.confirmPhysical', { name: device.name }))) {
+      return false;
+    }
+
+    await window.orb.devices.install(device.id, buildId);
+    await refresh();
+
+    return true;
   };
 
   const installChosen = () => {
@@ -127,37 +174,42 @@ export function AppTool({ device, caps }: ToolProps) {
 
       <section>
         <h3>{t('app.controlHeading')}</h3>
-        <div className="row wrap">
-          <Gate device={device} caps={caps} need="launch">
+        {/*
+          One bar, the everyday actions joined and Uninstall alone at the far end, so it
+          cannot be reached by sliding off the button beside it (2026-10-14).
+        */}
+        <Gate device={device} caps={caps} need="launch">
+          <div className="button-bar" role="toolbar" aria-label={t('app.controlHeading')}>
             <IconButton showLabel tone="primary" label={t('app.launch')} path={Glyphs.run} disabled={busy !== null} onClick={() => act('launch')} />
             <IconButton showLabel label={t('app.stop')} path={Glyphs.stop} disabled={busy !== null} onClick={() => act('stop')} />
-          </Gate>
-          {caps.clear && (
-            <IconButton
-              showLabel
-              label={t('app.clear')}
-              path={Glyphs.erase}
-              disabled={busy !== null}
-              onClick={() => act('clear', t('app.confirmClear', { name: device.name }))}
-            />
-          )}
-          {caps.uninstall && (
-            <IconButton
-              showLabel
-              tone="danger"
-              label={t('app.uninstall')}
-              path={Glyphs.trash}
-              disabled={busy !== null}
-              onClick={() => act('uninstall', t('app.confirmUninstall', { name: device.name }))}
-            />
-          )}
-        </div>
-        {caps.crash && (
-          <div className="row wrap">
-            <IconButton showLabel label={t('app.crash')} path={Glyphs.crash} disabled={busy !== null} onClick={() => act('crash')} />
-            <p className="muted small">{t('app.crashHint')}</p>
+            {caps.clear && (
+              <IconButton
+                showLabel
+                label={t('app.clear')}
+                hint={t('app.clearHint')}
+                path={Glyphs.erase}
+                disabled={busy !== null}
+                onClick={() => act('clear', t('app.confirmClear', { name: device.name }))}
+              />
+            )}
+            {caps.crash && (
+              <IconButton showLabel label={t('app.kill')} hint={t('app.crashHint')} path={Glyphs.crash} disabled={busy !== null} onClick={() => act('crash')} />
+            )}
+            {caps.uninstall && (
+              <>
+                <span className="bar-spacer" />
+                <IconButton
+                  showLabel
+                  tone="danger"
+                  label={t('app.uninstall')}
+                  path={Glyphs.trash}
+                  disabled={busy !== null}
+                  onClick={() => act('uninstall', t('app.confirmUninstall', { name: device.name }))}
+                />
+              </>
+            )}
           </div>
-        )}
+        </Gate>
       </section>
 
       <section>
@@ -168,17 +220,7 @@ export function AppTool({ device, caps }: ToolProps) {
           ) : (
             <>
               <div className="row">
-                <select aria-label={t('app.buildChoice')} value={buildId} onChange={(event) => setBuildId(event.target.value)}>
-                  {builds.map((build) => (
-                    <option key={build.id} value={build.id}>
-                      {t('app.buildOption', {
-                        when: new Date(build.modified).toLocaleString(),
-                        kind: build.needsMetro ? t('app.needsMetro') : t('app.noMetro'),
-                        file: build.file,
-                      })}
-                    </option>
-                  ))}
-                </select>
+                <BuildPicker builds={builds} value={buildId} onChange={setBuildId} />
                 <IconButton label={t('app.refreshBuilds')} path={Glyphs.refresh} onClick={() => void loadBuilds()} />
               </div>
               <div className="row wrap">
@@ -186,20 +228,26 @@ export function AppTool({ device, caps }: ToolProps) {
                   showLabel
                   tone="primary"
                   label={busy === 'install' ? t('app.installing') : t('app.install')}
+                  hint={device.kind === 'physical' ? t('app.installHintPhysical') : chosenBuild?.needsMetro ? t('app.installHintMetro') : t('app.installHint')}
                   path={Glyphs.install}
                   disabled={busy !== null || !buildId}
                   onClick={installChosen}
                 />
-                <p className="muted small">
-                  {device.kind === 'physical' ? t('app.installHintPhysical') : chosenBuild?.needsMetro ? t('app.installHintMetro') : t('app.installHint')}
-                </p>
               </div>
+              {sameKey === false && <p className="warn small">{t('app.differentKey')}</p>}
             </>
           )}
         </Gate>
       </section>
 
-      {caps.metro && <MetroSection deviceId={device.id} needed={chosenBuild?.needsMetro === true} />}
+      {caps.metro && (
+        <DebugSection
+          device={device}
+          debugBuildChosen={chosenBuild?.needsMetro === true}
+          debugInstalled={info?.source === 'adbDebug' && device.formFactor === 'phone'}
+          installFirst={chosenBuild?.needsMetro && info?.source !== 'adbDebug' ? installForDebug : null}
+        />
+      )}
 
       <Outcome error={error} status={status} />
     </div>
@@ -209,24 +257,45 @@ export function AppTool({ device, caps }: ToolProps) {
 /** The newest Metro lines shown; the rest are Metro being chatty about bundling. */
 const MetroTail = 40;
 
+/** How long Run waits for a Metro it started to answer on 8081 before giving up. */
+const MetroStartSeconds = 120;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /**
- * Metro for the debug build, beside the install that needs it.
+ * The debug build, as one action (2026-10-14): Run debug build installs the chosen
+ * debug build when what is on the device is not a sideloaded debug build, starts Metro
+ * on this PC when nothing is serving 8081, and opens Orbit onto it by `adb reverse`.
  *
- * Start runs `expo start --dev-client` on this PC (it keeps running until Stop or until
- * orb-insights closes); Connect & open points this device at it by `adb reverse` and
- * opens the debug build straight onto the server. A Metro started in a terminal is
- * recognised as running and used as it is, but only one started here can be stopped.
+ * Metro had its own Start, Stop and Connect & open, offered whatever the device held,
+ * and starting it beside a Play or release build did nothing at all: only the debug
+ * build loads its JavaScript from Metro. So the section appears only when there is a
+ * debug build to run (the chosen one, or the one installed), or Metro is already
+ * running and may want stopping. A Metro started in a terminal is used as it is, but
+ * only one started here can be stopped.
  */
-function MetroSection({ deviceId, needed }: { deviceId: string; needed: boolean }) {
+function DebugSection({
+  device,
+  debugBuildChosen,
+  debugInstalled,
+  installFirst,
+}: {
+  device: ToolProps['device'];
+  debugBuildChosen: boolean;
+  debugInstalled: boolean;
+  installFirst: (() => Promise<boolean>) | null;
+}) {
   const [metro, setMetro] = useState<MetroStatus | null>(null);
   const [lines, setLines] = useState<string[]>([]);
-  const { busy, error, status, run } = useAction();
+  const { busy, error, status, run, setStatus } = useAction();
 
   const refresh = useCallback(async () => {
     const found = await window.orb.devices.metroStatus();
 
     setMetro(found);
     setLines((current) => (current.length === 0 ? [...found.lines].slice(-MetroTail) : current));
+
+    return found;
   }, []);
 
   useEffect(() => {
@@ -243,30 +312,56 @@ function MetroSection({ deviceId, needed }: { deviceId: string; needed: boolean 
     };
   }, [refresh]);
 
+  if (!debugBuildChosen && !debugInstalled && !metro?.running) {
+    return null;
+  }
+
+  const runDebug = () =>
+    void run('run', async () => {
+      if (installFirst) {
+        setStatus(t('metro.installing'));
+
+        if (!(await installFirst())) {
+          return;
+        }
+      }
+
+      if (!(await refresh()).running) {
+        setStatus(t('metro.starting'));
+        setLines([]);
+        await window.orb.devices.metroStart();
+
+        for (let waited = 0; !(await refresh()).running; waited++) {
+          if (waited >= MetroStartSeconds) {
+            throw new Error(t('metro.notReady', { seconds: MetroStartSeconds }));
+          }
+
+          await pause(1_000);
+        }
+      }
+
+      setStatus(t('metro.opening'));
+      await window.orb.devices.metroConnect(device.id, true);
+
+      return t('metro.connected');
+    });
+
   const state = !metro ? t('metro.checking') : metro.running ? (metro.ours ? t('metro.runningHere') : t('metro.runningElsewhere')) : t('metro.stopped');
 
   return (
     <section>
       <h3>{t('metro.title')}</h3>
       <p className={metro?.running ? 'ok small' : 'muted small'}>{state}</p>
-      {needed && !metro?.running && <p className="muted small">{t('metro.neededHint')}</p>}
-      <div className="row wrap">
-        {!metro?.running && (
+      <div className="button-bar" role="toolbar" aria-label={t('metro.title')}>
+        {(debugBuildChosen || debugInstalled) && (
           <IconButton
             tone="primary"
             showLabel
-            label={t('metro.start')}
+            label={busy === 'run' ? t('metro.runningDebug') : t('metro.run')}
+            hint={installFirst ? t('metro.runHintInstall') : t('metro.runHint')}
             path={Glyphs.run}
             disabled={busy !== null}
-            onClick={() =>
-              void run('start', async () => {
-                setLines([]);
-                await window.orb.devices.metroStart();
-                await refresh();
-
-                return t('metro.started');
-              })
-            }
+            onClick={runDebug}
           />
         )}
         {metro?.ours && (
@@ -275,27 +370,10 @@ function MetroSection({ deviceId, needed }: { deviceId: string; needed: boolean 
             label={t('metro.stop')}
             path={Glyphs.stop}
             disabled={busy !== null}
-            onClick={() => void run('stop', async () => window.orb.devices.metroStop().then(refresh))}
-          />
-        )}
-        {metro?.running && (
-          <IconButton
-            tone="primary"
-            showLabel
-            label={t('metro.connect')}
-            path={Glyphs.plug}
-            disabled={busy !== null}
-            onClick={() =>
-              void run('connect', async () => {
-                await window.orb.devices.metroConnect(deviceId, true);
-
-                return t('metro.connected');
-              })
-            }
+            onClick={() => void run('stop', async () => window.orb.devices.metroStop().then(() => undefined))}
           />
         )}
       </div>
-      <p className="muted small">{t('metro.connectHint')}</p>
       {metro?.ours && lines.length > 0 && (
         <div className="log-lines metro-lines">
           {lines.map((line, index) => (

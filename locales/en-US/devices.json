@@ -67,6 +67,8 @@
     "home": "Home",
     "recents": "Recents",
     "typePlaceholder": "Type into the device…",
+    "typeHint": "Types into whichever field has focus on the device, as if on its keyboard: tap the field in the screenshot first. A sample below fills this box; Send types it.",
+    "samples": "Samples",
     "send": "Send"
   },
   "tabs": {
@@ -104,7 +106,7 @@
     "controlHeading": "Control",
     "installHeading": "Install a build",
     "buildChoice": "Build to install",
-    "buildOption": "{{when}} · {{kind}} · {{file}}",
+    "differentKey": "This build is signed with a different key from the Orbit installed here, so Android will refuse to install it over that one. Uninstall first, which signs Orbit out and forgets the installation id.",
     "installHint": "Replaces the Orbit on this device.",
     "installHintMetro": "Replaces the Orbit on this device. This build needs Metro, below.",
     "installHintPhysical": "Replaces the Orbit somebody is carrying around. You will be asked first.",
@@ -115,8 +117,10 @@
     "launch": "Launch",
     "stop": "Stop",
     "clear": "Clear data",
+    "clearHint": "Wipes Orbit on this device back to a fresh install, without reinstalling: signs it out and forgets the installation id, so it registers as a new device on next sign-in. The install itself stays.",
     "uninstall": "Uninstall",
     "crash": "Simulate a memory kill",
+    "kill": "Kill",
     "crashHint": "am crash: what Android does before it restarts the location service in a fresh process.",
     "confirmPhysical": "{{name}} is a real device. Install over the Orbit that is on it?",
     "confirmClear": "Clear Orbit's data on {{name}}? It signs Orbit out and forgets the installation id.",
@@ -368,17 +372,20 @@
     "invalidCode": "The code is six digits."
   },
   "metro": {
-    "title": "Metro",
+    "title": "Debug build",
     "checking": "Checking…",
-    "runningHere": "Running on this PC, started here.",
-    "runningElsewhere": "Running on this PC, started elsewhere.",
-    "stopped": "Not running.",
-    "neededHint": "The chosen build loads its JavaScript from Metro: start it before opening the app.",
-    "start": "Start Metro",
-    "stop": "Stop",
-    "started": "Metro is starting; the first bundle takes a minute.",
-    "connect": "Connect & open",
-    "connected": "Connected: the app is opening on Metro. Edits now appear by hot reload.",
-    "connectHint": "Connect & open runs adb reverse for this device, then opens the debug build straight onto this PC's Metro."
+    "runningHere": "Metro is running on this PC, started here.",
+    "runningElsewhere": "Metro is running on this PC, started elsewhere.",
+    "stopped": "Metro is not running.",
+    "run": "Run debug build",
+    "runningDebug": "Running…",
+    "runHint": "Starts Metro on this PC if it is not running, then opens Orbit's debug build on it. Edits then appear by hot reload.",
+    "runHintInstall": "Installs the chosen debug build first, because what is on this device is not one, then starts Metro if it is not running and opens Orbit on it.",
+    "installing": "Installing the debug build…",
+    "starting": "Starting Metro; the first bundle takes a minute…",
+    "opening": "Opening Orbit on Metro…",
+    "notReady": "Metro did not answer within {{seconds}} seconds. Its output below says why.",
+    "stop": "Stop Metro",
+    "connected": "Connected: the app is opening on Metro. Edits now appear by hot reload."
   }
 }

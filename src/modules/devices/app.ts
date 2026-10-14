@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { adbShell, runAdb } from '../../engine/android.ts';
+import { apkSigner, localApkSigner, sameSigner } from '../../engine/apkSigning.ts';
 import { macRepo, runOn, runShellOnMac, shellQuote, text } from '../../engine/exec.ts';
 import { type LocationUsers, parseLocationUsers } from '../../engine/fusedLocation.ts';
 import { type InstalledApp, parseExitInfo, parsePackageInfo } from '../../engine/parse.ts';
@@ -114,6 +115,55 @@ export async function install(device: Device, buildId: string): Promise<void> {
   if (build.needsMetro && device.platform === 'android' && device.machine === 'local') {
     await runAdb(device.machine, device.address ?? '', ['reverse', 'tcp:8081', 'tcp:8081']);
   }
+}
+
+/**
+ * The key that signed the Orbit installed on an Android device, read from the tail of
+ * its APK (apkSigning.ts): the path from `pm path`, the size from `stat`, then two
+ * spans by `tail | head` through `exec-out`, which passes bytes untouched. A few hundred
+ * kilobytes rather than the whole APK, which over a watch's Wi-Fi would take minutes.
+ */
+async function installedSigner(device: Device): Promise<string | null> {
+  const serial = device.address ?? '';
+  const where = text(await adbShell(device.machine, serial, `pm path ${shellQuote(Bundles.android)}`));
+  const path = /^package:(\S*base\.apk)\s*$/m.exec(where)?.[1];
+
+  if (!path) {
+    return null;
+  }
+
+  const size = Number(text(await adbShell(device.machine, serial, `stat -c %s ${shellQuote(path)}`)).trim());
+
+  if (!Number.isFinite(size) || size <= 0) {
+    return null;
+  }
+
+  return apkSigner(size, async (offset, length) => {
+    const result = await runAdb(device.machine, serial, ['exec-out', `tail -c +${offset + 1} ${shellQuote(path)} | head -c ${length}`], {
+      timeoutMs: 30_000,
+    });
+
+    fail('Reading the installed APK', result);
+
+    return result.stdout;
+  });
+}
+
+/**
+ * Whether a build is signed with the same key as the installed Orbit: true, false, or
+ * null when either cannot be read (nothing installed, an APK without a v2/v3 block).
+ * Only the answer leaves, never a digest. The build must be one `listBuilds` offers.
+ */
+export async function compareSigning(device: Device, buildId: string): Promise<boolean | null> {
+  const build = (await listBuilds(device)).find((candidate) => candidate.id === buildId);
+
+  if (!build) {
+    throw new Error('That build is not one offered for this device');
+  }
+
+  const [installed, offered] = await Promise.all([installedSigner(device), localApkSigner(build.id)]);
+
+  return sameSigner(installed, offered);
 }
 
 export async function appAction(device: Device, action: AppAction): Promise<void> {

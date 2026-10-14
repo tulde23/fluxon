@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { type ModuleId, ModuleIds } from '../../shared/module.ts';
+import { PopoverLayer } from '../../ui/Popover.tsx';
 import { Views } from './modules.ts';
 import { StatusBar } from './StatusBar.tsx';
 import { TopBar } from './TopBar.tsx';
@@ -62,6 +63,7 @@ export function App() {
         })}
       </main>
       <StatusBar onOpenBuilds={() => choose('builds')} />
+      <PopoverLayer />
     </div>
   );
 }

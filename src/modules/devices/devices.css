@@ -135,6 +135,29 @@
   flex: 1 1 160px;
 }
 
+/* The type box's samples (TypeSamples): a line of chips under it. */
+.type-samples {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+button.sample-chip {
+  padding: 3px 9px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+button.sample-chip:hover {
+  color: var(--text);
+  border-color: var(--primary);
+}
+
 .tools {
   position: relative;
   min-width: 0;
@@ -198,6 +221,96 @@
 
 .tool p {
   margin: 0;
+}
+
+/*
+ * A bar of actions joined edge to edge (the App tab's Control). Shared borders collapse
+ * by a pixel; whatever follows `.bar-spacer` stands alone at the far end.
+ */
+.button-bar {
+  display: flex;
+  align-items: center;
+}
+
+.button-bar > button.icon-button {
+  position: relative;
+  margin-left: -1px;
+  border-radius: 0;
+}
+
+.button-bar > button.icon-button:hover,
+.button-bar > button.icon-button:focus-visible {
+  z-index: 1;
+}
+
+.button-bar > button.icon-button:first-child {
+  margin-left: 0;
+  border-radius: 6px 0 0 6px;
+}
+
+.button-bar > button.icon-button:last-child,
+.button-bar > button.icon-button:has(+ .bar-spacer) {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+
+.button-bar > .bar-spacer {
+  flex: 1;
+  min-width: 16px;
+}
+
+.button-bar > .bar-spacer + button.icon-button {
+  margin-left: 0;
+  border-radius: 6px;
+}
+
+/* The App tab's build list, in the device picker's shape (BuildPicker.tsx). */
+.build-picker {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 0;
+}
+
+.build-picker-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.build-picker .name {
+  flex: none;
+  font-weight: 600;
+}
+
+.build-picker .path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.build-picker .caret {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.build-picker .picker-list {
+  width: 100%;
+}
+
+/* Something about to go wrong, said before it does (a build signed with another key). */
+.tool p.warn {
+  color: var(--warn);
 }
 
 /* Labelled facts, name beside value: the App tab's installed copy. */

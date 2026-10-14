@@ -320,11 +320,11 @@ function Item({
   );
 
   return onClick ? (
-    <button className={`status-item clickable ${kind}`} title={title} onClick={onClick}>
+    <button className={`status-item clickable ${kind}`} data-tip={title} onClick={onClick}>
       {content}
     </button>
   ) : (
-    <span className={`status-item ${kind}`} title={title}>
+    <span className={`status-item ${kind}`} data-tip={title}>
       {content}
     </span>
   );

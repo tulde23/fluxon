@@ -135,7 +135,7 @@ export function DevicePicker({ devices, value, onChange }: DevicePickerProps) {
         onKeyDown={onKeyDown}
       />
       {selected && !open && (
-        <span className={`dot ${selected.state}`} title={common(`state.${selected.state}`)} />
+        <span className={`dot ${selected.state}`} data-tip={common(`state.${selected.state}`)} />
       )}
       {open && (
         <ul className="picker-list" id={listId} role="listbox">

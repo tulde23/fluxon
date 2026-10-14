@@ -1,0 +1,43 @@
+/* The window's tooltips. See Popover.tsx. */
+.popover {
+  position: fixed;
+  z-index: 1000;
+  max-width: 320px;
+  padding: 7px 10px;
+  background: var(--bar);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  animation: popover-in 0.12s ease-out;
+}
+
+.popover-text {
+  font-weight: 600;
+}
+
+.popover-hint {
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+.popover.below {
+  animation-name: popover-in-below;
+}
+
+@keyframes popover-in-below {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}

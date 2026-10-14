@@ -23,7 +23,7 @@ import {
   type Key,
   LogBufferSizes,
 } from './api.ts';
-import { appAction, appInfo, diagnostics, install, listBuilds, locationUsers, readConfig } from './app.ts';
+import { appAction, appInfo, compareSigning, diagnostics, install, listBuilds, locationUsers, readConfig } from './app.ts';
 import { dumpDevice } from './dump.ts';
 import { watchLink } from './watchLink.ts';
 import { connectToMetro, metroStatus, startMetro, stopMetro } from './metro.ts';
@@ -115,6 +115,13 @@ export const devicesMain: MainModule = {
       await appAction(await able(id, chosen === 'stop' ? 'launch' : chosen), chosen);
     });
     ipc.handle(C.appInfo, async (_event, id: unknown) => appInfo(await able(id, 'info')));
+    ipc.handle(C.signing, async (_event, id: unknown, buildId: unknown) => {
+      if (typeof buildId !== 'string') {
+        throw new Error('Expected a build');
+      }
+
+      return compareSigning(await able(id, 'signing'), buildId);
+    });
     ipc.handle(C.diagnostics, async (_event, id: unknown) => {
       const device = await resolveDevice(deviceId(id));
 

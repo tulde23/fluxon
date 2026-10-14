@@ -26,7 +26,19 @@ export interface LogSink {
 
 let current: { deviceId: string; child: ChildProcess; stopped: boolean } | undefined;
 
+/*
+ * Which start is the latest. A start waits on the device (Orbit's uid) before it spawns,
+ * and a stop or a newer start in that wait used to find nothing to stop, so the older
+ * start spawned anyway, untracked, and streamed beside the next one forever: the tab
+ * opens a stream on mount and closes it on unmount, so switching tabs quickly showed
+ * every line two and three times (2026-10-14). Bumped by both; a start that is no
+ * longer the latest when its wait ends spawns nothing.
+ */
+let generation = 0;
+
 export function stopLogs(): void {
+  generation += 1;
+
   if (current) {
     current.stopped = true;
     current.child.kill();
@@ -43,6 +55,8 @@ export function stopLogs(): void {
 export async function startLogs(device: Device, sink: LogSink, source: LogSource = 'orbit'): Promise<void> {
   stopLogs();
 
+  const mine = generation;
+
   const serial = device.address ?? '';
   let child: ChildProcess;
 
@@ -54,6 +68,10 @@ export async function startLogs(device: Device, sink: LogSink, source: LogSource
 
     if (uid === undefined) {
       throw new Error('Orbit is not installed on this device');
+    }
+
+    if (mine !== generation) {
+      return;
     }
 
     // No `-T`: it counts lines *before* the uid filter, so `-T 300` means "of the last

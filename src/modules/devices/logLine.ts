@@ -28,8 +28,14 @@ export interface LogEntry {
   readonly meta?: boolean;
 }
 
-/** `logcat -v threadtime`: `10-14 09:01:12.403 12206 12266 I OrbitReporter: sent …`. */
-const Threadtime = /^\d\d-\d\d (\d\d:\d\d:\d\d\.\d{3})\s+(\d+)\s+\d+\s+([VDIWEFA])\s+(.*?)\s*: ?(.*)$/;
+/**
+ * `logcat -v threadtime`: `10-14 09:01:12.403 12206 12266 I OrbitReporter: sent …`.
+ *
+ * The tag ends at a colon followed by a space (or the line's end), never at the first
+ * colon: React Native's own tag is `unknown:ReactNative`, and splitting there showed
+ * every JavaScript error as tag `unknown`, message `ReactNative: …` (2026-10-14).
+ */
+const Threadtime = /^\d\d-\d\d (\d\d:\d\d:\d\d\.\d{3})\s+(\d+)\s+\d+\s+([VDIWEFA])\s+(.*?)\s*:(?: (.*)|)$/;
 
 /** `log stream --style compact`: `2026-10-14 09:01:12.403 Df Orbit[1234:5678] …`. */
 const Compact = /^\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d\.\d{3})\S*\s+(Df|Db|I|E|F|Fa|A)\s+([^[\s]+)\[(\d+):\w+\]\s?(.*)$/;
@@ -42,7 +48,7 @@ export function parseLogLine(raw: string): LogEntry {
   if (android) {
     const [, time, pid, level, tag, message] = android;
 
-    return { time: time!, pid: Number(pid), level: level === 'A' ? 'F' : (level as Level), tag: tag!.trim(), message: message!, raw };
+    return { time: time!, pid: Number(pid), level: level === 'A' ? 'F' : (level as Level), tag: tag!.trim(), message: message ?? '', raw };
   }
 
   const ios = Compact.exec(raw);

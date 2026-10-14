@@ -20,6 +20,13 @@ describe('log lines', () => {
     expect(parseLogLine('10-14 09:00:00.000  100  101 I chromium: [INFO:x.cc(1)] hello').tag).toBe('chromium');
   });
 
+  it("keeps React Native's own tag whole, colon and all", () => {
+    const entry = parseLogLine('10-14 09:42:56.263  4321  4400 E unknown:ReactNative: console.error: Failed to start the connection');
+
+    expect(entry).toMatchObject({ level: 'E', tag: 'unknown:ReactNative', message: 'console.error: Failed to start the connection' });
+    expect(parseLogLine('10-14 09:42:56.263  4321  4400 I Tag:').message).toBe('');
+  });
+
   it('reads a simulator compact line, with the category as the tag', () => {
     const entry = parseLogLine('2026-10-14 09:01:12.403 E  Orbit[1234:5678] [app.stayorbit:reporter] send failed');
 

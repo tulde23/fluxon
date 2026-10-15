@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { type ModuleId, ModuleIds } from '../../shared/module.ts';
+import { ConfirmLayer } from '../../ui/Confirm.tsx';
 import { PopoverLayer } from '../../ui/Popover.tsx';
 import { Views } from './modules.ts';
 import { StatusBar } from './StatusBar.tsx';
@@ -64,6 +65,7 @@ export function App() {
       </main>
       <StatusBar onOpenBuilds={() => choose('builds')} />
       <PopoverLayer />
+      <ConfirmLayer />
     </div>
   );
 }

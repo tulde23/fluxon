@@ -45,6 +45,11 @@ machine. `npm run dev` there, or `orb dev app`.
     the content, like Push's sample payloads. `showLabel` puts the same words beside
     the shape for an action with room for them; the same words, never others, so the
     text, the tooltip and the accessible name stay one string.
+  - **Confirms are the window's own dialog, never `window.confirm`** (2026-10-15,
+    `src/ui/Confirm.tsx`, `askConfirm`). On Windows Electron's native confirm leaves the
+    page unable to take focus once it closes: after deleting runs the GitHub tab's selects
+    would not open and Refresh did nothing, until the window was blurred and refocused.
+    A `<dialog>` drawn by the page never takes focus away, so there is nothing to lose.
   - **Tooltips are the window's own popover, never `title`** (2026-10-14,
     `src/ui/Popover.tsx`). An element sets `data-tip` (what it is) and `data-tip-hint`
     (the explanation that used to be a line of small text under it); one layer mounted

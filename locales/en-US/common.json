@@ -19,5 +19,9 @@
   "picker": {
     "placeholder": "Choose a device",
     "none": "No device matches."
+  },
+  "confirm": {
+    "cancel": "Cancel",
+    "ok": "Continue"
   }
 }

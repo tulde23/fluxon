@@ -6,6 +6,7 @@ import type { AppAction, Build, InstalledApp, MetroStatus } from '../api.ts';
 import { noBuildWords } from '../fit.ts';
 import { BuildPicker } from './BuildPicker.tsx';
 import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
+import { askConfirm } from '../../../ui/Confirm.tsx';
 
 /**
  * Orbit on this device: what is installed, installing a build, and the lifecycle.
@@ -105,8 +106,8 @@ export function AppTool({ device, caps, tick }: ToolProps) {
     [loadBuilds],
   );
 
-  const act = (action: AppAction, confirmText?: string) => {
-    if (confirmText && !window.confirm(confirmText)) {
+  const act = async (action: AppAction, confirmText?: string) => {
+    if (confirmText && !(await askConfirm(confirmText))) {
       return;
     }
 
@@ -120,7 +121,7 @@ export function AppTool({ device, caps, tick }: ToolProps) {
 
   /** Run debug build's first step, when the device holds no debug build: as Install. */
   const installForDebug = async (): Promise<boolean> => {
-    if (device.kind === 'physical' && !window.confirm(t('app.confirmPhysical', { name: device.name }))) {
+    if (device.kind === 'physical' && !(await askConfirm(t('app.confirmPhysical', { name: device.name })))) {
       return false;
     }
 
@@ -130,8 +131,8 @@ export function AppTool({ device, caps, tick }: ToolProps) {
     return true;
   };
 
-  const installChosen = () => {
-    if (device.kind === 'physical' && !window.confirm(t('app.confirmPhysical', { name: device.name }))) {
+  const installChosen = async () => {
+    if (device.kind === 'physical' && !(await askConfirm(t('app.confirmPhysical', { name: device.name })))) {
       return;
     }
 
@@ -181,8 +182,8 @@ export function AppTool({ device, caps, tick }: ToolProps) {
         */}
         <Gate device={device} caps={caps} need="launch">
           <div className="button-bar" role="toolbar" aria-label={t('app.controlHeading')}>
-            <IconButton showLabel tone="primary" label={t('app.launch')} path={Glyphs.run} disabled={busy !== null} onClick={() => act('launch')} />
-            <IconButton showLabel label={t('app.stop')} path={Glyphs.stop} disabled={busy !== null} onClick={() => act('stop')} />
+            <IconButton showLabel tone="primary" label={t('app.launch')} path={Glyphs.run} disabled={busy !== null} onClick={() => void act('launch')} />
+            <IconButton showLabel label={t('app.stop')} path={Glyphs.stop} disabled={busy !== null} onClick={() => void act('stop')} />
             {caps.clear && (
               <IconButton
                 showLabel
@@ -190,11 +191,11 @@ export function AppTool({ device, caps, tick }: ToolProps) {
                 hint={t('app.clearHint')}
                 path={Glyphs.erase}
                 disabled={busy !== null}
-                onClick={() => act('clear', t('app.confirmClear', { name: device.name }))}
+                onClick={() => void act('clear', t('app.confirmClear', { name: device.name }))}
               />
             )}
             {caps.crash && (
-              <IconButton showLabel label={t('app.kill')} hint={t('app.crashHint')} path={Glyphs.crash} disabled={busy !== null} onClick={() => act('crash')} />
+              <IconButton showLabel label={t('app.kill')} hint={t('app.crashHint')} path={Glyphs.crash} disabled={busy !== null} onClick={() => void act('crash')} />
             )}
             {caps.uninstall && (
               <>
@@ -205,7 +206,7 @@ export function AppTool({ device, caps, tick }: ToolProps) {
                   label={t('app.uninstall')}
                   path={Glyphs.trash}
                   disabled={busy !== null}
-                  onClick={() => act('uninstall', t('app.confirmUninstall', { name: device.name }))}
+                  onClick={() => void act('uninstall', t('app.confirmUninstall', { name: device.name }))}
                 />
               </>
             )}
@@ -237,7 +238,7 @@ export function AppTool({ device, caps, tick }: ToolProps) {
                   hint={device.kind === 'physical' ? t('app.installHintPhysical') : chosenBuild?.needsMetro ? t('app.installHintMetro') : t('app.installHint')}
                   path={Glyphs.install}
                   disabled={busy !== null || !buildId}
-                  onClick={installChosen}
+                  onClick={() => void installChosen()}
                 />
               </div>
               {sameKey === false && <p className="warn small">{t('app.differentKey')}</p>}

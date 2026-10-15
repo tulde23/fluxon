@@ -2,6 +2,7 @@ import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } fr
 
 import githubText from '../../../locales/en-US/github.json';
 import { createT } from '../../shared/i18n.ts';
+import { askConfirm } from '../../ui/Confirm.tsx';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
@@ -157,7 +158,7 @@ function Runs({ epoch, onWho }: { readonly epoch: number; readonly onWho: (who: 
     const ids = chosen;
     const confirmText = ids.length === 1 ? t('runs.confirmOne', { repo }) : t('runs.confirmOther', { count: ids.length, repo });
 
-    if (ids.length === 0 || !window.confirm(confirmText)) {
+    if (ids.length === 0 || !(await askConfirm(confirmText))) {
       return;
     }
 
@@ -403,7 +404,7 @@ function Pulls({ epoch, onWho }: { readonly epoch: number; readonly onWho: (who:
   }, [load, epoch]);
 
   const merge = async (pull: Pull) => {
-    if (!window.confirm(t('pulls.confirm', { number: pull.number, title: pull.title, base: pull.base }))) {
+    if (!(await askConfirm(t('pulls.confirm', { number: pull.number, title: pull.title, base: pull.base })))) {
       return;
     }
 

@@ -1,0 +1,25 @@
+/* The window's confirm (Confirm.tsx). */
+dialog.confirm {
+  max-width: 28rem;
+  padding: 18px 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+dialog.confirm::backdrop {
+  background: rgba(5, 12, 20, 0.6);
+}
+
+.confirm-text {
+  margin: 0 0 16px;
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

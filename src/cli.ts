@@ -11,6 +11,7 @@ import type Common from '../locales/en-US/common.json';
 import { buildsCli } from './modules/builds/cli.ts';
 import { devicesCli } from './modules/devices/cli.ts';
 import { doctorCli } from './modules/doctor/cli.ts';
+import { githubCli } from './modules/github/cli.ts';
 import { settingsCli } from './modules/settings/cli.ts';
 import { type CliCommand, type ModuleId, ModuleIds } from './shared/module.ts';
 import { loadT } from './shared/nodeText.ts';
@@ -20,6 +21,7 @@ const Commands: Record<ModuleId, readonly CliCommand[]> = {
   devices: devicesCli,
   builds: buildsCli,
   doctor: doctorCli,
+  github: githubCli,
   settings: settingsCli,
 };
 

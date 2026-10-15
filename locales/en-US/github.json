@@ -1,0 +1,138 @@
+{
+  "title": "GitHub",
+  "views": {
+    "runs": "Runs",
+    "pulls": "Pull requests"
+  },
+  "as": "{{repo}} as {{account}}",
+  "source": {
+    "setting": "Chosen in Settings.",
+    "env": "From ORB_INSIGHTS_GITHUB_ACCOUNT.",
+    "discovered": "The only account signed in to gh that can see {{repo}}. Choose one in Settings to fix it."
+  },
+  "refresh": "Refresh",
+  "loading": "Asking GitHub…",
+  "open": "Open on GitHub",
+  "problems": {
+    "noGh": "The GitHub CLI is not installed. Install gh (winget install GitHub.cli), then run gh auth login.",
+    "noAccounts": "No account is signed in to gh. Run gh auth login and sign in with an account that can see {{repo}}.",
+    "chooseAccount": "Choose the GitHub account to use in Settings. Signed in to gh: {{accounts}}.",
+    "noneCanSee": "None of the accounts signed in to gh ({{accounts}}) can see {{repo}}. Run gh auth login with one that can, then choose it in Settings.",
+    "notSignedIn": "{{account}} is not signed in to gh. Run gh auth login and sign in as {{account}}, or choose another account in Settings.",
+    "unauthorized": "GitHub refused {{account}}'s token. Run gh auth refresh --user {{account}}, or gh auth login again.",
+    "noAccess": "{{account}} cannot see {{repo}}, or may not do that there: {{detail}}. Choose another account in Settings, or run gh auth login with one that can.",
+    "failed": "GitHub said: {{detail}}"
+  },
+  "duration": {
+    "seconds": "{{s}}s",
+    "minutes": "{{m}}m {{s}}s",
+    "hours": "{{h}}h {{m}}m"
+  },
+  "runs": {
+    "count": "{{shown}} of {{total}} runs",
+    "workflow": "Workflow",
+    "allWorkflows": "All workflows",
+    "status": "Status",
+    "allStatuses": "Any status",
+    "selectAll": "Select every completed run shown",
+    "select": "Select run {{number}}",
+    "notDeletable": "GitHub cannot delete a run that has not finished. Cancel it on GitHub first.",
+    "selected": "{{count}} selected",
+    "delete": "Delete selected",
+    "deleteHint": "Deletes the runs and their logs and artifacts from GitHub. This cannot be undone.",
+    "confirmOne": "Delete 1 workflow run from {{repo}}? Its logs and artifacts go with it, and this cannot be undone.",
+    "confirmOther": "Delete {{count}} workflow runs from {{repo}}? Their logs and artifacts go with them, and this cannot be undone.",
+    "deleting": "Deleting {{count}}…",
+    "deletedOne": "Deleted 1 run.",
+    "deletedOther": "Deleted {{count}} runs.",
+    "failedHeading": "{{count}} not deleted:",
+    "failedLine": "Run {{id}}: {{detail}}",
+    "loadMore": "Load more",
+    "none": "No runs match.",
+    "columns": {
+      "workflow": "Workflow",
+      "title": "Run",
+      "branch": "Branch",
+      "event": "Event",
+      "state": "Status",
+      "started": "Started",
+      "duration": "Took"
+    },
+    "number": "#{{number}}",
+    "attempt": "attempt {{attempt}}",
+    "states": {
+      "queued": "Queued",
+      "in_progress": "Running",
+      "waiting": "Waiting",
+      "requested": "Requested",
+      "pending": "Pending",
+      "success": "Succeeded",
+      "failure": "Failed",
+      "cancelled": "Cancelled",
+      "skipped": "Skipped",
+      "neutral": "Neutral",
+      "timed_out": "Timed out",
+      "action_required": "Needs action",
+      "stale": "Stale",
+      "startup_failure": "Failed to start",
+      "other": "Other"
+    },
+    "filters": {
+      "success": "Succeeded",
+      "failure": "Failed",
+      "cancelled": "Cancelled",
+      "skipped": "Skipped",
+      "in_progress": "Running",
+      "queued": "Queued"
+    }
+  },
+  "pulls": {
+    "count": "{{count}} open",
+    "none": "No open pull requests.",
+    "columns": {
+      "number": "#",
+      "title": "Title",
+      "branches": "Branch",
+      "author": "Author",
+      "checks": "Checks",
+      "mergeable": "Mergeable",
+      "updated": "Updated"
+    },
+    "branches": "{{head}} → {{base}}",
+    "draft": "Draft",
+    "checks": {
+      "passing": "Passing",
+      "failing": "Failing",
+      "pending": "Running",
+      "none": "None"
+    },
+    "verdicts": {
+      "ready": "Ready",
+      "draft": "Draft: mark it ready for review on GitHub first.",
+      "checking": "GitHub is still working out whether it merges. Refresh in a moment.",
+      "conflicts": "Conflicts with {{base}}: resolve them first.",
+      "blocked": "Blocked by branch protection: a required check or review is missing."
+    },
+    "verdictShort": {
+      "ready": "Ready",
+      "draft": "Draft",
+      "checking": "Checking",
+      "conflicts": "Conflicts",
+      "blocked": "Blocked"
+    },
+    "merge": "Merge",
+    "mergeHint": "Merges with a merge commit into {{base}}. The branch is left in place.",
+    "confirm": "Merge #{{number}} \"{{title}}\" into {{base}} with a merge commit?",
+    "merging": "Merging #{{number}}…",
+    "merged": "Merged #{{number}}.",
+    "refused": "#{{number}} was not merged: {{reason}}",
+    "created": "Opened {{when}}"
+  },
+  "cli": {
+    "who": "{{repo}} as {{account}}",
+    "runLine": "  {{id}}  {{state}}  {{workflow}}  {{branch}}  {{title}}",
+    "runsFooter": "  {{shown}} of {{total}} runs (page {{page}})",
+    "pullLine": "  #{{number}}  {{verdict}}  {{checks}}  {{head}} → {{base}}  {{title}}",
+    "noPulls": "  No open pull requests."
+  }
+}

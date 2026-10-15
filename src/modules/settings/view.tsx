@@ -43,6 +43,20 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
 
   const local = LocalFolderKeys.includes(state.key);
 
+  // The GitHub account is offered from the accounts signed in to gh, as suggestions on
+  // the field (a datalist), so a login gh does not hold can still be typed and checked.
+  const [choices, setChoices] = useState<readonly string[]>([]);
+
+  useEffect(() => {
+    if (state.key !== 'githubAccount') {
+      return;
+    }
+
+    window.orb.settings.choices(state.key).then(setChoices, () => setChoices([]));
+  }, [state.key]);
+
+  const listId = choices.length > 0 ? `settings-choices-${state.key}` : undefined;
+
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -117,15 +131,23 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
             value={draft}
             spellCheck={false}
             placeholder={state.value ?? undefined}
+            list={listId}
             onChange={(event) => {
               setDraft(event.target.value);
               setOutcome(null);
             }}
           />
+          {listId && (
+            <datalist id={listId}>
+              {choices.map((choice) => (
+                <option key={choice} value={choice} />
+              ))}
+            </datalist>
+          )}
           {local && (
             <IconButton label={t('actions.browse')} path={Glyphs.folder} disabled={busy} onClick={browse} />
           )}
-          <IconButton label={local ? t('actions.check') : t('actions.test')} path={Glyphs.check} disabled={busy} onClick={check} />
+          <IconButton label={local || state.key === 'githubAccount' ? t('actions.check') : t('actions.test')} path={Glyphs.check} disabled={busy} onClick={check} />
           <IconButton
             type="submit"
             tone="primary"

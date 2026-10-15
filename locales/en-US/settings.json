@@ -1,6 +1,6 @@
 {
   "title": "Settings",
-  "intro": "Where Orb Studio finds the repository, the Android SDK and the Mac. The window and orb dev share them, saved in",
+  "intro": "Where Orb Studio finds the repository, the Android SDK and the Mac, and which GitHub account it uses. The window and orb dev share them, saved in",
   "inUse": "In use",
   "nothingFound": "Nothing found",
   "source": {
@@ -51,6 +51,14 @@
       "ok": "The Orbit repository is there.",
       "notFound": "There is no client/app.json at that path on the Mac.",
       "unsafe": "A full path or one under ~/, in letters, digits and . _ - only: it goes into commands on the Mac unquoted."
+    },
+    "githubAccount": {
+      "label": "GitHub account",
+      "hint": "The gh account the GitHub tab uses, from the accounts signed in to gh (gh auth status). Only its name is saved; its token stays in gh. By default ORB_INSIGHTS_GITHUB_ACCOUNT, then the one signed-in account that can see the repository.",
+      "ok": "Signed in to gh, and it can see the repository.",
+      "notFound": "gh has no sign-in for that account. Run gh auth login and sign in as it.",
+      "unsafe": "A GitHub login: letters, digits and hyphens, not starting with a hyphen.",
+      "noAccess": "Signed in to gh, but it cannot see {{repo}}. Choose an account that can."
     }
   },
   "result": {

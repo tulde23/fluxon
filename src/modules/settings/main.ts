@@ -1,6 +1,6 @@
 /**
  * The settings module in the main process. The window can name a setting and offer a
- * string; the key is checked against the known four and the string is judged by the
+ * string; the key is checked against the known ones and the string is judged by the
  * service before it is saved or reaches ssh.
  *
  * Browse is Electron's own folder picker, opened here because the window has no Node
@@ -13,8 +13,8 @@ import settingsText from '../../../locales/en-US/settings.json';
 import { createT } from '../../shared/i18n.ts';
 import type { MainModule } from '../../shared/module.ts';
 import { LocalFolderKeys, type SettingKey } from '../../shared/settings.ts';
-import { SettingsChannels as C } from './api.ts';
-import { checkSetting, isSettingKey, resetValue, saveValue, snapshot } from './service.ts';
+import { SettingsChannels as C, SettingsEvents } from './api.ts';
+import { checkSetting, isSettingKey, resetValue, saveValue, settingChoices, snapshot } from './service.ts';
 
 const t = createT(settingsText);
 
@@ -32,10 +32,27 @@ function value(raw: unknown): string | undefined {
 }
 
 export const settingsMain: MainModule = {
-  register(ipc) {
+  register(ipc, emit) {
     ipc.handle(C.list, () => snapshot());
-    ipc.handle(C.save, (_event, k: unknown, v: unknown) => saveValue(key(k), value(v) ?? ''));
-    ipc.handle(C.reset, (_event, k: unknown) => resetValue(key(k)));
+    ipc.handle(C.save, (_event, k: unknown, v: unknown) => {
+      const which = key(k);
+      const result = saveValue(which, value(v) ?? '');
+
+      if (result.check.status === 'ok') {
+        emit(SettingsEvents.changed, which);
+      }
+
+      return result;
+    });
+    ipc.handle(C.reset, (_event, k: unknown) => {
+      const which = key(k);
+      const result = resetValue(which);
+
+      emit(SettingsEvents.changed, which);
+
+      return result;
+    });
+    ipc.handle(C.choices, (_event, k: unknown) => settingChoices(key(k)));
     ipc.handle(C.check, (_event, k: unknown, v: unknown) => checkSetting(key(k), value(v)));
     ipc.handle(C.browse, async (event, k: unknown, current: unknown) => {
       const which = key(k);

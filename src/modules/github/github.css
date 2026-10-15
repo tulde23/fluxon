@@ -1,0 +1,194 @@
+.github {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 20px 16px;
+  gap: 10px;
+}
+
+.github-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Runs or pull requests: two joined buttons, the chosen one filled. */
+.github-switch {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.github-switch button {
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 0;
+  padding: 5px 14px;
+}
+
+.github-switch button + button {
+  border-left: 1px solid var(--line);
+}
+
+.github-switch button.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* Which account answered: always in sight, because switching it is the point. */
+.github-who {
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.github-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.github-pane[hidden] {
+  display: none;
+}
+
+.github-section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.github-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.github-toolbar label {
+  gap: 6px;
+}
+
+.github-problem {
+  line-height: 1.5;
+}
+
+.github-outcome {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--surface);
+  border-left: 3px solid var(--ok);
+}
+
+.github-outcome.bad {
+  border-left-color: var(--danger);
+}
+
+.github-outcome p,
+.github-outcome ul {
+  margin: 2px 0;
+}
+
+.github-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.github-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.github-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  padding: 7px 8px;
+  white-space: nowrap;
+}
+
+.github-table td {
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.github-table tr.selected td {
+  background: var(--primary-soft);
+}
+
+.github-table .check {
+  width: 28px;
+  text-align: center;
+}
+
+.github-table .nowrap {
+  white-space: nowrap;
+}
+
+/* A title takes the room left, cut to one line; the whole of it is the popover. */
+.github-table .title {
+  max-width: 0;
+  width: 40%;
+}
+
+.github-table .title > span {
+  display: block;
+}
+
+.github-table .clip {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.github-table code.clip {
+  max-width: 260px;
+}
+
+.github-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.github-open {
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.github-open:hover {
+  color: var(--text);
+}
+
+.github-empty {
+  padding: 14px;
+  margin: 0;
+}
+
+.github-more {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+}

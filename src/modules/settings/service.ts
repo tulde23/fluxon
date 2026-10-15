@@ -12,8 +12,11 @@ import { isAbsolute } from 'node:path';
 
 import { isRepoFolder, repoSetting } from '../../engine/repo.ts';
 import { isSdkFolder, sdkSetting } from '../../engine/sdk.ts';
+import { canSee, fetchToken, forgetGitHub, originRepo, runGh, signedInAccounts } from '../../engine/gh.ts';
+import { isGitHubLogin, repoSlug } from '../../engine/ghAccounts.ts';
 import {
   clearSetting,
+  githubAccountSetting,
   macHostSetting,
   macRepoSetting,
   saveSetting,
@@ -36,6 +39,7 @@ const States: Record<SettingKey, () => SettingState> = {
   androidSdk: sdkSetting,
   macHost: macHostSetting,
   macRepo: macRepoSetting,
+  githubAccount: githubAccountSetting,
 };
 
 export const isSettingKey = (value: unknown): value is SettingKey =>
@@ -47,7 +51,7 @@ export function snapshot(): SettingsSnapshot {
 
 /** A value as it would be stored. */
 export function shape(key: SettingKey, value: string): string {
-  return key === 'macRepo' ? normaliseMacPath(value) : key === 'macHost' ? value.trim() : tidyFolder(value);
+  return key === 'macRepo' ? normaliseMacPath(value) : key === 'macHost' || key === 'githubAccount' ? value.trim() : tidyFolder(value);
 }
 
 /**
@@ -75,6 +79,8 @@ export function judge(key: SettingKey, raw: string): SettingCheck {
       return { key, status: isSafeHost(value) ? 'ok' : 'unsafe', value };
     case 'macRepo':
       return { key, status: isSafeMacPath(value) ? 'ok' : 'unsafe', value };
+    case 'githubAccount':
+      return { key, status: isGitHubLogin(value) ? 'ok' : 'unsafe', value };
   }
 }
 
@@ -116,7 +122,35 @@ export async function checkSetting(key: SettingKey, value?: string): Promise<Set
       : { key, status: 'notFound', value: judged.value };
   }
 
+  if (key === 'githubAccount') {
+    // Signed in to gh, then able to see the repository. The token stays in this process.
+    const token = await fetchToken(judged.value);
+
+    if (!token) {
+      return { key, status: 'notFound', value: judged.value };
+    }
+
+    const repo = await originRepo();
+
+    return (await canSee(runGh, token, repo))
+      ? judged
+      : { key, status: 'unreachable', value: judged.value, detail: repoSlug(repo) };
+  }
+
   return judged;
+}
+
+/**
+ * The values a setting can be chosen from, offered beside its field: for the GitHub
+ * account, the accounts signed in to gh. Nothing for the rest, and nothing when gh is
+ * not installed; the field still takes any value `judge` passes.
+ */
+export async function settingChoices(key: SettingKey): Promise<string[]> {
+  if (key !== 'githubAccount') {
+    return [];
+  }
+
+  return ((await signedInAccounts()) ?? []).filter((account) => account.ok).map((account) => account.login);
 }
 
 /** Saves a value `judge` passes. One it does not is refused, and the check says why. */
@@ -125,6 +159,10 @@ export function saveValue(key: SettingKey, raw: string): SaveResult {
 
   if (check.status === 'ok' && check.value) {
     saveSetting(key, check.value);
+
+    if (key === 'githubAccount') {
+      forgetGitHub();
+    }
   }
 
   return { check, snapshot: snapshot() };
@@ -132,6 +170,10 @@ export function saveValue(key: SettingKey, raw: string): SaveResult {
 
 export function resetValue(key: SettingKey): SettingsSnapshot {
   clearSetting(key);
+
+  if (key === 'githubAccount') {
+    forgetGitHub();
+  }
 
   return snapshot();
 }

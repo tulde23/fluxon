@@ -88,8 +88,9 @@ machine. `npm run dev` there, or `orb dev app`.
 
 - **Settings is the last tab** (`modules/settings`, `orb dev settings [set <key> <value> |
   unset <key>]`, 2026-10-13): the repository folder, the Android SDK folder, the Mac's
-  ssh host and the Mac's repository path, so a copy running outside the repository can
-  be told where things are. One JSON file for the window and the CLI, located with `os`
+  ssh host, the Mac's repository path and the GitHub account (2026-10-15, offered from
+  the accounts signed in to gh), so a copy running outside the repository can be told
+  where things are. One JSON file for the window and the CLI, located with `os`
   rather than Electron (`%APPDATA%\orb-insights\settings.json`, `~/Library/Application
   Support/orb-insights/` on macOS, `$XDG_CONFIG_HOME` or `~/.config` elsewhere), written
   atomically, and a missing or malformed file is no settings rather than a crash.
@@ -106,6 +107,30 @@ machine. `npm run dev` there, or `orb dev app`.
     remote shell lines *unquoted*, so `~` expands, which is why `isSafeMacPath` refuses
     anything that would need quoting instead of quoting it. A test fails if
     `development/orbit` appears anywhere else in `src/`.
+- **The GitHub tab is the repository's Actions runs and open pull requests**
+  (`modules/github`, `orb dev runs [page]` and `orb dev prs`, 2026-10-15): runs a page of
+  50 at a time with workflow and status filters, ticked (shift-click for a range) and
+  deleted in bulk after a confirm naming the count; pull requests with checks and
+  mergeability, merged one at a time after a confirm naming the number and title. The
+  repository is `owner/repo` off this checkout's `origin` (`github-personal:tulde23/orbit.git`
+  here), `DefaultRepo` failing that.
+  - **gh runs in main, as the account in Settings → GitHub account**, never gh's active
+    one: on this PC that is jtully-svg, which cannot see tulde23/orbit. Unset, the tab uses
+    the one signed-in account (`gh auth status --json hosts`) that can see the repository,
+    and asks for a choice when there are none or several. The header says "as <login>".
+  - **The token is `gh auth token --user <login>`, in memory only**: passed to gh as
+    `GH_TOKEN` in its environment, never as an argument, never logged, never sent to the
+    window, never written down. The cache holds one account, so switching drops the old
+    token; a 401 forgets it. Only the login is saved.
+  - **Saving the account in Settings reloads the tab at once** (`settings:changed`), and
+    every list answer carries a ticket (`createLatest`), so one asked for as the old
+    account and answering late is dropped. `orb dev settings set githubAccount …` is
+    another process and is picked up at the tab's next refresh.
+  - **Only completed runs can be ticked**: GitHub refuses to delete a queued or running
+    one. Main re-reads a PR and judges it (`mergeVerdict`) before merging, merges with
+    `merge_method=merge` pinned to the head the window showed, and never deletes the
+    branch. `mergeable` is computed lazily by GitHub, so a null is read once more and
+    then shown as Checking. Deleting and merging are tested against a fake gh only.
 - **`npm run package` makes one portable `.exe`** (`dist/orb-studio-<version>.exe`,
   `electron-builder.yml`): the window only, with the blue icon; `orb dev` stays source.
   It still needs the repository on this PC and finds it through Settings, defaulting to

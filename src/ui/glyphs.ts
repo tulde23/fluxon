@@ -85,6 +85,8 @@ export const Glyphs = {
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   // An arrow down to a line: keep to the newest, as a log follows.
   follow: 'M12 4v12M7 11l5 5 5-5M5 20h14',
+  // Two branches joining into one: merge a pull request.
+  merge: 'M6 7.5V21M8.5 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20.5 15a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM6 7.5c0 4 3 7.5 9.5 7.5',
   // A dot inside two rings: live, refreshing on its own.
   live: 'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8',
 } as const;

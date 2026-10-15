@@ -31,6 +31,7 @@ import {
   SettingKeys,
   type SettingState,
 } from '../shared/settings.ts';
+import { isGitHubLogin } from './ghAccounts.ts';
 
 export type SavedSettings = Partial<Record<SettingKey, string>>;
 
@@ -238,3 +239,12 @@ export const macHost = (): string => macHostSetting().value ?? DefaultMacHost;
  * (see `isSafeMacPath`), which every caller does so that `~` expands.
  */
 export const macRepo = (): string => macRepoSetting().value ?? DefaultMacRepo;
+
+/**
+ * The GitHub account the GitHub tab speaks as (2026-10-15). No default: when nothing is
+ * set the tab discovers it (`resolveAccount` in gh.ts), which needs gh and the network,
+ * and a setting's fallback is read synchronously by every reader. So "Nothing found"
+ * here means "discovered by the tab", which the setting's hint says.
+ */
+export const githubAccountSetting = (): SettingState =>
+  resolveSetting('githubAccount', { accepts: isGitHubLogin, fallback: () => null });

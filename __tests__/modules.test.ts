@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { BuildsChannels, BuildsEvents } from '../src/modules/builds/api.ts';
 import { DevicesChannels, DevicesEvents } from '../src/modules/devices/api.ts';
 import { DoctorChannels } from '../src/modules/doctor/api.ts';
-import { SettingsChannels } from '../src/modules/settings/api.ts';
+import { GitHubChannels } from '../src/modules/github/api.ts';
+import { SettingsChannels, SettingsEvents } from '../src/modules/settings/api.ts';
 import { createApi } from '../src/preload/bridges.ts';
 import { type ModuleId, ModuleIds, type Transport } from '../src/shared/module.ts';
 
@@ -11,7 +12,8 @@ const Channels: Record<ModuleId, readonly string[]> = {
   devices: [...Object.values(DevicesChannels), ...Object.values(DevicesEvents)],
   builds: [...Object.values(BuildsChannels), ...Object.values(BuildsEvents)],
   doctor: Object.values(DoctorChannels),
-  settings: Object.values(SettingsChannels),
+  github: Object.values(GitHubChannels),
+  settings: [...Object.values(SettingsChannels), ...Object.values(SettingsEvents)],
 };
 
 const quiet: Transport = { invoke: async () => undefined, on: () => () => undefined };
@@ -44,12 +46,16 @@ describe('modules', () => {
     await api.devices.link('local:serial:emulator-5554', 'orbit://join/ABC123', false);
     await api.doctor.run();
     await api.settings.save('macHost', 'studio');
+    await api.github.deleteRuns([1, 2]);
+    await api.github.merge(7, 'a'.repeat(40));
 
     expect(sent).toEqual([
       ['devices:boot', 'local:avd:Pixel_10_Pro'],
       ['devices:link', 'local:serial:emulator-5554', 'orbit://join/ABC123', false],
       ['doctor:run'],
       ['settings:save', 'macHost', 'studio'],
+      ['github:delete-runs', [1, 2]],
+      ['github:merge', 7, 'a'.repeat(40)],
     ]);
   });
 
@@ -66,7 +72,8 @@ describe('modules', () => {
 
     api.devices.onLogLines(() => undefined);
     api.devices.onRoute(() => undefined);
+    api.settings.onChanged(() => undefined);
 
-    expect(subscribed).toEqual(['devices:log-lines', 'devices:route']);
+    expect(subscribed).toEqual(['devices:log-lines', 'devices:route', 'settings:changed']);
   });
 });

@@ -1,5 +1,5 @@
 /**
- * The four things orb-insights has to be told where to find, as data: which they are,
+ * The things orb-insights has to be told where to find, as data: which they are,
  * where an effective value came from, and what a safe value looks like.
  *
  * Here rather than in the settings module's api.ts because the engine reads them too
@@ -8,7 +8,7 @@
  */
 
 /** Every setting, in the order the page and `orb dev settings` list them. */
-export const SettingKeys = ['repo', 'androidSdk', 'macHost', 'macRepo'] as const;
+export const SettingKeys = ['repo', 'androidSdk', 'macHost', 'macRepo', 'githubAccount'] as const;
 
 export type SettingKey = (typeof SettingKeys)[number];
 
@@ -70,6 +70,7 @@ export const SettingEnv: Record<SettingKey, readonly string[]> = {
   androidSdk: ['ANDROID_HOME', 'ANDROID_SDK_ROOT'],
   macHost: ['ORB_INSIGHTS_MAC_HOST'],
   macRepo: [],
+  githubAccount: ['ORB_INSIGHTS_GITHUB_ACCOUNT'],
 };
 
 /** The file whose presence proves a folder is what it claims, relative to that folder. */

@@ -28,7 +28,7 @@ export function savedWords(t: T, state: SettingState): string | undefined {
 
 /**
  * What a check found. The failures that differ by setting (not the repository, not an
- * SDK, not a safe host) are worded per setting; the rest are the same for all four.
+ * SDK, not a safe host) are worded per setting; the rest are the same for all of them.
  */
 export function checkWords(t: T, check: SettingCheck): string {
   const { key, status } = check;
@@ -39,8 +39,13 @@ export function checkWords(t: T, check: SettingCheck): string {
     case 'notFound':
       return key === 'macHost' ? t('result.unreachableBare') : t(`keys.${key}.notFound`);
     case 'unsafe':
-      return key === 'macHost' || key === 'macRepo' ? t(`keys.${key}.unsafe`) : t('result.notAbsolute');
+      return key === 'macHost' || key === 'macRepo' || key === 'githubAccount' ? t(`keys.${key}.unsafe`) : t('result.notAbsolute');
     case 'unreachable':
+      // For the GitHub account, gh answered but the account cannot see the repository.
+      if (key === 'githubAccount') {
+        return t('keys.githubAccount.noAccess', { repo: check.detail ?? '' });
+      }
+
       return check.detail ? t('result.unreachable', { detail: check.detail }) : t('result.unreachableBare');
     case 'empty':
     case 'notAbsolute':

@@ -27,6 +27,18 @@ export const SettingsChannels = {
   reset: 'settings:reset',
   check: 'settings:check',
   browse: 'settings:browse',
+  choices: 'settings:choices',
+} as const;
+
+/**
+ * What main says unasked: a setting was saved or reset from the window. The GitHub tab
+ * listens, so choosing another account reloads it at once rather than at its next
+ * refresh (2026-10-15). A change made with `orb dev settings` is another process and is
+ * not announced; the tab reads the setting afresh on every call, so its next refresh
+ * picks that up.
+ */
+export const SettingsEvents = {
+  changed: 'settings:changed',
 } as const;
 
 export interface SettingsApi {
@@ -46,12 +58,20 @@ export interface SettingsApi {
 
   /** A folder picker for the two local folders. Null when cancelled. */
   browse(key: SettingKey, current?: string): Promise<string | null>;
+
+  /** Values to offer beside the field: the accounts signed in to gh, for the GitHub account. */
+  choices(key: SettingKey): Promise<readonly string[]>;
+
+  /** A setting was saved or reset from the window; the key says which. */
+  onChanged(listener: (key: SettingKey) => void): () => void;
 }
 
-export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
+export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
   list: () => invoke(SettingsChannels.list) as Promise<SettingsSnapshot>,
   save: (key, value) => invoke(SettingsChannels.save, key, value) as Promise<SaveResult>,
   reset: (key) => invoke(SettingsChannels.reset, key) as Promise<SettingsSnapshot>,
   check: (key, value) => invoke(SettingsChannels.check, key, value) as Promise<SettingCheck>,
   browse: (key, current) => invoke(SettingsChannels.browse, key, current) as Promise<string | null>,
+  choices: (key) => invoke(SettingsChannels.choices, key) as Promise<readonly string[]>,
+  onChanged: (listener) => on(SettingsEvents.changed, (payload) => listener(payload as SettingKey)),
 });

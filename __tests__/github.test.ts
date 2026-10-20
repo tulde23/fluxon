@@ -86,7 +86,7 @@ const pullJson = (extra: Record<string, unknown> = {}) => ({
   updated_at: '2026-10-13T21:51:30Z',
   html_url: 'https://github.com/tulde23/orbit/pull/470',
   head: { ref: 'feat/apple-watch-live-updates', sha: Sha },
-  base: { ref: 'master' },
+  base: { ref: 'main' },
   user: { login: 'tulde23' },
   ...extra,
 });
@@ -258,7 +258,7 @@ describe('runs', () => {
         id: 38730418427,
         name: 'Admin',
         display_title: 'Merge pull request #505',
-        head_branch: 'master',
+        head_branch: 'main',
         event: 'push',
         status: 'completed',
         conclusion: 'success',
@@ -402,7 +402,7 @@ describe('pull requests', () => {
   it('reads a pull request with its detail', () => {
     const pull = parsePull(pullJson(), { mergeable: true, mergeable_state: 'clean' }, 'passing');
 
-    expect(pull).toMatchObject({ number: 470, head: 'feat/apple-watch-live-updates', base: 'master', author: 'tulde23', verdict: 'ready', checks: 'passing', sha: Sha });
+    expect(pull).toMatchObject({ number: 470, head: 'feat/apple-watch-live-updates', base: 'main', author: 'tulde23', verdict: 'ready', checks: 'passing', sha: Sha });
     expect(parsePull({ number: 1, head: { sha: 'short' } })).toBeNull();
   });
 

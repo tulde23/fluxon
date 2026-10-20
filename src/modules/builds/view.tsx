@@ -74,10 +74,10 @@ function Builds() {
   const [options, setOptions] = useState<Partial<Record<RecipeId, RecipeOptions>>>({
     androidRelease: { pruneOld: true },
 
-    // TestFlight refuses a number it has seen, and master has to know which one was used.
+    // TestFlight refuses a number it has seen, and main has to know which one was used.
     iosRelease: { pushBuildNumber: true },
 
-    // Play refuses a versionCode it has accepted, and only after the upload; and master
+    // Play refuses a versionCode it has accepted, and only after the upload; and main
     // has to know which one was used, the same as TestFlight's build number.
     androidBundle: { bump: true, pushBuildNumber: true },
     androidWearBundle: { bump: true, pushBuildNumber: true },

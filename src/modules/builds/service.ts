@@ -296,7 +296,7 @@ async function verifyReleaseBundle(startedAt: string, say: (line: string) => voi
 }
 
 /**
- * After a TestFlight upload, puts its build number on master (push-build-number.cjs,
+ * After a TestFlight upload, puts its build number on main (push-build-number.cjs,
  * run on the Mac from stdin). Its lines join the job's output, prefixed like the other
  * steps orb-insights adds.
  */
@@ -309,16 +309,16 @@ async function pushBuildNumber(say: (line: string) => void): Promise<boolean> {
   }
 
   if (result.code !== 0) {
-    say('orb-insights: the upload itself succeeded; only the build number did not reach master.');
+    say('orb-insights: the upload itself succeeded; only the build number did not reach main.');
   }
 
   return result.code === 0;
 }
 
 /**
- * After a Play bundle is built, puts its versionCode on master: the same script as the
+ * After a Play bundle is built, puts its versionCode on main: the same script as the
  * iOS step, run here against this checkout. The bump used to stay an uncommitted edit,
- * and the next pull refused every time master had moved. The phone's is in app.json, the
+ * and the next pull refused every time main had moved. The phone's is in app.json, the
  * Wear app's in its Gradle file; the script knows both (`form`).
  */
 async function pushVersionCode(say: (line: string) => void, form: 'android' | 'wear' = 'android', step = 'the bundle itself was built'): Promise<boolean> {
@@ -330,7 +330,7 @@ async function pushVersionCode(say: (line: string) => void, form: 'android' | 'w
   }
 
   if (result.code !== 0) {
-    say(`orb-insights: ${step}; only the version code did not reach master.`);
+    say(`orb-insights: ${step}; only the version code did not reach main.`);
   }
 
   return result.code === 0;

@@ -370,23 +370,23 @@ machine. `npm run dev` there, or `orb dev app`.
     terminal (zsh refuses job control there), and writes `^D` and `
 ` into the log,
     which the console strips.
-  - **After an upload, the build number reaches master without leaving the Mac
-    diverged** (`builds/push-build-number.cjs`). On master with only the bump ahead,
-    the release's own commit is pushed; anywhere else master gets a one-line commit
-    on top of origin/master; and a Mac on master whose only extra is that number is
-    then moved onto origin's master. A second, separate bump commit on each side is
+  - **After an upload, the build number reaches main without leaving the Mac
+    diverged** (`builds/push-build-number.cjs`). On main with only the bump ahead,
+    the release's own commit is pushed; anywhere else main gets a one-line commit
+    on top of origin/main; and a Mac on main whose only extra is that number is
+    then moved onto origin's main. A second, separate bump commit on each side is
     what made `git pull` on the Mac stop at "You have divergent branches" (2026-09-28).
     That Mac also held 117 files `orb sync` had copied in untracked, identical to
-    master's but for CRLF, which would have blocked the pull next.
+    main's but for CRLF, which would have blocked the pull next.
   - **The App Bundle recipe does the same for Android's versionCode** (2026-10-01):
     `push-build-number.cjs android <repo>` runs on this PC once the bundle is built.
     The bump used to stay an uncommitted edit to `client/app.json` and blocked the next
-    pull whenever master had moved (twice in one day). Afterwards, an uncommitted
-    `client/app.json` that is master's file, or exactly this build's own bump (what is
+    pull whenever main had moved (twice in one day). Afterwards, an uncommitted
+    `client/app.json` that is main's file, or exactly this build's own bump (what is
     left when the iOS release pushes first, as on 2026-10-03), is discarded and the
-    checkout moved onto origin's master; any other uncommitted change leaves it alone.
+    checkout moved onto origin's main; any other uncommitted change leaves it alone.
     A failure there is reported as the checkout not catching up, never as the number
-    not reaching master, and does not fail the build.
+    not reaching main, and does not fail the build.
   - **A bundle that was built and not uploaded gets Upload again** (2026-10-13, after
     `Play refused: fetch failed` twice). When a bundle job's `orb` fails after printing
     `✔   orbit-…-<code>.aab (N MB) in dist/` and the file is still there, the job

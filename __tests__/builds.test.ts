@@ -172,19 +172,19 @@ describe('pruning the previous release', () => {
   });
 });
 
-describe('pushing the build number to master', () => {
+describe('pushing the build number to main', () => {
   const script = readFileSync(new URL('../src/modules/builds/push-build-number.cjs', import.meta.url), 'utf8');
 
   it('is a step after the upload, never an orb flag', () => {
     expect(orbArgs('iosRelease', { pushBuildNumber: true })).toEqual(['ios', 'release']);
   });
 
-  it('commits one number on top of origin/master and never forces', () => {
-    expect(script).toContain("'worktree', 'add', '--quiet', '--detach', dir, 'origin/master'");
-    expect(script).toContain("'push', '--quiet', 'origin', 'HEAD:master'");
+  it('commits one number on top of origin/main and never forces', () => {
+    expect(script).toContain("'worktree', 'add', '--quiet', '--detach', dir, 'origin/main'");
+    expect(script).toContain("'push', '--quiet', 'origin', 'HEAD:main'");
     expect(script).not.toContain('--force-with-lease');
     expect(script).not.toMatch(/'push'[^)]*'(?:--force|-f)'/);
-    expect(script).toContain('uploaded <= onMaster');
+    expect(script).toContain('uploaded <= onMain');
   });
 });
 

@@ -95,7 +95,7 @@ export const Recipes: Record<RecipeId, Recipe> = {
 
   // The signed App Bundle for Google Play, checked for its signer (`orb build bundle`).
   // `upload` sends the bundle just built to Play's internal testing (`orb play`).
-  // `pushBuildNumber` puts the versionCode on master once the bundle is built, the step
+  // `pushBuildNumber` puts the versionCode on main once the bundle is built, the step
   // iosRelease has after its upload (service.ts); never an orb flag.
   androidBundle: { machine: 'local', uses: ['phone'], group: 'android', options: ['bump', 'skipPrebuild', 'upload', 'pushBuildNumber'] },
   // `pushBuildNumber` the same, for the Wear versionCode in watch/wear/app/build.gradle.kts.
@@ -103,7 +103,7 @@ export const Recipes: Record<RecipeId, Recipe> = {
   // Upload again: the bundle a failed bundle job built and Play never took, sent with
   // `orb play upload --aab` and not rebuilt. It reads only dist/, but it holds the same
   // checkout as the bundle job, because the version-code push that may follow commits,
-  // pushes and moves that checkout onto origin's master (push-build-number.cjs), which
+  // pushes and moves that checkout onto origin's main (push-build-number.cjs), which
   // must not happen under a prebuild or a --bump. Never offered as a row (view.tsx).
   androidUploadAgain: { machine: 'local', uses: ['phone'], group: 'android', options: [], uploads: 'phone' },
   androidWearUploadAgain: { machine: 'local', uses: ['wear'], group: 'android', options: [], uploads: 'watch' },

@@ -49,13 +49,18 @@ export function parseDeviceId(id: string): DeviceRef {
  * reachable twice, the name discovery gave it is kept: it carries the serial and does
  * not change when the watch's port does, which an `ip:port` does every time wireless
  * debugging is toggled.
+ *
+ * Only a physical device is matched by its hardware serial. Every emulator of one image
+ * reports the same one (`EMULATOR37X1X11X0`), so three running emulators were folded
+ * into one row and the other two listed as shut down (2026-10-22). An emulator has one
+ * transport, its `emulator-NNNN`, and that is its key.
  */
 export function oneTransportEach(running: readonly RunningAndroid[]): RunningAndroid[] {
   const kept = new Map<string, RunningAndroid>();
   const rank = (device: RunningAndroid) => (device.serial.includes('._adb-tls-connect.') ? 0 : 1);
 
   for (const device of running) {
-    const key = device.hardwareSerial ?? device.serial;
+    const key = device.kind === 'emulator' ? device.serial : (device.hardwareSerial ?? device.serial);
     const existing = kept.get(key);
 
     if (!existing || rank(device) < rank(existing)) {

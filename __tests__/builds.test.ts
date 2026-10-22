@@ -10,8 +10,9 @@ describe('recipes', () => {
     expect(orbArgs('androidPhone')).toEqual(['build', 'phone']);
     expect(orbArgs('androidBoth')).toEqual(['build', 'both']);
     expect(orbArgs('androidDebug')).toEqual(['build', 'debug']);
-    expect(orbArgs('iosSimulator')).toEqual(['ios', 'build']);
-    expect(orbArgs('iosSimulatorRelease')).toEqual(['ios', 'build', '--release']);
+    expect(orbArgs('iosSimulator')).toEqual(['ios', 'build', '--prebuild']);
+    expect(orbArgs('iosSimulatorRelease')).toEqual(['ios', 'build', '--release', '--prebuild']);
+    expect(orbArgs('iosSimulatorRelease', { skipPrebuild: true })).toEqual(['ios', 'build', '--release']);
     expect(orbArgs('iosPrebuild', { clean: true })).toEqual(['ios', 'prebuild', '--clean']);
     expect(orbArgs('iosWatch', { link: true })).toEqual(['ios', 'watch', '--build']);
     expect(orbArgs('syncMac')).toEqual(['sync', 'mac:~/development/orbit']);
@@ -43,7 +44,7 @@ describe('recipes', () => {
 
   it('ignore options a recipe does not offer', () => {
     expect(orbArgs('androidPhone', { clean: true, publishOnly: true })).toEqual(['build', 'phone']);
-    expect(orbArgs('iosSimulator', { noUpload: true })).toEqual(['ios', 'build']);
+    expect(orbArgs('iosSimulator', { noUpload: true })).toEqual(['ios', 'build', '--prebuild']);
   });
 
   it('refuse contradictory options', () => {

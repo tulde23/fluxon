@@ -121,8 +121,10 @@ export const Recipes: Record<RecipeId, Recipe> = {
   syncMac: { machine: 'local', uses: ['mac'], group: 'ios', options: [] },
   iosPrebuild: { machine: 'mac', uses: ['mac'], group: 'ios', options: ['clean'] },
   iosPods: { machine: 'mac', uses: ['mac'], group: 'ios', options: [] },
-  iosSimulator: { machine: 'mac', uses: ['mac'], group: 'ios', options: [] },
-  iosSimulatorRelease: { machine: 'mac', uses: ['mac'], group: 'ios', options: [] },
+  // Prebuild and pods run first unless skipped, as the Play bundle's do: without them a
+  // watch string or a new Swift file builds stale with nothing failing (2026-10-22).
+  iosSimulator: { machine: 'mac', uses: ['mac'], group: 'ios', options: ['skipPrebuild'] },
+  iosSimulatorRelease: { machine: 'mac', uses: ['mac'], group: 'ios', options: ['skipPrebuild'] },
   iosWatch: { machine: 'mac', uses: ['mac'], group: 'ios', options: ['link'] },
   // `pushBuildNumber` is a step after the upload (service.ts), never an orb flag.
   iosRelease: {
@@ -228,9 +230,9 @@ export function orbArgs(id: RecipeId, options: RecipeOptions = {}, macRepo: stri
     case 'iosPods':
       return ['ios', 'pods'];
     case 'iosSimulator':
-      return ['ios', 'build'];
+      return ['ios', 'build', ...(offered('skipPrebuild') ? [] : ['--prebuild'])];
     case 'iosSimulatorRelease':
-      return ['ios', 'build', '--release'];
+      return ['ios', 'build', '--release', ...(offered('skipPrebuild') ? [] : ['--prebuild'])];
     case 'iosWatch':
       return ['ios', 'watch', ...(offered('link') ? ['--build'] : [])];
     case 'iosRelease':

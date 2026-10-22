@@ -49,8 +49,9 @@ const elapsed = (from: string, to?: string) => {
  * Recipes that stay in the code and in `orb`, but are not offered on this page
  * (2026-10-08). Sync is the Code bar's button. The GitHub release is no longer how a
  * build is shared. Prebuild and Pods run inside TestFlight whenever the build number
- * moved, which is every release; after a native change at the same number, or before a
- * simulator build, `orb ios prebuild` in a terminal is still the way.
+ * moved, which is every release, and inside the simulator builds unless "Skip prebuild"
+ * is ticked; after a native change at the same number, `orb ios prebuild` in a terminal
+ * is still the way.
  */
 const Hidden: ReadonlySet<RecipeId> = new Set([
   'syncMac',

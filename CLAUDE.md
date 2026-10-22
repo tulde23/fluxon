@@ -351,7 +351,9 @@ machine. `npm run dev` there, or `orb dev app`.
   - **TestFlight is signed over ssh by unlocking the keychain in the same session.**
     Measured 2026-09-28: `codesign` over ssh fails with `errSecInternalComponent`, and
     after `security unlock-keychain` in that session it signs and verifies. The
-    password is typed into the window, written once to the ssh session's **stdin**,
+    password is asked for in a dialog when TestFlight's ▶ is pressed
+    (`PasswordDialog.tsx`, 2026-10-22; a field in the form was easy to leave empty),
+    written once to the ssh session's **stdin**,
     read with a shell builtin and piped into `security`, so it is never in an argument
     list the Mac's process table shows, never in the command echoed back, never
     stored. A test pins that the script reads stdin and never uses `-p`.

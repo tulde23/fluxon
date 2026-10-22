@@ -22,6 +22,7 @@ import {
   uploadRecipeFor,
 } from './recipes.ts';
 import { lineTone } from './lineTone.ts';
+import { PasswordDialog } from './PasswordDialog.tsx';
 import './builds.css';
 
 const t = createT(buildsText);
@@ -84,7 +85,8 @@ function Builds() {
     androidWearBundle: { bump: true, pushBuildNumber: true },
   });
   const [suggestion, setSuggestion] = useState<TagSuggestion | 'loading' | { error: string }>('loading');
-  const [password, setPassword] = useState('');
+  // The signing recipe waiting on the password dialog (PasswordDialog.tsx); never the password.
+  const [askingPassword, setAskingPassword] = useState<RecipeId | null>(null);
   const [formError, setFormError] = useState<{ recipe: RecipeId; text: string } | null>(null);
   const [againError, setAgainError] = useState<{ jobId: string; text: string } | null>(null);
   const [follow, setFollow] = useState(true);
@@ -212,7 +214,11 @@ function Builds() {
   const setOption = (recipe: RecipeId, change: Partial<RecipeOptions>) =>
     setOptions((current) => ({ ...current, [recipe]: { ...current[recipe], ...change } }));
 
-  const start = async (recipe: RecipeId) => {
+  /**
+   * Runs a recipe. One that signs on the Mac asks for the password first, in a dialog,
+   * and comes back here with it; the password is passed on once and kept nowhere.
+   */
+  const start = async (recipe: RecipeId, password?: string) => {
     const spec = Recipes[recipe];
     const chosen = optionsFor(recipe);
 
@@ -226,8 +232,7 @@ function Builds() {
     }
 
     if (spec.needsKeychain && !password) {
-      setExpanded(recipe);
-      setFormError({ recipe, text: t('passwordHint') });
+      setAskingPassword(recipe);
 
       return;
     }
@@ -244,11 +249,6 @@ function Builds() {
     } catch (error) {
       setExpanded(recipe);
       setFormError({ recipe, text: message(error) });
-    } finally {
-      // The password is used once and not kept, here or anywhere.
-      if (spec.needsKeychain) {
-        setPassword('');
-      }
     }
   };
 
@@ -307,7 +307,7 @@ function Builds() {
             <h3>{t(`groups.${group}`)}</h3>
             {RecipeIds.filter((id) => Recipes[id].group === group && !Hidden.has(id)).map((id) => {
               const spec = Recipes[id];
-              const hasForm = spec.options.length > 0 || spec.needsTag || spec.needsKeychain;
+              const hasForm = spec.options.length > 0 || spec.needsTag;
               const waitingFor = blocker(id);
               const busy = waitingFor !== undefined;
               const chosen = optionsFor(id);
@@ -378,20 +378,6 @@ function Builds() {
                           </label>
                         );
                       })}
-                      {spec.needsKeychain && (
-                        <label className="stack">
-                          <span className="small muted">{t('password')}</span>
-                          <input
-                            className="field"
-                            type="password"
-                            autoComplete="off"
-                            value={password}
-                            onChange={(event) => setPassword(event.target.value)}
-                            onKeyDown={(event) => event.key === 'Enter' && void start(id)}
-                          />
-                          <span className="small muted">{t('passwordHint')}</span>
-                        </label>
-                      )}
                       <code className="address block">{preview}</code>
                       {formError?.recipe === id && <p className="problem small">{formError.text}</p>}
                     </div>
@@ -553,6 +539,18 @@ function Builds() {
         </div>
         {job && <div className="console-foot muted small">{t('console.lines', { count: job.lines.length })}</div>}
       </div>
+      {askingPassword && (
+        <PasswordDialog
+          title={t('passwordTitle', { recipe: t(`recipes.${askingPassword}.label`) })}
+          onCancel={() => setAskingPassword(null)}
+          onSubmit={(password) => {
+            const recipe = askingPassword;
+
+            setAskingPassword(null);
+            void start(recipe, password);
+          }}
+        />
+      )}
     </div>
   );
 }

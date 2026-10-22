@@ -105,6 +105,8 @@
   "tagInvalid": "A tag looks like v1.0.0 or v1.0.0-alpha.3.",
   "password": "Mac login password",
   "passwordHint": "Unlocks the keychain in the ssh session so codesign can sign. Sent once, on stdin, and kept nowhere.",
+  "passwordTitle": "{{recipe}} signs on the Mac. Enter its login password to start.",
+  "passwordStart": "Start",
   "run": "Run",
   "busy": "Busy",
   "busyHint": "Waiting for {{command}}, which uses the same checkout.",

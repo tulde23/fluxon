@@ -40,6 +40,17 @@ describe('oneTransportEach', () => {
     expect(kept.map((device) => device.serial)).toEqual(['adb-38301RTJWNAM5J-OIi9g2._adb-tls-connect._tcp', '55271FDCH00C7G']);
   });
 
+  // Every emulator of one image reports the same hardware serial.
+  it('keeps every emulator, though they share a hardware serial', () => {
+    const emulator = { state: 'running', kind: 'emulator', hardwareSerial: 'EMULATOR37X1X11X0' } as const;
+
+    expect(oneTransportEach([
+      { ...emulator, serial: 'emulator-5554', avd: 'Wear_Small_Round' },
+      { ...emulator, serial: 'emulator-5556', avd: 'Wear_OS_5_Large_Round' },
+      { ...emulator, serial: 'emulator-5558', avd: 'Pixel_10_Pro' },
+    ]).map((device) => device.avd)).toEqual(['Wear_Small_Round', 'Wear_OS_5_Large_Round', 'Pixel_10_Pro']);
+  });
+
   it('keeps devices whose serial could not be read', () => {
     expect(oneTransportEach([
       { state: 'offline', kind: 'physical', serial: 'a' },

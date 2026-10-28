@@ -98,7 +98,8 @@
     "pruneOld": "Delete the previous release",
     "pushBuildNumber": "Push the new build number to main once it succeeds",
     "bump": "Bump versionCode first (every upload after the first needs it)",
-    "upload": "Upload to Play internal testing once built (needs PLAY_SERVICE_ACCOUNT_JSON)"
+    "upload": "Upload to Play internal testing once built (needs PLAY_SERVICE_ACCOUNT_JSON)",
+    "small": "Small: the release build shrunk by R8, about 4 MB rather than 37, still debug-signed (--small)"
   },
   "tag": "Tag",
   "tagPlaceholder": "v1.0.0-alpha.3",

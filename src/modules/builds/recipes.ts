@@ -43,7 +43,8 @@ export type OptionId =
   | 'link'
   | 'noUpload'
   | 'uploadOnly'
-  | 'pushBuildNumber';
+  | 'pushBuildNumber'
+  | 'small';
 
 /**
  * The checkouts a build writes to, which is what decides whether two can run at once.
@@ -89,7 +90,7 @@ export interface Recipe {
 
 export const Recipes: Record<RecipeId, Recipe> = {
   androidPhone: { machine: 'local', uses: ['phone'], group: 'android', options: [] },
-  androidWatch: { machine: 'local', uses: ['wear'], group: 'android', options: [] },
+  androidWatch: { machine: 'local', uses: ['wear'], group: 'android', options: ['small'] },
   androidBoth: { machine: 'local', uses: ['phone', 'wear'], group: 'android', options: [] },
   androidDebug: { machine: 'local', uses: ['phone'], group: 'android', options: [] },
 
@@ -185,7 +186,7 @@ export function orbArgs(id: RecipeId, options: RecipeOptions = {}, macRepo: stri
     case 'androidPhone':
       return ['build', 'phone'];
     case 'androidWatch':
-      return ['build', 'watch'];
+      return ['build', 'watch', ...(offered('small') ? ['--small'] : [])];
     case 'androidBoth':
       return ['build', 'both'];
     case 'androidDebug':

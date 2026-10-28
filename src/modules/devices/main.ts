@@ -109,7 +109,9 @@ export const devicesMain: MainModule = {
         throw new Error('Expected a build');
       }
 
-      await install(await able(id, 'install'), buildId);
+      const device = await able(id, 'install');
+
+      await install(device, buildId, (step) => emit(DevicesEvents.install, { deviceId: device.id, step }));
     });
     ipc.handle(C.app, async (_event, id: unknown, action: unknown) => {
       const chosen = oneOf<AppAction>(action, ['launch', 'stop', 'clear', 'uninstall', 'crash']);

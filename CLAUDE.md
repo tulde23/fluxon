@@ -76,6 +76,15 @@ machine. `npm run dev` there, or `orb dev app`.
     one at a time and not while the window is hidden, so a phone plugged in or a watch
     dropping off Wi-Fi shows without pressing refresh. Tools get its count as `tick`;
     the App tab re-reads its build list on it, so a build made in a terminal appears.
+  - **Install shows its progress** (2026-10-28, `engine/androidInstall.ts`): Android
+    installs by the package manager's session commands (`install-create`, write,
+    `install-commit`) instead of `adb install`, which said nothing for the five minutes
+    a watch build takes over Wi-Fi. The window's console shows each step, a bar with
+    MB/s while sending, and the device's own answer; `orb dev install` prints the same
+    in tenths. **The write is `adb exec-in`, never `adb shell`**: on Windows `adb shell`
+    alters binary stdin and the commit refuses the result as not an APK. `exec-in`
+    returns before the device closes the file, so a commit answering `Files still open`
+    is asked again. A failed install abandons its session.
   - **The App tab says when a build is signed with another key than the installed
     Orbit** (`engine/apkSigning.ts`), before Install fails with
     `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Both sides are the first signer's certificate

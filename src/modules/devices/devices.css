@@ -751,6 +751,24 @@ body.resizing {
   gap: 6px;
 }
 
+/* The App tab's install console (AppTool.tsx): a bar while sending, then the steps. */
+.install-console {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.install-console progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--primary);
+}
+
+.install-lines {
+  min-height: 0;
+  max-height: 160px;
+}
+
 .metro-lines {
   min-height: 0;
   max-height: 220px;

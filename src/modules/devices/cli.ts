@@ -193,7 +193,26 @@ const installCommand: CliCommand = {
       }
 
       console.log(t('cli.installing', { file: newest.file }));
-      await install(target, newest.id);
+      // A tenth at a time: the console's bar, in lines a terminal keeps.
+      let tenth = -1;
+      let since = 0;
+
+      await install(target, newest.id, (step) => {
+        if (step.kind === 'sending') {
+          const now = Math.floor((step.sent / Math.max(1, step.total)) * 10);
+
+          since ||= Date.now();
+
+          if (now !== tenth) {
+            const kbPerSecond = step.sent / Math.max(1, Date.now() - since);
+
+            tenth = now;
+            console.log(t('app.sent', { sent: (step.sent / 1e6).toFixed(1), total: (step.total / 1e6).toFixed(1), rate: `${Math.round(kbPerSecond)} KB` }));
+          }
+        } else {
+          console.log(step.kind === 'output' ? step.line : t(`app.steps.${step.kind}`));
+        }
+      });
       console.log(t('cli.done'));
 
       return 0;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { Glyphs } from '../../../ui/glyphs.ts';
 import { IconButton } from '../../../ui/IconButton.tsx';
-import type { AppAction, Build, InstalledApp, MetroStatus } from '../api.ts';
+import type { AppAction, Build, InstalledApp, InstallProgress, MetroStatus } from '../api.ts';
 import { noBuildWords } from '../fit.ts';
 import { BuildPicker } from './BuildPicker.tsx';
 import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
@@ -144,6 +144,8 @@ export function AppTool({ device, caps, tick }: ToolProps) {
     });
   };
 
+  const installing = useInstallConsole(device.id, busy === 'install');
+
   const chosenBuild = builds.find((build) => build.id === buildId);
 
   return (
@@ -242,6 +244,7 @@ export function AppTool({ device, caps, tick }: ToolProps) {
                 />
               </div>
               {sameKey === false && <p className="warn small">{t('app.differentKey')}</p>}
+              {installing && <InstallConsole state={installing} />}
             </>
           )}
         </Gate>
@@ -257,6 +260,108 @@ export function AppTool({ device, caps, tick }: ToolProps) {
       )}
 
       <Outcome error={error} status={status} />
+    </div>
+  );
+}
+
+/** What the install console shows: its lines, and the bytes while the build is sent. */
+interface InstallState {
+  readonly lines: readonly string[];
+  readonly sending: { readonly sent: number; readonly total: number; readonly since: number } | null;
+  readonly started: number;
+}
+
+const mb = (bytes: number) => (bytes / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+const rate = (bytesPerSecond: number) =>
+  bytesPerSecond >= 1_000_000 ? `${mb(bytesPerSecond)} MB` : `${Math.round(bytesPerSecond / 1000).toLocaleString('en-US')} KB`;
+
+const secondsSince = (start: number) => Math.max(1, Math.round((Date.now() - start) / 1000)).toLocaleString('en-US');
+
+/**
+ * The install's progress, from main's `install` events (2026-10-28). Install used to say
+ * "Installing…" and nothing else, for five minutes on a watch over Wi-Fi, which read as
+ * nothing happening. Started fresh by each install; kept after it, until the next one or
+ * another device, so a failure's words stay to be read.
+ */
+function useInstallConsole(deviceId: string, busy: boolean): InstallState | null {
+  const [state, setState] = useState<InstallState | null>(null);
+
+  useEffect(() => setState(null), [deviceId]);
+
+  useEffect(() => {
+    if (!busy) {
+      return;
+    }
+
+    setState({ lines: [], sending: null, started: Date.now() });
+
+    return window.orb.devices.onInstall((progress: InstallProgress) => {
+      if (progress.deviceId !== deviceId) {
+        return;
+      }
+
+      const step = progress.step;
+
+      setState((current) => {
+        const base = current ?? { lines: [], sending: null, started: Date.now() };
+
+        switch (step.kind) {
+          case 'sending':
+            return {
+              ...base,
+              lines: base.sending ? base.lines : [...base.lines, t('app.steps.sending')],
+              sending: { sent: step.sent, total: step.total, since: base.sending?.since ?? Date.now() },
+            };
+          case 'output':
+            return { ...base, lines: [...base.lines, step.line] };
+          case 'committing':
+            return {
+              ...base,
+              lines: [
+                ...base.lines,
+                ...(base.sending ? [t('app.sentAll', { total: mb(base.sending.total), seconds: secondsSince(base.sending.since) })] : []),
+                t('app.steps.committing'),
+              ],
+            };
+          default:
+            return { ...base, lines: [...base.lines, t(`app.steps.${step.kind}`)] };
+        }
+      });
+    });
+  }, [deviceId, busy]);
+
+  // The outcome, once the install answers: the time it took, or nothing (the error is Outcome's).
+  useEffect(() => {
+    if (!busy) {
+      setState((current) =>
+        current && current.lines.at(-1) === 'Success' ? { ...current, lines: [...current.lines, t('app.installed', { seconds: secondsSince(current.started) })] } : current,
+      );
+    }
+  }, [busy]);
+
+  return state;
+}
+
+function InstallConsole({ state }: { state: InstallState }) {
+  const sending = state.sending;
+  const elapsed = sending ? Math.max(0.001, (Date.now() - sending.since) / 1000) : 0;
+
+  return (
+    <div className="install-console" aria-label={t('app.consoleLabel')}>
+      {sending && sending.sent < sending.total && (
+        <>
+          <progress max={sending.total} value={sending.sent} />
+          <p className="small">{t('app.sent', { sent: mb(sending.sent), total: mb(sending.total), rate: rate(sending.sent / elapsed) })}</p>
+        </>
+      )}
+      <div className="log-lines install-lines" role="log">
+        {state.lines.map((line, index) => (
+          <div key={index} className={`log-line${line.startsWith('Failure') || /Exception/.test(line) ? ' error' : ''}`}>
+            {line}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

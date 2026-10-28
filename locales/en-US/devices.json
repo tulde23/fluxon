@@ -114,6 +114,17 @@
     "checking": "Checking…",
     "install": "Install",
     "installing": "Installing…",
+    "consoleLabel": "Install progress",
+    "steps": {
+      "session": "Opening an install session on the device…",
+      "sending": "Sending the build…",
+      "committing": "Installing it on the device…",
+      "simulator": "Installing on the simulator. simctl says nothing until it is done…"
+    },
+    "sent": "{{sent}} of {{total}} MB, {{rate}}/s",
+    "sentAll": "Sent {{total}} MB in {{seconds}} s.",
+    "installed": "Installed in {{seconds}} s.",
+    "installFailed": "Not installed: {{error}}",
     "launch": "Launch",
     "stop": "Stop",
     "clear": "Clear data",

@@ -6,6 +6,7 @@
  * preload, so the two ends cannot disagree about a spelling. This file must stay free
  * of Node and of React, because the preload and the window both import it.
  */
+import type { InstallStep } from '../../engine/androidInstall.ts';
 import type { LocationRequest, LocationUsers } from '../../engine/fusedLocation.ts';
 import type { CrashSummary } from '../../engine/ipsReport.ts';
 import type { LinkPeer, WearLink } from '../../engine/wearLink.ts';
@@ -77,7 +78,17 @@ export const DevicesEvents = {
   trip: 'devices:trip',
   metroLines: 'devices:metro-lines',
   metroEnd: 'devices:metro-end',
+  install: 'devices:install-progress',
 } as const;
+
+/**
+ * Where an install has got to, for the App tab's console. A simulator's has one step,
+ * `simulator`: simctl says nothing until it is done.
+ */
+export interface InstallProgress {
+  readonly deviceId: string;
+  readonly step: InstallStep | { readonly kind: 'simulator' };
+}
 
 /** Orbit's identifiers on each platform. Identifiers, not text: they stay in code. */
 export const Bundles = {
@@ -323,6 +334,7 @@ export interface DevicesApi {
   config(): Promise<DevicesConfig>;
   builds(deviceId: string): Promise<readonly Build[]>;
   install(deviceId: string, buildId: string): Promise<void>;
+  onInstall(listener: (progress: InstallProgress) => void): () => void;
   app(deviceId: string, action: AppAction): Promise<void>;
   appInfo(deviceId: string): Promise<InstalledApp | null>;
 
@@ -408,6 +420,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   config: () => invoke(C.config) as Promise<DevicesConfig>,
   builds: (id) => invoke(C.builds, id) as Promise<readonly Build[]>,
   install: (id, buildId) => invoke(C.install, id, buildId) as Promise<void>,
+  onInstall: (listener) => on(DevicesEvents.install, (payload) => listener(payload as InstallProgress)),
   app: (id, action) => invoke(C.app, id, action) as Promise<void>,
   appInfo: (id) => invoke(C.appInfo, id) as Promise<InstalledApp | null>,
   signing: (id, buildId) => invoke(C.signing, id, buildId) as Promise<boolean | null>,

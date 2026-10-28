@@ -5,7 +5,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-import { adbShell, runAdb } from '../../engine/android.ts';
+import { adbPath, adbShell, runAdb } from '../../engine/android.ts';
+import { installApk, type InstallStep } from '../../engine/androidInstall.ts';
 import { apkSigner, localApkSigner, sameSigner } from '../../engine/apkSigning.ts';
 import { macRepo, runOn, runShellOnMac, shellQuote, text } from '../../engine/exec.ts';
 import { type LocationUsers, parseLocationUsers } from '../../engine/fusedLocation.ts';
@@ -128,20 +129,32 @@ export async function listBuilds(device: Device): Promise<Build[]> {
     .sort((a, b) => b.modified.localeCompare(a.modified));
 }
 
-/** Installs a build, which must be one `listBuilds` offers for this device right now. */
-export async function install(device: Device, buildId: string): Promise<void> {
+/**
+ * Installs a build, which must be one `listBuilds` offers for this device right now,
+ * reporting each step to `report` (androidInstall.ts): the App tab's console, and the CLI.
+ */
+export async function install(
+  device: Device,
+  buildId: string,
+  report: (step: InstallStep | { readonly kind: 'simulator' }) => void = () => undefined,
+): Promise<void> {
   const build = (await listBuilds(device)).find((candidate) => candidate.id === buildId);
 
   if (!build) {
     throw new Error('That build is not one offered for this device');
   }
 
-  const result =
-    device.platform === 'android'
-      ? await runAdb(device.machine, device.address ?? '', ['install', '-r', build.id], { timeoutMs: 240_000 })
-      : await runOn('mac', 'xcrun', ['simctl', 'install', device.address ?? '', build.id], { timeoutMs: 240_000 });
+  if (device.platform === 'android') {
+    // Only a device on this PC can install (`capabilities`), since the APKs are built here.
+    if (device.machine !== 'local') {
+      throw new Error('Installing needs the device attached to this PC');
+    }
 
-  fail('Install', result);
+    await installApk(adbPath('local'), device.address ?? '', build.id, report);
+  } else {
+    report({ kind: 'simulator' });
+    fail('Install', await runOn('mac', 'xcrun', ['simctl', 'install', device.address ?? '', build.id], { timeoutMs: 240_000 }));
+  }
 
   // A debug build asks for Metro at 127.0.0.1:8081 the moment it opens, and on an
   // Android device that address is only this PC's once `adb reverse` says so.

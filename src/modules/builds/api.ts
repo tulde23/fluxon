@@ -17,6 +17,7 @@ export const BuildsChannels = {
   jobs: 'builds:jobs',
   artifacts: 'builds:artifacts',
   suggestTag: 'builds:suggest-tag',
+  setVersion: 'builds:set-version',
 } as const;
 
 export const BuildsEvents = {
@@ -44,6 +45,15 @@ export interface CodeState {
 
   /** This PC only: commits not yet on the remote, or null when there is no upstream. */
   readonly unpushed?: number | null;
+
+  /** `expo.version` in that checkout: what App Store Connect and Play would be sent. */
+  readonly version?: string;
+}
+
+/** What raising the version did: whether main and both machines are on it, and what happened. */
+export interface VersionChange {
+  readonly ok: boolean;
+  readonly lines: readonly string[];
 }
 
 export type JobStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';
@@ -142,6 +152,9 @@ export interface BuildsApi {
   stopGradle(pids: readonly number[]): Promise<number>;
   artifacts(): Promise<Artifacts | null>;
   suggestTag(): Promise<TagSuggestion>;
+
+  /** Pushes a higher `expo.version` to main, then moves this PC and the Mac onto it. */
+  setVersion(version: string): Promise<VersionChange>;
   onOutput(listener: (batch: OutputBatch) => void): () => void;
   onJob(listener: (job: Job) => void): () => void;
 }
@@ -160,6 +173,7 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   stopGradle: (pids) => invoke(C.stopGradle, pids) as Promise<number>,
   artifacts: () => invoke(C.artifacts) as Promise<Artifacts | null>,
   suggestTag: () => invoke(C.suggestTag) as Promise<TagSuggestion>,
+  setVersion: (version) => invoke(C.setVersion, version) as Promise<VersionChange>,
   onOutput: (listener) => on(BuildsEvents.output, (payload) => listener(payload as OutputBatch)),
   onJob: (listener) => on(BuildsEvents.job, (payload) => listener(payload as Job)),
 });

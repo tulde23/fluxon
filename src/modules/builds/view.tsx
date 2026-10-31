@@ -10,7 +10,9 @@ import type { CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
 import { shortCommit } from './api.ts';
 import {
   type BuiltBundle,
+  compareAppVersions,
   conflicts,
+  isAppVersion,
   isProblem,
   isTag,
   type OptionId,
@@ -23,6 +25,7 @@ import {
 } from './recipes.ts';
 import { lineTone } from './lineTone.ts';
 import { PasswordDialog } from './PasswordDialog.tsx';
+import { VersionDialog } from './VersionDialog.tsx';
 import './builds.css';
 
 const t = createT(buildsText);
@@ -87,6 +90,7 @@ function Builds() {
   const [suggestion, setSuggestion] = useState<TagSuggestion | 'loading' | { error: string }>('loading');
   // The signing recipe waiting on the password dialog (PasswordDialog.tsx); never the password.
   const [askingPassword, setAskingPassword] = useState<RecipeId | null>(null);
+  const [raisingVersion, setRaisingVersion] = useState(false);
   const [formError, setFormError] = useState<{ recipe: RecipeId; text: string } | null>(null);
   const [againError, setAgainError] = useState<{ jobId: string; text: string } | null>(null);
   const [follow, setFollow] = useState(true);
@@ -292,6 +296,11 @@ function Builds() {
   const local = code?.find((state) => state.machine === 'local');
   const mac = code?.find((state) => state.machine === 'mac');
   const differs = local?.commit && mac?.commit && (local.commit !== mac.commit || local.branch !== mac.branch);
+  // The version to raise from: the higher of the two checkouts', so neither is offered a step back.
+  const version = [local?.version, mac?.version]
+    .filter((found): found is string => found !== undefined && isAppVersion(found))
+    .sort(compareAppVersions)
+    .at(-1);
 
   return (
     <div className="builds">
@@ -435,6 +444,7 @@ function Builds() {
               {state.reachable ? (
                 <>
                   <code className="branch">{t('code.branch', { branch: state.branch ?? '?', commit: shortCommit(state.commit) })}</code>
+                  {state.version && <code className="branch">{t('version.chip', { version: state.version })}</code>}
                   <span className={state.dirty ? 'warn-text small' : 'muted small'}>
                     {state.dirty ? t('code.dirty', { count: state.dirty }) : t('code.clean')}
                     {state.machine === 'local' && state.unpushed === null && ` · ${t('code.noUpstream')}`}
@@ -467,6 +477,15 @@ function Builds() {
                 path={Glyphs.upload}
               />
             </>
+          )}
+          {version && (
+            <IconButton
+              label={t('version.raise')}
+              hint={anyRunning ? t('version.busyHint', { command: jobs.find((candidate) => candidate.status === 'running')?.command ?? '' }) : t('version.raiseHint')}
+              disabled={codeBusy !== null || anyRunning}
+              onClick={() => setRaisingVersion(true)}
+              path={Glyphs.version}
+            />
           )}
           {codeError && <span className="problem small">{common('error', { error: codeError })}</span>}
           <IconButton
@@ -548,6 +567,18 @@ function Builds() {
 
             setAskingPassword(null);
             void start(recipe, password);
+          }}
+        />
+      )}
+      {raisingVersion && version && (
+        <VersionDialog
+          current={version}
+          onClose={(changed) => {
+            setRaisingVersion(false);
+
+            if (changed) {
+              void refreshCode();
+            }
           }}
         />
       )}

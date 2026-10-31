@@ -15,6 +15,7 @@ import {
   gradleDaemons,
   listJobs,
   matchMac,
+  setVersion,
   startJob,
   stopGradleDaemonsById,
   suggestTag,
@@ -81,5 +82,12 @@ export const buildsMain: MainModule = {
     ipc.handle(C.jobs, () => listJobs());
     ipc.handle(C.artifacts, () => artifacts());
     ipc.handle(C.suggestTag, () => suggestTag());
+    ipc.handle(C.setVersion, (_event, version: unknown) => {
+      if (typeof version !== 'string') {
+        throw new Error('Expected a version');
+      }
+
+      return setVersion(version);
+    });
   },
 };

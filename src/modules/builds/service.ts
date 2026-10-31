@@ -9,11 +9,12 @@ import { join } from 'node:path';
 import { MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { androidBuilds } from '../devices/app.ts';
-import type { Artifacts, CodeState, GradleDaemon, Job, JobWithLines, TagSuggestion } from './api.ts';
+import type { Artifacts, CodeState, GradleDaemon, Job, JobWithLines, TagSuggestion, VersionChange } from './api.ts';
 import {
   type BuiltBundle,
   builtBundleIn,
   conflicts,
+  isAppVersion,
   isBundleFile,
   isTag,
   nextTag,
@@ -47,22 +48,32 @@ export async function localCode(): Promise<CodeState> {
     subject: text(subject).trim(),
     dirty: text(status).split('\n').filter(Boolean).length,
     unpushed: upstream.code === 0 ? Number(text(upstream).trim()) : null,
+    version: localVersion(),
   };
+}
+
+/** `expo.version` in this checkout, or undefined when it cannot be read. */
+function localVersion(): string | undefined {
+  try {
+    return (JSON.parse(readFileSync(join(repoRoot(), 'client', 'app.json'), 'utf8')) as { expo?: { version?: string } }).expo?.version;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function macCode(): Promise<CodeState> {
   const result = await runShellOnMac(
     `cd ${macRepo()} && git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git log -1 --format=%s `
-      + `&& git status --porcelain | wc -l`,
+      + `&& git status --porcelain | wc -l && { grep -m 1 '"version"' client/app.json | sed 's/.*: *"\\([^"]*\\)".*/\\1/'; true; }`,
     { timeoutMs: 20_000 },
   );
-  const [branch, commit, subject, dirty] = text(result).trim().split('\n');
+  const [branch, commit, subject, dirty, version] = text(result).trim().split('\n');
 
   if (result.code !== 0 || !branch) {
     return { machine: 'mac', reachable: false, error: result.stderr.trim() || 'Could not read the repository on the Mac' };
   }
 
-  return { machine: 'mac', reachable: true, branch, commit, subject, dirty: Number(dirty?.trim() ?? 0) };
+  return { machine: 'mac', reachable: true, branch, commit, subject, dirty: Number(dirty?.trim() ?? 0), version: version?.trim() || undefined };
 }
 
 export const allCode = () => Promise.all([localCode(), macCode()]);
@@ -112,6 +123,53 @@ export async function matchMac(): Promise<CodeState> {
   }
 
   return macCode();
+}
+
+/**
+ * Raises the app's version on main and brings both machines onto it (set-version.cjs).
+ *
+ * Apple closes a version to new builds once it is approved, and refuses the upload only
+ * after the whole archive (2026-10-31, twice). The version is pushed to main as one
+ * commit, this PC's checkout follows, then the Mac's, so the next TestFlight builds it.
+ * Refused while any build runs: both checkouts move under it.
+ */
+export async function setVersion(version: string): Promise<VersionChange> {
+  if (!isAppVersion(version)) {
+    throw new Error(`"${version}" is not a version like 1.0.2`);
+  }
+
+  const building = [...jobs.values()].find((entry) => entry.job.status === 'running');
+
+  if (building) {
+    throw new Error(`Waiting for ${building.job.command}, which is using a checkout`);
+  }
+
+  const script = join(repoRoot(), 'tools', 'orb-insights', 'src', 'modules', 'builds', 'set-version.cjs');
+  const lines: string[] = [];
+  const keep = (result: Awaited<ReturnType<typeof run>>) =>
+    lines.push(...[text(result), result.stderr].join('\n').split('\n').map((part) => part.trim()).filter(Boolean));
+
+  const pushed = await run('node', [script, 'push', version, repoRoot()], { timeoutMs: 120_000 });
+
+  keep(pushed);
+
+  // 1 is the push failing; 2 is only this PC not following, and the Mac still should.
+  if (pushed.code === 1) {
+    return { ok: false, lines };
+  }
+
+  const followed = await runShellOnMac(`cd ${macRepo()} && node - follow ${shellQuote(version)}`, {
+    input: readFileSync(script, 'utf8'),
+    timeoutMs: 120_000,
+  });
+
+  keep(followed);
+
+  if (followed.code === 255) {
+    lines.push(`Could not reach the Mac; ${version} is on main for when it can pull.`);
+  }
+
+  return { ok: pushed.code === 0 && followed.code === 0, lines };
 }
 
 /**

@@ -1,13 +1,13 @@
 /**
- * `orb dev code` and `orb dev match-mac`. The builds themselves are already `orb`
- * commands, so the terminal needs only what the window adds: which code each machine
- * holds, and moving the Mac to match.
+ * `orb dev code`, `orb dev match-mac` and `orb dev set-version`. The builds themselves
+ * are already `orb` commands, so the terminal needs only what the window adds: which code
+ * each machine holds, moving the Mac to match, and raising the version on both.
  */
 import type Builds from '../../../locales/en-US/builds.json';
 import type Common from '../../../locales/en-US/common.json';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
-import { allCode, matchMac } from './service.ts';
+import { allCode, matchMac, setVersion } from './service.ts';
 import { shortCommit } from './api.ts';
 
 const t = loadT<typeof Builds>('builds');
@@ -57,4 +57,26 @@ const match: CliCommand = {
   },
 };
 
-export const buildsCli: readonly CliCommand[] = [code, match];
+const version: CliCommand = {
+  name: 'set-version',
+  usage: 'set-version <x.y.z>              raise the app version on main, then move both machines onto it',
+  async run(args) {
+    const [wanted] = args;
+
+    if (!wanted) {
+      console.error(t('cli.versionUsage'));
+
+      return 2;
+    }
+
+    const change = await setVersion(wanted);
+
+    for (const line of change.lines) {
+      console.log(line);
+    }
+
+    return change.ok ? 0 : 1;
+  },
+};
+
+export const buildsCli: readonly CliCommand[] = [code, match, version];

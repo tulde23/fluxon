@@ -398,6 +398,18 @@ machine. `npm run dev` there, or `orb dev app`.
     checkout moved onto origin's main; any other uncommitted change leaves it alone.
     A failure there is reported as the checkout not catching up, never as the number
     not reaching main, and does not fail the build.
+  - **Raise the version is the tag button in the code bar** (2026-10-31, `set-version.cjs`,
+    `orb dev set-version <x.y.z>`). Apple takes no new builds of a version once it is
+    approved, and said so only at upload: build 89 was archived twice at 1.0.1 a week
+    after 1.0.1 was approved (90062, 90186). Each chip shows the version that checkout
+    would build; the dialog offers the next patch and refuses anything not higher. One
+    commit on top of origin/main (app.json, package.json and both lock entries), pushed,
+    never forced; then this PC and the Mac follow. Only a checkout on main moves: it
+    fast-forwards, or, when its own commits change nothing but build numbers (the
+    unpushed 89), is moved with `reset --keep`; an uncommitted file is discarded only
+    when it is what main holds. Other work is left alone and named. Refused while any
+    build runs. `orb ios release` now asks App Store Connect first and stops before the
+    archive for an approved version.
   - **A bundle that was built and not uploaded gets Upload again** (2026-10-13, after
     `Play refused: fetch failed` twice). When a bundle job's `orb` fails after printing
     `✔   orbit-…-<code>.aab (N MB) in dist/` and the file is still there, the job

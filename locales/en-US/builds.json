@@ -137,7 +137,24 @@
   "cli": {
     "line": "{{machine}}: {{branch}} at {{commit}}, {{dirty}}  {{subject}}",
     "unreachable": "{{machine}}: could not reach it. {{error}}",
-    "moved": "The Mac is now on {{branch}} at {{commit}}."
+    "moved": "The Mac is now on {{branch}} at {{commit}}.",
+    "versionUsage": "usage: orb dev set-version <x.y.z>, higher than main's version"
+  },
+  "version": {
+    "chip": "version {{version}}",
+    "raise": "Raise the version",
+    "raiseHint": "Apple takes no new builds of a version once it is approved. Pushes a higher version to main, then moves this PC and the Mac onto it.",
+    "busyHint": "Waiting for {{command}}: both checkouts move.",
+    "title": "Raise the app version",
+    "field": "New version",
+    "fieldHint": "Now {{current}}. The phone, the watches and both stores take it.",
+    "invalid": "A version is three numbers, like 1.0.2.",
+    "notHigher": "It has to be higher than {{current}}.",
+    "submit": "Raise to {{version}}",
+    "working": "Pushing the version and moving both machines…",
+    "done": "Main, this PC and the Mac are on the new version.",
+    "close": "Close",
+    "failed": "Not finished. What happened:"
   },
   "release": {
     "latest": "Latest release: {{tag}}",

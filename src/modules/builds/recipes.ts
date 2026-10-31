@@ -368,3 +368,36 @@ export function nextTag(latest: string, taken: readonly string[] = []): string |
 
   return candidate;
 }
+
+/**
+ * The app's version as App Store Connect and Play read it: three numbers, `1.0.2`.
+ * The same rule `set-version.cjs` holds, so the window refuses what main would.
+ */
+export function isAppVersion(value: string): boolean {
+  return /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(value);
+}
+
+/** Negative, zero or positive, as `a` is below, at or above `b`, part by part. */
+export function compareAppVersions(a: string, b: string): number {
+  const left = a.split('.').map(Number);
+  const right = b.split('.').map(Number);
+
+  for (let i = 0; i < 3; i += 1) {
+    if ((left[i] ?? 0) !== (right[i] ?? 0)) {
+      return (left[i] ?? 0) - (right[i] ?? 0);
+    }
+  }
+
+  return 0;
+}
+
+/** The version to offer after `current`: the patch up by one. */
+export function nextAppVersion(current: string): string | undefined {
+  if (!isAppVersion(current)) {
+    return undefined;
+  }
+
+  const [major, minor, patch] = current.split('.').map(Number);
+
+  return `${major}.${minor}.${(patch ?? 0) + 1}`;
+}

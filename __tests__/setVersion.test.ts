@@ -22,6 +22,8 @@ const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd,
 const AppJson = (version: string, build: string) =>
   `{\n  "expo": {\n    "name": "Orbit",\n    "version": "${version}",\n    "ios": {\n      "buildNumber": "${build}"\n    },\n    "android": {\n      "versionCode": 68\n    }\n  }\n}\n`;
 const PackageJson = (version: string) => `{\n  "name": "client",\n  "version": "${version}",\n  "main": "index.ts"\n}\n`;
+const Gradle = (version: string) =>
+  `android {\n    defaultConfig {\n        versionCode = 100025\n        versionName = "${version}"\n    }\n}\n`;
 const Lock = (version: string) =>
   `{\n  "name": "client",\n  "version": "${version}",\n  "lockfileVersion": 3,\n  "packages": {\n    "": {\n      "name": "client",\n      "version": "${version}",\n      "dependencies": {}\n    },\n    "node_modules/x": {\n      "version": "9.9.9"\n    }\n  }\n}\n`;
 
@@ -65,6 +67,8 @@ describe('set-version.cjs', () => {
     writeFileSync(join(pc, 'client', 'app.json'), AppJson('1.0.1', '88'));
     writeFileSync(join(pc, 'client', 'package.json'), PackageJson('1.0.1'));
     writeFileSync(join(pc, 'client', 'package-lock.json'), Lock('1.0.1'));
+    execFileSync('node', ['-e', 'require("fs").mkdirSync(process.argv[1], { recursive: true })', join(pc, 'watch', 'wear', 'app')]);
+    writeFileSync(join(pc, 'watch', 'wear', 'app', 'build.gradle.kts'), Gradle('1.0.1'));
     git(pc, 'add', '.');
     git(pc, 'commit', '--quiet', '-m', 'Start');
     git(pc, 'push', '--quiet', '-u', 'origin', 'main');
@@ -76,7 +80,7 @@ describe('set-version.cjs', () => {
 
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  it('pushes the version in all three places, and both checkouts follow', () => {
+  it('pushes the version in all four places, and both checkouts follow', () => {
     const pushed = run(pc, 'push', '1.0.2', pc);
 
     expect(pushed.status).toBe(0);
@@ -86,6 +90,7 @@ describe('set-version.cjs', () => {
     const lock = JSON.parse(onOrigin('client/package-lock.json'));
 
     expect([lock.version, lock.packages[''].version, lock.packages['node_modules/x'].version]).toEqual(['1.0.2', '1.0.2', '9.9.9']);
+    expect(onOrigin('watch/wear/app/build.gradle.kts')).toBe(Gradle('1.0.2').trim());
     expect(git(pc, 'rev-parse', 'HEAD')).toBe(git(pc, 'rev-parse', 'origin/main'));
 
     // The Mac's own bump to 89 is dropped rather than left to diverge: a release asks again.

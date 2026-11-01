@@ -3,8 +3,8 @@
  *
  * `node set-version.cjs push <version> <repo>` on this PC: one commit on top of the
  * latest origin/main, made in a temporary worktree, changing `expo.version` in
- * client/app.json and the version in client/package.json and its lock (what #640 did
- * by hand for 1.0.1), pushed to main. Then this checkout follows. `node - follow
+ * client/app.json, the version in client/package.json and its lock (what #640 did by
+ * hand for 1.0.1) and the Wear OS app's `versionName`, pushed to main. Then this checkout follows. `node - follow
  * <version>` on the Mac, from stdin, in its repository: the Mac follows.
  *
  * WHY
@@ -49,9 +49,11 @@ const normal = (text) => text.replace(/\r\n/g, '\n').trimEnd();
 const AppJson = 'client/app.json';
 
 /*
- * The three places the version is written, each a textual edit of one value so the
+ * The four places the version is written, each a textual edit of one value so the
  * file's formatting (and a Windows checkout's CRLF) is kept exactly. The lock holds it
- * twice: at its top, and on the root package under `packages[""]`.
+ * twice: at its top, and on the root package under `packages[""]`. The iPhone, the
+ * Apple Watch and the Android phone all take `expo.version` at prebuild; the Wear OS
+ * app is its own Gradle project, and its name sat at 1.0.0 until 1.0.3.
  */
 const Edits = [
   { file: AppJson, patterns: [/("version"\s*:\s*")[^"]*(")/] },
@@ -60,6 +62,7 @@ const Edits = [
     file: 'client/package-lock.json',
     patterns: [/("version"\s*:\s*")[^"]*(")/, /("packages"\s*:\s*\{\s*""\s*:\s*\{[^{}]*?"version"\s*:\s*")[^"]*(")/],
   },
+  { file: 'watch/wear/app/build.gradle.kts', patterns: [/(versionName\s*=\s*")[^"]*(")/] },
 ];
 
 /** The lines a release changes on its own: build numbers, never the version. */

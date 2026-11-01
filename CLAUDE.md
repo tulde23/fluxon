@@ -403,7 +403,8 @@ machine. `npm run dev` there, or `orb dev app`.
     approved, and said so only at upload: build 89 was archived twice at 1.0.1 a week
     after 1.0.1 was approved (90062, 90186). Each chip shows the version that checkout
     would build; the dialog offers the next patch and refuses anything not higher. One
-    commit on top of origin/main (app.json, package.json and both lock entries), pushed,
+    commit on top of origin/main (app.json, package.json, both lock entries, and the Wear
+    app's `versionName`, which nothing else moves and sat at 1.0.0 until 1.0.3), pushed,
     never forced; then this PC and the Mac follow. Only a checkout on main moves: it
     fast-forwards, or, when its own commits change nothing but build numbers (the
     unpushed 89), is moved with `reset --keep`; an uncommitted file is discarded only

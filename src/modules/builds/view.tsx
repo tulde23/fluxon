@@ -6,7 +6,8 @@ import { message, type ModuleView } from '../../ui/module.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { common } from '../../ui/text.ts';
-import type { CodeState, Job, JobWithLines, TagSuggestion } from './api.ts';
+import type { CodeState, Job, JobWithLines, PullReport, TagSuggestion } from './api.ts';
+import { askConfirm } from '../../ui/Confirm.tsx';
 import { shortCommit } from './api.ts';
 import {
   type BuiltBundle,
@@ -70,7 +71,8 @@ const Hidden: ReadonlySet<RecipeId> = new Set([
 
 function Builds() {
   const [code, setCode] = useState<readonly CodeState[] | null>(null);
-  const [codeBusy, setCodeBusy] = useState<'refresh' | 'match' | null>(null);
+  const [codeBusy, setCodeBusy] = useState<'refresh' | 'match' | 'pull' | null>(null);
+  const [pulls, setPulls] = useState<readonly PullReport[] | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<JobWithLines[]>([]);
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
@@ -267,6 +269,45 @@ function Builds() {
       setFollow(true);
     } catch (error) {
       setAgainError({ jobId: from.id, text: message(error) });
+    }
+  };
+
+  /** The bar's Pull and refresh: fetch and fast-forward both machines, then read them again. */
+  const pullCode = async () => {
+    setCodeBusy('pull');
+    setCodeError(null);
+
+    try {
+      setPulls(await window.orb.builds.pull());
+      setCode(await window.orb.builds.code());
+    } catch (error) {
+      setCodeError(message(error));
+    } finally {
+      setCodeBusy(null);
+    }
+  };
+
+  /** Discards exactly the files a pull named as in the way, after asking, then fast-forwards. */
+  const discardAndPull = async (report: PullReport) => {
+    const files = report.blockers ?? [];
+    const machine = common(`machines.${report.machine}`);
+
+    if (files.length === 0 || !(await askConfirm(t('pull.confirmDiscard', { machine, files: files.join(', ') })))) {
+      return;
+    }
+
+    setCodeBusy('pull');
+    setCodeError(null);
+
+    try {
+      const next = await window.orb.builds.discardAndPull(report.machine, files);
+
+      setPulls((current) => current?.map((other) => (other.machine === next.machine ? next : other)) ?? [next]);
+      setCode(await window.orb.builds.code());
+    } catch (error) {
+      setCodeError(message(error));
+    } finally {
+      setCodeBusy(null);
     }
   };
 
@@ -489,9 +530,10 @@ function Builds() {
           )}
           {codeError && <span className="problem small">{common('error', { error: codeError })}</span>}
           <IconButton
-            label={t('code.refresh')}
+            label={codeBusy === 'pull' ? t('code.pulling') : t('code.refresh')}
+            hint={t('code.refreshHint')}
             disabled={codeBusy !== null}
-            onClick={() => void refreshCode()}
+            onClick={() => void pullCode()}
             path={Glyphs.refresh}
           />
           <span className="spacer" />
@@ -514,6 +556,28 @@ function Builds() {
             <IconButton tone="danger" label={t('console.cancel')} path={Glyphs.stop} onClick={() => void window.orb.builds.cancel(job.id)} />
           )}
         </div>
+        {/* What the last Pull and refresh did on each machine, until the next one. */}
+        {pulls && (
+          <div className="console-bar pull-notes">
+            {pulls.map((report) => (
+              <span key={report.machine} className={`pull-note ${pullTone(report)}`}>
+                {pullWords(report)}
+                {report.outcome === 'blocked' && !report.detail && (report.blockers?.length ?? 0) > 0 && (
+                  <IconButton
+                    tone="danger"
+                    showLabel
+                    label={t('pull.discard')}
+                    hint={t('pull.discardHint')}
+                    disabled={codeBusy !== null}
+                    onClick={() => void discardAndPull(report)}
+                    path={Glyphs.erase}
+                  />
+                )}
+              </span>
+            ))}
+            <IconButton label={t('pull.dismiss')} path={Glyphs.close} onClick={() => setPulls(null)} />
+          </div>
+        )}
         {/* The chosen build's command and how it stands, only while there is one. */}
         {job && (
           <div className="console-bar">
@@ -685,6 +749,50 @@ const RecipeGlyphs: Record<RecipeId, string> = {
   iosWatch: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
   iosRelease: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
 };
+
+/** Plain for what went as hoped; warn for what needs a person. */
+function pullTone(report: PullReport): string {
+  return report.outcome === 'fastForwarded' || report.outcome === 'upToDate' ? 'good' : report.outcome === 'ahead' ? 'muted' : 'warn-text';
+}
+
+const commits = (count: number) => (count === 1 ? t('pull.commits.one') : t('pull.commits.other', { count }));
+
+/** One machine's result, in a sentence. */
+function pullWords(report: PullReport): string {
+  const machine = common(`machines.${report.machine}`);
+  const branch = report.branch ?? '?';
+  const ahead = report.ahead ?? 0;
+  const behind = report.behind ?? 0;
+  const files = (list: readonly string[] | undefined) => (list ?? []).join(', ');
+
+  switch (report.outcome) {
+    case 'upToDate':
+      return t('pull.upToDate', { machine, branch });
+    case 'fastForwarded':
+      return t('pull.fastForwarded', { machine, branch, commits: commits(behind) });
+    case 'ahead':
+      return t('pull.ahead', { machine, branch, commits: commits(ahead) });
+    case 'diverged':
+      if (report.detail) {
+        return t('pull.divergedUnknown', { machine, branch, ahead, behind, detail: report.detail });
+      }
+
+      return (report.conflicts?.length ?? 0) > 0
+        ? t('pull.divergedConflicts', { machine, branch, ahead, behind, files: files(report.conflicts) })
+        : t('pull.divergedClean', { machine, branch, ahead, behind });
+    case 'blocked':
+      return report.detail
+        ? t('pull.changed', { machine })
+        : t('pull.blocked', { machine, commits: commits(behind), files: files(report.blockers) });
+    case 'noUpstream':
+      return t('pull.noUpstream', { machine, branch });
+    case 'detached':
+      return t('pull.detached', { machine });
+    case 'unreachable':
+    case 'failed':
+      return t('pull.failed', { machine, detail: report.detail ?? '' });
+  }
+}
 
 export const buildsView: ModuleView = {
   title: t('title'),

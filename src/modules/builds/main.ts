@@ -15,6 +15,8 @@ import {
   gradleDaemons,
   listJobs,
   matchMac,
+  pullBoth,
+  discardAndPullOn,
   setVersion,
   startJob,
   stopGradleDaemonsById,
@@ -49,6 +51,19 @@ export const buildsMain: MainModule = {
     ipc.handle(C.stopGradle, (_event, pids: unknown) =>
       stopGradleDaemonsById(Array.isArray(pids) ? pids.filter((pid): pid is number => Number.isInteger(pid) && pid > 0) : []));
     ipc.handle(C.matchMac, () => matchMac());
+    ipc.handle(C.pull, () => pullBoth());
+    ipc.handle(C.discardAndPull, (_event, machine: unknown, files: unknown) => {
+      if (machine !== 'local' && machine !== 'mac') {
+        throw new Error('Not a machine');
+      }
+
+      // Only names: main compares them with what it finds in the way before discarding.
+      if (!Array.isArray(files) || files.length > 500 || !files.every((file) => typeof file === 'string' && file.length > 0 && file.length <= 1024)) {
+        throw new Error('Not a list of files');
+      }
+
+      return discardAndPullOn(machine, files as string[]);
+    });
     ipc.handle(C.start, (_event, id: unknown, opts: unknown, password: unknown) =>
       startJob(recipe(id), options(opts), typeof password === 'string' && password.length <= 256 ? password : undefined, {
         output: (jobId, lines) => emit(BuildsEvents.output, { jobId, lines }),

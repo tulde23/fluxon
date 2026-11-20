@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { isStudioTag } from '../../shared/release.ts';
+import type { MachineId } from '../../shared/types.ts';
+import { discardAndPull, type GitRunner, pull as pullCheckout, type PullReport } from './pull.ts';
 import { androidBuilds } from '../devices/app.ts';
 import type { Artifacts, CodeState, GradleDaemon, Job, JobWithLines, TagSuggestion, VersionChange } from './api.ts';
 import {
@@ -78,6 +80,46 @@ export async function macCode(): Promise<CodeState> {
 }
 
 export const allCode = () => Promise.all([localCode(), macCode()]);
+
+/** Each machine's git, for pull.ts: `git -C` here, `cd <repo> && git …` on the Mac. */
+const gitOn = (machine: MachineId): GitRunner => async (args) => {
+  const result = machine === 'local'
+    ? await run('git', ['-C', repoRoot(), ...args], { timeoutMs: 120_000 })
+    : await runShellOnMac(`cd ${macRepo()} && git ${args.map(shellQuote).join(' ')}`, { timeoutMs: 120_000 });
+
+  return { code: result.code, out: text(result), err: result.stderr };
+};
+
+/** A running build reading that machine's checkout, which a pull must not move under it. */
+function buildingOn(machine: MachineId): Job | undefined {
+  return [...jobs.values()]
+    .map((entry) => entry.job)
+    .find((job) => job.status === 'running' && (machine === 'mac' ? Recipes[job.recipe].uses.includes('mac') : Recipes[job.recipe].machine === 'local'));
+}
+
+/** Fetch and fast-forward both machines, each on its own branch (pull.ts). */
+export async function pullBoth(): Promise<PullReport[]> {
+  const one = (machine: MachineId): Promise<PullReport> => {
+    const building = buildingOn(machine);
+
+    return building
+      ? Promise.resolve({ machine, outcome: 'failed', detail: `Waiting for ${building.command}, which is using this checkout` })
+      : pullCheckout(machine, gitOn(machine));
+  };
+
+  return Promise.all([one('local'), one('mac')]);
+}
+
+/** Discards exactly the confirmed files in the way on one machine, then fast-forwards it. */
+export async function discardAndPullOn(machine: MachineId, files: readonly string[]): Promise<PullReport> {
+  const building = buildingOn(machine);
+
+  if (building) {
+    throw new Error(`Waiting for ${building.command}, which is using this checkout`);
+  }
+
+  return discardAndPull(machine, gitOn(machine), files);
+}
 
 /**
  * Puts the Mac on this PC's branch at the pushed commit: fetch, check out, fast-forward.

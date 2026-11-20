@@ -1,7 +1,9 @@
 {
   "title": "Builds",
   "code": {
-    "refresh": "Refresh",
+    "refresh": "Pull and refresh",
+    "refreshHint": "Fetches and fast-forwards this PC and the Mac, each on its own branch. It never merges or rebases: conflicts and uncommitted changes in the way are reported below the bar.",
+    "pulling": "Pulling…",
     "branch": "{{branch}} at {{commit}}",
     "dirty": "{{count}} uncommitted",
     "clean": "clean",
@@ -15,6 +17,27 @@
     "matchHint": "Fetch and fast-forward on the Mac. Refused if it has uncommitted changes or this branch is not pushed.",
     "sync": "Sync working tree",
     "syncHint": "Copies this PC's files, uncommitted work included. It never deletes anything on the Mac."
+  },
+  "pull": {
+    "upToDate": "{{machine}}: {{branch}} is up to date.",
+    "fastForwarded": "{{machine}}: pulled {{commits}} onto {{branch}}.",
+    "ahead": "{{machine}}: nothing to pull; {{branch}} has {{commits}} not pushed.",
+    "divergedConflicts": "{{machine}}: {{branch}} and origin have both moved ({{ahead}} here, {{behind}} there), and merging would conflict in {{files}}. Resolve it in a terminal.",
+    "divergedClean": "{{machine}}: {{branch}} and origin have both moved ({{ahead}} here, {{behind}} there). A merge would apply cleanly; merge or rebase in a terminal.",
+    "divergedUnknown": "{{machine}}: {{branch}} and origin have both moved ({{ahead}} here, {{behind}} there). Could not check for conflicts: {{detail}}",
+    "blocked": "{{machine}}: {{commits}} to pull would overwrite uncommitted changes in {{files}}.",
+    "changed": "{{machine}}: the files in the way changed since they were shown. Pull again to see them.",
+    "noUpstream": "{{machine}}: {{branch}} has no upstream to pull from.",
+    "detached": "{{machine}}: not on a branch, so nothing to pull.",
+    "failed": "{{machine}}: {{detail}}",
+    "commits": {
+      "one": "1 commit",
+      "other": "{{count}} commits"
+    },
+    "discard": "Discard and fast-forward",
+    "discardHint": "Throws away the uncommitted changes in only these files, then fast-forwards. Other uncommitted work is kept.",
+    "confirmDiscard": "Discard the uncommitted changes to {{files}} on {{machine}} and fast-forward? They cannot be got back.",
+    "dismiss": "Dismiss"
   },
   "groups": {
     "android": "Android · this PC",

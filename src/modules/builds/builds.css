@@ -387,3 +387,21 @@
 .recipe-icon.ios {
   color: #5ac8fa;
 }
+
+/* What the last Pull and refresh did, one sentence per machine. */
+.pull-notes {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  font-size: 12px;
+}
+
+.pull-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pull-note + .pull-note {
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}

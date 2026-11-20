@@ -3,13 +3,18 @@
  */
 import type { Transport } from '../../shared/module.ts';
 import type { MachineId } from '../../shared/types.ts';
+import type { PullReport } from './pull.ts';
 import type { BuiltBundle, RecipeId, RecipeOptions } from './recipes.ts';
+
+export type { PullOutcome, PullReport } from './pull.ts';
 
 export const BuildsChannels = {
   code: 'builds:code',
   gradleDaemons: 'builds:gradle-daemons',
   stopGradle: 'builds:stop-gradle',
   matchMac: 'builds:match-mac',
+  pull: 'builds:pull',
+  discardAndPull: 'builds:discard-and-pull',
   start: 'builds:start',
   uploadAgain: 'builds:upload-again',
   cancel: 'builds:cancel',
@@ -130,6 +135,16 @@ export interface BuildsApi {
   matchMac(): Promise<CodeState>;
 
   /**
+   * Fetches and fast-forwards both machines, each on its own branch. Never merges or
+   * rebases: a diverged branch is reported with the files a merge would conflict in, and
+   * uncommitted changes in the way are named (pull.ts).
+   */
+  pull(): Promise<readonly PullReport[]>;
+
+  /** Discards the uncommitted changes in exactly these files on one machine, then fast-forwards it. */
+  discardAndPull(machine: MachineId, files: readonly string[]): Promise<PullReport>;
+
+  /**
    * Starts a recipe. `password` is only for a recipe that signs on the Mac: it is
    * written to the ssh session's stdin to unlock the keychain there, and kept nowhere.
    */
@@ -164,6 +179,8 @@ const C = BuildsChannels;
 export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   code: () => invoke(C.code) as Promise<readonly CodeState[]>,
   matchMac: () => invoke(C.matchMac) as Promise<CodeState>,
+  pull: () => invoke(C.pull) as Promise<readonly PullReport[]>,
+  discardAndPull: (machine, files) => invoke(C.discardAndPull, machine, files) as Promise<PullReport>,
   start: (recipe, options, password) => invoke(C.start, recipe, options, password) as Promise<Job>,
   uploadAgain: (jobId) => invoke(C.uploadAgain, jobId) as Promise<Job>,
   cancel: (jobId) => invoke(C.cancel, jobId) as Promise<void>,

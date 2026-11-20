@@ -7,7 +7,7 @@
  * and no dialog. It only fills the field: saving is still the window's Save, through
  * the same judgement as a typed path.
  */
-import { BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog } from 'electron';
 
 import settingsText from '../../../locales/en-US/settings.json';
 import { createT } from '../../shared/i18n.ts';
@@ -55,6 +55,7 @@ export const settingsMain: MainModule = {
     });
     ipc.handle(C.choices, (_event, k: unknown) => settingChoices(key(k)));
     ipc.handle(C.check, (_event, k: unknown, v: unknown) => checkSetting(key(k), value(v)));
+    ipc.handle(C.version, () => app.getVersion());
     ipc.handle(C.checkUpdate, (_event, fresh: unknown) => (fresh !== true && lastUpdateState()) || checkForUpdate());
     ipc.handle(C.applyUpdate, () => applyUpdate());
 

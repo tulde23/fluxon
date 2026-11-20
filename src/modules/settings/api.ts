@@ -41,6 +41,7 @@ export const SettingsChannels = {
   check: 'settings:check',
   browse: 'settings:browse',
   choices: 'settings:choices',
+  version: 'settings:version',
   checkUpdate: 'settings:checkUpdate',
   applyUpdate: 'settings:applyUpdate',
 } as const;
@@ -81,6 +82,9 @@ export interface SettingsApi {
   /** A setting was saved or reset from the window; the key says which. */
   onChanged(listener: (key: SettingKey) => void): () => void;
 
+  /** This window's version, such as 0.1.12: package.json's, with the build stamped by CI. */
+  version(): Promise<string>;
+
   /** Whether a newer Orb Studio is released. `fresh` asks GitHub; otherwise the last answer, asking only if there is none. */
   checkUpdate(fresh?: boolean): Promise<UpdateState>;
 
@@ -99,6 +103,7 @@ export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
   browse: (key, current) => invoke(SettingsChannels.browse, key, current) as Promise<string | null>,
   choices: (key) => invoke(SettingsChannels.choices, key) as Promise<readonly string[]>,
   onChanged: (listener) => on(SettingsEvents.changed, (payload) => listener(payload as SettingKey)),
+  version: () => invoke(SettingsChannels.version) as Promise<string>,
   checkUpdate: (fresh) => invoke(SettingsChannels.checkUpdate, fresh === true) as Promise<UpdateState>,
   applyUpdate: () => invoke(SettingsChannels.applyUpdate) as Promise<void>,
   onUpdate: (listener) => on(SettingsEvents.update, (payload) => listener(payload as UpdateState)),

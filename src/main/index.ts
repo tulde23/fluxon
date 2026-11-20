@@ -34,6 +34,8 @@ function createWindow(): void {
     title: 'Orb Studio',
     icon: Icon,
     autoHideMenuBar: true,
+    // Shown at ready-to-show, so the splash is the first thing drawn, not a blank frame.
+    show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -51,6 +53,7 @@ function createWindow(): void {
     return { action: 'deny' };
   });
   window.webContents.on('will-navigate', (event) => event.preventDefault());
+  window.once('ready-to-show', () => window.show());
 
   const devServer = process.env['ELECTRON_RENDERER_URL'];
 

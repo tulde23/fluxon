@@ -22,12 +22,17 @@
       "cancelled": "Last build cancelled"
     },
     "idle": "No builds yet",
+    "version": "Orb Studio {{version}}",
+    "versionHint": "This window's version. Its last number is the GitHub build it came from; a copy run from the source says 0. Opens Settings.",
     "update": "Orb Studio {{version}} available",
     "updateHint": "Opens Settings, where Update and restart installs it.",
     "gradle": {
       "one": "1 Gradle daemon",
       "other": "{{count}} Gradle daemons"
     }
+  },
+  "splash": {
+    "tagline": "Every device, both machines"
   },
   "drawer": {
     "close": "Close"

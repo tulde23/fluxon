@@ -165,7 +165,23 @@ machine. `npm run dev` there, or `orb dev app`.
   the same name, start it, quit; the next start deletes the `.old`. Only a packaged
   portable copy updates (`PORTABLE_EXECUTABLE_FILE`); `npm run dev` says to git pull. A
   CI build's baked folder is the runner's, so an update first saves the repository folder
-  in use when it was only the default.
+  in use when it was only the default. The status bar always shows the window's version
+  (`settings:version`, read at once, never waiting for gh).
+- **The code bar's Pull and refresh pulls both machines** (2026-11-20, `builds/pull.ts`):
+  fetch, then **fast-forward only**, each machine on its own branch. It never merges or
+  rebases. Diverged: says so, with the files a merge would conflict in from
+  `git merge-tree --write-tree` (git 2.38+, touches nothing). Behind with uncommitted
+  changes the incoming commits also touch: names them and offers Discard and
+  fast-forward, which discards **only those files**, and only if they are still exactly
+  the ones shown (main recomputes; the window cannot name others). Refused per machine
+  while a build uses that checkout. Before this the button only re-read the state.
+- **The splash** (`Splash.tsx`, `splash.css`, 2026-11-20): the mark assembles (ring draws,
+  centre lands, dot falls into the notch, ring and dot turn once together) over three
+  turning orbits, 2.6 s, then lifts away. Every module mounts beneath it, so it delays
+  nothing; a click or key skips it; reduced motion gets the still mark and a fade. The
+  window is `show: false` until `ready-to-show`, so no blank frame comes first. To look
+  at it without Electron, seek its animations with `document.getAnimations()` in a
+  headless browser: Chrome's `--virtual-time-budget` does not move transform animations.
 - **A device is addressed by id, never by name** — `local:serial:emulator-5554`,
   `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
   a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the

@@ -40,9 +40,11 @@ export function StatusBar({ onOpenBuilds, onOpenSettings }: { readonly onOpenBui
   const [daemons, setDaemons] = useState<readonly GradleDaemon[] | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [update, setUpdate] = useState<UpdateState | null>(null);
+  const [version, setVersion] = useState<string | null>(null);
 
   // A newer Orb Studio on GitHub (settings/update.ts): main looks on its own and says so.
   useEffect(() => {
+    void window.orb.settings.version().then(setVersion).catch(() => undefined);
     void window.orb.settings.checkUpdate().then(setUpdate).catch(() => undefined);
 
     return window.orb.settings.onUpdate(setUpdate);
@@ -124,6 +126,12 @@ export function StatusBar({ onOpenBuilds, onOpenSettings }: { readonly onOpenBui
         ) : null}
 
         <span className="statusbar-spacer" />
+
+        {version ? (
+          <Item tone="plain" title={t('status.versionHint')} onClick={onOpenSettings}>
+            {t('status.version', { version })}
+          </Item>
+        ) : null}
 
         {update?.available && update.latest ? (
           <Item tone="ok" title={t('status.updateHint')} onClick={onOpenSettings}>

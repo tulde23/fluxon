@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { type ModuleId, ModuleIds } from '../../shared/module.ts';
 import { ConfirmLayer } from '../../ui/Confirm.tsx';
 import { PopoverLayer } from '../../ui/Popover.tsx';
 import { Views } from './modules.ts';
+import { Splash } from './Splash.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { TopBar } from './TopBar.tsx';
 
@@ -37,6 +38,11 @@ function initialModule(): ModuleId {
 
 export function App() {
   const [active, setActive] = useState<ModuleId>(initialModule);
+  const [version, setVersion] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    window.orb.settings.version().then(setVersion, () => undefined);
+  }, []);
 
   const choose = (id: ModuleId) => {
     setActive(id);
@@ -66,6 +72,7 @@ export function App() {
       <StatusBar onOpenBuilds={() => choose('builds')} onOpenSettings={() => choose('settings')} />
       <PopoverLayer />
       <ConfirmLayer />
+      <Splash version={version} />
     </div>
   );
 }

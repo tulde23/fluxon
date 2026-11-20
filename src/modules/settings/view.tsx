@@ -4,10 +4,11 @@ import settingsText from '../../../locales/en-US/settings.json';
 import { createT } from '../../shared/i18n.ts';
 import { LocalFolderKeys, type SettingCheck, type SettingState } from '../../shared/settings.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
+import { askConfirm } from '../../ui/Confirm.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
-import type { SettingsSnapshot } from './api.ts';
+import type { SettingsSnapshot, UpdateState } from './api.ts';
 import { checkWords, savedWords, sourceWords } from './words.ts';
 import './settings.css';
 
@@ -172,6 +173,71 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
 }
 
 /**
+ * Which Orb Studio this is and whether a newer one is released (2026-11-20, update.ts).
+ * Main looks by itself at start and every few hours; Check asks GitHub now.
+ */
+function UpdatePanel() {
+  const [state, setState] = useState<UpdateState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.orb.settings.checkUpdate().then(setState, (caught: unknown) => setError(message(caught)));
+
+    return window.orb.settings.onUpdate(setState);
+  }, []);
+
+  const act = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+
+    try {
+      await work();
+    } catch (caught) {
+      setError(message(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const check = () => void act(async () => setState(await window.orb.settings.checkUpdate(true)));
+
+  const update = () =>
+    void act(async () => {
+      if (state?.latest && (await askConfirm(t('update.confirm', { version: state.latest }), { danger: false }))) {
+        await window.orb.settings.applyUpdate();
+      }
+    });
+
+  const status = !state
+    ? t('checking')
+    : state.problem
+      ? t('update.problem', { problem: state.problem })
+      : state.available
+        ? t('update.available', { version: state.latest ?? '' })
+        : state.latest
+          ? t('update.upToDate')
+          : t('update.none');
+
+  return (
+    <section className="settings-row">
+      <div className="settings-head">
+        <span className="name">{t('update.title', { version: state?.current ?? '' })}</span>
+      </div>
+      <p className="muted small settings-hint">{state && !state.canApply ? t('update.fromSource') : t('update.hint')}</p>
+      <div className="row">
+        <p className={`settings-result grow ${state?.available ? 'good' : ''}`}>{busy ? t('checking') : status}</p>
+        <IconButton label={t('update.check')} path={Glyphs.refresh} disabled={busy} onClick={check} />
+        {state?.available && state.canApply && (
+          <IconButton tone="primary" showLabel label={t('update.apply')} path={Glyphs.download} disabled={busy} onClick={update} />
+        )}
+      </div>
+      {error && <p className="problem">{common('error', { error })}</p>}
+    </section>
+  );
+}
+
+/**
  * Where orb-insights finds things (2026-10-13). One row per setting, each saying what
  * is in use and why: the environment wins over a saved value, which wins over the
  * default, and a saved value the environment overrides is still shown, marked as not
@@ -203,6 +269,8 @@ function Settings() {
       </header>
 
       {error && <p className="problem">{common('error', { error })}</p>}
+
+      <UpdatePanel />
 
       {snapshot?.settings.map((state) => <SettingRow key={state.key} state={state} onSnapshot={setSnapshot} />)}
     </div>

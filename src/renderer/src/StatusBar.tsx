@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
 import shellText from '../../../locales/en-US/shell.json';
 import { shortCommit, type CodeState, type GradleDaemon, type Job } from '../../modules/builds/api.ts';
+import type { UpdateState } from '../../modules/settings/api.ts';
 import type { DeviceList } from '../../shared/types.ts';
 import { createT } from '../../shared/i18n.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
@@ -31,13 +32,21 @@ type Panel = 'builds' | 'gradle' | null;
  * has?" was answered only on Builds, and wrongly for a while (two lengths of the same
  * short commit id, #365); here it is in view while choosing what to run.
  */
-export function StatusBar({ onOpenBuilds }: { readonly onOpenBuilds: () => void }) {
+export function StatusBar({ onOpenBuilds, onOpenSettings }: { readonly onOpenBuilds: () => void; readonly onOpenSettings: () => void }) {
   const [devices, setDevices] = useState<DeviceList | null>(null);
   const [code, setCode] = useState<readonly CodeState[] | null>(null);
   const [metro, setMetro] = useState<boolean | null>(null);
   const [jobs, setJobs] = useState<readonly Job[]>([]);
   const [daemons, setDaemons] = useState<readonly GradleDaemon[] | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const [update, setUpdate] = useState<UpdateState | null>(null);
+
+  // A newer Orb Studio on GitHub (settings/update.ts): main looks on its own and says so.
+  useEffect(() => {
+    void window.orb.settings.checkUpdate().then(setUpdate).catch(() => undefined);
+
+    return window.orb.settings.onUpdate(setUpdate);
+  }, []);
 
   const readDaemons = useCallback(() => {
     void window.orb.builds.gradleDaemons().then(setDaemons).catch(() => setDaemons(null));
@@ -115,6 +124,12 @@ export function StatusBar({ onOpenBuilds }: { readonly onOpenBuilds: () => void 
         ) : null}
 
         <span className="statusbar-spacer" />
+
+        {update?.available && update.latest ? (
+          <Item tone="ok" title={t('status.updateHint')} onClick={onOpenSettings}>
+            {t('status.update', { version: update.latest })}
+          </Item>
+        ) : null}
 
         <Item
           tone={active.length > 0 ? 'busy' : !last ? 'plain' : last.status === 'succeeded' ? 'ok' : last.status === 'failed' ? 'danger' : 'plain'}

@@ -22,6 +22,8 @@
       "cancelled": "Last build cancelled"
     },
     "idle": "No builds yet",
+    "update": "Orb Studio {{version}} available",
+    "updateHint": "Opens Settings, where Update and restart installs it.",
     "gradle": {
       "one": "1 Gradle daemon",
       "other": "{{count}} Gradle daemons"

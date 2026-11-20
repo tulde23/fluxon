@@ -22,6 +22,18 @@
     "test": "Test connection"
   },
   "checking": "Checking…",
+  "update": {
+    "title": "Orb Studio {{version}}",
+    "hint": "New versions are published on GitHub when a change to Orb Studio reaches main. Updating downloads it, replaces this .exe under the same name and restarts.",
+    "fromSource": "This copy runs from the source, so it updates with git pull, not from GitHub.",
+    "available": "Orb Studio {{version}} is available.",
+    "upToDate": "This is the newest release.",
+    "none": "No Orb Studio release on GitHub yet.",
+    "problem": "Could not ask GitHub: {{problem}}",
+    "check": "Check for updates",
+    "apply": "Update and restart",
+    "confirm": "Download Orb Studio {{version}} and restart? Running builds in this window stop."
+  },
   "saved": "Saved.",
   "reset": "Saved value removed.",
   "keys": {

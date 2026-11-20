@@ -15,6 +15,7 @@ import type { MainModule } from '../../shared/module.ts';
 import { LocalFolderKeys, type SettingKey } from '../../shared/settings.ts';
 import { SettingsChannels as C, SettingsEvents } from './api.ts';
 import { checkSetting, isSettingKey, resetValue, saveValue, settingChoices, snapshot } from './service.ts';
+import { applyUpdate, checkForUpdate, lastUpdateState, removeReplacedExe, UpdateCheckMs } from './update.ts';
 
 const t = createT(settingsText);
 
@@ -54,6 +55,17 @@ export const settingsMain: MainModule = {
     });
     ipc.handle(C.choices, (_event, k: unknown) => settingChoices(key(k)));
     ipc.handle(C.check, (_event, k: unknown, v: unknown) => checkSetting(key(k), value(v)));
+    ipc.handle(C.checkUpdate, (_event, fresh: unknown) => (fresh !== true && lastUpdateState()) || checkForUpdate());
+    ipc.handle(C.applyUpdate, () => applyUpdate());
+
+    // Orb Studio's own updates (update.ts): tidy up after the last one, then look for the
+    // next shortly after starting, so the window opens first, and every few hours after.
+    removeReplacedExe();
+
+    const look = () => void checkForUpdate().then((state) => emit(SettingsEvents.update, state));
+
+    setTimeout(look, 15_000);
+    setInterval(look, UpdateCheckMs);
     ipc.handle(C.browse, async (event, k: unknown, current: unknown) => {
       const which = key(k);
 

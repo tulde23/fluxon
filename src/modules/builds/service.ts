@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 import { MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
+import { isStudioTag } from '../../shared/release.ts';
 import { androidBuilds } from '../devices/app.ts';
 import type { Artifacts, CodeState, GradleDaemon, Job, JobWithLines, TagSuggestion, VersionChange } from './api.ts';
 import {
@@ -177,7 +178,7 @@ export async function setVersion(version: string): Promise<VersionChange> {
  * ssh alias (`github-personal:tulde23/orbit.git`), which `gh` cannot always map back to
  * a GitHub repository on its own.
  */
-async function repoSlug(): Promise<string> {
+export async function repoSlug(): Promise<string> {
   const url = text(await git(['remote', 'get-url', 'origin'])).trim();
   const match = /[:/]([^/:]+)\/([^/]+?)(?:\.git)?$/.exec(url);
 
@@ -201,7 +202,7 @@ async function repoSlug(): Promise<string> {
  * printed, never logged, and `gh`'s own choice of active account is left as it is.
  * With no such account signed in, the active one is used and its answer stands.
  */
-async function ghEnv(): Promise<Record<string, string>> {
+export async function ghEnv(): Promise<Record<string, string>> {
   const owner = (await repoSlug()).split('/')[0] ?? '';
   const token = await run('gh', ['auth', 'token', '--user', owner], { timeoutMs: 15_000 });
   const value = text(token).trim();
@@ -250,7 +251,8 @@ export async function suggestTag(): Promise<TagSuggestion> {
   }
 
   const releases = (JSON.parse(text(listed)) as { tagName: string; isDraft: boolean; createdAt: string }[])
-    .filter((release) => !release.isDraft)
+    // Orb Studio's own releases share the repository and are not the app's (release.ts).
+    .filter((release) => !release.isDraft && !isStudioTag(release.tagName))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const taken = [
     ...releases.map((release) => release.tagName),

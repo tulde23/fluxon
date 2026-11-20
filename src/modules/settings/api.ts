@@ -21,6 +21,19 @@ export interface SaveResult {
   readonly snapshot: SettingsSnapshot;
 }
 
+/**
+ * Whether a newer Orb Studio is on GitHub (see update.ts). `canApply` is false when this
+ * copy runs from the source, which updates with git pull; `problem` says why GitHub could
+ * not be asked.
+ */
+export interface UpdateState {
+  readonly current: string;
+  readonly latest: string | null;
+  readonly available: boolean;
+  readonly canApply: boolean;
+  readonly problem?: string;
+}
+
 export const SettingsChannels = {
   list: 'settings:list',
   save: 'settings:save',
@@ -28,6 +41,8 @@ export const SettingsChannels = {
   check: 'settings:check',
   browse: 'settings:browse',
   choices: 'settings:choices',
+  checkUpdate: 'settings:checkUpdate',
+  applyUpdate: 'settings:applyUpdate',
 } as const;
 
 /**
@@ -39,6 +54,7 @@ export const SettingsChannels = {
  */
 export const SettingsEvents = {
   changed: 'settings:changed',
+  update: 'settings:update',
 } as const;
 
 export interface SettingsApi {
@@ -64,6 +80,15 @@ export interface SettingsApi {
 
   /** A setting was saved or reset from the window; the key says which. */
   onChanged(listener: (key: SettingKey) => void): () => void;
+
+  /** Whether a newer Orb Studio is released. `fresh` asks GitHub; otherwise the last answer, asking only if there is none. */
+  checkUpdate(fresh?: boolean): Promise<UpdateState>;
+
+  /** Downloads the newest release, replaces this .exe with it and restarts. */
+  applyUpdate(): Promise<void>;
+
+  /** Main checked for an update on its own (at start, then every few hours). */
+  onUpdate(listener: (state: UpdateState) => void): () => void;
 }
 
 export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
@@ -74,4 +99,7 @@ export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
   browse: (key, current) => invoke(SettingsChannels.browse, key, current) as Promise<string | null>,
   choices: (key) => invoke(SettingsChannels.choices, key) as Promise<readonly string[]>,
   onChanged: (listener) => on(SettingsEvents.changed, (payload) => listener(payload as SettingKey)),
+  checkUpdate: (fresh) => invoke(SettingsChannels.checkUpdate, fresh === true) as Promise<UpdateState>,
+  applyUpdate: () => invoke(SettingsChannels.applyUpdate) as Promise<void>,
+  onUpdate: (listener) => on(SettingsEvents.update, (payload) => listener(payload as UpdateState)),
 });

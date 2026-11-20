@@ -152,7 +152,20 @@ machine. `npm run dev` there, or `orb dev app`.
   `electron.vite.config.ts`, used only while that folder still holds `client/app.json`).
   So **build it from the checkout you use**, not a worktree you will delete. Unsigned, so
   SmartScreen warns on first run, and it runs the code it was built from: rebuild after
-  a pull.
+  a pull, or let it update itself (below).
+- **Released and updated from GitHub** (2026-11-20). `.github/workflows/orb-studio.yml`
+  builds every change to this folder that reaches main on GitHub's Windows runner and
+  publishes `orb-studio-v<major>.<minor>.<run number>` with the .exe (`--latest=false`,
+  newest five kept). The patch is stamped in CI, never committed; raise major.minor in
+  package.json by hand. **The Builds tab's app-tag suggestion skips these tags**
+  (`isStudioTag`, `shared/release.ts`). The window asks `gh` (the owner's token, as
+  everywhere here) 15 s after start and every 6 hours; the status bar and Settings say
+  when one is newer, and Settings' Update and restart swaps it in
+  (`settings/update.ts`): rename the running .exe to `.old`, copy the new one in under
+  the same name, start it, quit; the next start deletes the `.old`. Only a packaged
+  portable copy updates (`PORTABLE_EXECUTABLE_FILE`); `npm run dev` says to git pull. A
+  CI build's baked folder is the runner's, so an update first saves the repository folder
+  in use when it was only the default.
 - **A device is addressed by id, never by name** — `local:serial:emulator-5554`,
   `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
   a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the

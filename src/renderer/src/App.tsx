@@ -63,7 +63,7 @@ export function App() {
           );
         })}
       </main>
-      <StatusBar onOpenBuilds={() => choose('builds')} />
+      <StatusBar onOpenBuilds={() => choose('builds')} onOpenSettings={() => choose('settings')} />
       <PopoverLayer />
       <ConfirmLayer />
     </div>

@@ -25,7 +25,7 @@
     }
   },
   "about": {
-    "tagline": "Every device, both machines.",
+    "tagline": "Your build agent",
     "updates": "Updates",
     "file": "Settings file",
     "fileHint": "The window and orb dev read and write the same file."

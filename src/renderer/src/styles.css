@@ -101,6 +101,24 @@ h2 {
   margin-right: 18px;
 }
 
+/* The cog at the bar's far end: Settings, a dialog rather than a tab. */
+.topbar-settings {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.topbar-settings:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
 .tabs {
   display: flex;
   align-self: stretch;

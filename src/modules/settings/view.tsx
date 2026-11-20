@@ -1,8 +1,9 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import mark from '@orbit-assets/orbit-mark.svg';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
 import settingsText from '../../../locales/en-US/settings.json';
 import { createT } from '../../shared/i18n.ts';
-import { LocalFolderKeys, type SettingCheck, type SettingState } from '../../shared/settings.ts';
+import { LocalFolderKeys, type SettingCheck, type SettingKey, type SettingState } from '../../shared/settings.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
@@ -172,16 +173,31 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
   );
 }
 
+/** The dialog's sections, down its left side, and the settings each one holds. */
+export const SettingsSections = ['repository', 'android', 'mac', 'github', 'about'] as const;
+
+export type SettingsSection = (typeof SettingsSections)[number];
+
+const SectionKeys: Record<Exclude<SettingsSection, 'about'>, readonly SettingKey[]> = {
+  repository: ['repo'],
+  android: ['androidSdk'],
+  mac: ['macHost', 'macRepo'],
+  github: ['githubAccount'],
+};
+
 /**
- * Which Orb Studio this is and whether a newer one is released (2026-11-20, update.ts).
- * Main looks by itself at start and every few hours; Check asks GitHub now.
+ * About: which Orb Studio this is, whether a newer one is released, and where the
+ * settings are kept (2026-11-20, update.ts). Main looks for updates by itself at start and
+ * every few hours; Check for updates asks GitHub now.
  */
-function UpdatePanel() {
+function About({ file }: { readonly file?: string }) {
+  const [version, setVersion] = useState<string | null>(null);
   const [state, setState] = useState<UpdateState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    window.orb.settings.version().then(setVersion, () => undefined);
     window.orb.settings.checkUpdate().then(setState, (caught: unknown) => setError(message(caught)));
 
     return window.orb.settings.onUpdate(setState);
@@ -209,7 +225,7 @@ function UpdatePanel() {
       }
     });
 
-  const status = !state
+  const status = busy || !state
     ? t('checking')
     : state.problem
       ? t('update.problem', { problem: state.problem })
@@ -220,32 +236,86 @@ function UpdatePanel() {
           : t('update.none');
 
   return (
-    <section className="settings-row">
-      <div className="settings-head">
-        <span className="name">{t('update.title', { version: state?.current ?? '' })}</span>
+    <div className="about">
+      <div className="about-hero">
+        <img className="about-mark" src={mark} alt="" />
+        <div>
+          <div className="about-name">{t('update.title', { version: version ?? state?.current ?? '' })}</div>
+          <div className="muted small">{t('about.tagline')}</div>
+        </div>
       </div>
-      <p className="muted small settings-hint">{state && !state.canApply ? t('update.fromSource') : t('update.hint')}</p>
-      <div className="row">
-        <p className={`settings-result grow ${state?.available ? 'good' : ''}`}>{busy ? t('checking') : status}</p>
-        <IconButton label={t('update.check')} path={Glyphs.refresh} disabled={busy} onClick={check} />
-        {state?.available && state.canApply && (
-          <IconButton tone="primary" showLabel label={t('update.apply')} path={Glyphs.download} disabled={busy} onClick={update} />
-        )}
-      </div>
-      {error && <p className="problem">{common('error', { error })}</p>}
-    </section>
+
+      <section className="settings-row">
+        <div className="settings-head">
+          <span className="name">{t('about.updates')}</span>
+        </div>
+        <p className="muted small settings-hint">{state && !state.canApply ? t('update.fromSource') : t('update.hint')}</p>
+        <p className={`settings-result ${state?.available ? 'good' : state?.problem ? 'bad' : ''}`}>{status}</p>
+        <div className="row">
+          <IconButton showLabel label={t('update.check')} path={Glyphs.refresh} disabled={busy} onClick={check} />
+          {state?.available && state.canApply && (
+            <IconButton tone="primary" showLabel label={t('update.apply')} path={Glyphs.download} disabled={busy} onClick={update} />
+          )}
+        </div>
+        {error && <p className="problem">{common('error', { error })}</p>}
+      </section>
+
+      {file && (
+        <section className="settings-row">
+          <div className="settings-head">
+            <span className="name">{t('about.file')}</span>
+          </div>
+          <p className="muted small settings-hint">{t('about.fileHint')}</p>
+          <code className="settings-file">{file}</code>
+        </section>
+      )}
+    </div>
   );
 }
 
+/** The cog: the settings. Also the top bar's button that opens them. */
+const Icon = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+  </svg>
+);
+
+/** A small outline per section, in the nav. */
+const SectionIcons: Record<SettingsSection, string> = {
+  repository: Glyphs.folder,
+  android: 'M7 18V9a5 5 0 0 1 10 0v9a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1zM7 11h10M9.5 4.5 8 2.5M14.5 4.5 16 2.5',
+  mac: 'M4 5h16v10H4zM2 19h20M10 15l-1 4M14 15l1 4',
+  github: Glyphs.branch,
+  about: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',
+};
+
 /**
- * Where orb-insights finds things (2026-10-13). One row per setting, each saying what
- * is in use and why: the environment wins over a saved value, which wins over the
- * default, and a saved value the environment overrides is still shown, marked as not
- * in effect, so a variable left set in some profile is not a mystery.
+ * The settings, as a dialog over whatever tab is open (2026-11-20): the sections down the
+ * left, the chosen one on the right. It replaced a tab that was one long column of cards,
+ * the update panel among them.
+ *
+ * Each setting row says what is in use and why: the environment wins over a saved value,
+ * which wins over the default, and a saved value the environment overrides is still shown,
+ * marked as not in effect, so a variable left set in some profile is not a mystery.
+ *
+ * A `<dialog>` drawn by the page (shown with showModal), like the confirm, for the same
+ * reason: Electron's own windows take focus away and do not always give it back.
+ * Escape, the close button or a click on the backdrop closes it.
  */
-function Settings() {
+export function SettingsDialog({
+  section,
+  onSection,
+  onClose,
+}: {
+  readonly section: SettingsSection | null;
+  readonly onSection: (section: SettingsSection) => void;
+  readonly onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const open = section !== null;
 
   const load = useCallback(async () => {
     try {
@@ -256,37 +326,88 @@ function Settings() {
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    const element = dialog.current;
+
+    if (!element) {
+      return;
+    }
+
+    if (open && !element.open) {
+      element.showModal();
+      void load();
+    } else if (!open && element.open) {
+      element.close();
+    }
+  }, [open, load]);
+
+  const keys = section && section !== 'about' ? SectionKeys[section] : [];
 
   return (
-    <div className="settings">
-      <header className="settings-summary">
-        <div className="grow">
-          <div className="muted small">{t('intro')}</div>
-          {snapshot && <code className="settings-file">{snapshot.file}</code>}
+    <dialog
+      ref={dialog}
+      className="settings-dialog"
+      aria-label={t('title')}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      // A click on the backdrop lands on the dialog element itself, never on its content.
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      {section && (
+        <div className="settings-frame">
+          <nav className="settings-nav" aria-label={t('nav')}>
+            <div className="settings-nav-title">{t('title')}</div>
+            {SettingsSections.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={id === section ? 'settings-nav-item active' : 'settings-nav-item'}
+                aria-current={id === section ? 'page' : undefined}
+                onClick={() => onSection(id)}
+              >
+                <Glyph path={SectionIcons[id]} />
+                <span>{t(`sections.${id}.title`)}</span>
+              </button>
+            ))}
+          </nav>
+
+          <div className="settings-content">
+            <header className="settings-content-head">
+              <div className="grow">
+                <h2>{t(`sections.${section}.title`)}</h2>
+                <p className="muted small">{t(`sections.${section}.lead`)}</p>
+              </div>
+              <IconButton label={t('close')} path={Glyphs.close} onClick={onClose} />
+            </header>
+
+            <div className="settings-body">
+              {error && <p className="problem">{common('error', { error })}</p>}
+              {section === 'about' ? (
+                <About file={snapshot?.file} />
+              ) : (
+                snapshot?.settings
+                  .filter((state) => keys.includes(state.key))
+                  .map((state) => <SettingRow key={state.key} state={state} onSnapshot={setSnapshot} />)
+              )}
+            </div>
+          </div>
         </div>
-      </header>
-
-      {error && <p className="problem">{common('error', { error })}</p>}
-
-      <UpdatePanel />
-
-      {snapshot?.settings.map((state) => <SettingRow key={state.key} state={state} onSnapshot={setSnapshot} />)}
-    </div>
+      )}
+    </dialog>
   );
 }
 
-/** A cog: the settings. */
-const Icon = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-  </svg>
-);
-
+/**
+ * The module's view, for the registries (every module has one). Settings is opened as a
+ * dialog, never as a tab, so the top bar leaves it out (`TabModules`) and shows the cog.
+ */
 export const settingsView: ModuleView = {
   title: t('title'),
   icon: Icon,
-  View: Settings,
+  View: () => null,
 };

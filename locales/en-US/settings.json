@@ -1,6 +1,35 @@
 {
   "title": "Settings",
-  "intro": "Where Orb Studio finds the repository, the Android SDK and the Mac, and which GitHub account it uses. The window and orb dev share them, saved in",
+  "nav": "Settings sections",
+  "close": "Close",
+  "sections": {
+    "repository": {
+      "title": "Repository",
+      "lead": "The Orbit checkout on this PC that builds, git and the device tools work from."
+    },
+    "android": {
+      "title": "Android",
+      "lead": "Where adb and the emulator come from."
+    },
+    "mac": {
+      "title": "Mac",
+      "lead": "How Orb Studio reaches the MacBook, and where the repository is on it."
+    },
+    "github": {
+      "title": "GitHub",
+      "lead": "Which gh account the GitHub tab, releases and updates use."
+    },
+    "about": {
+      "title": "About",
+      "lead": "This version of Orb Studio, and newer ones on GitHub."
+    }
+  },
+  "about": {
+    "tagline": "Every device, both machines.",
+    "updates": "Updates",
+    "file": "Settings file",
+    "fileHint": "The window and orb dev read and write the same file."
+  },
   "inUse": "In use",
   "nothingFound": "Nothing found",
   "source": {

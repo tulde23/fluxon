@@ -175,6 +175,12 @@ machine. `npm run dev` there, or `orb dev app`.
   fast-forward, which discards **only those files**, and only if they are still exactly
   the ones shown (main recomputes; the window cannot name others). Refused per machine
   while a build uses that checkout. Before this the button only re-read the state.
+- **Settings is a dialog, not a tab** (2026-11-20, `SettingsDialog` in settings/view.tsx):
+  the top bar's cog opens it; sections down the left (Repository, Android, Mac, GitHub,
+  About), the chosen one on the right. About holds the version, Check for updates and
+  Update and restart, and the settings file. The footer's version and update items open
+  it at About. `settings` stays a module for its bridge and registries; `TabModules`
+  leaves it off the tabs. A page-drawn `<dialog>`, like the confirm.
 - **The splash** (`Splash.tsx`, `splash.css`, 2026-11-20): the mark assembles (ring draws,
   centre lands, dot falls into the notch, ring and dot turn once together) over three
   turning orbits, 2.6 s, then lifts away. Every module mounts beneath it, so it delays

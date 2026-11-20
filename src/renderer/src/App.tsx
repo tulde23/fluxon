@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { type ModuleId, ModuleIds } from '../../shared/module.ts';
 import { ConfirmLayer } from '../../ui/Confirm.tsx';
 import { PopoverLayer } from '../../ui/Popover.tsx';
-import { Views } from './modules.ts';
+import { SettingsDialog, type SettingsSection } from '../../modules/settings/view.tsx';
+import { TabModules, Views } from './modules.ts';
 import { Splash } from './Splash.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { TopBar } from './TopBar.tsx';
@@ -33,12 +34,13 @@ function write(key: string, value: string): void {
 function initialModule(): ModuleId {
   const stored = read(ActiveKey);
 
-  return ModuleIds.find((id) => id === stored) ?? ModuleIds[0];
+  return TabModules.find((id) => id === stored) ?? TabModules[0] ?? ModuleIds[0];
 }
 
 export function App() {
   const [active, setActive] = useState<ModuleId>(initialModule);
   const [version, setVersion] = useState<string | undefined>(undefined);
+  const [settings, setSettings] = useState<SettingsSection | null>(null);
 
   useEffect(() => {
     window.orb.settings.version().then(setVersion, () => undefined);
@@ -51,7 +53,7 @@ export function App() {
 
   return (
     <div className="shell">
-      <TopBar active={active} onChoose={choose} />
+      <TopBar active={active} onChoose={choose} onOpenSettings={() => setSettings('repository')} />
       <main className="stage">
         {/* The page's heading, for a screen reader: the active tab already shows it. */}
         <h1 className="visually-hidden">{Views[active].title}</h1>
@@ -59,7 +61,7 @@ export function App() {
           Every module stays mounted and the others are hidden, so switching away from
           Devices mid-boot, or with a screenshot refreshing, does not lose it.
         */}
-        {ModuleIds.map((id) => {
+        {TabModules.map((id) => {
           const { View } = Views[id];
 
           return (
@@ -69,8 +71,9 @@ export function App() {
           );
         })}
       </main>
-      <StatusBar onOpenBuilds={() => choose('builds')} onOpenSettings={() => choose('settings')} />
+      <StatusBar onOpenBuilds={() => choose('builds')} onOpenSettings={() => setSettings('about')} />
       <PopoverLayer />
+      <SettingsDialog section={settings} onSection={setSettings} onClose={() => setSettings(null)} />
       <ConfirmLayer />
       <Splash version={version} />
     </div>

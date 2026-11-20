@@ -18,9 +18,9 @@ const t = createT(settingsText);
 const Tick = 'M20 6 9 17l-5-5';
 const Cross = 'M18 6 6 18M6 6l12 12';
 
-function Glyph({ path }: { readonly path: string }) {
+function Glyph({ path, size = 14 }: { readonly path: string; readonly size?: number }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={path} />
     </svg>
   );
@@ -378,6 +378,9 @@ export function SettingsDialog({
 
           <div className="settings-content">
             <header className="settings-content-head">
+              <span className="settings-content-icon">
+                <Glyph path={SectionIcons[section]} size={22} />
+              </span>
               <div className="grow">
                 <h2>{t(`sections.${section}.title`)}</h2>
                 <p className="muted small">{t(`sections.${section}.lead`)}</p>

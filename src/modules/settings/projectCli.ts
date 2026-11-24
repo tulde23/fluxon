@@ -7,14 +7,14 @@
  * and checks it; `init` writes a first one at the repository's top.
  */
 import { existsSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 
 import type ProjectText from '../../../locales/en-US/project.json';
 import { launchApp, readAppLaunch } from '../../engine/appLaunch.ts';
 import { projectName } from '../../engine/projects.ts';
 import { isRepoFolder, repoSetting } from '../../engine/repo.ts';
 import { macHost, macRepo } from '../../engine/settings.ts';
-import { type DetectedApp, detectApps, initText, withMac } from '../../project/detect.ts';
+import { type DetectedApp, detectApps, initText, projectNameOf, withMac } from '../../project/detect.ts';
 import { type MacFindings, probeMac } from '../../project/probe.ts';
 import { findProjectFile, type Problem, type Project, ProjectFileName, readProject } from '../../project/project.ts';
 import type { CliCommand } from '../../shared/module.ts';
@@ -242,7 +242,7 @@ const init: CliCommand = {
     const apps = !parsed.noMac && found.some((app) => app.ios) ? await askMac(top, found, parsed.macRepo) : found;
 
     // `wx`: never over a file that appeared since the check above.
-    writeFileSync(file, initText(basename(top), apps, t), { encoding: 'utf8', flag: 'wx' });
+    writeFileSync(file, initText(projectNameOf(apps, top), apps, t), { encoding: 'utf8', flag: 'wx' });
     console.log(t(apps.length === 1 ? 'cli.wrote_one' : 'cli.wrote', { file, count: apps.length }));
 
     const width = Math.max(...apps.map((app) => app.key.length));

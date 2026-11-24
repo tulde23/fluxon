@@ -56,6 +56,9 @@ export interface DetectedApp {
 
   /** Where its marketing version is written, in `versions.marketing`'s form. */
   readonly version?: string;
+
+  /** What the app calls itself: Expo's `name`, or package.json's. */
+  readonly name?: string;
 }
 
 /** How deep to look: Orbit's apps are at `client` and `watch/wear`. */
@@ -163,9 +166,13 @@ function iosAt(folder: string): DetectedIos {
   return { ...(scheme ? { scheme } : {}), ...(id ? { id } : {}) };
 }
 
-/** The key an app gets: its folder's name, made into a name `fluxon.yaml` takes. */
-function keyFor(root: string, taken: Set<string>, project: string): string {
-  const base = (root === '.' ? project : basename(root)).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+/, '').replace(/-+$/, '').slice(0, 32) || 'app';
+/**
+ * The key an app gets: its folder's name, made into a name `fluxon.yaml` takes. An app at
+ * the repository's root goes by its own name instead, since the folder's is whatever the
+ * checkout was cloned as (a worktree's branch, or a name the repository had before).
+ */
+function keyFor(root: string, taken: Set<string>, project: string, own?: string): string {
+  const base = (root === '.' ? (own ?? project) : basename(root)).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+/, '').replace(/-+$/, '').slice(0, 32) || 'app';
   let key = base;
 
   for (let n = 2; taken.has(key); n++) {
@@ -179,6 +186,12 @@ function keyFor(root: string, taken: Set<string>, project: string): string {
 
 /** Expo names its generated Xcode project after the app's name, without what Xcode refuses. */
 const expoScheme = (name: string | undefined): string | undefined => text(name?.normalize('NFD').replace(/[^A-Za-z0-9]/g, ''));
+
+/**
+ * The project's name for `fluxon.yaml`: what its first app with a name calls itself,
+ * else the folder's, which may be only what this checkout was cloned as.
+ */
+export const projectNameOf = (apps: readonly DetectedApp[], folder: string): string => apps.find((app) => app.name)?.name ?? basename(folder);
 
 /** Every app under `dir`, in the order a person reading the tree would meet them. */
 export function detectApps(dir: string): DetectedApp[] {
@@ -198,9 +211,11 @@ export function detectApps(dir: string): DetectedApp[] {
       const iosId = text(field(expo, 'ios', 'bundleIdentifier'));
       const native = existsSync(join(folder, 'ios')) ? iosAt(join(folder, 'ios')) : {};
       const scheme = native.scheme ?? expoScheme(text(field(expo, 'name')));
+      const own = text(field(expo, 'name')) ?? text(field(pkg, 'name'));
 
       apps.push({
-        key: keyFor(relative, taken, project),
+        key: keyFor(relative, taken, project, own),
+        ...(own ? { name: own } : {}),
         framework: 'expo',
         root: relative,
         android: androidId ? { id: androidId } : {},
@@ -209,8 +224,11 @@ export function detectApps(dir: string): DetectedApp[] {
       });
       claimed.add('android').add('ios');
     } else if (dependsOn(pkg, 'react-native') && (existsSync(join(folder, 'android')) || existsSync(join(folder, 'ios')))) {
+      const own = text(field(pkg, 'name'));
+
       apps.push({
-        key: keyFor(relative, taken, project),
+        key: keyFor(relative, taken, project, own),
+        ...(own ? { name: own } : {}),
         framework: 'react-native',
         root: relative,
         ...(existsSync(join(folder, 'android')) ? { android: androidAt(join(folder, 'android')) } : {}),

@@ -13,7 +13,7 @@ import { TopBar } from './TopBar.tsx';
  * The chosen module is a convenience for this viewer, so it lives in localStorage, read and written inside try/catch: storage can be blocked or
  * throw, and the window has to open either way.
  */
-const ActiveKey = 'orb-insights.module';
+const ActiveKey = 'fluxon.module';
 
 function read(key: string): string | null {
   try {
@@ -43,7 +43,7 @@ export function App() {
   const [settings, setSettings] = useState<SettingsSection | null>(null);
 
   useEffect(() => {
-    window.orb.settings.version().then(setVersion, () => undefined);
+    window.fluxon.settings.version().then(setVersion, () => undefined);
   }, []);
 
   const choose = (id: ModuleId) => {

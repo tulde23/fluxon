@@ -47,7 +47,7 @@ export function VersionDialog({ current, onClose }: { current: string; onClose: 
     setState('working');
 
     try {
-      setState(await window.orb.builds.setVersion(value));
+      setState(await window.fluxon.builds.setVersion(value));
     } catch (error) {
       setState('editing');
       setProblem(message(error));

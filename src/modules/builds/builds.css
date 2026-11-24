@@ -133,7 +133,7 @@
   gap: 8px;
   margin-top: 8px;
   padding: 10px;
-  background: var(--navy);
+  background: var(--bg);
   border-radius: 6px;
 }
 
@@ -193,7 +193,7 @@
 }
 
 .console-tab.selected {
-  background: #06101a;
+  background: var(--console-bg);
   border-color: var(--line);
   color: inherit;
 }
@@ -287,7 +287,7 @@
   min-height: 0;
   overflow: auto;
   padding: 10px 16px;
-  background: #06101a;
+  background: var(--console-bg);
   font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
   font-size: 12px;
   line-height: 1.45;
@@ -306,7 +306,7 @@
 .console-line {
   white-space: pre-wrap;
   word-break: break-all;
-  color: #b9c7d6;
+  color: var(--console-text);
 }
 
 /*
@@ -315,34 +315,34 @@
  * be read. Colours sit on the console's own near-black, not the page's.
  */
 .console-line.tone-error {
-  color: #ff6b6b;
+  color: var(--code-bad);
   font-weight: 600;
 }
 
 .console-line.tone-warning {
-  color: #f5b94a;
+  color: var(--code-warn);
 }
 
 .console-line.tone-success {
-  color: #5fd38d;
+  color: var(--code-good);
   font-weight: 600;
 }
 
 .console-line.tone-info {
-  color: #7fb6ff;
+  color: var(--code-info);
 }
 
 .console-line.tone-noise {
-  color: #4f6275;
+  color: var(--code-dim);
 }
 
 .console-line .step-head {
-  color: #c79bff;
+  color: var(--code-step);
   font-weight: 600;
 }
 
 .console-line .step-rest {
-  color: #6f8398;
+  color: var(--code-dim);
 }
 
 .console-foot {
@@ -391,11 +391,11 @@
 }
 
 .recipe-icon.android {
-  color: #3ddc84;
+  color: var(--android);
 }
 
 .recipe-icon.ios {
-  color: #5ac8fa;
+  color: var(--apple);
 }
 
 /* What the last Pull and refresh did, one sentence per machine. */

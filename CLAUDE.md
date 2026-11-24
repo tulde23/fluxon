@@ -1,17 +1,39 @@
-# orb-insights: every device on both machines
+# Fluxon: every device and build, on every machine
 
-`tools/orb-insights` (issue #75) is an Electron window, and `orb dev` is the same
-engine in the terminal: one list of the emulators and phones on this PC and the iOS
-simulators on the Mac, with boot-and-wait, screenshots from either, and a doctor per
-machine. `npm run dev` there, or `orb dev app`.
+Fluxon is an Electron window, and the `fluxon` CLI is the same engine in the terminal:
+one list of the emulators and phones on this PC and the iOS simulators on the Mac, with
+boot-and-wait, screenshots, logs, builds and releases, and a doctor per machine.
+`npm run dev`, or `fluxon <command>` (`npm link` once). `README.md` is the overview
+for people; this file is the rules and the reasons behind them.
 
-- **It is called Orb Studio wherever a person reads it** (2026-10-14): the window and
-  tab title, the top bar's brand, the settings text, and the packaged `.exe`'s product
-  name and file. **The identifiers stay `orb-insights`**: the folder, the package name,
-  the settings file's directory (`%APPDATA%\orb-insights\`, so saved settings carry
-  over), and `app.stayorbit.orb-insights` as the Windows app id, which a pinned
-  taskbar icon is attached to. The packaged app's own browser storage follows the
-  product name, so its remembered tab starts fresh once.
+- **It left Orbit on 2026-11-24.** It was Orb Studio, in Orbit's `tools/orb-insights`
+  (issue #75 there), and its history came with it. It still manages Orbit, and much
+  below names Orbit's own commands and files (`orb`, `client/app.json`, its package
+  ids): those are the project, not Fluxon, and the generic work moves them into the
+  project's `fluxon.yaml`. Things it used to read from Orbit's folders are copies now:
+  the trip model (`src/trip/`, see its README) and the helper scripts, which ship
+  with it (`builds/ownScript.ts`).
+- **The names** (2026-11-24): Fluxon wherever a person reads it; `fluxon` for the
+  package, the CLI, the settings folder (`%APPDATA%luxon\`, `~/Library/Application
+  Support/fluxon/`, `$XDG_CONFIG_HOME/fluxon/`), saved files (Downloads/Fluxon) and
+  temporary files on devices and the Mac; `app.fluxon.studio` as the Windows app id,
+  which a pinned taskbar icon is attached to; `window.fluxon` for the bridge.
+  Orb Studio's `orb-insights/settings.json` is copied across the first time Fluxon finds
+  no settings of its own (`adoptLegacy`), and the `ORB_INSIGHTS_*` variables are still
+  read after the `FLUXON_*` ones.
+- **The look is "Field lines"** (2026-11-24): three lines pinched through one coral point,
+  the fluxon, on deep teal, with cyan for what a panel is for. Every colour is a token in
+  the `:root` block of `src/renderer/src/styles.css`, and no other stylesheet names one;
+  text on `--primary` is `--on-primary`, because white cannot be read on cyan. Two
+  places cannot read CSS and keep their own copies: the window's background before the
+  page draws (`src/main/index.ts`) and the trip map's layers (`TripMap.tsx`), which use a
+  deeper cyan because they draw on a light map. The wordmark is Chakra Petch 600,
+  bundled (`@fontsource/chakra-petch`), so it needs no network.
+  - **The mark is `assets/mark.svg`**, and `assets/icon.svg` is the same on its tile.
+    `npm run icons` writes `assets/icon.png` (512 px) from icon.svg with resvg, and
+    electron-builder makes the .exe's icon from that PNG; never edit the PNG by hand.
+    **No `--` inside an SVG comment**: XML forbids it, and the browser then refuses the
+    whole file, which showed as a broken image in the top bar.
 
 - **Everything is a module**, one folder under `src/modules/<id>/`: `api.ts` (its IPC
   channels and bridge, free of Node and React), `service.ts` (the work), `main.ts` (its
@@ -80,7 +102,7 @@ machine. `npm run dev` there, or `orb dev app`.
     installs by the package manager's session commands (`install-create`, write,
     `install-commit`) instead of `adb install`, which said nothing for the five minutes
     a watch build takes over Wi-Fi. The window's console shows each step, a bar with
-    MB/s while sending, and the device's own answer; `orb dev install` prints the same
+    MB/s while sending, and the device's own answer; `fluxon install` prints the same
     in tenths. **The write is `adb exec-in`, never `adb shell`**: on Windows `adb shell`
     alters binary stdin and the commit refuses the result as not an APK. `exec-in`
     returns before the device closes the file, so a commit answering `Files still open`
@@ -94,22 +116,16 @@ machine. `npm run dev` there, or `orb dev app`.
     system-server object and matches nothing computed from a certificate. Measured
     2026-10-14: the Pixel's Play copy is one key, every local debug build (phone and
     watch) the debug keystore's. Only same, different or unknown leaves main.
-  - **The Orbit mark is read from `client/assets`**, never copied: `@orbit-assets` in
-    `electron.vite.config.ts`, which also has to allow that directory for the dev
-    server. The window and taskbar icon is its own, `assets/icon.png`: the mark on
-    Electric Blue so it is told apart from the app, written by `npm run icons` in
-    `client/` from the same source, never by hand.
-
-- **Settings is the last tab** (`modules/settings`, `orb dev settings [set <key> <value> |
+- **Settings is the last tab** (`modules/settings`, `fluxon settings [set <key> <value> |
   unset <key>]`, 2026-10-13): the repository folder, the Android SDK folder, the Mac's
   ssh host, the Mac's repository path and the GitHub account (2026-10-15, offered from
   the accounts signed in to gh), so a copy running outside the repository can be told
   where things are. One JSON file for the window and the CLI, located with `os`
-  rather than Electron (`%APPDATA%\orb-insights\settings.json`, `~/Library/Application
-  Support/orb-insights/` on macOS, `$XDG_CONFIG_HOME` or `~/.config` elsewhere), written
+  rather than Electron (`%APPDATA%\fluxon\settings.json`, `~/Library/Application
+  Support/fluxon/` on macOS, `$XDG_CONFIG_HOME` or `~/.config` elsewhere), written
   atomically, and a missing or malformed file is no settings rather than a crash.
   - **Environment, then saved setting, then default**, per value (`resolveSetting` in
-    `engine/settings.ts`): `ANDROID_HOME`/`ANDROID_SDK_ROOT` and `ORB_INSIGHTS_MAC_HOST`
+    `engine/settings.ts`): `ANDROID_HOME`/`ANDROID_SDK_ROOT` and `FLUXON_MAC_HOST`
     still win, and a saved value they override is shown as not in effect. An unusable
     value from any source (a folder without `client/app.json` or `platform-tools/adb`,
     an unsafe host or path) is passed over and named, never used.
@@ -122,7 +138,7 @@ machine. `npm run dev` there, or `orb dev app`.
     anything that would need quoting instead of quoting it. A test fails if
     `development/orbit` appears anywhere else in `src/`.
 - **The GitHub tab is the repository's Actions runs and open pull requests**
-  (`modules/github`, `orb dev runs [page]` and `orb dev prs`, 2026-10-15): runs a page of
+  (`modules/github`, `fluxon runs [page]` and `fluxon prs`, 2026-10-15): runs a page of
   50 at a time with workflow and status filters, ticked (shift-click for a range) and
   deleted in bulk after a confirm naming the count; pull requests with checks and
   mergeability, merged one at a time after a confirm naming the number and title. The
@@ -138,35 +154,35 @@ machine. `npm run dev` there, or `orb dev app`.
     token; a 401 forgets it. Only the login is saved.
   - **Saving the account in Settings reloads the tab at once** (`settings:changed`), and
     every list answer carries a ticket (`createLatest`), so one asked for as the old
-    account and answering late is dropped. `orb dev settings set githubAccount …` is
+    account and answering late is dropped. `fluxon settings set githubAccount …` is
     another process and is picked up at the tab's next refresh.
   - **Only completed runs can be ticked**: GitHub refuses to delete a queued or running
     one. Main re-reads a PR and judges it (`mergeVerdict`) before merging, merges with
     `merge_method=merge` pinned to the head the window showed, and never deletes the
     branch. `mergeable` is computed lazily by GitHub, so a null is read once more and
     then shown as Checking. Deleting and merging are tested against a fake gh only.
-- **`npm run package` makes one portable `.exe`** (`dist/orb-studio-<version>.exe`,
-  `electron-builder.yml`): the window only, with the blue icon; `orb dev` stays source.
-  It still needs the repository on this PC and finds it through Settings, defaulting to
-  the folder it was **built from** (`__ORB_BUILT_FROM__`, baked into the main bundle by
-  `electron.vite.config.ts`, used only while that folder still holds `client/app.json`).
-  So **build it from the checkout you use**, not a worktree you will delete. Unsigned, so
+- **`npm run package` makes one portable `.exe`** (`dist/fluxon-<version>.exe`,
+  `electron-builder.yml`): the window only; the CLI stays source. It needs the
+  project's repository on this PC and finds it through Settings. Unsigned, so
   SmartScreen warns on first run, and it runs the code it was built from: rebuild after
-  a pull, or let it update itself (below).
-- **Released and updated from GitHub** (2026-11-20). `.github/workflows/orb-studio.yml`
-  builds every change to this folder that reaches main on GitHub's Windows runner and
-  publishes `orb-studio-v<major>.<minor>.<run number>` with the .exe (`--latest=false`,
-  newest five kept). The patch is stamped in CI, never committed; raise major.minor in
-  package.json by hand. **The Builds tab's app-tag suggestion skips these tags**
-  (`isStudioTag`, `shared/release.ts`). The window asks `gh` (the owner's token, as
-  everywhere here) 15 s after start and every 6 hours; the status bar and Settings say
-  when one is newer, and Settings' Update and restart swaps it in
-  (`settings/update.ts`): rename the running .exe to `.old`, copy the new one in under
-  the same name, start it, quit; the next start deletes the `.old`. Only a packaged
-  portable copy updates (`PORTABLE_EXECUTABLE_FILE`); `npm run dev` says to git pull. A
-  CI build's baked folder is the runner's, so an update first saves the repository folder
-  in use when it was only the default. The status bar always shows the window's version
-  (`settings:version`, read at once, never waiting for gh).
+  a pull, or let it update itself (below). The helper scripts go in its resources
+  (`extraResources`), outside the asar, so node can run them.
+- **Released and updated from GitHub** (2026-11-20; from this repository since
+  2026-11-24). `.github/workflows/release.yml` builds every change that reaches main on
+  GitHub's Windows runner and publishes `fluxon-v<major>.<minor>.<run number>` in
+  `tulde23/fluxon` with the .exe, newest five kept; notes alone do not release. The
+  patch is stamped in CI, never committed; raise major.minor in package.json by hand.
+  **The updater reads only `ReleaseRepo`, never the project's repository**
+  (`shared/release.ts`), and **the Builds tab's app-tag suggestion skips both
+  `fluxon-v` and Orb Studio's old `orb-studio-v` tags** (`isToolTag`), which are still
+  in Orbit's repository. The window asks `gh` (the owner's token, as everywhere here)
+  15 s after start and every 6 hours; the status bar and Settings say when one is newer,
+  and Settings' Update and restart swaps it in (`settings/update.ts`): rename the
+  running .exe to `.old`, copy the new one in under the same name, start it, quit; the
+  next start deletes the `.old`. Only a packaged portable copy updates
+  (`PORTABLE_EXECUTABLE_FILE`); `npm run dev` says to git pull. The status bar always
+  shows the window's version (`settings:version`, read at once, never waiting for gh).
+  `check.yml` typechecks and tests every pull request on Linux.
 - **The code bar's Pull and refresh pulls both machines** (2026-11-20, `builds/pull.ts`):
   fetch, then **fast-forward only**, each machine on its own branch. It never merges or
   rebases. Diverged: says so, with the files a merge would conflict in from
@@ -181,18 +197,22 @@ machine. `npm run dev` there, or `orb dev app`.
   Update and restart, and the settings file. The footer's version and update items open
   it at About. `settings` stays a module for its bridge and registries; `TabModules`
   leaves it off the tabs. A page-drawn `<dialog>`, like the confirm.
-- **The splash** (`Splash.tsx`, `splash.css`, 2026-11-20): the mark assembles (ring draws,
-  centre lands, dot falls into the notch, ring and dot turn once together) over three
-  turning orbits, 2.6 s, then lifts away. Every module mounts beneath it, so it delays
-  nothing; a click or key skips it; reduced motion gets the still mark and a fade. The
-  window is `show: false` until `ready-to-show`, so no blank frame comes first. To look
-  at it without Electron, seek its animations with `document.getAnimations()` in a
-  headless browser: Chrome's `--virtual-time-budget` does not move transform animations.
+- **The splash** (`Splash.tsx`, `splash.css`, redrawn 2026-11-24): faint field lines
+  sweep in across the window and converge on the mark; its three lines draw in level and
+  the outer two pinch (CSS `d` animation, so the level and curved paths are written with
+  the same commands); the coral point snaps in with a flash and a shockwave; then
+  particles flow along every line (`offset-path`), in through the point and out. 2.8 s,
+  then it lifts away. Every module mounts beneath it, so it delays nothing; a click or key
+  skips it; reduced motion gets the still picture and a fade. The window is `show: false`
+  until `ready-to-show`, so no blank frame comes first. **To look at it without
+  Electron**, serve `out/renderer` to headless Chrome with a stand-in `window.fluxon`
+  whose calls never settle, and pause every `document.getAnimations()` at a chosen
+  `currentTime`: `--virtual-time-budget` alone does not move them.
 - **A device is addressed by id, never by name** — `local:serial:emulator-5554`,
   `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
   a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the
   model, and a physical device is drawn in the warning colour.
-- **The Mac is `ssh mac`** in BatchMode (`ORB_INSIGHTS_MAC_HOST` or Settings overrides), so the
+- **The Mac is `ssh mac`** in BatchMode (`FLUXON_MAC_HOST` or Settings overrides), so the
   tool holds no credential. Every value that reaches a remote command line is
   validated (`isUdid`, `isSafeName`) *and* single-quoted; the window can send a device
   id and nothing else, and the preload exposes four named calls rather than a generic
@@ -200,12 +220,12 @@ machine. `npm run dev` there, or `orb dev app`.
 - **`simctl io … screenshot -` does not write to stdout.** It writes a file named `-`
   in the Mac's home directory. The engine uses a temp file and removes it even when
   the capture fails.
-- **The engine is Node built-ins only**, so `orb dev` runs its TypeScript with
+- **The engine is Node built-ins only**, so `fluxon` runs its TypeScript with
   `--experimental-strip-types` and no build. Keep it erasable-only: no enums, no
   parameter properties, no JSON imports in anything `src/cli.ts` reaches.
 - **No `"type": "module"` in its package.json.** electron-vite then emits CommonJS for
   main and preload, which a sandboxed preload requires.
-- Its text is in `tools/orb-insights/locales/en-US/`, one file per module plus
+- Its text is in `locales/en-US/`, one file per module plus
   `common`, `shell` and `cli`, shared by the window and the CLI, per *User-facing text*.
 - **Devices has seven tools beside the screen**: App (install from `dist/` or
   DerivedData, launch, stop, clear, uninstall, `am crash`), Logs, Location (a fix or a
@@ -220,13 +240,13 @@ machine. `npm run dev` there, or `orb dev app`.
     `exit-info`, Orbit's services, Doze, `dumpsys location`, Play services' location dump
     (the only record of *which* app asked for GPS), the package and the device's clock,
     plus `manifest.json` naming the build and any part that could not be read. The window
-    writes to `Downloads/orb-insights/captures/<device>/<local time>/`. Android only. It
+    writes to `Downloads/fluxon/captures/<device>/<local time>/`. Android only. It
     exists because a Pixel's main log held two minutes and a watch's about one, so the
     morning's question was already overwritten by the time anyone asked it. **The files
     hold the device's recent positions**: they stay on this PC and nothing uploads them.
     A part that fails is recorded, never thrown; the CLI exits 1 when any did.
   - **Diagnostics says who is using location on any Android device** (2026-10-14,
-    `engine/fusedLocation.ts`, `orb dev location-users <id> [all]`): Play services'
+    `engine/fusedLocation.ts`, `fluxon location-users <id> [all]`): Play services'
     request log from `dumpsys activity service …GoogleLocationManagerService`, read
     into GPS spans (and who asked for high accuracy during each), high accuracy per
     client, who is asking now, the watches a phone serves, and the request log. It
@@ -239,7 +259,7 @@ machine. `npm run dev` there, or `orb dev app`.
     year, `MM-DD HH:MM:SS.mmm`, read beside the dump with `date` so a running span
     has a length. The log holds a few hours on a phone; read it the same morning.
   - **Diagnostics says which phone a watch is paired to, and a phone's watches**
-    (2026-10-14, `engine/wearLink.ts`, `devices/watchLink.ts`, `orb dev watch-link
+    (2026-10-14, `engine/wearLink.ts`, `devices/watchLink.ts`, `fluxon watch-link
     <id>`), from `dumpsys activity service …wearable.service.WearableService`: each
     node's id, name, whether it is connected and nearby, whether it has Orbit, and,
     on a phone, what each watch is asking it for now. A paired device that adb
@@ -265,10 +285,10 @@ machine. `npm run dev` there, or `orb dev app`.
     level, tag and message from `logcat -v threadtime` or `log stream --style compact`,
     the message coloured by what it says (`colourise`: numbers and durations, `key=`,
     strings, URLs, `[native]`, failure and success words, cadences). It starts with the
-    tab; Orbit only or the whole device (`orb dev logs <id> [device]`); level floor, tag
+    tab; Orbit only or the whole device (`fluxon logs <id> [device]`); level floor, tag
     chips and text filter; a divider wherever Orbit's pid changes (a crash, a kill, an
     update), only for Orbit's own stream, where one pid is one process; Copy and Save
-    (`Downloads/orb-insights/logs/`) take what is shown. Scrolling up stops following.
+    (`Downloads/fluxon/logs/`) take what is shown. Scrolling up stops following.
   - **The Location tab plays the admin portal's simulator trips into the device**
     (2026-10-14, `devices/trip.ts`, `tools/LocationTool.tsx`, `tools/TripMap.tsx`).
     `trip.ts` and `geo.ts` are **imported from `admin/src/modules/simulator` through the
@@ -309,7 +329,7 @@ machine. `npm run dev` there, or `orb dev app`.
     summary is what killed it, the build, where an Objective-C exception was thrown and
     the crashed thread's top frames. All simulators share the Mac's `DiagnosticReports`,
     so each report is matched to the device by the simulator id in its `procPath`; a
-    report can be saved to `Downloads/orb-insights/crashes/`. A React Native fatal reads
+    report can be saved to `Downloads/fluxon/crashes/`. A React Native fatal reads
     as `RCTExceptionsManager reportFatal` thrown into a SIGSEGV: the JavaScript error
     itself is in the log, not the report. Physical iPhones are not listed yet;
     `xcrun devicectl` sees them.
@@ -326,7 +346,7 @@ machine. `npm run dev` there, or `orb dev app`.
     itself at three minutes. Both were checked for a `moov` atom, which a recording
     killed rather than interrupted lacks.
   - **Log buffers are raised with `logcat -G`, and that lasts until the device restarts**
-    (`orb dev logbuf <id> [size|reset]`, 2026-10-14). The defaults hold almost nothing:
+    (`fluxon logbuf <id> [size|reset]`, 2026-10-14). The defaults hold almost nothing:
     the Pixel 10 Pro's 256 KiB covered about two minutes of its main log and the Pixel
     Watch 2's 64 KiB about one (it is `ro.config.low_ram`, which halves it twice), so a
     log pulled to explain something from that morning was empty of it. Sizes are a
@@ -346,11 +366,11 @@ machine. `npm run dev` there, or `orb dev app`.
     sharing, `dumpsys location` goes on showing the default position after an `OK`.
 - **A Wear watch connects over Wi-Fi from Devices → Connect a watch**: discovery,
   pairing once with the code under "Pair new device", then connecting with the address
-  on the Wireless debugging screen (`orb dev wifi scan|pair|connect` in the terminal).
+  on the Wireless debugging screen (`fluxon wifi scan|pair|connect` in the terminal).
   Verified 2026-09-28 on the Pixel Watch 2: paired, connected, screenshot over Wi-Fi, and
   offered only the watch APKs.
   - **adb on Windows has no mDNS daemon** ("mdns daemon unavailable") until the server
-    is started with `ADB_MDNS_OPENSCREEN=1`. orb-insights sets it for every adb it
+    is started with `ADB_MDNS_OPENSCREEN=1`. fluxon sets it for every adb it
     runs, but it only counts for a server started with it, so the panel offers
     "Restart adb" when another tool started the server first. The restart drops every
     device for a few seconds; USB and emulators come back on their own.
@@ -375,7 +395,7 @@ machine. `npm run dev` there, or `orb dev app`.
   link that skips the dev client's server picker. Its section appears only with a
   debug build chosen or installed, or Metro already running: Metro beside a Play or
   release build did nothing. Metro runs as its own process rather than a build job and
-  stops when orb-insights quits; Stop Metro is offered only for one started here.
+  stops when fluxon quits; Stop Metro is offered only for one started here.
 - **The Builds page is a compact list beside the console** (2026-10-08): one row per
   recipe with a platform-coloured icon; clicking the row opens its description and
   options, ▶ runs it. Which code each machine holds is the console's top bar, with the
@@ -442,7 +462,7 @@ machine. `npm run dev` there, or `orb dev app`.
     A failure there is reported as the checkout not catching up, never as the number
     not reaching main, and does not fail the build.
   - **Raise the version is the tag button in the code bar** (2026-10-31, `set-version.cjs`,
-    `orb dev set-version <x.y.z>`). Apple takes no new builds of a version once it is
+    `fluxon set-version <x.y.z>`). Apple takes no new builds of a version once it is
     approved, and said so only at upload: build 89 was archived twice at 1.0.1 a week
     after 1.0.1 was approved (90062, 90186). Each chip shows the version that checkout
     would build; the dialog offers the next patch and refuses anything not higher. One

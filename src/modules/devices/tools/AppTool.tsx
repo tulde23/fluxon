@@ -35,7 +35,7 @@ export function AppTool({ device, caps, tick }: ToolProps) {
     }
 
     setInfo(undefined);
-    setInfo(await window.orb.devices.appInfo(device.id).catch(() => null));
+    setInfo(await window.fluxon.devices.appInfo(device.id).catch(() => null));
   }, [device.id, caps.info]);
 
   /*
@@ -51,7 +51,7 @@ export function AppTool({ device, caps, tick }: ToolProps) {
       return;
     }
 
-    const found = await window.orb.devices.builds(device.id);
+    const found = await window.fluxon.devices.builds(device.id);
 
     setBuilds(found);
     setBuildId((current) => (found.some((build) => build.id === current) ? current : (found[0]?.id ?? '')));
@@ -78,7 +78,7 @@ export function AppTool({ device, caps, tick }: ToolProps) {
 
     let current = true;
 
-    window.orb.devices
+    window.fluxon.devices
       .signing(device.id, buildId)
       .then((same) => current && setSameKey(same))
       .catch(() => current && setSameKey(null));
@@ -98,7 +98,7 @@ export function AppTool({ device, caps, tick }: ToolProps) {
 
   useEffect(
     () =>
-      window.orb.builds.onJob((job) => {
+      window.fluxon.builds.onJob((job) => {
         if (job.status === 'succeeded') {
           void loadBuilds();
         }
@@ -112,7 +112,7 @@ export function AppTool({ device, caps, tick }: ToolProps) {
     }
 
     void run(action, async () => {
-      await window.orb.devices.app(device.id, action);
+      await window.fluxon.devices.app(device.id, action);
       await refresh();
 
       return t('app.done', { action: t(`app.${action}`) });
@@ -125,7 +125,7 @@ export function AppTool({ device, caps, tick }: ToolProps) {
       return false;
     }
 
-    await window.orb.devices.install(device.id, buildId);
+    await window.fluxon.devices.install(device.id, buildId);
     await refresh();
 
     return true;
@@ -137,7 +137,7 @@ export function AppTool({ device, caps, tick }: ToolProps) {
     }
 
     void run('install', async () => {
-      await window.orb.devices.install(device.id, buildId);
+      await window.fluxon.devices.install(device.id, buildId);
       await refresh();
 
       return t('app.done', { action: t('app.install') });
@@ -296,7 +296,7 @@ function useInstallConsole(deviceId: string, busy: boolean): InstallState | null
 
     setState({ lines: [], sending: null, started: Date.now() });
 
-    return window.orb.devices.onInstall((progress: InstallProgress) => {
+    return window.fluxon.devices.onInstall((progress: InstallProgress) => {
       if (progress.deviceId !== deviceId) {
         return;
       }
@@ -402,7 +402,7 @@ function DebugSection({
   const { busy, error, status, run, setStatus } = useAction();
 
   const refresh = useCallback(async () => {
-    const found = await window.orb.devices.metroStatus();
+    const found = await window.fluxon.devices.metroStatus();
 
     setMetro(found);
     setLines((current) => (current.length === 0 ? [...found.lines].slice(-MetroTail) : current));
@@ -414,8 +414,8 @@ function DebugSection({
     void refresh();
 
     const timer = setInterval(() => void refresh(), 5_000);
-    const offLines = window.orb.devices.onMetroLines((batch) => setLines((current) => [...current, ...batch].slice(-MetroTail)));
-    const offEnd = window.orb.devices.onMetroEnd(() => void refresh());
+    const offLines = window.fluxon.devices.onMetroLines((batch) => setLines((current) => [...current, ...batch].slice(-MetroTail)));
+    const offEnd = window.fluxon.devices.onMetroEnd(() => void refresh());
 
     return () => {
       clearInterval(timer);
@@ -441,7 +441,7 @@ function DebugSection({
       if (!(await refresh()).running) {
         setStatus(t('metro.starting'));
         setLines([]);
-        await window.orb.devices.metroStart();
+        await window.fluxon.devices.metroStart();
 
         for (let waited = 0; !(await refresh()).running; waited++) {
           if (waited >= MetroStartSeconds) {
@@ -453,7 +453,7 @@ function DebugSection({
       }
 
       setStatus(t('metro.opening'));
-      await window.orb.devices.metroConnect(device.id, true);
+      await window.fluxon.devices.metroConnect(device.id, true);
 
       return t('metro.connected');
     });
@@ -482,7 +482,7 @@ function DebugSection({
             label={t('metro.stop')}
             path={Glyphs.stop}
             disabled={busy !== null}
-            onClick={() => void run('stop', async () => window.orb.devices.metroStop().then(() => undefined))}
+            onClick={() => void run('stop', async () => window.fluxon.devices.metroStop().then(() => undefined))}
           />
         )}
       </div>

@@ -1,7 +1,7 @@
 import i18next from 'i18next';
 
 /**
- * orb-insights' text, from `locales/en-US/app.json`, through i18next.
+ * Fluxon's text, from `locales/en-US/app.json`, through i18next.
  *
  * The same arrangement as the app's and the website's (`client/src/i18n.ts`,
  * `web/lib/i18n.ts`), so all three read alike: i18next's format with {{name}}

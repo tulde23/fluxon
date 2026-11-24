@@ -2,8 +2,8 @@
  * Running a command on this PC or on the MacBook.
  *
  * The Mac is reached with the system `ssh` and the host alias from ~/.ssh/config
- * (`mac` unless ORB_INSIGHTS_MAC_HOST or Settings says otherwise; see settings.ts), so
- * orb-insights holds no key and no password: whatever `ssh mac` already does, it does.
+ * (`mac` unless FLUXON_MAC_HOST or Settings says otherwise; see settings.ts), so
+ * fluxon holds no key and no password: whatever `ssh mac` already does, it does.
  *
  * Commands are argument arrays, never strings, on this side. The one place a string is
  * built is the remote command line ssh has to be given, and every argument in it is

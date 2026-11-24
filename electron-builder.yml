@@ -1,14 +1,14 @@
 # Packages the window as one portable .exe: `npm run package`, into dist/ (gitignored).
 #
-# Only the window is packaged; `orb dev` runs from source in the repository as before. A
+# Only the window is packaged; `fluxon` runs from source in the repository as before. A
 # packaged copy still needs the repository on this PC (builds, git, the Mac's checkout)
 # and finds it through Settings, defaulting to the folder it was built from
 # (`builtFrom` in src/engine/repo.ts).
 #
 # Unsigned: Windows SmartScreen warns the first time it is run ("More info", then "Run
 # anyway"). It is a tool for this PC, not something distributed.
-appId: app.stayorbit.orbinsights
-productName: Orb Studio
+appId: app.fluxon.studio
+productName: Fluxon
 directories:
   output: dist
   buildResources: assets
@@ -16,13 +16,20 @@ files:
   - out/**/*
   - assets/**/*
 asar: true
+# Fluxon's own helper scripts, run by build steps against the project's checkout
+# (src/modules/builds/ownScript.ts). Outside the asar, so node can run them.
+extraResources:
+  - from: src/modules/builds
+    to: scripts
+    filter:
+      - "*.cjs"
 win:
   target:
     - target: portable
       arch: [x64]
   icon: assets/icon.png
 portable:
-  artifactName: orb-studio-${version}.exe
+  artifactName: fluxon-${version}.exe
 mac:
   target: dir
   icon: assets/icon.png

@@ -1,4 +1,4 @@
-/** `orb dev doctor`. Exits 1 when anything is missing, so a script can gate on it. */
+/** `fluxon doctor`. Exits 1 when anything is missing, so a script can gate on it. */
 import type Common from '../../../locales/en-US/common.json';
 import type Doctor from '../../../locales/en-US/doctor.json';
 import type { CliCommand } from '../../shared/module.ts';

@@ -1,5 +1,5 @@
 /**
- * `orb dev code`, `orb dev match-mac` and `orb dev set-version`. The builds themselves
+ * `fluxon code`, `fluxon match-mac` and `fluxon set-version`. The builds themselves
  * are already `orb` commands, so the terminal needs only what the window adds: which code
  * each machine holds, moving the Mac to match, and raising the version on both.
  */

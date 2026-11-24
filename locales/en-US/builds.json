@@ -161,7 +161,7 @@
     "line": "{{machine}}: {{branch}} at {{commit}}, {{dirty}}  {{subject}}",
     "unreachable": "{{machine}}: could not reach it. {{error}}",
     "moved": "The Mac is now on {{branch}} at {{commit}}.",
-    "versionUsage": "usage: orb dev set-version <x.y.z>, higher than main's version"
+    "versionUsage": "usage: fluxon set-version <x.y.z>, higher than main's version"
   },
   "version": {
     "chip": "version {{version}}",

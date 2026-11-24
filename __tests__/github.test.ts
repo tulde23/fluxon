@@ -191,12 +191,12 @@ describe('the token cache', () => {
 
 describe('resolving the account when none is configured', () => {
   let dir: string;
-  const saved = process.env['ORB_INSIGHTS_GITHUB_ACCOUNT'];
+  const saved = process.env['FLUXON_GITHUB_ACCOUNT'];
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'orb-github-'));
     useSettingsFile(join(dir, 'settings.json'));
-    delete process.env['ORB_INSIGHTS_GITHUB_ACCOUNT'];
+    delete process.env['FLUXON_GITHUB_ACCOUNT'];
     forgetGitHub();
   });
 
@@ -205,7 +205,7 @@ describe('resolving the account when none is configured', () => {
     forgetGitHub();
 
     if (saved !== undefined) {
-      process.env['ORB_INSIGHTS_GITHUB_ACCOUNT'] = saved;
+      process.env['FLUXON_GITHUB_ACCOUNT'] = saved;
     }
 
     rmSync(dir, { recursive: true, force: true });

@@ -1,21 +1,50 @@
 /*
  * The shell and what every module shares. A module's own layout is in its folder
- * (src/modules/<id>/<id>.css). The section 9 palette, dark only: this is a tool that
- * sits beside an emulator.
+ * (src/modules/<id>/<id>.css). Dark only: this is a tool that sits beside an emulator.
+ *
+ * Every colour is a token here, and nothing else in the stylesheets names one (shadows
+ * aside), so the palette is this block. Translucent forms are `color-mix` of a token.
+ * Two places cannot read CSS and keep their own copy: the window's background before
+ * the page loads (src/main/index.ts) and the trip map's layers (TripMap.tsx).
  */
 :root {
-  --navy: #0d1b2a;
-  --bar: #0a1622;
-  --surface: #13263a;
-  --raised: #1a3149;
-  --line: #24405e;
-  --text: #e8eef5;
-  --muted: #8ea3b8;
-  --primary: #1b6ff0;
-  --primary-soft: rgba(27, 111, 240, 0.16);
+  /* Fluxon, "Field lines" (2026-11-24): deep teal, cyan for what a panel is for, and
+     coral for the one point where the lines meet. assets/mark.svg uses the same three. */
+  --bg: #07161c;
+  --bar: #051116;
+  --surface: #0b2129;
+  --raised: #0f2a33;
+  --line: #16323d;
+  --line-strong: #2a5866;
+  --text: #e6f6fa;
+  --muted: #8db0bb;
+  --primary: #45e3ff;
+  --primary-soft: color-mix(in srgb, var(--primary) 14%, transparent);
+
+  /* Text drawn on the primary colour: cyan is light, so white on it cannot be read. */
+  --on-primary: #04212a;
+  --accent: #ff7a5c;
   --ok: #2fbf71;
   --warn: #f2a93b;
   --danger: #ef4d4d;
+  --scrim: rgba(2, 10, 13, 0.64);
+
+  /* Platforms, in their own colours: recipe icons. */
+  --android: #3ddc84;
+  --apple: #5ac8fa;
+
+  /* Consoles and logs: the build console, device logs, crash reports. */
+  --console-bg: #041015;
+  --console-text: #b9d3da;
+  --code-dim: #5f8692;
+  --code-info: #6fd6ff;
+  --code-key: #8cc4d4;
+  --code-good: #5fd38d;
+  --code-warn: #f5b94a;
+  --code-bad: #ff6b6b;
+  --code-bad-soft: #ffb3b3;
+  --code-step: #c3a6ff;
+  --code-state: #7ff0e0;
   color-scheme: dark;
 }
 
@@ -31,7 +60,7 @@ body,
 }
 
 body {
-  background: var(--navy);
+  background: var(--bg);
   color: var(--text);
   font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
   overflow: hidden;
@@ -39,7 +68,7 @@ body {
 
 button {
   background: var(--primary);
-  color: white;
+  color: var(--on-primary);
   border: 0;
   border-radius: 6px;
   padding: 6px 12px;
@@ -96,7 +125,10 @@ h2 {
 }
 
 .brand {
-  font-weight: 700;
+  font-family: 'Chakra Petch', system-ui, sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   white-space: nowrap;
   margin-right: 18px;
 }
@@ -266,7 +298,7 @@ button.status-item.clickable:hover {
   width: min(420px, 92vw);
   display: flex;
   flex-direction: column;
-  background: var(--navy);
+  background: var(--bg);
   border-left: 1px solid var(--line);
   box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35);
   transform: translateX(calc(100% + 40px));
@@ -453,12 +485,12 @@ button.drawer-row:hover {
 .badge.physical,
 .badge.warn {
   background: var(--warn);
-  color: var(--navy);
+  color: var(--bg);
 }
 
 .badge.ok {
   background: var(--ok);
-  color: var(--navy);
+  color: var(--bg);
 }
 
 .badge.missing {

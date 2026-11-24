@@ -117,7 +117,7 @@ export async function bootAvd(machine: MachineId, avd: string, timeoutMs = 240_0
     }).unref();
   } else {
     await runShellOnMac(
-      `nohup emulator -avd ${shellQuote(avd)} -no-snapshot-save >/tmp/orb-insights-emulator.log 2>&1 &`,
+      `nohup emulator -avd ${shellQuote(avd)} -no-snapshot-save >/tmp/fluxon-emulator.log 2>&1 &`,
     );
   }
 

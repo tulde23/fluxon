@@ -5,7 +5,7 @@
  * bundled into `out/main` by electron-vite, and as source from `src/` under Node's type
  * stripping. Counting `..` would be right for one and wrong for the other, so the
  * default walks up until it finds the directory holding `client/app.json`. That needs
- * orb-insights to be running from inside the repository. A packaged copy is not, so it
+ * fluxon to be running from inside the repository. A packaged copy is not, so it
  * falls back to the folder it was built from (`builtFrom`), and failing that is told
  * where it is in Settings.
  */
@@ -58,12 +58,12 @@ function walkUp(): string | null {
 
 /**
  * The repository a packaged copy was built from, baked in by electron.vite.config.ts as
- * `__ORB_BUILT_FROM__`, while it still holds the repository. So an .exe built on this PC
+ * `__FLUXON_BUILT_FROM__`, while it still holds the repository. So an .exe built on this PC
  * works the moment it opens, wherever it is kept. Absent under Node's type stripping
- * (`orb dev`), which always runs from inside the repository and walks up.
+ * (`fluxon`), which always runs from inside the repository and walks up.
  */
 function builtFrom(): string | null {
-  const baked = typeof __ORB_BUILT_FROM__ === 'string' ? __ORB_BUILT_FROM__ : undefined;
+  const baked = typeof __FLUXON_BUILT_FROM__ === 'string' ? __FLUXON_BUILT_FROM__ : undefined;
 
   return baked && isRepoFolder(baked) ? baked : null;
 }
@@ -75,7 +75,7 @@ export function repoRoot(): string {
   const root = repoSetting().value;
 
   if (!root) {
-    throw new Error('Not inside the Orbit repository: set the repository folder in Settings (orb dev settings set repo <folder>)');
+    throw new Error('Not inside the Orbit repository: set the repository folder in Settings (fluxon settings set repo <folder>)');
   }
 
   return root;

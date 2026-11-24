@@ -55,7 +55,7 @@ function Doctor() {
     setError(null);
 
     try {
-      setChecks(await window.orb.doctor.run());
+      setChecks(await window.fluxon.doctor.run());
     } catch (caught) {
       setError(message(caught));
     } finally {

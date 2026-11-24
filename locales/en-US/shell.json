@@ -1,5 +1,5 @@
 {
-  "brand": "Orb Studio",
+  "brand": "Fluxon",
   "nav": "Modules",
   "status": {
     "pc": "This PC",
@@ -22,9 +22,9 @@
       "cancelled": "Last build cancelled"
     },
     "idle": "No builds yet",
-    "version": "Orb Studio {{version}}",
+    "version": "Fluxon {{version}}",
     "versionHint": "This window's version. Its last number is the GitHub build it came from; a copy run from the source says 0. Opens Settings.",
-    "update": "Orb Studio {{version}} available",
+    "update": "Fluxon {{version}} available",
     "updateHint": "Opens Settings, where Update and restart installs it.",
     "gradle": {
       "one": "1 Gradle daemon",

@@ -39,12 +39,12 @@ export function LogsTool({ device, caps }: ToolProps) {
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const offLines = window.orb.devices.onLogLines((batch) => {
+    const offLines = window.fluxon.devices.onLogLines((batch) => {
       if (batch.deviceId === device.id) {
         setEntries((current) => [...current, ...batch.lines.map(parseLogLine)].slice(-MaxLines));
       }
     });
-    const offEnd = window.orb.devices.onLogEnd((end) => {
+    const offEnd = window.fluxon.devices.onLogEnd((end) => {
       if (end.deviceId === device.id) {
         setRunning(false);
         setNote(end.error ? common('error', { error: end.error }) : t('logs.ended'));
@@ -62,7 +62,7 @@ export function LogsTool({ device, caps }: ToolProps) {
     setEntries([]);
 
     try {
-      await window.orb.devices.logsStart(device.id, from);
+      await window.fluxon.devices.logsStart(device.id, from);
       setRunning(true);
     } catch (error) {
       setRunning(false);
@@ -71,7 +71,7 @@ export function LogsTool({ device, caps }: ToolProps) {
   };
 
   const stop = async () => {
-    await window.orb.devices.logsStop();
+    await window.fluxon.devices.logsStop();
     setRunning(false);
   };
 
@@ -82,7 +82,7 @@ export function LogsTool({ device, caps }: ToolProps) {
     }
 
     return () => {
-      void window.orb.devices.logsStop();
+      void window.fluxon.devices.logsStop();
     };
   }, [device.id, caps.logs]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -141,7 +141,7 @@ export function LogsTool({ device, caps }: ToolProps) {
 
   const save = async () => {
     try {
-      const { file } = await window.orb.devices.logsSave(device.id, text());
+      const { file } = await window.fluxon.devices.logsSave(device.id, text());
 
       setNote(t('logs.saved', { file }));
     } catch (error) {

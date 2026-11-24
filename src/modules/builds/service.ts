@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
-import { isStudioTag } from '../../shared/release.ts';
+import { isToolTag } from '../../shared/release.ts';
 import type { MachineId } from '../../shared/types.ts';
 import { discardAndPull, type GitRunner, pull as pullCheckout, type PullReport } from './pull.ts';
 import { androidBuilds } from '../devices/app.ts';
@@ -30,6 +30,7 @@ import {
   uploadArgs,
   uploadRecipeFor,
 } from './recipes.ts';
+import { ownScript } from './ownScript.ts';
 
 const git = (args: string[]) => run('git', ['-C', repoRoot(), ...args], { timeoutMs: 20_000 });
 
@@ -187,7 +188,7 @@ export async function setVersion(version: string): Promise<VersionChange> {
     throw new Error(`Waiting for ${building.job.command}, which is using a checkout`);
   }
 
-  const script = join(repoRoot(), 'tools', 'orb-insights', 'src', 'modules', 'builds', 'set-version.cjs');
+  const script = ownScript('set-version.cjs');
   const lines: string[] = [];
   const keep = (result: Awaited<ReturnType<typeof run>>) =>
     lines.push(...[text(result), result.stderr].join('\n').split('\n').map((part) => part.trim()).filter(Boolean));
@@ -293,8 +294,8 @@ export async function suggestTag(): Promise<TagSuggestion> {
   }
 
   const releases = (JSON.parse(text(listed)) as { tagName: string; isDraft: boolean; createdAt: string }[])
-    // Orb Studio's own releases share the repository and are not the app's (release.ts).
-    .filter((release) => !release.isDraft && !isStudioTag(release.tagName))
+    // Fluxon's own releases share the repository and are not the app's (release.ts).
+    .filter((release) => !release.isDraft && !isToolTag(release.tagName))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const taken = [
     ...releases.map((release) => release.tagName),
@@ -336,7 +337,7 @@ export function artifacts(): Artifacts {
  */
 export async function pruneRelease(tag: string, previous: string, say: (line: string) => void): Promise<boolean> {
   if (!isTag(tag) || !isTag(previous) || tag === previous) {
-    say(`orb-insights: not pruning; "${previous}" is not a different release tag.`);
+    say(`fluxon: not pruning; "${previous}" is not a different release tag.`);
 
     return false;
   }
@@ -346,17 +347,17 @@ export async function pruneRelease(tag: string, previous: string, say: (line: st
   const published = await run('gh', ['release', 'view', tag, '-R', repo, '--json', 'tagName'], { timeoutMs: 30_000, env });
 
   if (published.code !== 0) {
-    say(`orb-insights: not pruning ${previous}; ${tag} is not visible on GitHub yet.`);
+    say(`fluxon: not pruning ${previous}; ${tag} is not visible on GitHub yet.`);
 
     return false;
   }
 
-  say(`orb-insights: deleting ${previous} and its tag.`);
+  say(`fluxon: deleting ${previous} and its tag.`);
 
   const deleted = await run('gh', ['release', 'delete', previous, '-R', repo, '--cleanup-tag', '--yes'], { timeoutMs: 60_000, env });
 
   if (deleted.code !== 0) {
-    say(`orb-insights: could not delete ${previous}: ${deleted.stderr.trim()}`);
+    say(`fluxon: could not delete ${previous}: ${deleted.stderr.trim()}`);
 
     return false;
   }
@@ -364,7 +365,7 @@ export async function pruneRelease(tag: string, previous: string, say: (line: st
   // The local tag goes too, or the next suggestion would skip a tag that no longer exists
   // anywhere that matters and `git push --tags` would bring it back.
   await git(['tag', '-d', previous]);
-  say(`orb-insights: deleted ${previous}.`);
+  say(`fluxon: deleted ${previous}.`);
 
   return true;
 }
@@ -387,12 +388,12 @@ async function verifyReleaseBundle(startedAt: string, say: (line: string) => voi
   const result = await runShellOnMac(`B=${app}/main.jsbundle; [ -f "$B" ] && [ "$(stat -f %m "$B")" -ge ${since} ]`);
 
   if (result.code === 0) {
-    say(`orb-insights: ${app} has its JavaScript bundled in; it runs without Metro.`);
+    say(`fluxon: ${app} has its JavaScript bundled in; it runs without Metro.`);
 
     return true;
   }
 
-  say("orb-insights: no fresh main.jsbundle in the Release app. The Mac's orb may predate --release: put the Mac on this branch, then build again.");
+  say("fluxon: no fresh main.jsbundle in the Release app. The Mac's orb may predate --release: put the Mac on this branch, then build again.");
 
   return false;
 }
@@ -400,18 +401,18 @@ async function verifyReleaseBundle(startedAt: string, say: (line: string) => voi
 /**
  * After a TestFlight upload, puts its build number on main (push-build-number.cjs,
  * run on the Mac from stdin). Its lines join the job's output, prefixed like the other
- * steps orb-insights adds.
+ * steps fluxon adds.
  */
 async function pushBuildNumber(say: (line: string) => void): Promise<boolean> {
-  const script = readFileSync(join(repoRoot(), 'tools', 'orb-insights', 'src', 'modules', 'builds', 'push-build-number.cjs'), 'utf8');
+  const script = readFileSync(ownScript('push-build-number.cjs'), 'utf8');
   const result = await runShellOnMac(`cd ${macRepo()} && node -`, { input: script, timeoutMs: 120_000 });
 
   for (const line of [text(result), result.stderr].join('\n').split('\n').map((part) => part.trim()).filter(Boolean)) {
-    say(`orb-insights: ${line}`);
+    say(`fluxon: ${line}`);
   }
 
   if (result.code !== 0) {
-    say('orb-insights: the upload itself succeeded; only the build number did not reach main.');
+    say('fluxon: the upload itself succeeded; only the build number did not reach main.');
   }
 
   return result.code === 0;
@@ -424,15 +425,15 @@ async function pushBuildNumber(say: (line: string) => void): Promise<boolean> {
  * Wear app's in its Gradle file; the script knows both (`form`).
  */
 async function pushVersionCode(say: (line: string) => void, form: 'android' | 'wear' = 'android', step = 'the bundle itself was built'): Promise<boolean> {
-  const script = join(repoRoot(), 'tools', 'orb-insights', 'src', 'modules', 'builds', 'push-build-number.cjs');
+  const script = ownScript('push-build-number.cjs');
   const result = await run('node', [script, form, repoRoot()], { timeoutMs: 120_000 });
 
   for (const line of [text(result), result.stderr].join('\n').split('\n').map((part) => part.trim()).filter(Boolean)) {
-    say(`orb-insights: ${line}`);
+    say(`fluxon: ${line}`);
   }
 
   if (result.code !== 0) {
-    say(`orb-insights: ${step}; only the version code did not reach main.`);
+    say(`fluxon: ${step}; only the version code did not reach main.`);
   }
 
   return result.code === 0;
@@ -600,12 +601,12 @@ export function dismissJob(jobId: string): void {
 }
 
 /** The remote script's pid file, so a cancel can end the whole process group on the Mac. */
-const PidFile = '/tmp/orb-insights-build.pid';
+const PidFile = '/tmp/fluxon-build.pid';
 
 /**
  * Refuses to start while a job this tool started earlier is still running on the Mac.
  *
- * The lock in this process (`blockerOf`) forgets everything when orb-insights restarts,
+ * The lock in this process (`blockerOf`) forgets everything when fluxon restarts,
  * and a TestFlight run is detached precisely so it survives that. So a fresh window
  * saw nothing running and started a second archive into the same DerivedData, and
  * both failed on each other's missing files ("unable to rename temporary", "disk I/O
@@ -621,7 +622,7 @@ export const StillRunningCode = 75;
 
 const StillRunning =
   `if [ -f ${PidFile} ] && P=$(cat ${PidFile}) && kill -0 "$P" 2>/dev/null && ps -p "$P" -o command= | grep -qE "orb|script"; then `
-  + `echo "orb-insights: a build started earlier is still running on the Mac (pid $P), probably from before orb-insights restarted. `
+  + `echo "fluxon: a build started earlier is still running on the Mac (pid $P), probably from before fluxon restarted. `
   + `Wait for it to finish, or cancel it there. A TestFlight run logs to /tmp/ios.log."; exit ${StillRunningCode}; fi; `;
 
 /**
@@ -638,10 +639,10 @@ export function macScript(args: string[], keychain: boolean): string {
 /** Reads the first line of stdin as the password and unlocks the login keychain with it. */
 const Unlock =
   'IFS= read -r ORB_PW; printf "%s\\n" "$ORB_PW" | security unlock-keychain ~/Library/Keychains/login.keychain-db >/dev/null 2>&1 '
-  + '|| { echo "orb-insights: the keychain would not unlock." >&2; exit 97; }; unset ORB_PW; ';
+  + '|| { echo "fluxon: the keychain would not unlock." >&2; exit 97; }; unset ORB_PW; ';
 
 /** Printed by the follower as its last line, carrying the detached job's exit code. */
-export const ExitMarker = 'ORB_INSIGHTS_EXIT=';
+export const ExitMarker = 'FLUXON_EXIT=';
 
 /** A detached job's files beside its log: `/tmp/ios.log`, `/tmp/ios.exit`, `/tmp/ios.run.sh`. */
 export const detachedFiles = (log: string) => {
@@ -698,7 +699,7 @@ const distDir = () => join(repoRoot(), 'dist');
 /**
  * The bundle a finished Play bundle job leaves for Upload again, or undefined.
  *
- * Only when `orb` itself failed (`exit`, before any step orb-insights adds) after
+ * Only when `orb` itself failed (`exit`, before any step fluxon adds) after
  * printing that the bundle was in `dist/`, and the file is still there. After the bundle
  * line the only thing `orb build bundle` does is the upload, so that failure is the
  * upload's. A job whose upload went through and whose version-code push then failed has
@@ -845,7 +846,7 @@ function launch(recipe: RecipeId, args: string[], options: RecipeOptions, passwo
 
     if (code === 0 && recipe === 'androidRelease' && options.pruneOld && options.previous && options.tag && !entry.cancelled) {
       await pruneRelease(options.tag, options.previous, push).catch((error: unknown) =>
-        push(`orb-insights: could not prune: ${error instanceof Error ? error.message : String(error)}`),
+        push(`fluxon: could not prune: ${error instanceof Error ? error.message : String(error)}`),
       );
     }
 
@@ -922,7 +923,7 @@ function launch(recipe: RecipeId, args: string[], options: RecipeOptions, passwo
           return;
         }
 
-        push(`orb-insights: running on the Mac under script; the whole log is ${log} there, and it keeps going if this window closes.`);
+        push(`fluxon: running on the Mac under script; the whole log is ${log} there, and it keeps going if this window closes.`);
         attach(spawn('ssh', [...SshOptions, macHost(), detachedFollow(log)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }));
       },
     );
@@ -941,12 +942,12 @@ function launch(recipe: RecipeId, args: string[], options: RecipeOptions, passwo
       const stopped = stopGradleDaemons();
 
       push(stopped === null
-        ? 'orb-insights: could not check for Gradle daemons; if the prebuild fails with EBUSY, stop them and run it again.'
+        ? 'fluxon: could not check for Gradle daemons; if the prebuild fails with EBUSY, stop them and run it again.'
         : stopped > 0
-          ? `orb-insights: stopped ${stopped} Gradle/Kotlin daemon(s) before the build, so the prebuild can rewrite client/android. The first compile is a cold one.`
-          : 'orb-insights: no Gradle daemons running.');
+          ? `fluxon: stopped ${stopped} Gradle/Kotlin daemon(s) before the build, so the prebuild can rewrite client/android. The first compile is a cold one.`
+          : 'fluxon: no Gradle daemons running.');
     } else {
-      push('orb-insights: another Android build is running, so its Gradle daemons were left alone.');
+      push('fluxon: another Android build is running, so its Gradle daemons were left alone.');
     }
   }
 

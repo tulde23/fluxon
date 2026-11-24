@@ -50,7 +50,7 @@ export async function simulatorScreenshot(udid: string): Promise<Buffer> {
 
   // The removal is after `;`, not `&&`, so a failed capture still cleans up.
   const line =
-    `T=$(mktemp -t orb-insights) && xcrun simctl io ${shellQuote(udid)} screenshot --type=png "$T" >/dev/null 2>&1`
+    `T=$(mktemp -t fluxon) && xcrun simctl io ${shellQuote(udid)} screenshot --type=png "$T" >/dev/null 2>&1`
     + ' && cat "$T"; rm -f "$T"';
 
   const result = await runShellOnMac(line, { timeoutMs: 30_000 });

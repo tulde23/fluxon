@@ -14,13 +14,10 @@ import { ModuleIds } from '../shared/module.ts';
 import { MainModules } from './modules.ts';
 
 /**
- * Its own icon: the Orbit mark on Electric Blue, so it is told apart from the app in the
- * taskbar. Written by `npm run icons` in client/ from the one source mark, never drawn
- * by hand, so it follows the mark when the mark changes.
- *
- * orb-insights only ever runs from inside the repository (it is never packaged), so the
- * path is stable. out/main is two levels below tools/orb-insights, in both `dev` and a
- * build.
+ * The window and taskbar icon: the mark on its tile (assets/icon.svg), written to
+ * icon.png by `npm run icons`, never drawn by hand. out/main is two levels below the
+ * repository root in both `dev` and a build; the packaged .exe carries its own copy,
+ * which electron-builder makes from the same PNG.
  */
 const Icon = join(__dirname, '..', '..', 'assets', 'icon.png');
 
@@ -30,8 +27,9 @@ function createWindow(): void {
     height: 860,
     minWidth: 900,
     minHeight: 600,
-    backgroundColor: '#0D1B2A',
-    title: 'Orb Studio',
+    // --bg in styles.css: what shows before the page has drawn anything.
+    backgroundColor: '#07161C',
+    title: 'Fluxon',
     icon: Icon,
     autoHideMenuBar: true,
     // Shown at ready-to-show, so the splash is the first thing drawn, not a blank frame.
@@ -71,7 +69,7 @@ void app.whenReady().then(() => {
   // Windows groups taskbar buttons by app id, and under Electron's own it shows
   // Electron's icon whatever the window says.
   if (process.platform === 'win32') {
-    app.setAppUserModelId('app.stayorbit.orb-insights');
+    app.setAppUserModelId('app.fluxon.studio');
   }
 
   const emit = (channel: string, payload: unknown) => {

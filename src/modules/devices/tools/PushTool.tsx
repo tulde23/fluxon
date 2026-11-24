@@ -76,7 +76,7 @@ export function PushTool({ device, caps }: ToolProps) {
 
   const send = () =>
     void run('send', async () => {
-      await window.orb.devices.push(device.id, raw ?? payload);
+      await window.fluxon.devices.push(device.id, raw ?? payload);
 
       return t('push.sent', { title });
     });

@@ -1,5 +1,5 @@
 /**
- * `orb dev runs [page]` and `orb dev prs`: the GitHub tab's two lists, read-only.
+ * `fluxon runs [page]` and `fluxon prs`: the GitHub tab's two lists, read-only.
  *
  * Deleting runs and merging stay in the window, where each is confirmed by name; in a
  * terminal `gh` itself already does both, with its own prompts.

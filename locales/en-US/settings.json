@@ -13,7 +13,7 @@
     },
     "mac": {
       "title": "Mac",
-      "lead": "How Orb Studio reaches the MacBook, and where the repository is on it."
+      "lead": "How Fluxon reaches the MacBook, and where the repository is on it."
     },
     "github": {
       "title": "GitHub",
@@ -21,14 +21,14 @@
     },
     "about": {
       "title": "About",
-      "lead": "This version of Orb Studio, and newer ones on GitHub."
+      "lead": "This version of Fluxon, and newer ones on GitHub."
     }
   },
   "about": {
     "tagline": "Your build agent",
     "updates": "Updates",
     "file": "Settings file",
-    "fileHint": "The window and orb dev read and write the same file."
+    "fileHint": "The window and fluxon read and write the same file."
   },
   "inUse": "In use",
   "nothingFound": "Nothing found",
@@ -52,23 +52,23 @@
   },
   "checking": "Checking…",
   "update": {
-    "title": "Orb Studio {{version}}",
-    "hint": "New versions are published on GitHub when a change to Orb Studio reaches main. Updating downloads it, replaces this .exe under the same name and restarts.",
+    "title": "Fluxon {{version}}",
+    "hint": "New versions are published on GitHub when a change to Fluxon reaches main. Updating downloads it, replaces this .exe under the same name and restarts.",
     "fromSource": "This copy runs from the source, so it updates with git pull, not from GitHub.",
-    "available": "Orb Studio {{version}} is available.",
+    "available": "Fluxon {{version}} is available.",
     "upToDate": "This is the newest release.",
-    "none": "No Orb Studio release on GitHub yet.",
+    "none": "No Fluxon release on GitHub yet.",
     "problem": "Could not ask GitHub: {{problem}}",
     "check": "Check for updates",
     "apply": "Update and restart",
-    "confirm": "Download Orb Studio {{version}} and restart? Running builds in this window stop."
+    "confirm": "Download Fluxon {{version}} and restart? Running builds in this window stop."
   },
   "saved": "Saved.",
   "reset": "Saved value removed.",
   "keys": {
     "repo": {
       "label": "Repository folder",
-      "hint": "The Orbit checkout on this PC, the folder holding client/app.json. By default, the one Orb Studio is running from.",
+      "hint": "The Orbit checkout on this PC, the folder holding client/app.json. By default, the one Fluxon is running from.",
       "browseTitle": "Choose the Orbit repository folder",
       "ok": "That is the Orbit repository.",
       "notFound": "There is no client/app.json in that folder, so it is not the Orbit repository."

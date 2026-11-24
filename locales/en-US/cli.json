@@ -1,4 +1,4 @@
 {
-  "usage": "Usage: orb dev <command> [--json]",
+  "usage": "Usage: fluxon <command> [--json]",
   "commandLine": "  {{usage}}"
 }

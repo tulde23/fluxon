@@ -100,7 +100,8 @@ export function TripMap({ from, to, device, legs, onPick }: TripMapProps) {
         source: 'legs',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': ['case', ['get', 'back'], '#8ea3b8', '#1b6ff0'],
+          // Not the window's tokens: these draw on a light map, where --primary's cyan is too pale.
+          'line-color': ['case', ['get', 'back'], '#8db0bb', '#0a9cc0'],
           'line-width': 4,
           'line-opacity': 0.85,
         },
@@ -111,7 +112,7 @@ export function TripMap({ from, to, device, legs, onPick }: TripMapProps) {
         source: 'marks',
         paint: {
           'circle-radius': ['match', ['get', 'kind'], 'device', 8, 6],
-          'circle-color': ['match', ['get', 'kind'], 'from', '#2fbf71', 'to', '#ef4d4d', '#1b6ff0'],
+          'circle-color': ['match', ['get', 'kind'], 'from', '#2fbf71', 'to', '#ef4d4d', '#ff7a5c'],
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': 2,
         },

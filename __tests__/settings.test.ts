@@ -21,7 +21,7 @@ import {
 } from '../src/engine/settings.ts';
 import { DefaultMacRepo, isSafeHost, isSafeMacPath } from '../src/shared/settings.ts';
 
-const Env = ['ORB_INSIGHTS_MAC_HOST', 'ANDROID_HOME', 'ANDROID_SDK_ROOT'] as const;
+const Env = ['FLUXON_MAC_HOST', 'ORB_INSIGHTS_MAC_HOST', 'ANDROID_HOME', 'ANDROID_SDK_ROOT'] as const;
 const exe = process.platform === 'win32' ? '.exe' : '';
 
 let dir: string;
@@ -29,7 +29,7 @@ let file: string;
 let savedEnv: Record<string, string | undefined>;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'orb-settings-'));
+  dir = mkdtempSync(join(tmpdir(), 'fluxon-settings-'));
   file = join(dir, 'config', 'settings.json');
   useSettingsFile(file);
   savedEnv = Object.fromEntries(Env.map((name) => [name, process.env[name]]));
@@ -113,7 +113,7 @@ describe('the settings file', () => {
     saveSetting('macHost', 'studio');
     expect(macHost()).toBe('studio');
 
-    // What `orb dev settings set` does while the window is open: the same file, rewritten.
+    // What `fluxon settings set` does while the window is open: the same file, rewritten.
     writeFileSync(file, JSON.stringify({ macHost: 'studio-two-longer' }));
     expect(macHost()).toBe('studio-two-longer');
   });
@@ -126,12 +126,12 @@ describe('precedence: environment, then saved setting, then default', () => {
     writeSettings({ macHost: 'studio' });
     expect(macHostSetting()).toEqual({ key: 'macHost', value: 'studio', source: 'setting', saved: 'studio', savedStatus: 'inEffect' });
 
-    process.env['ORB_INSIGHTS_MAC_HOST'] = 'laptop';
+    process.env['FLUXON_MAC_HOST'] = 'laptop';
     expect(macHostSetting()).toEqual({
       key: 'macHost',
       value: 'laptop',
       source: 'env',
-      envName: 'ORB_INSIGHTS_MAC_HOST',
+      envName: 'FLUXON_MAC_HOST',
       saved: 'studio',
       savedStatus: 'overridden',
     });
@@ -140,13 +140,13 @@ describe('precedence: environment, then saved setting, then default', () => {
 
   it('passes over an unsafe variable rather than putting it on a command line, and says so', () => {
     writeSettings({ macHost: 'studio' });
-    process.env['ORB_INSIGHTS_MAC_HOST'] = '-oProxyCommand=calc';
+    process.env['FLUXON_MAC_HOST'] = '-oProxyCommand=calc';
 
     const state = macHostSetting();
 
     expect(state.value).toBe('studio');
     expect(state.source).toBe('setting');
-    expect(state.ignoredEnv).toBe('ORB_INSIGHTS_MAC_HOST');
+    expect(state.ignoredEnv).toBe('FLUXON_MAC_HOST');
   });
 
   it('falls back to the default when the saved value is no longer usable', () => {
@@ -256,5 +256,57 @@ describe('the Mac repository path', () => {
     for (const path of files) {
       expect(readFileSync(path, 'utf8')).not.toMatch(/export const (MacRepo|MacRepoPath)\b/);
     }
+  });
+});
+
+describe('the rename from orb-insights', () => {
+  const ConfigVar = process.platform === 'win32' ? 'APPDATA' : 'XDG_CONFIG_HOME';
+  let savedConfig: string | undefined;
+
+  beforeEach(() => {
+    if (process.platform === 'darwin') {
+      return;
+    }
+
+    savedConfig = process.env[ConfigVar];
+    process.env[ConfigVar] = join(dir, 'base');
+    useSettingsFile(undefined);
+  });
+
+  afterEach(() => {
+    if (savedConfig === undefined) {
+      delete process.env[ConfigVar];
+    } else {
+      process.env[ConfigVar] = savedConfig;
+    }
+  });
+
+  // macOS keeps settings under the home folder, which no variable moves.
+  it.skipIf(process.platform === 'darwin')('copies Orb Studio’s settings across once, and leaves the old file', () => {
+    const legacy = join(dir, 'base', 'orb-insights', 'settings.json');
+
+    mkdirSync(join(dir, 'base', 'orb-insights'), { recursive: true });
+    writeFileSync(legacy, JSON.stringify({ macHost: 'studio' }));
+
+    expect(readSettings()).toEqual({ macHost: 'studio' });
+    expect(readFileSync(join(dir, 'base', 'fluxon', 'settings.json'), 'utf8')).toContain('studio');
+    expect(readFileSync(legacy, 'utf8')).toContain('studio');
+
+    // Fluxon's own file wins from then on; the old one is never read again.
+    writeFileSync(legacy, JSON.stringify({ macHost: 'other' }));
+    expect(readSettings()).toEqual({ macHost: 'studio' });
+  });
+
+  it.skipIf(process.platform === 'darwin')('starts empty when there was no Orb Studio', () => {
+    expect(readSettings()).toEqual({});
+  });
+
+  it('still honours the old environment variable, after the new one', () => {
+    useSettingsFile(file);
+    process.env['ORB_INSIGHTS_MAC_HOST'] = 'old';
+    expect(macHost()).toBe('old');
+
+    process.env['FLUXON_MAC_HOST'] = 'new';
+    expect(macHost()).toBe('new');
   });
 });

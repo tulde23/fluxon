@@ -19,7 +19,7 @@ function LogBuffersSection({ device, caps }: ToolProps) {
   const { busy, error, status, run } = useAction();
 
   const read = useCallback(async () => {
-    const next = await window.orb.devices.logBuffers(device.id);
+    const next = await window.fluxon.devices.logBuffers(device.id);
 
     setFound(next);
     setChosen((current) => current ?? next.suggested);
@@ -36,7 +36,7 @@ function LogBuffersSection({ device, caps }: ToolProps) {
 
   const apply = (condition: Condition) =>
     void run(condition.kind, async () => {
-      await window.orb.devices.condition(device.id, condition);
+      await window.fluxon.devices.condition(device.id, condition);
       await read();
 
       return t('conditions.applied');
@@ -89,7 +89,7 @@ export function ConditionsTool({ device, caps }: ToolProps) {
 
   const apply = (condition: Condition) =>
     void run(condition.kind, async () => {
-      await window.orb.devices.condition(device.id, condition);
+      await window.fluxon.devices.condition(device.id, condition);
 
       return t('conditions.applied');
     });

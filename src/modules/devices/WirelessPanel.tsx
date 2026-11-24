@@ -31,7 +31,7 @@ export function WirelessPanel({ onConnected, onClose }: { onConnected: (deviceId
   const { busy, error, status, run } = useAction();
 
   const refresh = useCallback(async () => {
-    setScan(await window.orb.devices.wirelessScan().catch(() => ({ available: false, services: [] })));
+    setScan(await window.fluxon.devices.wirelessScan().catch(() => ({ available: false, services: [] })));
   }, []);
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export function WirelessPanel({ onConnected, onClose }: { onConnected: (deviceId
       }
 
       try {
-        const { deviceId } = await window.orb.devices.wirelessConnect(address.trim());
+        const { deviceId } = await window.fluxon.devices.wirelessConnect(address.trim());
 
         onConnected(deviceId);
 
@@ -69,7 +69,7 @@ export function WirelessPanel({ onConnected, onClose }: { onConnected: (deviceId
         throw new Error(t('wireless.invalidCode'));
       }
 
-      await window.orb.devices.wirelessPair(pairAddress.trim(), code.trim());
+      await window.fluxon.devices.wirelessPair(pairAddress.trim(), code.trim());
       setCode('');
 
       // The same watch's connect service, if discovery has it, is the next step.
@@ -95,7 +95,7 @@ export function WirelessPanel({ onConnected, onClose }: { onConnected: (deviceId
 
   const restart = () =>
     void run('restart', async () => {
-      await window.orb.devices.adbRestart();
+      await window.fluxon.devices.adbRestart();
       await refresh();
     });
 

@@ -1,5 +1,5 @@
 /**
- * orb-insights without the window: every module's commands, as `orb dev <command>`.
+ * fluxon without the window: every module's commands, as `fluxon <command>`.
  *
  * Run by Node directly (`--experimental-strip-types`), so nothing here or below it
  * may use TypeScript that needs compiling rather than erasing: no enums, no parameter

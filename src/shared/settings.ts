@@ -1,5 +1,5 @@
 /**
- * The things orb-insights has to be told where to find, as data: which they are,
+ * The things fluxon has to be told where to find, as data: which they are,
  * where an effective value came from, and what a safe value looks like.
  *
  * Here rather than in the settings module's api.ts because the engine reads them too
@@ -7,7 +7,7 @@
  * window imports it, and so does the CLI under type stripping.
  */
 
-/** Every setting, in the order the page and `orb dev settings` list them. */
+/** Every setting, in the order the page and `fluxon settings` list them. */
 export const SettingKeys = ['repo', 'androidSdk', 'macHost', 'macRepo', 'githubAccount'] as const;
 
 export type SettingKey = (typeof SettingKeys)[number];
@@ -68,9 +68,9 @@ export const DefaultMacRepo = '~/development/orbit';
 export const SettingEnv: Record<SettingKey, readonly string[]> = {
   repo: [],
   androidSdk: ['ANDROID_HOME', 'ANDROID_SDK_ROOT'],
-  macHost: ['ORB_INSIGHTS_MAC_HOST'],
+  macHost: ['FLUXON_MAC_HOST', 'ORB_INSIGHTS_MAC_HOST'],
   macRepo: [],
-  githubAccount: ['ORB_INSIGHTS_GITHUB_ACCOUNT'],
+  githubAccount: ['FLUXON_GITHUB_ACCOUNT', 'ORB_INSIGHTS_GITHUB_ACCOUNT'],
 };
 
 /** The file whose presence proves a folder is what it claims, relative to that folder. */

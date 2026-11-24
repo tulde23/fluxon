@@ -112,7 +112,7 @@ describe('the Mac script', () => {
     const script = macScript(['ios', 'prebuild', '--clean'], false);
 
     expect(script).toContain("exec orb 'ios' 'prebuild' '--clean'");
-    expect(script).toContain('echo $$ > /tmp/orb-insights-build.pid');
+    expect(script).toContain('echo $$ > /tmp/fluxon-build.pid');
   });
 });
 
@@ -216,7 +216,7 @@ describe('the TestFlight job, detached under script', () => {
     const follow = detachedFollow('/tmp/ios.log');
 
     expect(follow).toContain('tail -n +1 -f /tmp/ios.log');
-    expect(follow).toContain('echo; echo "ORB_INSIGHTS_EXIT=');
+    expect(follow).toContain('echo; echo "FLUXON_EXIT=');
   });
 
   it("cleans what script writes: the ^D it echoes and the pty's carriage returns", () => {

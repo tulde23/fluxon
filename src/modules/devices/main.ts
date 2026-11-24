@@ -93,7 +93,7 @@ const coords = (value: unknown) => {
 };
 
 /** Where downloads, recordings and captures go: the user's Downloads, in a folder of its own. */
-const outputDir = () => join(app.getPath('downloads'), 'orb-insights');
+const outputDir = () => join(app.getPath('downloads'), 'Fluxon');
 
 export const devicesMain: MainModule = {
   register(ipc, emit) {
@@ -230,7 +230,7 @@ export const devicesMain: MainModule = {
     }));
     ipc.handle(C.reveal, (_event, file: unknown) => {
       if (typeof file !== 'string' || !wasSaved(file)) {
-        throw new Error('Not a file orb-insights saved');
+        throw new Error('Not a file fluxon saved');
       }
 
       shell.showItemInFolder(file);
@@ -282,7 +282,7 @@ export const devicesMain: MainModule = {
     });
     ipc.handle(C.adbRestart, () => restartAdb());
 
-    // Metro for the debug build. Stopped with the app, so closing orb-insights does not
+    // Metro for the debug build. Stopped with the app, so closing fluxon does not
     // leave a dev server holding 8081 that nothing can see to stop.
     ipc.handle(C.metroStatus, () => metroStatus());
     ipc.handle(C.metroStart, () =>

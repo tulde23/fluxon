@@ -2,7 +2,7 @@
  * Keeping what a device showed: the screenshot on screen, and a recording. (Its logs
  * and dumps are `dump.ts`, which registers its manifest here.)
  *
- * Files go to one folder the caller names (the window uses Downloads/orb-insights),
+ * Files go to one folder the caller names (the window uses Downloads/fluxon),
  * named after the device and the moment. Only files saved here can be revealed, so
  * "show in folder" cannot be pointed at anything else on the disk.
  */
@@ -65,7 +65,7 @@ export function downloadScreenshot(dir: string, device: Device, base64: string):
 /** Android's `screenrecord` stops itself at three minutes; this is its own limit. */
 export const AndroidRecordLimitSeconds = 180;
 
-const DeviceFile = '/sdcard/orb-insights.mp4';
+const DeviceFile = '/sdcard/fluxon.mp4';
 
 const recordings = new Map<string, { stop: () => Promise<Buffer | void>; child?: ChildProcess }>();
 
@@ -101,7 +101,7 @@ export async function startRecording(device: Device): Promise<void> {
 
   // simctl records until interrupted, and closing ssh does not interrupt a process that
   // writes nothing to it, so it runs detached on the Mac with its pid kept to stop it.
-  const base = `/tmp/orb-insights-${serial}`;
+  const base = `/tmp/fluxon-${serial}`;
   const started = await runShellOnMac(
     `rm -f ${base}.mp4; nohup xcrun simctl io ${shellQuote(serial)} recordVideo --codec=h264 --force ${base}.mp4 `
       + `>/dev/null 2>&1 & echo $! > ${base}.pid`,

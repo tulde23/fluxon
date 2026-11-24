@@ -78,7 +78,7 @@ export function repoRoot(): string {
   const root = repoSetting().value;
 
   if (!root) {
-    throw new Error('Not inside the Orbit repository: set the repository folder in Settings (fluxon settings set repo <folder>)');
+    throw new Error('No project here: open one in Fluxon, run this inside one, or set the repository with "fluxon settings set repo <folder>"');
   }
 
   return root;

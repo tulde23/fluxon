@@ -161,6 +161,9 @@
     "step": "── {{step}}",
     "failed": "The build failed (exit {{code}}).",
     "built": "Built {{file}}",
-    "noOutput": "The build finished, but nothing new was found in {{folder}}."
+    "noOutput": "The build finished, but nothing new was found in {{folder}}.",
+    "noProjectFile": "This project has no fluxon.yaml. \"fluxon init\" in its folder writes one.",
+    "projectProblems": "fluxon.yaml has errors. \"fluxon project\" shows them.",
+    "noRecipe": "fluxon.yaml has no recipe by that name any more."
   }
 }

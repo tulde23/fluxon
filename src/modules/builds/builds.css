@@ -415,3 +415,18 @@
   padding-left: 12px;
   border-left: 1px solid var(--line);
 }
+
+/* fluxon.yaml's recipes (ProjectRecipes.tsx): a row's name isn't a toggle, since there's no form to open. */
+.recipe-toggle.static {
+  flex: 1;
+  cursor: default;
+}
+
+.project-signer {
+  margin: 6px 6px 0;
+  line-height: 1.4;
+}
+
+.orb-note {
+  margin: -4px 6px 6px;
+}

@@ -292,6 +292,16 @@ for people; this file is the rules and the reasons behind them.
   run` (`--file` for the keystore, `--env` for the rest) or with local parts in its
   environment: never an argument. A release with no key named signs as the project's
   Gradle says (a fresh Expo app: the debug key), and the build says so.
+  **The Builds tab reads `fluxon.yaml`** (`builds/ProjectRecipes.tsx`, 2026-11-24): an
+  Android card per app and the project's `recipes`, run as `recipe: 'fluxon'` jobs
+  (`planProjectJob`, then `startPlannedJob`: problems come back as codes the main process
+  words, before anything runs). `orb`'s recipes show only where `tools/orbit-cli/orb.mjs`
+  exists. **Every job lists the places it builds in** (`workspaces`: a Gradle project's
+  folder, `mac:<project>`, `recipe:<project>:<name>`), `orbWorkspaces` maps `orb`'s
+  `uses` onto the same keys, and two jobs wait only when they share one. A `fluxon`
+  recipe on the Mac has no pid file there: Cancel ends its ssh session. **A test copy of
+  the app needs `--user-data-dir`**: the single-instance lock otherwise hands it to the
+  running Fluxon, which opened a stray window and ran `orb` in InkStat (2026-11-24).
   **Keys live in Keylo 2** (`src/project/keylo.ts`, `keys.ts`, `fluxon keys [import]`),
   whose vault syncs between machines through a shared folder, so a build anywhere reads
   them with `keylo run`. Names are `<project>/<key>/<part>`; **Android signing and Play go

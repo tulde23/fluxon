@@ -195,5 +195,36 @@
     "hint": "The bundle was built; only the upload failed. Sends dist/{{file}} to Play internal testing as it is, without building it again.",
     "hintPush": "The bundle was built; only the upload failed. Sends dist/{{file}} to Play internal testing as it is, without building it again, then pushes its version code to main."
   },
-  "passwordFromKeylo": "fluxon: the Mac's keychain password was read from Keylo ({{name}})."
+  "passwordFromKeylo": "fluxon: the Mac's keychain password was read from Keylo ({{name}}).",
+  "yaml": {
+    "title": "fluxon.yaml",
+    "androidTitle": "{{app}} · Android",
+    "recipesTitle": "Recipes",
+    "variants": {
+      "debug": {
+        "label": "Debug APK",
+        "hint": "A debug APK, for a device with Metro."
+      },
+      "release": {
+        "label": "Release APK",
+        "hint": "A signed release APK, to install directly."
+      },
+      "bundle": {
+        "label": "App Bundle",
+        "hint": "A signed App Bundle, what Play takes."
+      }
+    },
+    "signer": {
+      "keylo": "Releases are signed with {{key}}, from Keylo.",
+      "local": "Releases are signed with the upload key named in fluxon.yaml.",
+      "project": "fluxon.yaml names no upload key, so releases are signed as the project's Gradle files say: the debug key, for a fresh Expo app. Play refuses those."
+    },
+    "onMac": "on the Mac",
+    "onThisPc": "on this PC",
+    "jobAndroid": "{{app}} · {{variant}}",
+    "none": "This project has no fluxon.yaml, so Fluxon doesn't know its apps yet. Run \"fluxon init\" in its folder to describe them, and their builds appear here.",
+    "problems": "fluxon.yaml has {{count}} errors, so its builds can't run. \"fluxon project\" shows them.",
+    "problems_one": "fluxon.yaml has 1 error, so its builds can't run. \"fluxon project\" shows it.",
+    "orbNote": "Orbit's orb, until fluxon.yaml covers this."
+  }
 }

@@ -9,7 +9,8 @@ import { isOwnJob, windowProject } from '../../ui/project.ts';
 import { common } from '../../ui/text.ts';
 import type { CodeState, Job, PullReport, TagSuggestion } from './api.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
-import { PasswordNeeded, shortCommit } from './api.ts';
+import { isOrbRecipe, PasswordNeeded, shortCommit } from './api.ts';
+import { ProjectRecipesPanel, projectJobTitle, useOrb } from './ProjectRecipes.tsx';
 import {
   type BuiltBundle,
   compareAppVersions,
@@ -221,8 +222,12 @@ function Builds() {
   const job = jobs.find((candidate) => candidate.id === selectedJob) ?? null;
 
   /** The running job a recipe would have to wait for, the same rule main enforces. */
-  const blocker = (recipe: RecipeId) => jobs.find((candidate) => candidate.status === 'running' && conflicts(candidate.recipe, recipe));
-  const macBusy = jobs.some((candidate) => candidate.status === 'running' && Recipes[candidate.recipe].uses.includes('mac'));
+  const blocker = (recipe: RecipeId) =>
+    jobs.find((candidate) => candidate.status === 'running' && (isOrbRecipe(candidate.recipe) ? conflicts(candidate.recipe, recipe) : false));
+  const macBusy = jobs.some((candidate) => candidate.status === 'running' && (isOrbRecipe(candidate.recipe) ? Recipes[candidate.recipe].uses.includes('mac') : candidate.machine === 'mac'));
+
+  // orb's recipes are Orbit's: offered only in a project that has orb (ProjectRecipes.tsx).
+  const orb = useOrb();
 
   /** A closed tab hands the view to its neighbour, the way a browser does. */
   const close = (id: string) => {
@@ -386,7 +391,14 @@ function Builds() {
   return (
     <div className="builds">
       <div className="builds-side">
-        {(['android', 'ios'] as const).map((group) => (
+        <ProjectRecipesPanel
+          jobs={jobs}
+          onStarted={(started) => {
+            setSelectedJob(started.id);
+            setFollow(true);
+          }}
+        />
+        {orb !== false && (['android', 'ios'] as const).map((group) => (
           /*
             One line per recipe (2026-10-08): its name and ▶ to run. Clicking the row
             opens it, showing the description and the options when there are any. The
@@ -395,6 +407,7 @@ function Builds() {
           */
           <section key={group} className="card recipes">
             <h3>{t(`groups.${group}`)}</h3>
+            <p className="muted small orb-note">{t('yaml.orbNote')}</p>
             {RecipeIds.filter((id) => Recipes[id].group === group && !Hidden.has(id)).map((id) => {
               const spec = Recipes[id];
               const hasForm = spec.options.length > 0 || spec.needsTag;
@@ -494,7 +507,7 @@ function Builds() {
                 onKeyDown={(event) => (event.key === 'Enter' || event.key === ' ') && setSelectedJob(candidate.id)}
               >
                 <span className={`tab-dot ${candidate.status}`} aria-label={t(`console.state.${candidate.status}`)} />
-                <span className="tab-name">{t(`recipes.${candidate.recipe}.label`)}</span>
+                <span className="tab-name">{isOrbRecipe(candidate.recipe) ? t(`recipes.${candidate.recipe}.label`) : projectJobTitle(candidate.run)}</span>
                 <span className="tab-time muted">{elapsed(candidate.startedAt, candidate.endedAt)}</span>
                 {candidate.status !== 'running' && (
                   <button

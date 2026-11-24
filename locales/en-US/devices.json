@@ -153,7 +153,7 @@
     "copy": "Copy",
     "copied": "Copied {{count}} lines.",
     "save": "Save",
-    "saveHint": "Saves the lines shown, filters applied, to a text file in Downloads/orb-insights/logs.",
+    "saveHint": "Saves the lines shown, filters applied, to a text file in Downloads/fluxon/logs.",
     "saved": "Saved to {{file}}",
     "source": "Whose lines",
     "sources": {

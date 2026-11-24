@@ -48,7 +48,7 @@ export interface MetroStatus {
   /** Something is serving on 8081. */
   readonly running: boolean;
 
-  /** orb-insights started it, so it can stop it. */
+  /** fluxon started it, so it can stop it. */
   readonly ours: boolean;
   readonly lines: readonly string[];
 }
@@ -123,7 +123,7 @@ export async function startMetro(sink: MetroSink): Promise<void> {
   });
 }
 
-/** Stops the Metro orb-insights started, and the node tree under it; never somebody else's. */
+/** Stops the Metro fluxon started, and the node tree under it; never somebody else's. */
 export async function stopMetro(): Promise<void> {
   const session = metro;
 

@@ -1,9 +1,12 @@
 {
-  "name": "orb-insights",
+  "name": "fluxon",
   "version": "0.1.0",
   "private": true,
-  "description": "Orbit's developer desktop app: emulators, simulators, screenshots and scenarios, on this PC and the MacBook. Issue #75.",
+  "description": "Your emulators, simulators, devices and builds, across every machine.",
   "main": "./out/main/index.js",
+  "bin": {
+    "fluxon": "bin/fluxon.cjs"
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",

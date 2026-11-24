@@ -1,8 +1,8 @@
 /**
- * Orb Studio updating itself from its GitHub releases (2026-11-20). Main process only.
+ * Fluxon updating itself from its GitHub releases (2026-11-20). Main process only.
  *
- * `.github/workflows/orb-studio.yml` publishes every build of this folder that reaches
- * main as a release tagged `orb-studio-v<version>` with the portable .exe attached. This
+ * `.github/workflows/release.yml` publishes every build of `main` as a release of
+ * `tulde23/fluxon` tagged `fluxon-v<version>` with the portable .exe attached. This
  * asks `gh` for the newest one, and to update, downloads it and puts it where the running
  * .exe is, under the same name, so a pinned taskbar icon or a shortcut still opens it.
  *
@@ -20,7 +20,7 @@
  *   leaves the old .exe where it was.
  *
  * Only a packaged portable build updates: `PORTABLE_EXECUTABLE_FILE` is set by the
- * portable launcher and nowhere else. `npm run dev` and `orb dev` run from the source,
+ * portable launcher and nowhere else. `npm run dev` and `fluxon` run from the source,
  * which updates with `git pull`.
  */
 import { spawn } from 'node:child_process';
@@ -31,8 +31,8 @@ import { join } from 'node:path';
 import { app } from 'electron';
 
 import { run, text } from '../../engine/exec.ts';
-import { compareVersions, newestStudioVersion, StudioTagPrefix } from '../../shared/release.ts';
-import { ghEnv, repoSlug } from '../builds/service.ts';
+import { compareVersions, newestReleaseVersion, ReleaseRepo, ReleaseTagPrefix } from '../../shared/release.ts';
+import { ghEnv } from '../builds/service.ts';
 import type { UpdateState } from './api.ts';
 import { saveValue, snapshot } from './service.ts';
 
@@ -48,14 +48,14 @@ export function lastUpdateState(): UpdateState | null {
   return last;
 }
 
-/** Asks GitHub for the newest Orb Studio release and compares it with this one. Never throws. */
+/** Asks GitHub for the newest Fluxon release and compares it with this one. Never throws. */
 export async function checkForUpdate(): Promise<UpdateState> {
   const current = app.getVersion();
   const canApply = exe() !== undefined;
 
   try {
-    const repo = await repoSlug();
-    const listed = await run('gh', ['release', 'list', '-R', repo, '--limit', '100', '--json', 'tagName,isDraft'], {
+    // Fluxon's repository, never the project's (release.ts).
+    const listed = await run('gh', ['release', 'list', '-R', ReleaseRepo, '--limit', '100', '--json', 'tagName,isDraft'], {
       timeoutMs: 30_000,
       env: await ghEnv(),
     });
@@ -67,7 +67,7 @@ export async function checkForUpdate(): Promise<UpdateState> {
     const tags = (JSON.parse(text(listed)) as { tagName: string; isDraft: boolean }[])
       .filter((release) => !release.isDraft)
       .map((release) => release.tagName);
-    const latest = newestStudioVersion(tags);
+    const latest = newestReleaseVersion(tags);
 
     last = { current, latest, available: latest !== null && compareVersions(latest, current) > 0, canApply };
   } catch (error) {
@@ -85,7 +85,7 @@ export async function applyUpdate(): Promise<void> {
   const target = exe();
 
   if (!target) {
-    throw new Error('Only the packaged Orb Studio updates itself. This one runs from the source: git pull instead.');
+    throw new Error('Only the packaged Fluxon updates itself. This one runs from the source: git pull instead.');
   }
 
   const state = await checkForUpdate();
@@ -94,11 +94,10 @@ export async function applyUpdate(): Promise<void> {
     throw new Error(state.problem ?? 'No newer release.');
   }
 
-  const repo = await repoSlug();
-  const folder = mkdtempSync(join(tmpdir(), 'orb-studio-update-'));
+  const folder = mkdtempSync(join(tmpdir(), 'fluxon-update-'));
   const downloaded = await run(
     'gh',
-    ['release', 'download', `${StudioTagPrefix}${state.latest}`, '-R', repo, '-p', '*.exe', '-D', folder],
+    ['release', 'download', `${ReleaseTagPrefix}${state.latest}`, '-R', ReleaseRepo, '-p', '*.exe', '-D', folder],
     { timeoutMs: 10 * 60_000, env: await ghEnv() },
   );
   const file = readdirSync(folder).find((name) => name.toLowerCase().endsWith('.exe'));

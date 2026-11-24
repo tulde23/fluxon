@@ -59,7 +59,7 @@ export const settingsMain: MainModule = {
     ipc.handle(C.checkUpdate, (_event, fresh: unknown) => (fresh !== true && lastUpdateState()) || checkForUpdate());
     ipc.handle(C.applyUpdate, () => applyUpdate());
 
-    // Orb Studio's own updates (update.ts): tidy up after the last one, then look for the
+    // Fluxon's own updates (update.ts): tidy up after the last one, then look for the
     // next shortly after starting, so the window opens first, and every few hours after.
     removeReplacedExe();
 

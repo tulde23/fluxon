@@ -257,7 +257,7 @@ export interface Coords {
  * What a device can do, decided in one place and checked twice: the window uses it to
  * say why a control is unavailable, and main refuses the call whatever the window did.
  *
- * iOS here always means a simulator: `simctl` is the only iOS surface orb-insights has.
+ * iOS here always means a simulator: `simctl` is the only iOS surface fluxon has.
  * Installing on Android needs the device on this PC, because the APKs are built here.
  */
 export function capabilities(device: Device) {

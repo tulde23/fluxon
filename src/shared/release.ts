@@ -1,21 +1,32 @@
 /**
- * Orb Studio's own releases on GitHub, told apart from the app's (2026-11-20).
+ * Fluxon's own releases on GitHub (2026-11-20; its own repository since 2026-11-24).
  *
- * `.github/workflows/orb-studio.yml` publishes each build as a release tagged
- * `orb-studio-v<version>`, beside the app's `v1.0.0-alpha.N` releases in the same
- * repository. The Builds tab suggests the app's next tag from the newest release, so it
- * skips these (`isStudioTag`); the updater reads only these.
+ * `.github/workflows/release.yml` publishes each build of `main` as a release of
+ * `tulde23/fluxon` tagged `fluxon-v<version>`, with the portable .exe attached, and the
+ * updater reads only those (settings/update.ts).
+ *
+ * Before Fluxon left Orbit it was Orb Studio, released into the project's own
+ * repository as `orb-studio-v<version>`, beside the app's `v1.0.0-alpha.N`. Those tags
+ * are still there, so the Builds tab, suggesting a project's next tag from its newest
+ * release, still skips both kinds (`isToolTag`).
  *
  * Pure, so the window, main and the tests share it.
  */
 
-export const StudioTagPrefix = 'orb-studio-v';
+/** Where Fluxon is released: never the project's repository, which is the user's. */
+export const ReleaseRepo = 'tulde23/fluxon';
 
-export const isStudioTag = (tag: string): boolean => tag.startsWith(StudioTagPrefix);
+export const ReleaseTagPrefix = 'fluxon-v';
 
-/** "0.1.12" from "orb-studio-v0.1.12"; null for anything else, a pre-release suffix included. */
-export function studioVersion(tag: string): string | null {
-  const match = /^orb-studio-v(\d+\.\d+\.\d+)$/.exec(tag);
+/** Orb Studio's tags in Orbit's repository, from before the rename. */
+const LegacyTagPrefix = 'orb-studio-v';
+
+/** Whether a tag is one of this tool's releases rather than the project's. */
+export const isToolTag = (tag: string): boolean => tag.startsWith(ReleaseTagPrefix) || tag.startsWith(LegacyTagPrefix);
+
+/** "0.1.12" from "fluxon-v0.1.12"; null for anything else, a pre-release suffix included. */
+export function releaseVersion(tag: string): string | null {
+  const match = /^fluxon-v(\d+\.\d+\.\d+)$/.exec(tag);
 
   return match?.[1] ?? null;
 }
@@ -36,10 +47,10 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** The newest Orb Studio version among the tags, or null when there is none. */
-export function newestStudioVersion(tags: readonly string[]): string | null {
+/** The newest Fluxon version among the tags, or null when there is none. */
+export function newestReleaseVersion(tags: readonly string[]): string | null {
   return tags
-    .map(studioVersion)
+    .map(releaseVersion)
     .filter((version): version is string => version !== null)
     .reduce<string | null>((newest, version) => (newest === null || compareVersions(version, newest) > 0 ? version : newest), null);
 }

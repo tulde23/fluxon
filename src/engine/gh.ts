@@ -1,7 +1,7 @@
 /**
- * The GitHub CLI, run from the main process (or `orb dev`), never from the window.
+ * The GitHub CLI, run from the main process (or `fluxon`), never from the window.
  *
- * orb-insights holds no GitHub credential of its own. Every call runs `gh` with
+ * fluxon holds no GitHub credential of its own. Every call runs `gh` with
  * `GH_TOKEN` set to the configured account's token, which `gh auth token --user <login>`
  * reads out of gh's own store. More than one account is signed in to gh on this PC
  * (jtully-svg is the active one; tulde23 owns the repository), so the account is a
@@ -111,7 +111,7 @@ export type AccountAnswer =
   | { readonly kind: 'noneCanSee'; readonly accounts: readonly string[] };
 
 /**
- * The account to speak as: the setting (or `ORB_INSIGHTS_GITHUB_ACCOUNT`) when there is
+ * The account to speak as: the setting (or `FLUXON_GITHUB_ACCOUNT`) when there is
  * one, else the only signed-in account that can see the repository (`chooseAccount`).
  */
 export async function resolveAccount(repo: Repo, gh: GhRunner = runGh): Promise<AccountAnswer> {

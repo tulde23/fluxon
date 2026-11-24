@@ -1,0 +1,87 @@
+# Build the portable .exe and publish it as a GitHub release of this repository.
+#
+# Every change that reaches main is released as `fluxon-v<major>.<minor>.<run number>`,
+# with the .exe attached. The window's updater (src/modules/settings/update.ts) reads
+# these releases through gh and replaces itself, so nobody has to rebuild after a pull.
+#
+# The version is stamped here and never committed: major.minor come from package.json,
+# the patch is this workflow's run number, so every release is newer than the last
+# without a version-bump commit on main. Raise major.minor in package.json by hand.
+#
+# GitHub's Windows runner: setting a Windows .exe's icon and version needs Windows (or
+# Wine). Windows minutes on a private repository count double, so changes to notes alone
+# do not release. Moved from Orbit's orb-studio.yml when Fluxon left it (2026-11-24).
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - '.github/workflows/check.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and release
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck and test
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Stamp the version
+        id: version
+        run: |
+          base=$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')")
+          version="$base.${{ github.run_number }}"
+          npm version "$version" --no-git-tag-version --allow-same-version
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Package
+        run: |
+          npx electron-vite build
+          npx electron-builder --win --publish never
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "fluxon-v$VERSION" "dist/fluxon-$VERSION.exe" \
+            --target "$GITHUB_SHA" \
+            --title "Fluxon $VERSION" \
+            --notes "Built from $GITHUB_SHA. Fluxon updates itself from Settings → About, or download the .exe."
+
+      - name: Keep the newest five
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 100 --json tagName --jq '.[].tagName' \
+            | grep '^fluxon-v' \
+            | sort -t. -k3,3nr \
+            | tail -n +6 \
+            | while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done

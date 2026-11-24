@@ -11,7 +11,7 @@ import { Gate, Outcome, t, type ToolProps, useAction } from './shared.tsx';
 import { TripMap } from './TripMap.tsx';
 
 /** Per viewer, as before: the same few places get tested over and over. */
-const Remembered = 'orb-insights.location';
+const Remembered = 'fluxon.location';
 
 type Mode = 'drive' | 'walk';
 type Pick = 'from' | 'to';
@@ -111,7 +111,7 @@ export function LocationTool({ device, caps }: ToolProps) {
     let current = true;
     const timer = setTimeout(() => {
       setPlanning(true);
-      window.orb.devices
+      window.fluxon.devices
         .tripPlan(device.id, { mode, cruiseMph, from: start, to: end, returnAfterMinutes: returnAfter })
         .then((found) => current && setPlan(found))
         .catch((caught) => current && setPlanError(message(caught)))
@@ -126,7 +126,7 @@ export function LocationTool({ device, caps }: ToolProps) {
 
   useEffect(
     () =>
-      window.orb.devices.onTrip((update) => {
+      window.fluxon.devices.onTrip((update) => {
         if (update.deviceId !== device.id) {
           return;
         }
@@ -147,7 +147,7 @@ export function LocationTool({ device, caps }: ToolProps) {
   // Leaving the tab, or the device, ends the trip: nothing else would.
   useEffect(
     () => () => {
-      void window.orb.devices.tripStop(device.id).catch(() => undefined);
+      void window.fluxon.devices.tripStop(device.id).catch(() => undefined);
     },
     [device.id],
   );
@@ -169,7 +169,7 @@ export function LocationTool({ device, caps }: ToolProps) {
         throw new Error(t('location.invalid'));
       }
 
-      await window.orb.devices.location(device.id, start);
+      await window.fluxon.devices.location(device.id, start);
       setDevicePoint(start);
 
       return t('location.placed');
@@ -178,12 +178,12 @@ export function LocationTool({ device, caps }: ToolProps) {
   const startTrip = () =>
     void run('trip', async () => {
       setProgress(null);
-      await window.orb.devices.tripStart(device.id);
+      await window.fluxon.devices.tripStart(device.id);
     });
 
   const stopTrip = () =>
     void run('stop', async () => {
-      await window.orb.devices.tripStop(device.id);
+      await window.fluxon.devices.tripStop(device.id);
       setProgress(null);
 
       return t('location.stopped');

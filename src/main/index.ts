@@ -18,8 +18,8 @@ import { MainModules } from './modules.ts';
  * taskbar. Written by `npm run icons` in client/ from the one source mark, never drawn
  * by hand, so it follows the mark when the mark changes.
  *
- * orb-insights only ever runs from inside the repository (it is never packaged), so the
- * path is stable. out/main is two levels below tools/orb-insights, in both `dev` and a
+ * fluxon only ever runs from inside the repository (it is never packaged), so the
+ * path is stable. out/main is two levels below tools/fluxon, in both `dev` and a
  * build.
  */
 const Icon = join(__dirname, '..', '..', 'assets', 'icon.png');
@@ -31,7 +31,7 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     backgroundColor: '#0D1B2A',
-    title: 'Orb Studio',
+    title: 'Fluxon',
     icon: Icon,
     autoHideMenuBar: true,
     // Shown at ready-to-show, so the splash is the first thing drawn, not a blank frame.
@@ -71,7 +71,7 @@ void app.whenReady().then(() => {
   // Windows groups taskbar buttons by app id, and under Electron's own it shows
   // Electron's icon whatever the window says.
   if (process.platform === 'win32') {
-    app.setAppUserModelId('app.stayorbit.orb-insights');
+    app.setAppUserModelId('app.fluxon.studio');
   }
 
   const emit = (channel: string, payload: unknown) => {

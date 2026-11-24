@@ -53,9 +53,9 @@ export function DiagnosticsTool({ device, caps }: ToolProps) {
       void run('refresh', async () => {
         // Each part on its own: one that fails leaves the others to answer.
         const [diagnostics, location, wear] = await Promise.allSettled([
-          caps[need] ? window.orb.devices.diagnostics(device.id) : Promise.resolve(null),
-          caps.locationUsers ? window.orb.devices.locationUsers(device.id) : Promise.resolve(null),
-          caps.watchLink ? window.orb.devices.watchLink(device.id) : Promise.resolve(null),
+          caps[need] ? window.fluxon.devices.diagnostics(device.id) : Promise.resolve(null),
+          caps.locationUsers ? window.fluxon.devices.locationUsers(device.id) : Promise.resolve(null),
+          caps.watchLink ? window.fluxon.devices.watchLink(device.id) : Promise.resolve(null),
         ]);
 
         setFound(diagnostics.status === 'fulfilled' ? diagnostics.value : null);
@@ -86,12 +86,12 @@ export function DiagnosticsTool({ device, caps }: ToolProps) {
 
   const capture = () =>
     void run('capture', async () => {
-      setCaptured(await window.orb.devices.dump(device.id));
+      setCaptured(await window.fluxon.devices.dump(device.id));
     });
 
   const saveCrash = (crash: CrashReport) =>
     void run('save', async () => {
-      const { file } = await window.orb.devices.crashSave(device.id, crash.file);
+      const { file } = await window.fluxon.devices.crashSave(device.id, crash.file);
 
       setSavedCrash(file);
     });
@@ -119,7 +119,7 @@ export function DiagnosticsTool({ device, caps }: ToolProps) {
         {captured && (
           <p className="saved">
             {t('diagnostics.captured', { folder: captured.folder })}
-            <button className="link" onClick={() => void window.orb.devices.reveal(captured.file)}>
+            <button className="link" onClick={() => void window.fluxon.devices.reveal(captured.file)}>
               {t('saved.reveal')}
             </button>
           </p>
@@ -303,7 +303,7 @@ function Crashes({
       {saved && (
         <p className="saved">
           {t('saved.file', { name: saved.split(/[\\/]/).pop() ?? saved })}
-          <button className="link" onClick={() => void window.orb.devices.reveal(saved)}>
+          <button className="link" onClick={() => void window.fluxon.devices.reveal(saved)}>
             {t('saved.reveal')}
           </button>
         </p>

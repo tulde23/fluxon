@@ -146,7 +146,7 @@ export function parsePackageUid(stdout: string, pkg: string): number | undefined
  * Asked because "which Orbit is this" was answered by a version and a build number
  * alone, and the same number can be a Play download or a sideloaded debug build signed
  * with another key, which pair with nothing (2026-10-14: a Play phone, a sideloaded
- * watch). TestFlight is not one: orb-insights reaches iOS only as simulators.
+ * watch). TestFlight is not one: fluxon reaches iOS only as simulators.
  */
 export type InstallSource = 'play' | 'adbDebug' | 'adbRelease' | 'other' | 'simulator' | 'unknown';
 

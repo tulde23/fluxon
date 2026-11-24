@@ -22,7 +22,7 @@ export interface SaveResult {
 }
 
 /**
- * Whether a newer Orb Studio is on GitHub (see update.ts). `canApply` is false when this
+ * Whether a newer Fluxon is on GitHub (see update.ts). `canApply` is false when this
  * copy runs from the source, which updates with git pull; `problem` says why GitHub could
  * not be asked.
  */
@@ -49,7 +49,7 @@ export const SettingsChannels = {
 /**
  * What main says unasked: a setting was saved or reset from the window. The GitHub tab
  * listens, so choosing another account reloads it at once rather than at its next
- * refresh (2026-10-15). A change made with `orb dev settings` is another process and is
+ * refresh (2026-10-15). A change made with `fluxon settings` is another process and is
  * not announced; the tab reads the setting afresh on every call, so its next refresh
  * picks that up.
  */
@@ -85,7 +85,7 @@ export interface SettingsApi {
   /** This window's version, such as 0.1.12: package.json's, with the build stamped by CI. */
   version(): Promise<string>;
 
-  /** Whether a newer Orb Studio is released. `fresh` asks GitHub; otherwise the last answer, asking only if there is none. */
+  /** Whether a newer Fluxon is released. `fresh` asks GitHub; otherwise the last answer, asking only if there is none. */
   checkUpdate(fresh?: boolean): Promise<UpdateState>;
 
   /** Downloads the newest release, replaces this .exe with it and restarts. */

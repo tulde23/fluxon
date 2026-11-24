@@ -1,5 +1,5 @@
 /**
- * The window's whole API, one named bridge per module: `window.orb.devices.list()`.
+ * The window's whole API, one named bridge per module: `window.fluxon.devices.list()`.
  *
  * Pure, so it can be tested without Electron; `index.ts` hands it the real transport.
  * The window gets named calls and subscriptions only, never the transport itself: a
@@ -21,4 +21,4 @@ export const createApi = (transport: Transport) =>
     settings: settingsBridge(transport),
   }) satisfies Record<ModuleId, object>;
 
-export type OrbInsightsApi = ReturnType<typeof createApi>;
+export type FluxonApi = ReturnType<typeof createApi>;

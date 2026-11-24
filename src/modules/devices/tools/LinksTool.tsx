@@ -28,7 +28,7 @@ const Screens = [
 ] as const;
 
 /** The links last opened by hand, per viewer, newest first. */
-const RecentKey = 'orb-insights.links.recent';
+const RecentKey = 'fluxon.links.recent';
 const RecentKept = 6;
 
 function recallRecent(): string[] {
@@ -59,7 +59,7 @@ export function LinksTool({ device, caps }: ToolProps) {
   const { busy, error, status, run } = useAction();
 
   useEffect(() => {
-    void window.orb.devices.config().then((config) => setWebUrl(config.webUrl));
+    void window.fluxon.devices.config().then((config) => setWebUrl(config.webUrl));
   }, []);
 
   const readClaims = useCallback(
@@ -71,7 +71,7 @@ export function LinksTool({ device, caps }: ToolProps) {
       setChecking(true);
 
       try {
-        setClaims(await window.orb.devices.appLinks(device.id, recheck));
+        setClaims(await window.fluxon.devices.appLinks(device.id, recheck));
       } catch {
         setClaims(null);
       } finally {
@@ -95,7 +95,7 @@ export function LinksTool({ device, caps }: ToolProps) {
 
   const open = (url: string, remember = false) =>
     void run('open', async () => {
-      await window.orb.devices.link(device.id, url, forceOrbit);
+      await window.fluxon.devices.link(device.id, url, forceOrbit);
 
       if (remember) {
         setRecent((current) => [url, ...current.filter((other) => other !== url)].slice(0, RecentKept));

@@ -42,36 +42,36 @@ export function StatusBar({ onOpenBuilds, onOpenSettings }: { readonly onOpenBui
   const [update, setUpdate] = useState<UpdateState | null>(null);
   const [version, setVersion] = useState<string | null>(null);
 
-  // A newer Orb Studio on GitHub (settings/update.ts): main looks on its own and says so.
+  // A newer Fluxon on GitHub (settings/update.ts): main looks on its own and says so.
   useEffect(() => {
-    void window.orb.settings.version().then(setVersion).catch(() => undefined);
-    void window.orb.settings.checkUpdate().then(setUpdate).catch(() => undefined);
+    void window.fluxon.settings.version().then(setVersion).catch(() => undefined);
+    void window.fluxon.settings.checkUpdate().then(setUpdate).catch(() => undefined);
 
-    return window.orb.settings.onUpdate(setUpdate);
+    return window.fluxon.settings.onUpdate(setUpdate);
   }, []);
 
   const readDaemons = useCallback(() => {
-    void window.orb.builds.gradleDaemons().then(setDaemons).catch(() => setDaemons(null));
+    void window.fluxon.builds.gradleDaemons().then(setDaemons).catch(() => setDaemons(null));
   }, []);
 
   useEffect(() => {
     let live = true;
 
     const refresh = () => {
-      void window.orb.devices.list().then((list) => live && setDevices(list)).catch(() => undefined);
-      void window.orb.builds.code().then((states) => live && setCode(states)).catch(() => undefined);
-      void window.orb.devices.metroStatus().then((status) => live && setMetro(status.running)).catch(() => undefined);
+      void window.fluxon.devices.list().then((list) => live && setDevices(list)).catch(() => undefined);
+      void window.fluxon.builds.code().then((states) => live && setCode(states)).catch(() => undefined);
+      void window.fluxon.devices.metroStatus().then((status) => live && setMetro(status.running)).catch(() => undefined);
       readDaemons();
     };
 
     refresh();
     const timer = setInterval(refresh, RefreshMs);
 
-    void window.orb.builds.jobs().then((all) => live && setJobs(all)).catch(() => undefined);
+    void window.fluxon.builds.jobs().then((all) => live && setJobs(all)).catch(() => undefined);
 
     // A job reports every change of its own, so this follows builds without polling,
     // and a finished build is when Gradle's daemons are worth counting again.
-    const off = window.orb.builds.onJob((job) => {
+    const off = window.fluxon.builds.onJob((job) => {
       setJobs((previous) => [...previous.filter((other) => other.id !== job.id), job]);
 
       if (job.status !== 'running') {
@@ -232,7 +232,7 @@ function GradlePanel({
     setNote(null);
 
     try {
-      const stopped = await window.orb.builds.stopGradle(pids);
+      const stopped = await window.fluxon.builds.stopGradle(pids);
 
       setNote(stopped === 1 ? t('gradle.stopped.one') : t('gradle.stopped.other', { count: stopped }));
       setChosen(new Set());

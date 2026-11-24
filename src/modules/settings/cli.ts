@@ -1,10 +1,10 @@
 /**
- * `orb dev settings`, `orb dev settings set <key> <value>`, `orb dev settings unset <key>`.
+ * `fluxon settings`, `fluxon settings set <key> <value>`, `fluxon settings unset <key>`.
  *
  * The same file and the same judgement as the window's Settings tab, so a value saved
  * here is in the window's next command without a restart, and one refused here would
  * be refused there. `set` judges only what can be known on this PC; the Mac's values
- * are tested from the window, or by `orb dev doctor`.
+ * are tested from the window, or by `fluxon doctor`.
  */
 import type Settings from '../../../locales/en-US/settings.json';
 import type { CliCommand } from '../../shared/module.ts';

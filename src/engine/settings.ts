@@ -1,22 +1,26 @@
 /**
- * The saved settings: one JSON file shared by the window and `orb dev`, and how each
+ * The saved settings: one JSON file shared by the window and `fluxon`, and how each
  * value's effective form is chosen.
  *
  * The file is where the platform keeps per-user configuration, worked out here from
  * `os` and the environment rather than from Electron's `app.getPath`, because the CLI
  * has no Electron and the two must read the same file:
- * `%APPDATA%\orb-insights\settings.json`, `~/Library/Application Support/orb-insights/`
+ * `%APPDATA%\fluxon\settings.json`, `~/Library/Application Support/fluxon/`
  * on macOS, `$XDG_CONFIG_HOME` (or `~/.config`) elsewhere.
  *
  * Nothing here throws at startup. A missing file is no settings, and so is a malformed
  * one: a hand edit gone wrong must not stop the window opening, since the window is
  * where it gets fixed.
  *
- * Every reader asks again on every call, so a save (from the window, or from `orb dev
+ * The file was `orb-insights/settings.json` before the rename (2026-11-24). When the new
+ * one does not exist yet the old one is copied across once (`adoptLegacy`), and left
+ * where it is, so Orb Studio still opens with its settings.
+ *
+ * Every reader asks again on every call, so a save (from the window, or from `fluxon
  * settings set` while the window is open) is in effect at the next command with no
  * restart. The parsed file is kept only until its size or modification time changes.
  */
-import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
@@ -48,15 +52,45 @@ export function settingsFile(): string {
     return override;
   }
 
+  return join(configBase(), 'fluxon', 'settings.json');
+}
+
+/** Where the platform keeps per-user configuration (see the top of this file). */
+function configBase(): string {
   const home = homedir();
-  const base =
+
+  return (
     process.platform === 'win32'
       ? process.env['APPDATA'] || join(home, 'AppData', 'Roaming')
       : process.platform === 'darwin'
         ? join(home, 'Library', 'Application Support')
-        : process.env['XDG_CONFIG_HOME'] || join(home, '.config');
+        : process.env['XDG_CONFIG_HOME'] || join(home, '.config')
+  );
+}
 
-  return join(base, 'orb-insights', 'settings.json');
+/**
+ * Copies Orb Studio's settings file to Fluxon's place when Fluxon has none yet. Only for
+ * the real file, never a test's, and never over one that exists. Whether it copied.
+ */
+function adoptLegacy(file: string): boolean {
+  if (override || existsSync(file)) {
+    return false;
+  }
+
+  const legacy = join(configBase(), 'orb-insights', 'settings.json');
+
+  try {
+    if (!existsSync(legacy)) {
+      return false;
+    }
+
+    mkdirSync(dirname(file), { recursive: true });
+    copyFileSync(legacy, file);
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 let cache: { file: string; stamp: string; values: SavedSettings } | undefined;
@@ -71,7 +105,7 @@ export function readSettings(): SavedSettings {
 
     stamp = `${stat.mtimeMs}:${stat.size}`;
   } catch {
-    return {};
+    return adoptLegacy(file) ? readSettings() : {};
   }
 
   if (cache && cache.file === file && cache.stamp === stamp) {

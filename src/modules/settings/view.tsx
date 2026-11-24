@@ -40,7 +40,7 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // A save elsewhere (another row's, or `orb dev settings set`) refreshes the field.
+  // A save elsewhere (another row's, or `fluxon settings set`) refreshes the field.
   useEffect(() => setDraft(state.saved ?? ''), [state.saved]);
 
   const local = LocalFolderKeys.includes(state.key);
@@ -54,7 +54,7 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
       return;
     }
 
-    window.orb.settings.choices(state.key).then(setChoices, () => setChoices([]));
+    window.fluxon.settings.choices(state.key).then(setChoices, () => setChoices([]));
   }, [state.key]);
 
   const listId = choices.length > 0 ? `settings-choices-${state.key}` : undefined;
@@ -76,7 +76,7 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
     event?.preventDefault();
 
     void act(async () => {
-      const result = await window.orb.settings.save(state.key, draft);
+      const result = await window.fluxon.settings.save(state.key, draft);
 
       onSnapshot(result.snapshot);
       setOutcome(result.check.status === 'ok' ? { kind: 'note', text: t('saved') } : { kind: 'check', check: result.check });
@@ -85,18 +85,18 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
 
   const reset = () =>
     void act(async () => {
-      onSnapshot(await window.orb.settings.reset(state.key));
+      onSnapshot(await window.fluxon.settings.reset(state.key));
       setOutcome({ kind: 'note', text: t('reset') });
     });
 
   const check = () =>
     void act(async () => {
-      setOutcome({ kind: 'check', check: await window.orb.settings.check(state.key, draft) });
+      setOutcome({ kind: 'check', check: await window.fluxon.settings.check(state.key, draft) });
     });
 
   const browse = () =>
     void act(async () => {
-      const chosen = await window.orb.settings.browse(state.key, draft || state.value || undefined);
+      const chosen = await window.fluxon.settings.browse(state.key, draft || state.value || undefined);
 
       if (chosen) {
         setDraft(chosen);
@@ -186,7 +186,7 @@ const SectionKeys: Record<Exclude<SettingsSection, 'about'>, readonly SettingKey
 };
 
 /**
- * About: which Orb Studio this is, whether a newer one is released, and where the
+ * About: which Fluxon this is, whether a newer one is released, and where the
  * settings are kept (2026-11-20, update.ts). Main looks for updates by itself at start and
  * every few hours; Check for updates asks GitHub now.
  */
@@ -197,10 +197,10 @@ function About({ file }: { readonly file?: string }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    window.orb.settings.version().then(setVersion, () => undefined);
-    window.orb.settings.checkUpdate().then(setState, (caught: unknown) => setError(message(caught)));
+    window.fluxon.settings.version().then(setVersion, () => undefined);
+    window.fluxon.settings.checkUpdate().then(setState, (caught: unknown) => setError(message(caught)));
 
-    return window.orb.settings.onUpdate(setState);
+    return window.fluxon.settings.onUpdate(setState);
   }, []);
 
   const act = async (work: () => Promise<void>) => {
@@ -216,12 +216,12 @@ function About({ file }: { readonly file?: string }) {
     }
   };
 
-  const check = () => void act(async () => setState(await window.orb.settings.checkUpdate(true)));
+  const check = () => void act(async () => setState(await window.fluxon.settings.checkUpdate(true)));
 
   const update = () =>
     void act(async () => {
       if (state?.latest && (await askConfirm(t('update.confirm', { version: state.latest }), { danger: false }))) {
-        await window.orb.settings.applyUpdate();
+        await window.fluxon.settings.applyUpdate();
       }
     });
 
@@ -319,7 +319,7 @@ export function SettingsDialog({
 
   const load = useCallback(async () => {
     try {
-      setSnapshot(await window.orb.settings.list());
+      setSnapshot(await window.fluxon.settings.list());
     } catch (caught) {
       setError(message(caught));
     }

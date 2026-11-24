@@ -74,7 +74,7 @@ export interface Recipe {
 
   /**
    * Runs detached on the Mac under `script`, into this log, and is followed by tailing
-   * it: the job outlives orb-insights, a closed lid or a dropped network, and the log
+   * it: the job outlives fluxon, a closed lid or a dropped network, and the log
    * stays where CLAUDE.md says a release is read from.
    */
   readonly log?: string;
@@ -113,7 +113,7 @@ export const Recipes: Record<RecipeId, Recipe> = {
     uses: ['phone', 'wear'],
     group: 'android',
     needsTag: true,
-    // `pruneOld` is not an orb flag: it is a step orb-insights runs after `orb release`
+    // `pruneOld` is not an orb flag: it is a step fluxon runs after `orb release`
     // succeeds (service.ts), so `orbArgs` never passes it.
     options: ['phoneOnly', 'watchOnly', 'skipPrebuild', 'publishOnly', 'pruneOld'],
   },

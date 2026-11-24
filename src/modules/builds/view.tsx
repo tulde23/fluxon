@@ -129,7 +129,7 @@ function Builds() {
     setCodeError(null);
 
     try {
-      setCode(await window.orb.builds.code());
+      setCode(await window.fluxon.builds.code());
     } catch (error) {
       setCodeError(message(error));
     } finally {
@@ -145,7 +145,7 @@ function Builds() {
     setSuggestion('loading');
 
     try {
-      const found = await window.orb.builds.suggestTag();
+      const found = await window.fluxon.builds.suggestTag();
 
       setSuggestion(found);
       setOptions((current) =>
@@ -161,17 +161,17 @@ function Builds() {
   useEffect(() => {
     void refreshCode();
     void refreshSuggestion();
-    void window.orb.builds.jobs().then((found) => {
+    void window.fluxon.builds.jobs().then((found) => {
       setJobs(found.map(({ lines, ...rest }) => ({ ...rest, log: logOf(lines) })));
       setSelectedJob((current) => current ?? found.at(-1)?.id ?? null);
     });
 
-    const offOutput = window.orb.builds.onOutput((batch) =>
+    const offOutput = window.fluxon.builds.onOutput((batch) =>
       setJobs((current) =>
         current.map((job) => (job.id === batch.jobId ? { ...job, log: appendLines(job.log, batch.lines) } : job)),
       ),
     );
-    const offJob = window.orb.builds.onJob((job: Job) => {
+    const offJob = window.fluxon.builds.onJob((job: Job) => {
       setJobs((current) =>
         current.some((existing) => existing.id === job.id)
           ? // Replaced rather than merged, keeping only the lines: main sends the whole job,
@@ -215,7 +215,7 @@ function Builds() {
 
     setJobs(rest);
     setSelectedJob((current) => (current === id ? (rest[Math.min(at, rest.length - 1)]?.id ?? null) : current));
-    void window.orb.builds.dismiss(id);
+    void window.fluxon.builds.dismiss(id);
   };
 
   const anyRunning = jobs.some((candidate) => candidate.status === 'running');
@@ -271,7 +271,7 @@ function Builds() {
     const previous = recipe === 'androidRelease' && typeof suggestion === 'object' && 'repo' in suggestion ? suggestion.latest : undefined;
 
     try {
-      const started = await window.orb.builds.start(recipe, { ...chosen, previous }, spec.needsKeychain ? password : undefined);
+      const started = await window.fluxon.builds.start(recipe, { ...chosen, previous }, spec.needsKeychain ? password : undefined);
 
       setSelectedJob(started.id);
       setFollow(true);
@@ -286,7 +286,7 @@ function Builds() {
     setAgainError(null);
 
     try {
-      const started = await window.orb.builds.uploadAgain(from.id);
+      const started = await window.fluxon.builds.uploadAgain(from.id);
 
       setSelectedJob(started.id);
       setFollow(true);
@@ -301,8 +301,8 @@ function Builds() {
     setCodeError(null);
 
     try {
-      setPulls(await window.orb.builds.pull());
-      setCode(await window.orb.builds.code());
+      setPulls(await window.fluxon.builds.pull());
+      setCode(await window.fluxon.builds.code());
     } catch (error) {
       setCodeError(message(error));
     } finally {
@@ -323,10 +323,10 @@ function Builds() {
     setCodeError(null);
 
     try {
-      const next = await window.orb.builds.discardAndPull(report.machine, files);
+      const next = await window.fluxon.builds.discardAndPull(report.machine, files);
 
       setPulls((current) => current?.map((other) => (other.machine === next.machine ? next : other)) ?? [next]);
-      setCode(await window.orb.builds.code());
+      setCode(await window.fluxon.builds.code());
     } catch (error) {
       setCodeError(message(error));
     } finally {
@@ -339,7 +339,7 @@ function Builds() {
     setCodeError(null);
 
     try {
-      const mac = await window.orb.builds.matchMac();
+      const mac = await window.fluxon.builds.matchMac();
 
       setCode((current) => current?.map((state) => (state.machine === 'mac' ? mac : state)) ?? null);
     } catch (error) {
@@ -576,7 +576,7 @@ function Builds() {
             pressed={copied}
           />
           {job?.status === 'running' && (
-            <IconButton tone="danger" label={t('console.cancel')} path={Glyphs.stop} onClick={() => void window.orb.builds.cancel(job.id)} />
+            <IconButton tone="danger" label={t('console.cancel')} path={Glyphs.stop} onClick={() => void window.fluxon.builds.cancel(job.id)} />
           )}
         </div>
         {/* What the last Pull and refresh did on each machine, until the next one. */}

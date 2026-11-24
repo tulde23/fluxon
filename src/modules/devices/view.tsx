@@ -76,9 +76,9 @@ function unavailableTool(id: ToolId, device: Device): string | null {
 }
 
 /** Per-viewer conveniences; see App.tsx on storage. */
-const ChosenKey = 'orb-insights.devices.chosen';
-const ToolKey = 'orb-insights.devices.tool';
-const PanelKey = 'orb-insights.devices.panelWidth';
+const ChosenKey = 'fluxon.devices.chosen';
+const ToolKey = 'fluxon.devices.tool';
+const PanelKey = 'fluxon.devices.panelWidth';
 
 /**
  * The tool panel's width, draggable between these; the screen takes what is left.
@@ -190,7 +190,7 @@ function Devices() {
     setLoading(true);
 
     try {
-      setList(await window.orb.devices.list());
+      setList(await window.fluxon.devices.list());
     } finally {
       setLoading(false);
     }
@@ -219,7 +219,7 @@ function Devices() {
       listing.current = true;
 
       try {
-        setList(await window.orb.devices.list());
+        setList(await window.fluxon.devices.list());
         setTick((count) => count + 1);
       } catch {
         // The next tick, or the refresh button, tries again.
@@ -245,7 +245,7 @@ function Devices() {
     }
 
     try {
-      setShot({ deviceId: device.id, png: await window.orb.devices.screenshot(device.id) });
+      setShot({ deviceId: device.id, png: await window.fluxon.devices.screenshot(device.id) });
       setError(null);
     } catch (caught) {
       setError(message(caught));
@@ -300,7 +300,7 @@ function Devices() {
     setError(null);
 
     try {
-      const { address } = await window.orb.devices.boot(device.id);
+      const { address } = await window.fluxon.devices.boot(device.id);
 
       // A booted AVD stops being `local:avd:Name` and becomes the emulator serial it
       // was given, so the choice follows it; a simulator keeps its UDID.
@@ -322,7 +322,7 @@ function Devices() {
     setKeepRefreshing(false);
 
     try {
-      await window.orb.devices.shutdown(device.id);
+      await window.fluxon.devices.shutdown(device.id);
 
       // A stopped emulator goes back to being its AVD, so the choice follows it there.
       if (device.avd && device.id.includes(':serial:')) {
@@ -350,7 +350,7 @@ function Devices() {
   const disconnectChosen = () =>
     guard(async () => {
       if (chosen) {
-        await window.orb.devices.wirelessDisconnect(chosen.id);
+        await window.fluxon.devices.wirelessDisconnect(chosen.id);
         await refresh();
       }
     });
@@ -358,7 +358,7 @@ function Devices() {
   const download = () =>
     guard(async () => {
       if (chosen && png) {
-        setSaved((await window.orb.devices.download(chosen.id, png)).file);
+        setSaved((await window.fluxon.devices.download(chosen.id, png)).file);
       }
     });
 
@@ -369,12 +369,12 @@ function Devices() {
       }
 
       if (recordingSince === null) {
-        await window.orb.devices.recordStart(chosen.id);
+        await window.fluxon.devices.recordStart(chosen.id);
         setRecordingSince(Date.now());
         setNow(Date.now());
       } else {
         setRecordingSince(null);
-        setSaved((await window.orb.devices.recordStop(chosen.id)).file);
+        setSaved((await window.fluxon.devices.recordStop(chosen.id)).file);
       }
     });
 
@@ -390,14 +390,14 @@ function Devices() {
       const x = ((event.clientX - box.left) / box.width) * image.naturalWidth;
       const y = ((event.clientY - box.top) / box.height) * image.naturalHeight;
 
-      await window.orb.devices.tap(chosen.id, x, y);
+      await window.fluxon.devices.tap(chosen.id, x, y);
       setTimeout(() => void screenshot(chosen, true), 600);
     });
 
   const press = (key: Key) =>
     guard(async () => {
       if (chosen) {
-        await window.orb.devices.key(chosen.id, key);
+        await window.fluxon.devices.key(chosen.id, key);
         setTimeout(() => void screenshot(chosen, true), 600);
       }
     });
@@ -407,7 +407,7 @@ function Devices() {
   const sendText = () =>
     guard(async () => {
       if (chosen && text) {
-        await window.orb.devices.type(chosen.id, text);
+        await window.fluxon.devices.type(chosen.id, text);
         setText('');
         setTimeout(() => void screenshot(chosen, true), 600);
       }
@@ -511,7 +511,7 @@ function Devices() {
           {saved && (
             <p className="saved">
               {t('saved.file', { name: saved.split(/[\\/]/).pop() ?? saved })}
-              <button className="link" onClick={() => void window.orb.devices.reveal(saved)}>
+              <button className="link" onClick={() => void window.fluxon.devices.reveal(saved)}>
                 {t('saved.reveal')}
               </button>
               <button className="link muted" onClick={() => setSaved(null)}>

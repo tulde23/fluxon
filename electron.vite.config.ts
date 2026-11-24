@@ -18,7 +18,7 @@ const BuiltFrom = resolve(__dirname, '../..');
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
-    define: { __ORB_BUILT_FROM__: JSON.stringify(BuiltFrom) },
+    define: { __FLUXON_BUILT_FROM__: JSON.stringify(BuiltFrom) },
     build: { rollupOptions: { input: resolve(__dirname, 'src/main/index.ts') } },
   },
   preload: {

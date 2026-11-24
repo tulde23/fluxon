@@ -83,7 +83,7 @@ function Runs({ epoch, onWho }: { readonly epoch: number; readonly onWho: (who: 
       setError(null);
 
       try {
-        const answer = await window.orb.github.runs({ page: nextPage, workflowId, status });
+        const answer = await window.fluxon.github.runs({ page: nextPage, workflowId, status });
 
         if (!latest.current.isCurrent(ticket)) {
           return;
@@ -130,7 +130,7 @@ function Runs({ epoch, onWho }: { readonly epoch: number; readonly onWho: (who: 
   useEffect(() => {
     const ticket = workflowsLatest.current.begin();
 
-    window.orb.github.workflows().then(
+    window.fluxon.github.workflows().then(
       (answer) => {
         if (workflowsLatest.current.isCurrent(ticket)) {
           setWorkflows(answer.ok ? answer.value : []);
@@ -173,7 +173,7 @@ function Runs({ epoch, onWho }: { readonly epoch: number; readonly onWho: (who: 
     try {
       // Main takes at most a batch per call; a bigger selection goes in turns.
       for (let index = 0; index < ids.length; index += MaxDeleteBatch) {
-        const answer = await window.orb.github.deleteRuns(ids.slice(index, index + MaxDeleteBatch));
+        const answer = await window.fluxon.github.deleteRuns(ids.slice(index, index + MaxDeleteBatch));
 
         if (!answer.ok) {
           setFailure(answer);
@@ -371,7 +371,7 @@ function Pulls({ epoch, onWho }: { readonly epoch: number; readonly onWho: (who:
     setError(null);
 
     try {
-      const answer = await window.orb.github.pulls();
+      const answer = await window.fluxon.github.pulls();
 
       if (!latest.current.isCurrent(ticket)) {
         return;
@@ -415,7 +415,7 @@ function Pulls({ epoch, onWho }: { readonly epoch: number; readonly onWho: (who:
     setError(null);
 
     try {
-      const answer = await window.orb.github.merge(pull.number, pull.sha);
+      const answer = await window.fluxon.github.merge(pull.number, pull.sha);
 
       if (epochRef.current !== started) {
         return;
@@ -542,7 +542,7 @@ function GitHub() {
 
   useEffect(
     () =>
-      window.orb.settings.onChanged((key) => {
+      window.fluxon.settings.onChanged((key) => {
         if (key === 'githubAccount' || key === 'repo') {
           setWho(null);
           setEpoch((before) => before + 1);

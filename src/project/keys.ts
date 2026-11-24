@@ -351,6 +351,9 @@ export interface ImportResult {
 
   /** Names whose value read back from Keylo differently, or not at all. */
   readonly mismatched: readonly string[];
+
+  /** Why the values couldn't be read back at all, when they couldn't: Keylo's own words. */
+  readonly checkFailed?: string;
 }
 
 /**
@@ -424,7 +427,11 @@ export async function runImport(
     rmSync(scratch, { recursive: true, force: true });
   }
 
-  return { saved: [...digests.keys()], mismatched: await verify(keylo, digests) };
+  try {
+    return { saved: [...digests.keys()], mismatched: await verify(keylo, digests) };
+  } catch (error) {
+    return { saved: [...digests.keys()], mismatched: [], checkFailed: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 /**
@@ -437,6 +444,13 @@ async function verify(keylo: string, digests: Map<string, string>): Promise<stri
   const check = `const c=require('crypto'),f=require('fs');for(const v of ${JSON.stringify(vars)})console.log(v+' '+(process.env[v]&&f.existsSync(process.env[v])?c.createHash('sha256').update(f.readFileSync(process.env[v])).digest('hex'):'-'))`;
   const args = ['run', ...names.flatMap((name, index) => ['--file', `${vars[index]}=${name}`]), '--', process.execPath, '-e', check];
   const result = await run(keylo, args, { timeoutMs: 180_000, env: { ELECTRON_RUN_AS_NODE: '1' } });
+
+  // Keylo refusing to run at all (a declined identity check, or 2.3's `--file` turning
+  // down a binary value) is its own answer, not five mismatches.
+  if (result.code !== 0 && result.stdout.length === 0) {
+    throw new Error(result.stderr.trim() || `keylo run exited with ${result.code}`);
+  }
+
   const got = new Map(
     result.stdout
       .toString('utf8')

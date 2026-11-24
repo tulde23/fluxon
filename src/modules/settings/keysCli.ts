@@ -148,9 +148,11 @@ function printPlan(plan: ImportPlan): void {
 async function importKeys(args: readonly string[]): Promise<number> {
   const dryRun = args.includes('--dry-run');
   const overwrite = args.includes('--overwrite');
-  const rest = args.filter((arg) => arg !== '--dry-run' && arg !== '--overwrite');
+  const onlyAt = args.indexOf('--only');
+  const only = onlyAt >= 0 ? args[onlyAt + 1] : undefined;
+  const rest = args.filter((arg, index) => arg !== '--dry-run' && arg !== '--overwrite' && index !== onlyAt && index !== onlyAt + 1);
 
-  if (rest.length > 1 || rest.some((arg) => arg.startsWith('--'))) {
+  if (rest.length > 1 || rest.some((arg) => arg.startsWith('--')) || (onlyAt >= 0 && only !== 'android' && only !== 'ios')) {
     return 2;
   }
 
@@ -160,7 +162,10 @@ async function importKeys(args: readonly string[]): Promise<number> {
     return 1;
   }
 
-  const plan = planImport(loaded.project, dirname(loaded.file));
+  // `--only android|ios`: the keys of one platform, by the category each is kept in.
+  const full = planImport(loaded.project, dirname(loaded.file));
+  const ofPlatform = (kind: KeyKind) => only === undefined || KeyCategory[kind].toLowerCase() === only;
+  const plan = { groups: full.groups.filter((group) => ofPlatform(group.kind)), notFound: full.notFound.filter((gap) => ofPlatform(gap.kind)) };
 
   if (plan.groups.length === 0) {
     console.log(t('keys.nothingToImport'));
@@ -198,6 +203,12 @@ async function importKeys(args: readonly string[]): Promise<number> {
 
   const result = await runImport(keylo.path, plan, { host: macHost(), macRepo: macRepo(), projectName: loaded.project.name });
 
+  if (result.checkFailed !== undefined) {
+    console.error(t('keys.checkFailed', { count: result.saved.length, error: result.checkFailed }));
+
+    return 1;
+  }
+
   if (result.mismatched.length > 0) {
     console.error(t('keys.mismatch', { names: result.mismatched.join(', ') }));
 
@@ -212,7 +223,7 @@ async function importKeys(args: readonly string[]): Promise<number> {
 
 const keys: CliCommand = {
   name: 'keys',
-  usage: 'keys [import] [folder] [--dry-run] [--overwrite]   where the signing and store keys are kept; import moves them into Keylo',
+  usage: 'keys [import] [folder] [--only android|ios] [--dry-run] [--overwrite]   where the signing and store keys are kept; import moves them into Keylo',
   async run(args, json) {
     return args[0] === 'import' ? importKeys(args.slice(1)) : args.length <= 1 ? status(args[0], json) : 2;
   },

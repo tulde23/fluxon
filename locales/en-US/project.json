@@ -133,6 +133,7 @@
     "saving": "Saving to Keylo, then reading each value back to check it. Keylo may ask for your identity check.",
     "mismatch": "These didn't read back from Keylo as they were saved: {{names}}. fluxon.yaml wasn't changed.",
     "done": "Saved {{count}} values to Keylo, each read back and checked, and pointed {{file}} at them. The originals are where they were; delete them once a build has worked from Keylo.",
-    "done_one": "Saved 1 value to Keylo, read back and checked, and pointed {{file}} at it. The original is where it was; delete it once a build has worked from Keylo."
+    "done_one": "Saved 1 value to Keylo, read back and checked, and pointed {{file}} at it. The original is where it was; delete it once a build has worked from Keylo.",
+    "checkFailed": "Saved {{count}} values to Keylo, but they couldn't be read back to check them. Keylo said: {{error}} fluxon.yaml wasn't changed; run the import again with --overwrite once that's fixed."
   }
 }

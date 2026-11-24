@@ -99,6 +99,7 @@ fluxon <command> [--json]
 | `doctor` | Check both machines |
 | `runs [page]` / `prs` | GitHub Actions runs and open pull requests |
 | `settings [set <key> <value> \| unset <key>]` | Show or change a setting |
+| `build [app] android <debug\|release\|bundle> [--clean]` | Build an app as its `fluxon.yaml` describes it |
 | `project [folder]` | Check the project's `fluxon.yaml` and show what it describes |
 | `keys [folder]` | Where each signing and store key is kept, and whether Keylo has it |
 | `keys import [folder] [--dry-run] [--overwrite]` | Move the project's keys into Keylo |
@@ -168,6 +169,19 @@ For an app with an iOS side, it also asks the Mac over ssh, because an Expo app'
 - **Env files:** the names of the variables set in the app's env files, never their values.
 
 The Mac's checkout is the one in Settings for the repository in Settings; `--mac-repo <path>` names it for any other. `--no-mac` skips asking. A Mac that doesn't answer leaves those lines as comments. `fluxon project` checks the file. A key it doesn't know is an error that names the key you probably meant, so a misspelled `signing` can't be silently ignored. Every problem comes with its line and column.
+
+### Building from it
+
+`fluxon build [app] android <debug|release|bundle>` builds an app from anywhere in its project, with no build scripts of the project's own:
+
+1. The app's `beforeBuild` hook, if it has one.
+2. For an Expo app, `expo prebuild` when its `android` folder isn't there yet, or with `--clean`.
+3. Gradle: `assembleDebug`, `assembleRelease` or `bundleRelease`.
+4. The `afterBuild` hook. Fluxon then names the APK or App Bundle it made.
+
+A release or bundle is signed with the upload key `fluxon.yaml` names, whatever the project's own Gradle files say, the way Android Studio signs (Android's `android.injected.signing.*` properties). A key in Keylo reaches Gradle through `keylo run`: the keystore as a private temp file that's removed afterwards, the alias and passwords in the environment, never as arguments. With no key named, a release is signed as the project's Gradle files say, which for a fresh Expo app is its debug key; Fluxon says so, since Play refuses it.
+
+The iOS build, store-aware build numbers and the Play and TestFlight uploads come next.
 
 ### Keys in Keylo
 
@@ -245,7 +259,7 @@ Every change merged to `main` is built on GitHub's Windows runner and published 
 ## Roadmap
 
 - **A window per project.** In (see [A window per project](#a-window-per-project)).
-- **Any project, through `fluxon.yaml`.** The file and its checks are in (see [The project file](#the-project-file)). Next, Fluxon's own build steps read it: Android (Gradle, the signing check, Play uploads), then iOS (prebuild, pods, archive, export, TestFlight), then store-aware build numbers, then the Builds tab. Orbit becomes the first project rather than the only one, and its `orb` build commands retire.
+- **Any project, through `fluxon.yaml`.** The file and its checks are in (see [The project file](#the-project-file)), and so is Android's build (see [Building from it](#building-from-it)). Next: the signing check and Play uploads, then iOS (prebuild, pods, archive, export, TestFlight), then store-aware build numbers, then the Builds tab. Orbit becomes the first project rather than the only one, and its `orb` build commands retire.
 - **Any machines.** A list of machines, each local or reached over ssh, on Windows, macOS or Linux, with what each one can build. That replaces the fixed pairing of this PC and the Mac.
 - **Passwords from Keylo.** The Mac's keychain password for signing comes from [Keylo](https://github.com/tulde23/keylo) behind a Windows Hello prompt, with the dialog as the fallback.
 - **An MCP server.** `fluxon mcp` lets agents list devices, take screenshots, read logs and run recipes. Anything that leaves the machine, such as a store upload or a merge, still needs your approval.

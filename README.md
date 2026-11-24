@@ -85,6 +85,8 @@ fluxon <command> [--json]
 | `runs [page]` / `prs` | GitHub Actions runs and open pull requests |
 | `settings [set <key> <value> \| unset <key>]` | Show or change a setting |
 | `project [folder]` | Check the project's `fluxon.yaml` and show what it describes |
+| `keys [folder]` | Where each signing and store key is kept, and whether Keylo has it |
+| `keys import [folder] [--dry-run] [--overwrite]` | Move the project's keys into Keylo |
 | `init [folder] [--mac-repo <path>] [--no-mac]` | Write a first `fluxon.yaml` from the apps found, asking the Mac about the iOS side |
 
 Device ids look like `local:serial:emulator-5554`, `local:avd:Pixel_10_Pro` or `mac:sim:<udid>`.
@@ -150,6 +152,21 @@ For an app with an iOS side, it also asks the Mac over ssh, because an Expo app'
 - **Env files:** the names of the variables set in the app's env files, never their values.
 
 The Mac's checkout is the one in Settings for the repository in Settings; `--mac-repo <path>` names it for any other. `--no-mac` skips asking. A Mac that doesn't answer leaves those lines as comments. `fluxon project` checks the file. A key it doesn't know is an error that names the key you probably meant, so a misspelled `signing` can't be silently ignored. Every problem comes with its line and column.
+
+### Keys in Keylo
+
+[Keylo](https://github.com/tulde23/keylo) 2 keeps secrets in a vault that syncs between your machines through a folder they already share, so a key saved on the PC is on the Mac and a Linux box too. `fluxon keys import` moves a project's keys into it:
+
+1. **Finds each key** where the project keeps it today:
+   - whatever `fluxon.yaml` refers to;
+   - Android's upload key in Gradle's own `~/.gradle/gradle.properties`;
+   - a Play key named by a variable such as `PLAY_SERVICE_ACCOUNT_JSON`;
+   - the iOS side, read on the Mac over ssh.
+2. **Saves every part under the project's name,** such as `orbit/android-signing/keystore` and `orbit/app-store/issuer`. Android's signing and Play keys go in Keylo's **Android** category, and App Store Connect keys in **iOS**.
+3. **Reads each value back** through `keylo run --file`, as a build will, and compares it with the original by SHA-256, so no value is ever shown.
+4. **Only then points `fluxon.yaml` at Keylo:** `signing: keylo:orbit/android-signing`.
+
+The originals stay where they were until you delete them. `--dry-run` shows what would move and from where. `fluxon keys` checks every reference by name alone, so it never asks for an identity check. A key filed under another category isn't counted as found. Fluxon finds Keylo 2 even when an older 1.x is earlier on your PATH; `FLUXON_KEYLO=<path>` names the one to use.
 
 ## Settings
 

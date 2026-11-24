@@ -245,7 +245,19 @@ for people; this file is the rules and the reasons behind them.
   Mac so no hash crosses, key files are listed and never opened, env files give their
   variables' names and never values, and the parser keeps only lines of the expected
   shapes. Machine facts (hosts, SDKs, which machine builds what) are per developer and
-  go in Fluxon's settings, never `fluxon.yaml`; Linux probing comes with the machine list; `fluxon project` checks it, finding the file from the
+  go in Fluxon's settings, never `fluxon.yaml`; Linux probing comes with the machine list;
+  **Keys live in Keylo 2** (`src/project/keylo.ts`, `keys.ts`, `fluxon keys [import]`),
+  whose vault syncs between machines through a shared folder, so a build anywhere reads
+  them with `keylo run`. Names are `<project>/<key>/<part>`; **Android signing and Play go
+  in the `Android` category, App Store Connect in `iOS`**, and a key under another
+  category isn't counted (categories compare without case). Values go to `keylo set` as
+  a file Keylo reads or on stdin, never as an argument; the import reads every value back
+  through `keylo run --file` and compares SHA-256s before it changes `fluxon.yaml`, and
+  leaves the originals. Find Keylo by version (2 or later), never by PATH alone: an
+  update left 1.2.0 earlier on the PATH. A Mac shell script joins its lines with
+  newlines: functions defined side by side with spaces don't parse. Over ssh, the Mac's
+  Keylo can't open its vault (the login keychain is locked), which the Mac build steps
+  must solve before they call `keylo run` there; `fluxon project` checks it, finding the file from the
   current folder up to the repository's top as git does. Orbit specifics belong in
   Orbit's `fluxon.yaml`, never in Fluxon's code; `versionCodeBase` is Orbit's Wear
   100000 made into a setting.

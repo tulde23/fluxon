@@ -106,5 +106,33 @@
     "otherKeys": " Other keys found there: {{ids}}.",
     "appStoreEnv": "set in {{file}} on the Mac",
     "fillRest": "Fill in the rest (the issuer id is under Users and Access, Integrations, in App Store Connect), then uncomment the line."
+  },
+  "keys": {
+    "kind": {
+      "signing": "Android signing",
+      "play": "Play upload key",
+      "appStore": "App Store Connect key"
+    },
+    "keylo": "Keylo {{version}} ({{path}})",
+    "keyloOld": "Keylo {{version}} at {{path}} is too old. Fluxon needs Keylo 2 or later, which keeps secrets in a vault that syncs between your machines. If you've updated, an older copy may be earlier on your PATH; FLUXON_KEYLO=<path> names the one to use.",
+    "keyloMissing": "Keylo wasn't found. Install Keylo 2 or later, or name it with FLUXON_KEYLO=<path>.",
+    "fixFirst": "{{file}} has errors. Run \"fluxon project\" to see them, then try again.",
+    "line": {
+      "notSet": "  {{app}}  {{kind}}: not set",
+      "missing": "  {{app}}  {{kind}}: {{where}}, but Keylo has no {{missing}}",
+      "inKeylo": "  {{app}}  {{kind}}: {{where}}, in Keylo under {{category}}",
+      "elsewhere": "  {{app}}  {{kind}}: {{where}}, not in Keylo yet. \"fluxon keys import\" moves it.",
+      "misfiled": "  {{app}}  {{kind}}: {{where}}, but {{misfiled}} is in Keylo under another category, not {{category}}. Fluxon looks for it under {{category}}: \"keylo edit <name> --category {{category}}\" moves it."
+    },
+    "planGroup": "{{kind}} for {{apps}}, as {{target}}, in Keylo's {{category}} category:",
+    "planPart": "    {{name}}  from {{where}}",
+    "planNotFound": "{{kind}} for {{app}} wasn't found, so it's left as it is.",
+    "nothingToImport": "There's nothing to move into Keylo.",
+    "dryRun": "Nothing was saved (--dry-run).",
+    "taken": "Keylo already has {{names}}. --overwrite replaces them.",
+    "saving": "Saving to Keylo, then reading each value back to check it. Keylo may ask for your identity check.",
+    "mismatch": "These didn't read back from Keylo as they were saved: {{names}}. fluxon.yaml wasn't changed.",
+    "done": "Saved {{count}} values to Keylo, each read back and checked, and pointed {{file}} at them. The originals are where they were; delete them once a build has worked from Keylo.",
+    "done_one": "Saved 1 value to Keylo, read back and checked, and pointed {{file}} at it. The original is where it was; delete it once a build has worked from Keylo."
   }
 }

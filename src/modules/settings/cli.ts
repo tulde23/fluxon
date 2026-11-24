@@ -11,6 +11,7 @@ import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
 import { type SettingKey, SettingKeys } from '../../shared/settings.ts';
 import { isSettingKey, resetValue, saveValue, snapshot } from './service.ts';
+import { keysCli } from './keysCli.ts';
 import { projectCli } from './projectCli.ts';
 import { checkWords, savedWords, sourceWords } from './words.ts';
 
@@ -113,4 +114,4 @@ const settings: CliCommand = {
   },
 };
 
-export const settingsCli: readonly CliCommand[] = [settings, ...projectCli];
+export const settingsCli: readonly CliCommand[] = [settings, ...projectCli, ...keysCli];

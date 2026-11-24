@@ -1,11 +1,15 @@
 /*
  * The opening. Timeline, from the window opening:
- *   0-700 ms     ring draws round to its notch; orbits fade in and start turning
- *   250-650      the centre lands
- *   350-1050     the blue dot falls in from a wide orbit and clicks into the gap
- *   1050-1600    a ripple from the dot; the wordmark rises letter by letter from 900
- *   1350-2350    ring and dot turn once together
- *   2600         everything lifts and fades (ExitMs in Splash.tsx)
+ *   0-1100 ms    field lines sweep in, the middle one first, converging on the mark
+ *   0-700        the mark's three lines draw in from the left, level
+ *   600-1100     the outer two pinch towards the middle
+ *   1050-1450    the coral point snaps in; a flash, and a shockwave out to 1750
+ *   950-1300     the wordmark rises letter by letter
+ *   1150 on      particles flow along the field, through the point and out
+ *   2800         everything lifts and fades (ExitMs in Splash.tsx)
+ *
+ * The mark's geometry is assets/mark.svg's. Its paths are written with the same
+ * commands curved and level, so `d` can animate between the two.
  */
 
 .splash {
@@ -15,7 +19,9 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 45%, #13263a 0%, var(--bg) 55%, #060f18 100%);
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 42%, color-mix(in srgb, var(--primary) 9%, transparent) 0%, transparent 70%),
+    radial-gradient(ellipse at 50% 45%, var(--surface) 0%, var(--bg) 55%, var(--bar) 100%);
   cursor: pointer;
   transition: opacity 550ms ease, transform 550ms cubic-bezier(0.4, 0, 0.2, 1), filter 550ms ease;
 }
@@ -27,70 +33,6 @@
   pointer-events: none;
 }
 
-/* A slow breathing light behind the mark. */
-.splash-glow {
-  position: absolute;
-  width: 520px;
-  height: 520px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(27, 111, 240, 0.32) 0%, rgba(27, 111, 240, 0) 65%);
-  animation: splash-breathe 2.6s ease-in-out infinite;
-}
-
-/* --- The orbits: the PC, the Mac and the devices, turning at their own speeds. --- */
-
-.splash-orbits {
-  position: absolute;
-  width: min(92vmin, 760px);
-  height: min(92vmin, 760px);
-  overflow: visible;
-}
-
-.splash-orbits .orbit {
-  transform-origin: 0 0;
-  opacity: 0;
-  animation: splash-fade-in 900ms ease-out forwards, splash-turn linear infinite;
-}
-
-.splash-orbits .orbit :is(circle, ellipse):not(.satellite) {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 1;
-  stroke-dasharray: 2 6;
-}
-
-.splash-orbits .orbit-1 {
-  animation-duration: 900ms, 9s;
-}
-
-.splash-orbits .orbit-2 {
-  animation-delay: 150ms, 0ms;
-  animation-duration: 900ms, 14s;
-  animation-direction: normal, reverse;
-}
-
-.splash-orbits .orbit-3 {
-  animation-delay: 300ms, 0ms;
-  animation-duration: 900ms, 22s;
-}
-
-.splash-orbits .satellite {
-  fill: var(--primary);
-  filter: drop-shadow(0 0 6px rgba(27, 111, 240, 0.9));
-}
-
-.splash-orbits .satellite.warm {
-  fill: var(--ok);
-  filter: drop-shadow(0 0 6px rgba(47, 191, 113, 0.9));
-}
-
-.splash-orbits .satellite.soft {
-  fill: var(--muted);
-  filter: none;
-}
-
-/* --- The mark, assembling. --- */
-
 .splash-centre {
   position: relative;
   display: flex;
@@ -99,58 +41,136 @@
   gap: 14px;
 }
 
-.splash-mark {
-  width: 132px;
-  height: 132px;
+/* The mark's box; the field and the flash are centred on it. */
+.splash-stage {
+  position: relative;
+  width: 156px;
+  height: 156px;
+  display: grid;
+  place-items: center;
+}
+
+/* --- The field: lines across the window, pinched through the mark's centre. --- */
+
+.splash-field {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 30%, transparent 75%);
+}
+
+.splash-field svg {
+  position: absolute;
+  inset: 0;
   overflow: visible;
-  filter: drop-shadow(0 0 18px rgba(27, 111, 240, 0.45));
 }
 
-.mark-spin {
-  transform-origin: 16px 16px;
-  animation: splash-spin 1000ms cubic-bezier(0.65, 0, 0.35, 1) 1350ms both;
-}
-
-.mark-ring {
+.field-line {
   fill: none;
-  stroke: #fff;
-  stroke-width: 2.75;
-  stroke-linecap: butt;
-  stroke-dasharray: 60.4 8.7;
-  animation: splash-draw 700ms cubic-bezier(0.65, 0, 0.35, 1) both;
+  stroke: var(--primary);
+  stroke-width: 1.25;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: splash-draw 1000ms cubic-bezier(0.65, 0, 0.35, 1) both;
 }
 
-.mark-core {
-  fill: #fff;
-  transform-origin: 16px 16px;
-  animation: splash-land 400ms cubic-bezier(0.34, 1.56, 0.64, 1) 250ms both;
+/* A particle rides its line with offset-path, in through the point and out. */
+.field-particle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, transparent, var(--primary));
+  box-shadow: 0 0 8px var(--primary);
+  offset-rotate: auto;
+  opacity: 0;
+  animation-name: splash-fade-in, splash-flow;
+  animation-timing-function: ease-out, cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  animation-iteration-count: 1, infinite;
+  animation-fill-mode: forwards, none;
 }
 
-/* The dot rides an orbit that tightens from wide to the ring's own radius. */
-.mark-dot-orbit {
-  transform-origin: 16px 16px;
-  animation: splash-fall 700ms cubic-bezier(0.22, 1, 0.36, 1) 350ms both;
+.field-particle.warm {
+  background: linear-gradient(to right, transparent, var(--accent));
+  box-shadow: 0 0 8px var(--accent);
 }
 
-.mark-dot {
-  fill: var(--primary);
+/* --- The mark, assembling. --- */
+
+.splash-mark {
+  position: relative;
+  width: 156px;
+  height: 156px;
+  overflow: visible;
+  filter: drop-shadow(0 0 16px color-mix(in srgb, var(--primary) 45%, transparent));
+}
+
+.mark-line {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 6.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.mark-top {
+  animation:
+    splash-draw 700ms cubic-bezier(0.65, 0, 0.35, 1) both,
+    splash-pinch-top 500ms cubic-bezier(0.34, 1.4, 0.64, 1) 600ms both;
+}
+
+.mark-middle {
+  animation: splash-draw 700ms cubic-bezier(0.65, 0, 0.35, 1) 90ms both;
+}
+
+.mark-bottom {
+  animation:
+    splash-draw 700ms cubic-bezier(0.65, 0, 0.35, 1) 180ms both,
+    splash-pinch-bottom 500ms cubic-bezier(0.34, 1.4, 0.64, 1) 600ms both;
+}
+
+.mark-point {
+  fill: var(--accent);
+  stroke: var(--bar);
+  stroke-width: 3;
+  transform-origin: 50px 50px;
+  animation: splash-snap 420ms cubic-bezier(0.34, 1.8, 0.64, 1) 1050ms both;
 }
 
 .mark-ripple {
   fill: none;
-  stroke: var(--primary);
-  stroke-width: 1;
-  transform-origin: 16px 5px;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  transform-origin: 50px 50px;
   opacity: 0;
-  animation: splash-ripple 600ms ease-out 1050ms forwards;
+  animation: splash-ripple 700ms ease-out 1080ms forwards;
+}
+
+/* The moment the point lands: a coral bloom behind the mark. */
+.splash-flash {
+  position: absolute;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 45%, transparent) 0%, transparent 60%);
+  opacity: 0;
+  animation: splash-flash 900ms ease-out 1060ms forwards;
+  pointer-events: none;
 }
 
 /* --- The words. --- */
 
 .splash-word {
+  position: relative;
   display: flex;
-  font-size: 34px;
-  font-weight: 700;
+  font-family: 'Chakra Petch', system-ui, sans-serif;
+  font-size: 40px;
+  font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--text);
 }
@@ -163,6 +183,7 @@
 }
 
 .splash-tagline {
+  position: relative;
   font-size: 13px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -172,56 +193,72 @@
 }
 
 .splash-version {
+  position: relative;
   font-size: 11px;
   color: var(--muted);
   opacity: 0;
   animation: splash-fade-in 600ms ease-out 1700ms forwards;
 }
 
-/* --- Reduced motion: the finished picture, still. --- */
+/* --- Reduced motion: the finished picture, still, with no particles. --- */
 
-.splash.calm *,
-.splash.calm .splash-orbits .orbit {
+.splash.calm *:not(.field-particle) {
   animation: none !important;
   opacity: 1;
   transform: none;
+  stroke-dashoffset: 0;
 }
 
-.splash.calm .mark-ripple {
-  opacity: 0;
+.splash.calm .field-particle,
+.splash.calm .mark-ripple,
+.splash.calm .splash-flash {
+  display: none;
+}
+
+.splash.calm .splash-field {
+  transform: translate(-50%, -50%);
+}
+
+.splash.calm .field-line {
+  opacity: 0.3 !important;
 }
 
 /* --- Keyframes. --- */
 
 @keyframes splash-draw {
   from {
-    stroke-dasharray: 0 69.12;
+    stroke-dashoffset: 1;
   }
   to {
-    stroke-dasharray: 60.4 8.7;
+    stroke-dashoffset: 0;
   }
 }
 
-@keyframes splash-land {
+/* Level to pinched, with the same commands, so `d` can interpolate. */
+@keyframes splash-pinch-top {
+  from {
+    d: path('M17 27 C38 27 40 27 50 27 S62 27 83 27');
+  }
+  to {
+    d: path('M17 27 C38 27 40 47 50 47 S62 27 83 27');
+  }
+}
+
+@keyframes splash-pinch-bottom {
+  from {
+    d: path('M17 73 C38 73 40 73 50 73 S62 73 83 73');
+  }
+  to {
+    d: path('M17 73 C38 73 40 53 50 53 S62 73 83 73');
+  }
+}
+
+@keyframes splash-snap {
   from {
     transform: scale(0);
   }
   to {
     transform: scale(1);
-  }
-}
-
-@keyframes splash-fall {
-  0% {
-    transform: rotate(-540deg) scale(3.2);
-    opacity: 0;
-  }
-  20% {
-    opacity: 1;
-  }
-  100% {
-    transform: rotate(0deg) scale(1);
-    opacity: 1;
   }
 }
 
@@ -231,26 +268,31 @@
     opacity: 0.9;
   }
   100% {
-    transform: scale(4.5);
+    transform: scale(6);
     opacity: 0;
   }
 }
 
-@keyframes splash-spin {
-  from {
-    transform: rotate(0deg);
+@keyframes splash-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
   }
-  to {
-    transform: rotate(360deg);
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.35;
+    transform: scale(1);
   }
 }
 
-@keyframes splash-turn {
+@keyframes splash-flow {
   from {
-    transform: rotate(0deg);
+    offset-distance: 0%;
   }
   to {
-    transform: rotate(360deg);
+    offset-distance: 100%;
   }
 }
 
@@ -263,18 +305,6 @@
 
 @keyframes splash-fade-in {
   to {
-    opacity: 1;
-  }
-}
-
-@keyframes splash-breathe {
-  0%,
-  100% {
-    transform: scale(0.92);
-    opacity: 0.75;
-  }
-  50% {
-    transform: scale(1.06);
     opacity: 1;
   }
 }

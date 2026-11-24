@@ -1,17 +1,39 @@
-# fluxon: every device on both machines
+# Fluxon: every device and build, on every machine
 
-`tools/fluxon` (issue #75) is an Electron window, and `fluxon` is the same
-engine in the terminal: one list of the emulators and phones on this PC and the iOS
-simulators on the Mac, with boot-and-wait, screenshots from either, and a doctor per
-machine. `npm run dev` there, or `fluxon app`.
+Fluxon is an Electron window, and the `fluxon` CLI is the same engine in the terminal:
+one list of the emulators and phones on this PC and the iOS simulators on the Mac, with
+boot-and-wait, screenshots, logs, builds and releases, and a doctor per machine.
+`npm run dev`, or `fluxon <command>` (`npm link` once). `README.md` is the overview
+for people; this file is the rules and the reasons behind them.
 
-- **It is called Fluxon wherever a person reads it** (2026-10-14): the window and
-  tab title, the top bar's brand, the settings text, and the packaged `.exe`'s product
-  name and file. **The identifiers stay `fluxon`**: the folder, the package name,
-  the settings file's directory (`%APPDATA%\fluxon\`, so saved settings carry
-  over), and `app.stayorbit.fluxon` as the Windows app id, which a pinned
-  taskbar icon is attached to. The packaged app's own browser storage follows the
-  product name, so its remembered tab starts fresh once.
+- **It left Orbit on 2026-11-24.** It was Orb Studio, in Orbit's `tools/orb-insights`
+  (issue #75 there), and its history came with it. It still manages Orbit, and much
+  below names Orbit's own commands and files (`orb`, `client/app.json`, its package
+  ids): those are the project, not Fluxon, and the generic work moves them into the
+  project's `fluxon.yaml`. Things it used to read from Orbit's folders are copies now:
+  the trip model (`src/trip/`, see its README) and the helper scripts, which ship
+  with it (`builds/ownScript.ts`).
+- **The names** (2026-11-24): Fluxon wherever a person reads it; `fluxon` for the
+  package, the CLI, the settings folder (`%APPDATA%luxon\`, `~/Library/Application
+  Support/fluxon/`, `$XDG_CONFIG_HOME/fluxon/`), saved files (Downloads/Fluxon) and
+  temporary files on devices and the Mac; `app.fluxon.studio` as the Windows app id,
+  which a pinned taskbar icon is attached to; `window.fluxon` for the bridge.
+  Orb Studio's `orb-insights/settings.json` is copied across the first time Fluxon finds
+  no settings of its own (`adoptLegacy`), and the `ORB_INSIGHTS_*` variables are still
+  read after the `FLUXON_*` ones.
+- **The look is "Field lines"** (2026-11-24): three lines pinched through one coral point,
+  the fluxon, on deep teal, with cyan for what a panel is for. Every colour is a token in
+  the `:root` block of `src/renderer/src/styles.css`, and no other stylesheet names one;
+  text on `--primary` is `--on-primary`, because white cannot be read on cyan. Two
+  places cannot read CSS and keep their own copies: the window's background before the
+  page draws (`src/main/index.ts`) and the trip map's layers (`TripMap.tsx`), which use a
+  deeper cyan because they draw on a light map. The wordmark is Chakra Petch 600,
+  bundled (`@fontsource/chakra-petch`), so it needs no network.
+  - **The mark is `assets/mark.svg`**, and `assets/icon.svg` is the same on its tile.
+    `npm run icons` writes `assets/icon.png` (512 px) from icon.svg with resvg, and
+    electron-builder makes the .exe's icon from that PNG; never edit the PNG by hand.
+    **No `--` inside an SVG comment**: XML forbids it, and the browser then refuses the
+    whole file, which showed as a broken image in the top bar.
 
 - **Everything is a module**, one folder under `src/modules/<id>/`: `api.ts` (its IPC
   channels and bridge, free of Node and React), `service.ts` (the work), `main.ts` (its
@@ -94,12 +116,6 @@ machine. `npm run dev` there, or `fluxon app`.
     system-server object and matches nothing computed from a certificate. Measured
     2026-10-14: the Pixel's Play copy is one key, every local debug build (phone and
     watch) the debug keystore's. Only same, different or unknown leaves main.
-  - **The Orbit mark is read from `client/assets`**, never copied: `@orbit-assets` in
-    `electron.vite.config.ts`, which also has to allow that directory for the dev
-    server. The window and taskbar icon is its own, `assets/icon.png`: the mark on
-    Electric Blue so it is told apart from the app, written by `npm run icons` in
-    `client/` from the same source, never by hand.
-
 - **Settings is the last tab** (`modules/settings`, `fluxon settings [set <key> <value> |
   unset <key>]`, 2026-10-13): the repository folder, the Android SDK folder, the Mac's
   ssh host, the Mac's repository path and the GitHub account (2026-10-15, offered from
@@ -109,7 +125,7 @@ machine. `npm run dev` there, or `fluxon app`.
   Support/fluxon/` on macOS, `$XDG_CONFIG_HOME` or `~/.config` elsewhere), written
   atomically, and a missing or malformed file is no settings rather than a crash.
   - **Environment, then saved setting, then default**, per value (`resolveSetting` in
-    `engine/settings.ts`): `ANDROID_HOME`/`ANDROID_SDK_ROOT` and `ORB_INSIGHTS_MAC_HOST`
+    `engine/settings.ts`): `ANDROID_HOME`/`ANDROID_SDK_ROOT` and `FLUXON_MAC_HOST`
     still win, and a saved value they override is shown as not in effect. An unusable
     value from any source (a folder without `client/app.json` or `platform-tools/adb`,
     an unsafe host or path) is passed over and named, never used.
@@ -145,28 +161,28 @@ machine. `npm run dev` there, or `fluxon app`.
     `merge_method=merge` pinned to the head the window showed, and never deletes the
     branch. `mergeable` is computed lazily by GitHub, so a null is read once more and
     then shown as Checking. Deleting and merging are tested against a fake gh only.
-- **`npm run package` makes one portable `.exe`** (`dist/orb-studio-<version>.exe`,
-  `electron-builder.yml`): the window only, with the blue icon; `fluxon` stays source.
-  It still needs the repository on this PC and finds it through Settings, defaulting to
-  the folder it was **built from** (`__FLUXON_BUILT_FROM__`, baked into the main bundle by
-  `electron.vite.config.ts`, used only while that folder still holds `client/app.json`).
-  So **build it from the checkout you use**, not a worktree you will delete. Unsigned, so
+- **`npm run package` makes one portable `.exe`** (`dist/fluxon-<version>.exe`,
+  `electron-builder.yml`): the window only; the CLI stays source. It needs the
+  project's repository on this PC and finds it through Settings. Unsigned, so
   SmartScreen warns on first run, and it runs the code it was built from: rebuild after
-  a pull, or let it update itself (below).
-- **Released and updated from GitHub** (2026-11-20). `.github/workflows/orb-studio.yml`
-  builds every change to this folder that reaches main on GitHub's Windows runner and
-  publishes `orb-studio-v<major>.<minor>.<run number>` with the .exe (`--latest=false`,
-  newest five kept). The patch is stamped in CI, never committed; raise major.minor in
-  package.json by hand. **The Builds tab's app-tag suggestion skips these tags**
-  (`isStudioTag`, `shared/release.ts`). The window asks `gh` (the owner's token, as
-  everywhere here) 15 s after start and every 6 hours; the status bar and Settings say
-  when one is newer, and Settings' Update and restart swaps it in
-  (`settings/update.ts`): rename the running .exe to `.old`, copy the new one in under
-  the same name, start it, quit; the next start deletes the `.old`. Only a packaged
-  portable copy updates (`PORTABLE_EXECUTABLE_FILE`); `npm run dev` says to git pull. A
-  CI build's baked folder is the runner's, so an update first saves the repository folder
-  in use when it was only the default. The status bar always shows the window's version
-  (`settings:version`, read at once, never waiting for gh).
+  a pull, or let it update itself (below). The helper scripts go in its resources
+  (`extraResources`), outside the asar, so node can run them.
+- **Released and updated from GitHub** (2026-11-20; from this repository since
+  2026-11-24). `.github/workflows/release.yml` builds every change that reaches main on
+  GitHub's Windows runner and publishes `fluxon-v<major>.<minor>.<run number>` in
+  `tulde23/fluxon` with the .exe, newest five kept; notes alone do not release. The
+  patch is stamped in CI, never committed; raise major.minor in package.json by hand.
+  **The updater reads only `ReleaseRepo`, never the project's repository**
+  (`shared/release.ts`), and **the Builds tab's app-tag suggestion skips both
+  `fluxon-v` and Orb Studio's old `orb-studio-v` tags** (`isToolTag`), which are still
+  in Orbit's repository. The window asks `gh` (the owner's token, as everywhere here)
+  15 s after start and every 6 hours; the status bar and Settings say when one is newer,
+  and Settings' Update and restart swaps it in (`settings/update.ts`): rename the
+  running .exe to `.old`, copy the new one in under the same name, start it, quit; the
+  next start deletes the `.old`. Only a packaged portable copy updates
+  (`PORTABLE_EXECUTABLE_FILE`); `npm run dev` says to git pull. The status bar always
+  shows the window's version (`settings:version`, read at once, never waiting for gh).
+  `check.yml` typechecks and tests every pull request on Linux.
 - **The code bar's Pull and refresh pulls both machines** (2026-11-20, `builds/pull.ts`):
   fetch, then **fast-forward only**, each machine on its own branch. It never merges or
   rebases. Diverged: says so, with the files a merge would conflict in from
@@ -181,18 +197,22 @@ machine. `npm run dev` there, or `fluxon app`.
   Update and restart, and the settings file. The footer's version and update items open
   it at About. `settings` stays a module for its bridge and registries; `TabModules`
   leaves it off the tabs. A page-drawn `<dialog>`, like the confirm.
-- **The splash** (`Splash.tsx`, `splash.css`, 2026-11-20): the mark assembles (ring draws,
-  centre lands, dot falls into the notch, ring and dot turn once together) over three
-  turning orbits, 2.6 s, then lifts away. Every module mounts beneath it, so it delays
-  nothing; a click or key skips it; reduced motion gets the still mark and a fade. The
-  window is `show: false` until `ready-to-show`, so no blank frame comes first. To look
-  at it without Electron, seek its animations with `document.getAnimations()` in a
-  headless browser: Chrome's `--virtual-time-budget` does not move transform animations.
+- **The splash** (`Splash.tsx`, `splash.css`, redrawn 2026-11-24): faint field lines
+  sweep in across the window and converge on the mark; its three lines draw in level and
+  the outer two pinch (CSS `d` animation, so the level and curved paths are written with
+  the same commands); the coral point snaps in with a flash and a shockwave; then
+  particles flow along every line (`offset-path`), in through the point and out. 2.8 s,
+  then it lifts away. Every module mounts beneath it, so it delays nothing; a click or key
+  skips it; reduced motion gets the still picture and a fade. The window is `show: false`
+  until `ready-to-show`, so no blank frame comes first. **To look at it without
+  Electron**, serve `out/renderer` to headless Chrome with a stand-in `window.fluxon`
+  whose calls never settle, and pause every `document.getAnimations()` at a chosen
+  `currentTime`: `--virtual-time-budget` alone does not move them.
 - **A device is addressed by id, never by name** — `local:serial:emulator-5554`,
   `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
   a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the
   model, and a physical device is drawn in the warning colour.
-- **The Mac is `ssh mac`** in BatchMode (`ORB_INSIGHTS_MAC_HOST` or Settings overrides), so the
+- **The Mac is `ssh mac`** in BatchMode (`FLUXON_MAC_HOST` or Settings overrides), so the
   tool holds no credential. Every value that reaches a remote command line is
   validated (`isUdid`, `isSafeName`) *and* single-quoted; the window can send a device
   id and nothing else, and the preload exposes four named calls rather than a generic
@@ -205,7 +225,7 @@ machine. `npm run dev` there, or `fluxon app`.
   parameter properties, no JSON imports in anything `src/cli.ts` reaches.
 - **No `"type": "module"` in its package.json.** electron-vite then emits CommonJS for
   main and preload, which a sandboxed preload requires.
-- Its text is in `tools/fluxon/locales/en-US/`, one file per module plus
+- Its text is in `locales/en-US/`, one file per module plus
   `common`, `shell` and `cli`, shared by the window and the CLI, per *User-facing text*.
 - **Devices has seven tools beside the screen**: App (install from `dist/` or
   DerivedData, launch, stop, clear, uninstall, `am crash`), Logs, Location (a fix or a

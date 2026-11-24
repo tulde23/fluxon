@@ -8,6 +8,12 @@ import type { BuiltBundle, RecipeId, RecipeOptions } from './recipes.ts';
 
 export type { PullOutcome, PullReport } from './pull.ts';
 
+/**
+ * What `start` throws for a signing recipe started without a password when Keylo
+ * doesn't have it either: the window then asks, as it always did.
+ */
+export const PasswordNeeded = 'FLUXON_PASSWORD_NEEDED';
+
 export const BuildsChannels = {
   code: 'builds:code',
   gradleDaemons: 'builds:gradle-daemons',

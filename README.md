@@ -19,7 +19,7 @@ The window has a tab per module, and every module has the same commands in the C
 | Tab | What it's for |
 |---|---|
 | **Devices** | Every emulator, phone, simulator and Wear OS watch, addressed by id, never by name. Boot and wait, take a screenshot, tap and type on an Android screen, and record video. Seven tools sit beside the screen: **App** (install, launch, stop, clear, uninstall, crash), **Logs** (Android logcat or iOS `log stream`, in colored columns), **Location** (a single position or a trip along real roads), **Links**, **Conditions** (airplane mode, battery, dark mode, Doze, log buffers), **Push** (simulators) and **Diagnostics** (exit reasons, who is using GPS, which phone a watch is paired to, crash reports). |
-| **Builds** | Runs the project's build and release recipes: Android on this PC, Xcode on the Mac over ssh. Output streams into a console with "problems only" filtering. Jobs run side by side unless they share a checkout. TestFlight unlocks the Mac's keychain in the same ssh session, with the password written to stdin and never stored. |
+| **Builds** | Runs the project's build and release recipes: Android on this PC, Xcode on the Mac over ssh. Output streams into a console with "problems only" filtering. Jobs run side by side unless they share a checkout. TestFlight unlocks the Mac's keychain in the same ssh session, with the password written to stdin and never stored. The password comes from Keylo when it's saved there as `mac/keychain` (iOS category), and the job's console says so; otherwise Fluxon asks for it. |
 | **Doctor** | Checks each machine: adb, the emulator and its virtual devices on this PC, plus ssh, Xcode, the simulators, the Android SDK and the project's checkout on the Mac. |
 | **GitHub** | The repository's Actions runs (filter, select, delete in bulk) and open pull requests (checks, mergeability, merge). |
 | **Settings** | Where the repository, the Android SDK and the Mac are, and which GitHub account to use. It also checks for Fluxon updates and installs them. |
@@ -84,8 +84,89 @@ fluxon <command> [--json]
 | `doctor` | Check both machines |
 | `runs [page]` / `prs` | GitHub Actions runs and open pull requests |
 | `settings [set <key> <value> \| unset <key>]` | Show or change a setting |
+| `project [folder]` | Check the project's `fluxon.yaml` and show what it describes |
+| `keys [folder]` | Where each signing and store key is kept, and whether Keylo has it |
+| `keys import [folder] [--dry-run] [--overwrite]` | Move the project's keys into Keylo |
+| `init [folder] [--mac-repo <path>] [--no-mac]` | Write a first `fluxon.yaml` from the apps found, asking the Mac about the iOS side |
 
 Device ids look like `local:serial:emulator-5554`, `local:avd:Pixel_10_Pro` or `mac:sim:<udid>`.
+
+## The project file
+
+A project describes itself to Fluxon in a `fluxon.yaml` at the top of its repository: its apps, where each one lives, its store ids, and where its signing and store keys are kept. Fluxon owns the build steps, so a project lists what it is rather than scripting how to build it.
+
+```yaml
+fluxon: 1
+name: Orbit
+
+apps:
+  client:
+    framework: expo                # expo, react-native, android or ios
+    root: client
+    android:
+      id: app.stayorbit
+      signing:
+        keystore: file:~/keys/orbit-upload.jks
+        alias: upload
+        storePassword: keylo:orbit/upload-password
+      play: { key: keylo:orbit/play, track: internal }
+    ios:
+      scheme: Orbit
+      id: app.stayorbit
+      team: ABCDE12345
+      appStore: { key: env:ASC_KEY_PATH, keyId: env:ASC_KEY_ID, issuer: env:ASC_ISSUER_ID }
+      hooks:
+        beforeBuild: node scripts/watch-prebuild.mjs
+  wear:
+    framework: android
+    root: watch/wear
+    android:
+      id: app.stayorbit
+      versionCodeBase: 100000      # this app's version codes start here
+
+versions:
+  marketing: client/app.json#expo.version
+  numbers: store                   # the next build number is one more than the store's highest
+
+recipes:
+  seed: node scripts/seed-demo.mjs
+```
+
+- **Paths** are relative to `fluxon.yaml` and stay inside the repository. An Expo or React Native app's native folders default to `android` and `ios` under its root.
+- **Secrets are never written here.** Each part says where it's kept: `keylo:<name>`, `env:<VARIABLE>`, or `file:` with an absolute path.
+  - **Signing** is `keystore`, `alias`, `storePassword` and `keyPassword`, which defaults to the store's.
+  - **App Store Connect** is `key` (the .p8), `keyId` and `issuer`.
+  - **Keylo:** either one can instead be a single `keylo:<name>` item that holds every part.
+  - **Where they're read:** on the machine that runs the step, for example the keystore where Android builds and the .p8 on the Mac.
+  - **`env:` lookups:** an `env:` variable is looked up in the environment, then in the app's `.env.local` and `.env` there.
+  - **Files:** for a keystore or key file, `env:` names a variable that holds its path.
+- **Hooks** (`beforeBuild`, `afterBuild`, `beforeUpload`, `afterUpload`) run a command at that point in a platform's build, for the odd step Fluxon's own don't cover.
+- **Recipes** are any other commands worth a button. `name: command` runs on this PC. The long form, `{ run, platform, cwd }`, with `platform: ios`, runs wherever Xcode is.
+
+`fluxon init` writes a first file by reading the project's `app.json`, Gradle files and Xcode projects, and leaves a commented line for anything it can't find.
+
+For an app with an iOS side, it also asks the Mac over ssh, because an Expo app's Xcode project only exists after a prebuild there. It runs one read-only script, and only names come back:
+- **The project:** the generated project's scheme and bundle ids.
+- **Teams:** the team on each distribution certificate in the keychain.
+- **App Store Connect keys:** those in Apple's usual folders.
+- **Env files:** the names of the variables set in the app's env files, never their values.
+
+The Mac's checkout is the one in Settings for the repository in Settings; `--mac-repo <path>` names it for any other. `--no-mac` skips asking. A Mac that doesn't answer leaves those lines as comments. `fluxon project` checks the file. A key it doesn't know is an error that names the key you probably meant, so a misspelled `signing` can't be silently ignored. Every problem comes with its line and column.
+
+### Keys in Keylo
+
+[Keylo](https://github.com/tulde23/keylo) (2.4.32 or later) keeps secrets in a vault that syncs between your machines through a folder they already share, so a key saved on the PC is on the Mac and a Linux box too. `fluxon keys import` moves a project's keys into it:
+
+1. **Finds each key** where the project keeps it today:
+   - whatever `fluxon.yaml` refers to;
+   - Android's upload key in Gradle's own `~/.gradle/gradle.properties`;
+   - a Play key named by a variable such as `PLAY_SERVICE_ACCOUNT_JSON`;
+   - the iOS side, read on the Mac over ssh.
+2. **Saves every part under the project's name,** such as `orbit/android-signing/keystore` and `orbit/app-store/issuer`. Android's signing and Play keys go in Keylo's **Android** category, and App Store Connect keys in **iOS**.
+3. **Reads each value back** through `keylo run --file`, as a build will, and compares it with the original by SHA-256, so no value is ever shown.
+4. **Only then points `fluxon.yaml` at Keylo:** `signing: keylo:orbit/android-signing`.
+
+The originals stay where they were until you delete them. `--dry-run` shows what would move and from where. `fluxon keys` checks every reference by name alone, so it never asks for an identity check. A key filed under another category isn't counted as found. Fluxon finds a new enough Keylo even when an older one is earlier on your PATH; `FLUXON_KEYLO=<path>` names the one to use.
 
 ## Settings
 
@@ -143,7 +224,7 @@ Every change merged to `main` is built on GitHub's Windows runner and published 
 
 ## Roadmap
 
-- **Any project, through `fluxon.yaml`.** Each project describes itself in a `fluxon.yaml` in its repository: its apps and their ids, its build and release recipes, its scenarios. Orbit becomes the first project rather than the only one.
+- **Any project, through `fluxon.yaml`.** The file and its checks are in (see [The project file](#the-project-file)). Next, Fluxon's own build steps read it: Android (Gradle, the signing check, Play uploads), then iOS (prebuild, pods, archive, export, TestFlight), then store-aware build numbers, then the Builds tab. Orbit becomes the first project rather than the only one, and its `orb` build commands retire.
 - **Any machines.** A list of machines, each local or reached over ssh, on Windows, macOS or Linux, with what each one can build. That replaces the fixed pairing of this PC and the Mac.
 - **Passwords from Keylo.** The Mac's keychain password for signing comes from [Keylo](https://github.com/tulde23/keylo) behind a Windows Hello prompt, with the dialog as the fallback.
 - **An MCP server.** `fluxon mcp` lets agents list devices, take screenshots, read logs and run recipes. Anything that leaves the machine, such as a store upload or a merge, still needs your approval.

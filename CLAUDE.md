@@ -222,7 +222,54 @@ for people; this file is the rules and the reasons behind them.
   the capture fails.
 - **The engine is Node built-ins only**, so `fluxon` runs its TypeScript with
   `--experimental-strip-types` and no build. Keep it erasable-only: no enums, no
-  parameter properties, no JSON imports in anything `src/cli.ts` reaches.
+  parameter properties, no JSON imports in anything `src/cli.ts` reaches. The one
+  exception is `yaml` (pure JavaScript, no dependencies of its own), for `fluxon.yaml`.
+- **A project is its `fluxon.yaml`** (`src/project/`, 2026-11-24): its apps, their
+  frameworks (`expo`, `react-native`, `android`, `ios`), store ids, signing and store keys,
+  where its version is written, plus `hooks` and `recipes` for what Fluxon's own steps
+  don't cover. Projects describe themselves and never script their builds: the build
+  steps are Fluxon's. **Read strictly**: an unknown key is an error naming the key it
+  was probably meant to be, since an ignored misspelled `signing` ships unsigned. Every
+  problem has a line and column. **Secrets are references only** (`keylo:`, `env:`,
+  `file:` with an absolute path), never read by the loader, and **a refused reference is
+  never echoed**: a password pasted where its reference belongs would be printed.
+  **Signing and App Store keys have parts** (`keystore`, `alias`, `storePassword`,
+  `keyPassword`; `key`, `keyId`, `issuer`), or are one `keylo:` item holding them all.
+  A `file:` path is read on the machine running the step; an `env:` variable is looked up
+  in the environment, then the app's `.env.local` and `.env` there (Orbit's App Store
+  Connect key is `ASC_KEY_PATH` in `client/.env.local` on the Mac); for a key file it
+  holds the path. `fluxon init` writes a first one from `app.json`, Gradle and Xcode,
+  leaving commented lines for what it cannot find, **and asks the Mac** for the iOS side
+  (`src/project/probe.ts`): one read-only script under `/bin/sh` (zsh stops at a glob that
+  matches nothing), printing names only. Certificates are cut down to their team on the
+  Mac so no hash crosses, key files are listed and never opened, env files give their
+  variables' names and never values, and the parser keeps only lines of the expected
+  shapes. Machine facts (hosts, SDKs, which machine builds what) are per developer and
+  go in Fluxon's settings, never `fluxon.yaml`; Linux probing comes with the machine list;
+  **Keys live in Keylo 2** (`src/project/keylo.ts`, `keys.ts`, `fluxon keys [import]`),
+  whose vault syncs between machines through a shared folder, so a build anywhere reads
+  them with `keylo run`. Names are `<project>/<key>/<part>`; **Android signing and Play go
+  in the `Android` category, App Store Connect in `iOS`**, and a key under another
+  category isn't counted (categories compare without case). Values go to `keylo set` as
+  a file Keylo reads or on stdin, never as an argument; the import reads every value back
+  through `keylo run --file` and compares SHA-256s before it changes `fluxon.yaml`, and
+  leaves the originals. Find Keylo by version (2.4.32 or later: 2.3's `run --file`
+  refused a binary value, so a keystore couldn't reach a build), never by PATH alone: an
+  update left 1.2.0 earlier on the PATH. A Mac shell script joins its lines with
+  newlines: functions defined side by side with spaces don't parse. Over ssh, the Mac's
+  Keylo can't open its vault (the login keychain is locked), which the Mac build steps
+  must solve before they call `keylo run` there. **Unlocking the login keychain over ssh
+  isn't enough** (tested 2026-11-24: unlocked, Keylo still answered "User interaction is
+  not allowed"), so Mac steps take their keys from the PC's Keylo over the session's
+  stdin, never from the Mac's. **The Mac's keychain password is `mac/keychain` in Keylo's
+  iOS category** (`builds/keychain.ts`): a signing job started without one reads it in
+  the main process (never the window) and logs that it came from Keylo; not there, Keylo
+  missing or the identity check declined, `start` throws `PasswordNeeded` and the window
+  asks as before. A Keylo command on the Mac must get `</dev/null`: `keylo list` read the
+  password meant for `security` from the session's stdin and hung; `fluxon project` checks it, finding the file from the
+  current folder up to the repository's top as git does. Orbit specifics belong in
+  Orbit's `fluxon.yaml`, never in Fluxon's code; `versionCodeBase` is Orbit's Wear
+  100000 made into a setting.
 - **No `"type": "module"` in its package.json.** electron-vite then emits CommonJS for
   main and preload, which a sandboxed preload requires.
 - Its text is in `locales/en-US/`, one file per module plus

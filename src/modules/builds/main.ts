@@ -8,7 +8,8 @@ import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
 import { publish } from '../../engine/events.ts';
 import type { MainModule } from '../../shared/module.ts';
-import { BuildsChannels as C, BuildsEvents, type Job, PasswordNeeded } from './api.ts';
+import projectText from '../../../locales/en-US/project.json';
+import { BuildsChannels as C, BuildsEvents, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
 import { keychainFromKeylo } from './keychain.ts';
 import { RecipeIds, type RecipeId, type RecipeOptions, Recipes } from './recipes.ts';
 import {
@@ -26,9 +27,29 @@ import {
   stopGradleDaemonsById,
   suggestTag,
   uploadAgain,
+  planProjectJob,
+  projectRecipes,
+  startPlannedJob,
 } from './service.ts';
 
 const t = createT(buildsText);
+const words = createT(projectText);
+
+/** What the window may ask to run from fluxon.yaml: checked here, as every value from it is. */
+function projectRun(raw: unknown): ProjectRun {
+  const value = raw as Partial<Record<string, unknown>> | null;
+  const name = (field: unknown) => typeof field === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(field);
+
+  if (value?.kind === 'android' && name(value.app) && (value.variant === 'debug' || value.variant === 'release' || value.variant === 'bundle')) {
+    return { kind: 'android', app: value.app as string, variant: value.variant };
+  }
+
+  if (value?.kind === 'recipe' && name(value.name)) {
+    return { kind: 'recipe', name: value.name as string };
+  }
+
+  throw new Error('Not a recipe in fluxon.yaml');
+}
 
 function recipe(value: unknown): RecipeId {
   if (typeof value !== 'string' || !(RecipeIds as readonly string[]).includes(value)) {
@@ -87,6 +108,24 @@ export const buildsMain: MainModule = {
       };
 
       return startJob(chosen, options(opts), given ?? fromKeylo?.password, sink, fromKeylo ? [t('passwordFromKeylo', { name: fromKeylo.name })] : []);
+    });
+    ipc.handle(C.projectRecipes, () => projectRecipes());
+    ipc.handle(C.startProject, async (_event, raw: unknown) => {
+      const planned = await planProjectJob(projectRun(raw));
+
+      if ('problem' in planned) {
+        const values: Record<string, string> =
+          'apps' in planned ? { apps: planned.apps.join(', ') } : 'app' in planned ? { app: planned.app } : 'folder' in planned ? { folder: planned.folder } : 'part' in planned ? { part: planned.part } : {};
+
+        throw new Error(words(`build.${planned.problem}`, values));
+      }
+
+      const signer = planned.android?.signer;
+      const notes = signer
+        ? [`fluxon: ${signer.from === 'keylo' ? words('build.signedKeylo', { name: signer.name }) : words(`build.signed.${signer.from}`)}`]
+        : [];
+
+      return startPlannedJob(planned, { output: (jobId, lines) => emit(BuildsEvents.output, { jobId, lines }), job: (job) => publish('job.changed', job) }, notes);
     });
     ipc.handle(C.uploadAgain, (_event, jobId: unknown) => {
       if (typeof jobId !== 'string') {

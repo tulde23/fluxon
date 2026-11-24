@@ -29,6 +29,8 @@ export const BuildsChannels = {
   artifacts: 'builds:artifacts',
   suggestTag: 'builds:suggest-tag',
   setVersion: 'builds:set-version',
+  projectRecipes: 'builds:project-recipes',
+  startProject: 'builds:start-project',
 } as const;
 
 /** Build output, a stream. A job's changes are the `job.changed` application event. */
@@ -69,9 +71,42 @@ export interface VersionChange {
 
 export type JobStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';
 
+/**
+ * What a job built from `fluxon.yaml` runs (2026-11-24): an app's Android variant through
+ * Fluxon's own build (src/project/androidBuild.ts), or one of the project's `recipes`.
+ */
+export type ProjectRun =
+  | { readonly kind: 'android'; readonly app: string; readonly variant: 'debug' | 'release' | 'bundle' }
+  | { readonly kind: 'recipe'; readonly name: string };
+
+/** A job's recipe: one of `orb`'s (recipes.ts), or `fluxon` for one run from `fluxon.yaml`. */
+export type JobRecipe = RecipeId | 'fluxon';
+
+/** Whether a job is one of `orb`'s recipes, which recipes.ts describes. */
+export const isOrbRecipe = (recipe: JobRecipe): recipe is RecipeId => recipe !== 'fluxon';
+
+/** The Builds tab's list for this window's project, from its `fluxon.yaml`. */
+export interface ProjectRecipes {
+  /** Its `fluxon.yaml`, or null when it has none; `problems` counts its errors. */
+  readonly file: string | null;
+  readonly problems: number;
+  readonly apps: readonly {
+    readonly key: string;
+    readonly framework: string;
+    readonly android?: { readonly id: string; readonly signer: 'keylo' | 'local' | 'project'; readonly key?: string };
+  }[];
+  readonly recipes: readonly { readonly name: string; readonly run: string; readonly platform: 'android' | 'ios' }[];
+
+  /** Whether the project still has Orbit's `orb`, whose recipes the tab also offers. */
+  readonly orb: boolean;
+}
+
 export interface Job {
   readonly id: string;
-  readonly recipe: RecipeId;
+  readonly recipe: JobRecipe;
+
+  /** For a `fluxon` job, what it runs. */
+  readonly run?: ProjectRun;
 
   /** The project's folder it builds; every window hears every job and shows its own project's. */
   readonly project?: string;
@@ -179,6 +214,12 @@ export interface BuildsApi {
 
   /** Pushes a higher `expo.version` to main, then moves this PC and the Mac onto it. */
   setVersion(version: string): Promise<VersionChange>;
+
+  /** This project's recipes from its `fluxon.yaml`. */
+  projectRecipes(): Promise<ProjectRecipes>;
+
+  /** Starts one of them as a job. */
+  startProject(run: ProjectRun): Promise<Job>;
   onOutput(listener: (batch: OutputBatch) => void): () => void;
 }
 
@@ -199,6 +240,8 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   artifacts: () => invoke(C.artifacts) as Promise<Artifacts | null>,
   suggestTag: () => invoke(C.suggestTag) as Promise<TagSuggestion>,
   setVersion: (version) => invoke(C.setVersion, version) as Promise<VersionChange>,
+  projectRecipes: () => invoke(C.projectRecipes) as Promise<ProjectRecipes>,
+  startProject: (run) => invoke(C.startProject, run) as Promise<Job>,
   onOutput: (listener) => on(BuildsEvents.output, (payload) => listener(payload as OutputBatch)),
 });
 

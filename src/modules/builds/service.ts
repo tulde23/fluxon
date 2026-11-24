@@ -4,21 +4,23 @@
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
+import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild } from '../../project/androidBuild.ts';
+import { findKeylo } from '../../project/keylo.ts';
+import { ProjectFileName, readProject } from '../../project/project.ts';
 import { currentProject } from '../../engine/projectScope.ts';
-import { projectName, sameFolder } from '../../engine/projects.ts';
+import { projectName } from '../../engine/projects.ts';
 import { repoRoot, repoSetting } from '../../engine/repo.ts';
 import { isToolTag } from '../../shared/release.ts';
 import type { MachineId } from '../../shared/types.ts';
 import { discardAndPull, type GitRunner, pull as pullCheckout, type PullReport } from './pull.ts';
 import { androidBuilds } from '../devices/app.ts';
-import type { Artifacts, CodeState, GradleDaemon, Job, JobWithLines, TagSuggestion, VersionChange } from './api.ts';
+import { type Artifacts, type CodeState, type GradleDaemon, isOrbRecipe, type Job, type JobWithLines, type ProjectRecipes, type ProjectRun, type TagSuggestion, type VersionChange } from './api.ts';
 import {
   type BuiltBundle,
   builtBundleIn,
-  conflicts,
   isAppVersion,
   isBundleFile,
   isTag,
@@ -93,11 +95,14 @@ const gitOn = (machine: MachineId): GitRunner => async (args) => {
   return { code: result.code, out: text(result), err: result.stderr };
 };
 
+/** Whether a job reads the Mac's checkout: an `orb` recipe that uses it, or any job run there. */
+const usesMac = (job: Job): boolean => (isOrbRecipe(job.recipe) ? Recipes[job.recipe].uses.includes('mac') : job.machine === 'mac');
+
 /** A running build reading that machine's checkout, which a pull must not move under it. */
 function buildingOn(machine: MachineId): Job | undefined {
   return [...jobs.values()]
     .map((entry) => entry.job)
-    .find((job) => job.status === 'running' && (machine === 'mac' ? Recipes[job.recipe].uses.includes('mac') : Recipes[job.recipe].machine === 'local'));
+    .find((job) => job.status === 'running' && (machine === 'mac' ? usesMac(job) : job.machine === 'local'));
 }
 
 /** Fetch and fast-forward both machines, each on its own branch (pull.ts). */
@@ -135,7 +140,7 @@ export async function discardAndPullOn(machine: MachineId, files: readonly strin
 export async function matchMac(): Promise<CodeState> {
   // Moving the Mac's checkout under a build that is reading it is the collision
   // `Workspace` exists to prevent, whichever button asked for it.
-  const building = [...jobs.values()].find((entry) => entry.job.status === 'running' && Recipes[entry.job.recipe].uses.includes('mac'));
+  const building = [...jobs.values()].find((entry) => entry.job.status === 'running' && usesMac(entry.job));
 
   if (building) {
     throw new Error(`Waiting for ${building.job.command}, which is using the Mac's checkout`);
@@ -468,6 +473,9 @@ interface Running {
 
   /** A Mac job's folder there, for Cancel. */
   mac?: MacJobFiles;
+
+  /** The places it builds in (`orbWorkspaces`, `planProjectJob`): two jobs sharing one wait. */
+  workspaces: string[];
 }
 
 const jobs = new Map<string, Running>();
@@ -476,17 +484,29 @@ export function listJobs(): JobWithLines[] {
   return [...jobs.values()].map(({ job, lines }) => ({ ...job, lines }));
 }
 
-/** The running job a recipe would collide with, if any (see `Workspace`). */
 /** The project work is for now: its window's, or the one repository outside any window. */
 const projectNow = (): string | undefined => currentProject()?.root ?? repoSetting().value ?? undefined;
 
-const sameProject = (a: string | undefined, b: string | undefined): boolean => a === undefined || b === undefined || sameFolder(a, b);
+/** A folder as a workspace key: absolute, and without case on Windows, as it compares there. */
+const folderKey = (path: string): string => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path));
 
-export const blockerOf = (recipe: RecipeId) => {
-  const project = projectNow();
+/**
+ * The places an `orb` recipe builds in (recipes.ts `uses`), as the same keys a job from
+ * `fluxon.yaml` has: Orbit's phone and Wear Gradle projects, and its checkout on the Mac.
+ * So an `orb` phone build and a `fluxon.yaml` build of the same Gradle project wait for
+ * each other, and nothing else does.
+ */
+export function orbWorkspaces(recipe: RecipeId, project: string | undefined): string[] {
+  const root = project ?? '';
 
-  return [...jobs.values()].find((entry) => entry.job.status === 'running' && conflicts(entry.job.recipe, recipe, sameProject(entry.job.project, project)))?.job;
-};
+  return Recipes[recipe].uses.map((use) => (use === 'mac' ? `mac:${folderKey(root)}` : folderKey(join(root, use === 'phone' ? 'client/android' : 'watch/wear'))));
+}
+
+/** The running job using any of these places, if one is. */
+export const blockerFor = (workspaces: readonly string[]): Job | undefined =>
+  [...jobs.values()].find((entry) => entry.job.status === 'running' && entry.workspaces.some((used) => workspaces.includes(used)))?.job;
+
+export const blockerOf = (recipe: RecipeId) => blockerFor(orbWorkspaces(recipe, projectNow()));
 
 /** The pattern that picks Gradle's and Kotlin's daemons out of every java process. */
 const DaemonPattern = 'GradleDaemon|KotlinCompileDaemon';
@@ -842,7 +862,7 @@ function launch(
     startedAt: new Date().toISOString(),
   };
 
-  const entry: Running = { job, lines: [], cancelled: false };
+  const entry: Running = { job, lines: [], cancelled: false, workspaces: orbWorkspaces(recipe, project) };
 
   jobs.set(job.id, entry);
 
@@ -1005,7 +1025,8 @@ function launch(
   if (spec.machine === 'local' && spec.uses.includes('phone') && !spec.uploads) {
     const others = [...jobs.values()]
       .filter((other) => other.job.id !== job.id && other.job.status === 'running')
-      .map((other) => other.job.recipe);
+      .map((other) => other.job.recipe)
+      .filter(isOrbRecipe);
 
     if (stopsGradleFirst(recipe, others)) {
       const stopped = stopGradleDaemons();
@@ -1049,6 +1070,244 @@ function launch(
   return job;
 }
 
+/**
+ * This project's recipes, from its `fluxon.yaml` (2026-11-24): an Android build per app
+ * that has one, its `recipes`, and whether `orb`'s are offered too. Reads names only:
+ * whose key signs a release is said from the file, not looked up in Keylo.
+ */
+export function projectRecipes(): ProjectRecipes {
+  const root = repoRoot();
+  const file = join(root, ProjectFileName);
+  const orb = existsSync(join(root, 'tools', 'orbit-cli', 'orb.mjs'));
+
+  if (!existsSync(file)) {
+    return { file: null, problems: 0, apps: [], recipes: [], orb };
+  }
+
+  const read = readProject(file);
+  const problems = read.problems.filter((problem) => problem.severity === 'error').length;
+
+  if (!read.project) {
+    return { file, problems, apps: [], recipes: [], orb };
+  }
+
+  return {
+    file,
+    problems,
+    orb,
+    apps: read.project.apps.map((app) => {
+      const signing = app.android?.signing;
+      const signer = !signing ? 'project' : 'keylo' in signing ? 'keylo' : 'local';
+
+      return {
+        key: app.key,
+        framework: app.framework,
+        ...(app.android ? { android: { id: app.android.id, signer, ...(signing && 'keylo' in signing ? { key: signing.keylo } : {}) } as const } : {}),
+      };
+    }),
+    recipes: read.project.recipes.map(({ name, run: command, platform }) => ({ name, run: command, platform })),
+  };
+}
+
+/** A `fluxon.yaml` job, planned: what it runs, where, and in which places. */
+export interface PlannedJob {
+  readonly run: ProjectRun;
+  readonly machine: MachineId;
+  readonly command: string;
+  readonly steps: readonly BuildStep[];
+  readonly workspaces: readonly string[];
+  readonly android?: AndroidPlan;
+}
+
+/**
+ * Works out a `fluxon.yaml` job before anything runs, so the window can be told what
+ * stands in its way: a missing app or key comes back as a problem, never a failed job.
+ */
+export async function planProjectJob(request: ProjectRun): Promise<PlannedJob | PlanProblem | { readonly problem: 'noProjectFile' | 'projectProblems' | 'noRecipe' }> {
+  const root = repoRoot();
+  const file = join(root, ProjectFileName);
+
+  if (!existsSync(file)) {
+    return { problem: 'noProjectFile' };
+  }
+
+  const read = readProject(file);
+
+  if (!read.project) {
+    return { problem: 'projectProblems' };
+  }
+
+  if (request.kind === 'android') {
+    const plan = await planAndroidBuild(read.project, dirname(file), request.app, request.variant, { keylo: await findKeylo() });
+
+    if ('problem' in plan) {
+      return plan;
+    }
+
+    return {
+      run: request,
+      machine: 'local',
+      command: `fluxon build ${plan.app} android ${plan.variant}`,
+      steps: plan.steps,
+      workspaces: [folderKey(plan.androidRoot)],
+      android: plan,
+    };
+  }
+
+  const recipe = read.project.recipes.find((candidate) => candidate.name === request.name);
+
+  if (!recipe) {
+    return { problem: 'noRecipe' };
+  }
+
+  // An iOS recipe runs on the Mac, in this project's checkout there, as written in fluxon.yaml.
+  if (recipe.platform === 'ios') {
+    const remote = `${MacPath} cd ${macRepo()}${recipe.cwd === '.' ? '' : `/${recipe.cwd}`} || exit 1; ${recipe.run}`;
+
+    return {
+      run: request,
+      machine: 'mac',
+      command: recipe.run,
+      steps: [{ label: recipe.name, command: 'ssh', args: [...SshOptions, macHost(), remote], cwd: root }],
+      workspaces: [`mac:${folderKey(root)}`],
+    };
+  }
+
+  return {
+    run: request,
+    machine: 'local',
+    command: recipe.run,
+    steps: [{ label: recipe.name, command: recipe.run, args: [], cwd: join(root, recipe.cwd), shell: true }],
+    workspaces: [`recipe:${folderKey(root)}:${recipe.name}`],
+  };
+}
+
+/**
+ * Runs a planned `fluxon.yaml` job as a job like any other: its lines into the console in
+ * batches, Cancel ending its current step's process tree, and the places it builds in
+ * kept from anything else that would build there meanwhile.
+ */
+export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: readonly string[] = []): Job {
+  const blocker = blockerFor(planned.workspaces);
+
+  if (blocker) {
+    throw new Error(`Waiting for ${blocker.command}, which uses the same checkout`);
+  }
+
+  const project = projectNow();
+  const job: Job = {
+    id: randomUUID(),
+    recipe: 'fluxon',
+    run: planned.run,
+    ...(project ? { project } : {}),
+    machine: planned.machine,
+    command: planned.command,
+    status: 'running',
+    startedAt: new Date().toISOString(),
+  };
+  const entry: Running = { job, lines: [], cancelled: false, workspaces: [...planned.workspaces] };
+
+  jobs.set(job.id, entry);
+
+  for (const old of [...jobs.values()].filter((candidate) => candidate.job.status !== 'running').slice(0, -KeptJobs)) {
+    jobs.delete(old.job.id);
+  }
+
+  let batch: string[] = [];
+  const push = (line: string) => {
+    const clean = stripAnsi(line);
+
+    batch.push(clean);
+    entry.lines.push(clean);
+
+    if (entry.lines.length > MaxLines + TrimSlack) {
+      entry.lines.splice(0, entry.lines.length - MaxLines);
+    }
+  };
+  const flush = setInterval(() => {
+    if (batch.length > 0) {
+      sink.output(job.id, batch);
+      batch = [];
+    }
+  }, BatchMs);
+
+  notes.forEach(push);
+  sink.job(job);
+
+  const step = (current: BuildStep): Promise<number> =>
+    new Promise((resolveStep) => {
+      const child = current.shell
+        ? spawn([/\s/.test(current.command) && current.args.length > 0 ? `"${current.command}"` : current.command, ...current.args].join(' '), {
+            cwd: current.cwd,
+            shell: true,
+            env: { ...process.env, ...current.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+            windowsHide: true,
+            detached: process.platform !== 'win32',
+          })
+        : spawn(current.command, current.args, {
+            cwd: current.cwd,
+            env: { ...process.env, ...current.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+            windowsHide: true,
+            detached: process.platform !== 'win32',
+          });
+
+      entry.child = child;
+      onLines(child.stdout!, push);
+      onLines(child.stderr!, push);
+      child.on('error', (error) => {
+        push(error.message);
+        resolveStep(-1);
+      });
+      child.on('close', (code) => resolveStep(code ?? -1));
+    });
+
+  void (async () => {
+    const started = Date.now();
+    let code = 0;
+
+    for (const current of planned.steps) {
+      if (entry.cancelled) {
+        break;
+      }
+
+      push(`fluxon: ${current.label}`);
+      code = await step(current);
+
+      if (code !== 0) {
+        break;
+      }
+    }
+
+    if (code === 0 && planned.android && !entry.cancelled) {
+      const built = builtOutputs(planned.android, started)[0];
+
+      // Gradle with nothing to redo leaves the last build's file as it was: name that one.
+      const unchanged = built ? undefined : builtOutputs(planned.android, 0)[0];
+
+      push(
+        built
+          ? `fluxon: built ${built}`
+          : unchanged
+            ? `fluxon: up to date: ${unchanged} (nothing had changed since it was built)`
+            : `fluxon: the build finished, but nothing was found in ${planned.android.outputDir}`,
+      );
+    }
+
+    clearInterval(flush);
+
+    if (batch.length > 0) {
+      sink.output(job.id, batch);
+      batch = [];
+    }
+
+    entry.job = { ...entry.job, status: entry.cancelled ? 'cancelled' : code === 0 ? 'succeeded' : 'failed', endedAt: new Date().toISOString(), exitCode: code };
+    entry.child = undefined;
+    sink.job(entry.job);
+  })();
+
+  return job;
+}
+
 export async function cancelJob(jobId: string): Promise<void> {
   const entry = jobs.get(jobId);
 
@@ -1057,6 +1316,13 @@ export async function cancelJob(jobId: string): Promise<void> {
   }
 
   entry.cancelled = true;
+
+  // A fluxon.yaml recipe on the Mac has no pid file there: ending its ssh session ends it.
+  if (entry.job.machine === 'mac' && entry.job.recipe === 'fluxon') {
+    entry.child.kill();
+
+    return;
+  }
 
   if (entry.job.machine === 'mac') {
     // The ssh client's death does not reach a remote process that is not writing, so

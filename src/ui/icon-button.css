@@ -54,6 +54,7 @@ button.icon-button.pressed {
   color: var(--primary);
 }
 
+/* Retired 2026-11-24: a busy icon button shows FluxSpinner instead. */
 .icon-spin {
   animation: icon-spin 0.9s linear infinite;
 }

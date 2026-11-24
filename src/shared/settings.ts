@@ -10,6 +10,17 @@
 /** Every setting, in the order the page and `fluxon settings` list them. */
 export const SettingKeys = ['repo', 'androidSdk', 'macHost', 'macRepo', 'githubAccount'] as const;
 
+/**
+ * What a project may set for itself (engine/projects.ts), over the app's own: its
+ * checkout on the Mac and its GitHub account. Its checkout here is the project itself.
+ */
+export const ProjectSettingKeys = ['macRepo', 'githubAccount'] as const;
+
+export type ProjectSettingKey = (typeof ProjectSettingKeys)[number];
+
+/** Whom a save is for: this window's project, or the app (the settings file). */
+export type SettingScope = 'project' | 'app';
+
 export type SettingKey = (typeof SettingKeys)[number];
 
 /** The two that are folders on this PC, and so can be browsed for and checked on disk. */

@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { conflicts, isProblem, isTag, nextTag, orbArgs, RecipeIds, Recipes, stopsGradleFirst, stripAnsi } from '../src/modules/builds/recipes.ts';
-import { detachedFiles, detachedFollow, detachedLaunch, detachedRunner, macScript, pruneRelease, StillRunningCode } from '../src/modules/builds/service.ts';
+import { detachedFiles, detachedFollow, detachedLaunch, detachedRunner, macJobFiles, macJobLog, macScript, macSlug, pruneRelease, StillRunningCode } from '../src/modules/builds/service.ts';
+
+const Files = macJobFiles('Orbit', 'job-1');
 
 describe('recipes', () => {
   it('are each an existing orb command', () => {
@@ -95,7 +97,7 @@ describe('stopping Gradle daemons before a build', () => {
 
 describe('the Mac script', () => {
   it('reads the password from stdin and never names it', () => {
-    const script = macScript(['ios', 'release'], true);
+    const script = macScript(['ios', 'release'], true, Files);
 
     expect(script).toContain('read -r ORB_PW');
     expect(script).toContain('security unlock-keychain');
@@ -105,14 +107,14 @@ describe('the Mac script', () => {
   });
 
   it('does not touch the keychain when nothing signs', () => {
-    expect(macScript(['ios', 'build'], false)).not.toContain('keychain');
+    expect(macScript(['ios', 'build'], false, Files)).not.toContain('keychain');
   });
 
   it('quotes every argument and records its pid for a cancel', () => {
-    const script = macScript(['ios', 'prebuild', '--clean'], false);
+    const script = macScript(['ios', 'prebuild', '--clean'], false, Files);
 
     expect(script).toContain("exec orb 'ios' 'prebuild' '--clean'");
-    expect(script).toContain('echo $$ > /tmp/fluxon-build.pid');
+    expect(script).toContain('mkdir -p /tmp/fluxon/orbit/job-1 && echo $$ > /tmp/fluxon/orbit/job-1/pid');
   });
 });
 
@@ -197,7 +199,7 @@ describe('the TestFlight job, detached under script', () => {
   });
 
   it('unlocks from stdin in the launching session, then starts script in its own group', () => {
-    const launch = detachedLaunch('/tmp/ios.log', true);
+    const launch = detachedLaunch('/tmp/ios.log', true, Files);
 
     expect(launch.indexOf('read -r ORB_PW')).toBeLessThan(launch.indexOf('nohup script -q /tmp/ios.log'));
     expect(launch).toContain('set -m');
@@ -213,7 +215,7 @@ describe('the TestFlight job, detached under script', () => {
   });
 
   it('follows the log from its first line and ends the last line before the exit marker', () => {
-    const follow = detachedFollow('/tmp/ios.log');
+    const follow = detachedFollow('/tmp/ios.log', Files);
 
     expect(follow).toContain('tail -n +1 -f /tmp/ios.log');
     expect(follow).toContain('echo; echo "FLUXON_EXIT=');
@@ -268,7 +270,7 @@ describe('which builds can run together', () => {
 
 describe('a job left running on the Mac by an earlier window', () => {
   it('is checked before anything else, in both kinds of Mac job', () => {
-    for (const script of [macScript(['ios', 'pods'], false), detachedLaunch('/tmp/ios.log', true)]) {
+    for (const script of [macScript(['ios', 'pods'], false, Files), detachedLaunch('/tmp/ios.log', true, Files)]) {
       const check = script.indexOf('kill -0');
 
       expect(check).toBeGreaterThan(-1);
@@ -276,7 +278,7 @@ describe('a job left running on the Mac by an earlier window', () => {
 
       // Before the unlock reads stdin, before the pid file is overwritten, and before
       // the running job's log is truncated.
-      for (const later of ['security unlock-keychain', 'echo $$ >', ': > /tmp/ios.log']) {
+      for (const later of ['security unlock-keychain', 'echo $$ >', ': > /tmp/ios.log', 'mkdir -p']) {
         if (script.includes(later)) {
           expect(check).toBeLessThan(script.indexOf(later));
         }
@@ -285,6 +287,36 @@ describe('a job left running on the Mac by an earlier window', () => {
   });
 
   it('counts only a live orb or script process, so a reused pid cannot block builds', () => {
-    expect(macScript(['ios', 'pods'], false)).toContain('grep -qE "orb|script"');
+    expect(macScript(['ios', 'pods'], false, Files)).toContain('grep -qE "orb|script"');
+  });
+});
+
+describe('a Mac job in a folder of its own', () => {
+  it('lives under its project and its id, in characters every shell takes as they are', () => {
+    expect(macJobFiles('Orbit', 'AB12-cd34')).toEqual({ projectDir: '/tmp/fluxon/orbit', dir: '/tmp/fluxon/orbit/ab12-cd34', pid: '/tmp/fluxon/orbit/ab12-cd34/pid' });
+    expect(macSlug("Jason's App!")).toBe('jason-s-app');
+    expect(macSlug('***')).toBe('project');
+    expect(macJobLog(Files, '/tmp/ios.log')).toBe('/tmp/fluxon/orbit/job-1/ios.log');
+  });
+
+  it('checks only this project for a job left running, and the old shared pid file, without a glob', () => {
+    const script = macScript(['ios', 'pods'], false, Files);
+
+    expect(script).toContain('find /tmp/fluxon/orbit -mindepth 2 -maxdepth 2 -name pid');
+    expect(script).toContain('/tmp/fluxon-build.pid');
+    expect(script).not.toMatch(/\/tmp\/fluxon\/orbit\/\*/);
+  });
+
+  it('keeps /tmp/ios.log pointing at the newest release', () => {
+    const log = macJobLog(Files, '/tmp/ios.log');
+
+    expect(detachedLaunch(log, true, Files)).toContain(`ln -sf ${log} /tmp/ios.log`);
+    expect(detachedFollow(log, Files)).toContain('kill -0 $(cat /tmp/fluxon/orbit/job-1/pid)');
+  });
+
+  it('lets two projects build on the Mac at once, and keeps one project to one build there', () => {
+    expect(conflicts('iosRelease', 'iosSimulator', false)).toBe(false);
+    expect(conflicts('iosRelease', 'iosSimulator', true)).toBe(true);
+    expect(conflicts('androidPhone', 'androidBundle', false)).toBe(false);
   });
 });

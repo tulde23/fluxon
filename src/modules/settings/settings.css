@@ -54,6 +54,15 @@ dialog.settings-dialog::backdrop {
   font-size: 15px;
 }
 
+.settings-nav-group {
+  padding: 12px 10px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
 .settings-nav-item {
   display: flex;
   align-items: center;
@@ -185,6 +194,11 @@ dialog.settings-dialog::backdrop {
 /* The source said in words and by colour together: saved is blue, environment amber. */
 .settings-source.setting {
   background: var(--primary-soft);
+  color: var(--text);
+}
+
+.settings-source.project {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--text);
 }
 

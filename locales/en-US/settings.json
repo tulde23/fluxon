@@ -3,9 +3,9 @@
   "nav": "Settings sections",
   "close": "Close",
   "sections": {
-    "repository": {
-      "title": "Repository",
-      "lead": "The Orbit checkout on this PC that builds, git and the device tools work from."
+    "project": {
+      "title": "This project",
+      "lead": "What this project uses on your machines: its checkout on the Mac and its GitHub account. Kept on this PC, never in fluxon.yaml; anything not set here uses the app's."
     },
     "android": {
       "title": "Android",
@@ -36,7 +36,8 @@
     "project": "this window's project",
     "env": "from {{name}}",
     "setting": "saved setting",
-    "default": "default"
+    "default": "default",
+    "app": "the app's"
   },
   "savedStatus": {
     "overridden": "Saved {{value}}, but {{name}} is set and wins. Unset it to use the saved value.",
@@ -117,5 +118,12 @@
     "refused": "Not saved. {{reason}}",
     "unset": "Removed the saved {{key}}. In use now: {{value}} ({{source}})",
     "unknownKey": "Unknown setting \"{{key}}\". The settings are: {{keys}}"
-  }
+  },
+  "groups": {
+    "project": "Project",
+    "app": "App"
+  },
+  "projectFolder": "Folder",
+  "projectRecord": "Saved in {{file}}",
+  "appDefault": "The default for every project that doesn't set its own, in This project."
 }

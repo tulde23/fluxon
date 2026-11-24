@@ -31,3 +31,6 @@ export function inProject<T>(project: ProjectScope | undefined, work: () => T): 
 }
 
 export const currentProject = (): ProjectScope | undefined => scope.getStore();
+
+/** Runs `work` as nobody's, from inside a project's: the app's own values, for Settings → App. */
+export const outsideProject = <T>(work: () => T): T => scope.exit(work);

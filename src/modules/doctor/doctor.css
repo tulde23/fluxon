@@ -23,7 +23,7 @@
   border-left-color: var(--ok);
 }
 
-.doctor-summary.ok > svg {
+.doctor-summary.ok > svg:not(.flux-spinner) {
   color: var(--ok);
 }
 
@@ -31,7 +31,7 @@
   border-left-color: var(--warn);
 }
 
-.doctor-summary.warn > svg {
+.doctor-summary.warn > svg:not(.flux-spinner) {
   color: var(--warn);
 }
 

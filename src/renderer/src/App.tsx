@@ -63,7 +63,7 @@ export function App() {
 
   return (
     <div className="shell">
-      <TopBar project={project ?? null} active={active} onChoose={choose} onOpenSettings={() => setSettings('repository')} />
+      <TopBar project={project ?? null} active={active} onChoose={choose} onOpenSettings={() => setSettings('project')} />
       {project === null ? <Welcome /> : null}
       <main className="stage" hidden={!project}>
         {/* The page's heading, for a screen reader: the active tab already shows it. */}

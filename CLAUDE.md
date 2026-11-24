@@ -51,6 +51,31 @@ for people; this file is the rules and the reasons behind them.
     need, and that was the first of four columns on Devices. The chosen module is a
     per-viewer convenience in `localStorage`. Every module stays mounted and the others
     are hidden, so leaving Devices mid-boot or mid-refresh loses nothing.
+  - **A window per project** (`src/main/windows.ts`, 2026-11-24), as VS Code's per folder,
+    in one process (`requestSingleInstanceLock`; a second launch, or `fluxon open`, becomes
+    a window there). **Every module registers on `scopedIpc`**, which runs each request in
+    its window's project scope (`engine/projectScope.ts`, AsyncLocalStorage), so
+    `repoRoot()`, `macRepo()` and the GitHub account answer for that window, through every
+    await and child process the request starts; never thread a project through by hand.
+    Settings source `project` comes first. Records are `projects.json` beside the
+    settings file (`engine/projects.ts`): the Mac checkout and GitHub account each
+    developer gives a project, never in `fluxon.yaml`; first run adopts the settings
+    file's repository. A project is a folder with `fluxon.yaml` (or Orbit's
+    `client/app.json`). Shared by all windows: devices, machines, the build queue, Keylo,
+    updates. Jobs carry `project`; Builds shows its own, the status bar all. `conflicts`
+    clashes only within one project; **a Mac job lives in `/tmp/fluxon/<project>/<job>/`**
+    (pid, log, exit, runner), the still-running check reads that project's pids and the
+    old `/tmp/fluxon-build.pid`, with `find`, never a glob (zsh), and `/tmp/ios.log`
+    is a link to the newest TestFlight log. Settings has **This project** (saved with
+    scope `project`, into the record) and **App** (the settings file); `snapshot` reads
+    the app's values `outsideProject` and the project's from its record as it is now.
+    `fluxon open` starts the app the way it last recorded starting (`engine/appLaunch.ts`,
+    `app.json`). A window with no project mounts no module and shows `Welcome`.
+  - **Progress is `FluxSpinner`** (`src/ui/FluxSpinner.tsx`, 2026-11-24): the splash's
+    field in miniature, SVG `animateMotion` along the mark's paths so it is right at any
+    size, always the splash's cyan (dark on a cyan button), still under reduced motion.
+    A busy `IconButton` shows it instead of a spinning icon. A rule that colours a
+    container's `> svg` must exclude `.flux-spinner`, as Doctor's summary does.
   - **Application events** (`src/shared/events.ts`, 2026-11-24, Keylo's idea): whoever
     changes something publishes a named event (`publish` in `engine/events.ts`), main
     sends every event to every window on `app:event`, and a component subscribes by name

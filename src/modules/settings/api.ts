@@ -5,14 +5,27 @@
  * Main validates both before anything is saved or run (main.ts, service.ts).
  */
 import type { Transport } from '../../shared/module.ts';
-import type { SettingCheck, SettingKey, SettingState } from '../../shared/settings.ts';
+import type { SettingCheck, SettingKey, SettingState, SettingScope } from '../../shared/settings.ts';
 
 export type { SettingCheck, SettingCheckStatus, SettingKey, SettingSource, SettingState } from '../../shared/settings.ts';
 
 /** Every setting's effective value and source, and where they are saved. */
 export interface SettingsSnapshot {
   readonly file: string;
+
+  /** The app's own values, as the settings file and environment make them: Settings → App. */
   readonly settings: readonly SettingState[];
+
+  /**
+   * This window's project and what it sets for itself (`ProjectSettingKeys`): each in
+   * effect for it, `saved` being the project's own value, if it has one. None outside a window.
+   */
+  readonly project?: {
+    readonly root: string;
+    readonly name: string;
+    readonly file: string;
+    readonly settings: readonly SettingState[];
+  };
 }
 
 /** What a save did: `check.status` is `ok` when it was saved, and says why when not. */
@@ -86,10 +99,10 @@ export interface SettingsApi {
    * Judges, then saves. A folder here must be the right folder; a Mac value need only be
    * safe, since the Mac may be off. What was refused is not saved.
    */
-  save(key: SettingKey, value: string): Promise<SaveResult>;
+  save(key: SettingKey, value: string, scope?: SettingScope): Promise<SaveResult>;
 
   /** Forgets the saved value, so the environment or the default applies again. */
-  reset(key: SettingKey): Promise<SettingsSnapshot>;
+  reset(key: SettingKey, scope?: SettingScope): Promise<SettingsSnapshot>;
 
   /** Checks a value without saving it; with none, checks what is in effect now. */
   check(key: SettingKey, value?: string): Promise<SettingCheck>;
@@ -129,8 +142,8 @@ export interface SettingsApi {
 
 export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
   list: () => invoke(SettingsChannels.list) as Promise<SettingsSnapshot>,
-  save: (key, value) => invoke(SettingsChannels.save, key, value) as Promise<SaveResult>,
-  reset: (key) => invoke(SettingsChannels.reset, key) as Promise<SettingsSnapshot>,
+  save: (key, value, scope) => invoke(SettingsChannels.save, key, value, scope ?? 'app') as Promise<SaveResult>,
+  reset: (key, scope) => invoke(SettingsChannels.reset, key, scope ?? 'app') as Promise<SettingsSnapshot>,
   check: (key, value) => invoke(SettingsChannels.check, key, value) as Promise<SettingCheck>,
   browse: (key, current) => invoke(SettingsChannels.browse, key, current) as Promise<string | null>,
   choices: (key) => invoke(SettingsChannels.choices, key) as Promise<readonly string[]>,

@@ -11,6 +11,7 @@ import { join } from 'node:path';
 
 import { app, BrowserWindow } from 'electron';
 
+import { recordAppLaunch } from '../engine/appLaunch.ts';
 import { subscribe } from '../engine/events.ts';
 import { AppEventChannel } from '../shared/events.ts';
 import { ModuleIds } from '../shared/module.ts';
@@ -50,6 +51,15 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     registerWindowHandlers();
+
+    // How `fluxon open` starts this app again (engine/appLaunch.ts): the .exe, or for a dev
+    // build Electron and this app's folder.
+    try {
+      recordAppLaunch({ exe: process.execPath, args: app.isPackaged ? [] : [app.getAppPath()], version: app.getVersion() });
+    } catch {
+      // `fluxon open` then says to start the app once; nothing here depends on it.
+    }
+
     createWindow(firstProject(process.argv));
 
     app.on('activate', () => {

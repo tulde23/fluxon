@@ -1,4 +1,5 @@
 import './icon-button.css';
+import { FluxSpinner } from './FluxSpinner.tsx';
 
 /**
  * Every action in the window is a picture with its words as the tooltip and the
@@ -58,20 +59,14 @@ export function IconButton({
       disabled={disabled}
       onClick={onClick}
     >
-      <svg
-        className={spinning ? 'icon-spin' : undefined}
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d={path} />
-      </svg>
+      {/* Busy, the icon gives way to Fluxon's own progress: the field streaming through the point. */}
+      {spinning ? (
+        <FluxSpinner size={16} />
+      ) : (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d={path} />
+        </svg>
+      )}
       {showLabel && <span className="icon-button-label">{label}</span>}
     </button>
   );

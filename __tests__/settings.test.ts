@@ -5,7 +5,7 @@ import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { orbArgs } from '../src/modules/builds/recipes.ts';
-import { macScript } from '../src/modules/builds/service.ts';
+import { macJobFiles, macScript } from '../src/modules/builds/service.ts';
 import { judge, saveValue, snapshot } from '../src/modules/settings/service.ts';
 import { repoRoot, repoSetting } from '../src/engine/repo.ts';
 import { localAdb, sdkSetting } from '../src/engine/sdk.ts';
@@ -239,7 +239,7 @@ describe('the Mac repository path', () => {
   it('is one value that the builds read', () => {
     saveSetting('macRepo', '~/src/orbit');
 
-    expect(macScript(['ios', 'build'], false)).toContain('cd ~/src/orbit || exit 1');
+    expect(macScript(['ios', 'build'], false, macJobFiles('Orbit', 'job-1'))).toContain('cd ~/src/orbit || exit 1');
     expect(orbArgs('syncMac', {}, macRepo())).toEqual(['sync', 'mac:~/src/orbit']);
   });
 

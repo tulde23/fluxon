@@ -86,7 +86,10 @@
       "teams_one": "1 distribution team",
       "keys": "{{count}} App Store Connect keys",
       "keys_one": "1 App Store Connect key"
-    }
+    },
+    "openNotProject": "{{folder}} isn't a project: it has no fluxon.yaml. \"fluxon init\" there writes one.",
+    "openNoApp": "Fluxon hasn't recorded where it's installed yet. Start the Fluxon app once, then try again.",
+    "opening": "Opening {{name}} ({{folder}}) in Fluxon."
   },
   "init": {
     "header": "What Fluxon knows about this project. \"fluxon project\" checks this file. Secrets are referred to by where they're kept, never written here.",

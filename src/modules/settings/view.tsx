@@ -3,12 +3,13 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 
 import settingsText from '../../../locales/en-US/settings.json';
 import { createT } from '../../shared/i18n.ts';
-import { LocalFolderKeys, type SettingCheck, type SettingKey, type SettingState } from '../../shared/settings.ts';
+import { LocalFolderKeys, ProjectSettingKeys, type SettingCheck, type SettingKey, type SettingScope, type SettingState } from '../../shared/settings.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
+import { FluxSpinner } from '../../ui/FluxSpinner.tsx';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import type { SettingsSnapshot, UpdateState } from './api.ts';
 import { checkWords, savedWords, sourceWords } from './words.ts';
@@ -35,7 +36,17 @@ type Outcome = { readonly kind: 'check'; readonly check: SettingCheck } | { read
  * its own result line. The field holds the *saved* value, not the effective one, so an
  * empty field means "nothing saved" and Save on it is never a silent copy of a default.
  */
-function SettingRow({ state, onSnapshot }: { readonly state: SettingState; readonly onSnapshot: (next: SettingsSnapshot) => void }) {
+function SettingRow({
+  state,
+  scope,
+  onSnapshot,
+}: {
+  readonly state: SettingState;
+
+  /** Whom Save and Reset are for: this window's project, or the app. */
+  readonly scope: SettingScope;
+  readonly onSnapshot: (next: SettingsSnapshot) => void;
+}) {
   const [draft, setDraft] = useState(state.saved ?? '');
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -77,7 +88,7 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
     event?.preventDefault();
 
     void act(async () => {
-      const result = await window.fluxon.settings.save(state.key, draft);
+      const result = await window.fluxon.settings.save(state.key, draft, scope);
 
       onSnapshot(result.snapshot);
       setOutcome(result.check.status === 'ok' ? { kind: 'note', text: t('saved') } : { kind: 'check', check: result.check });
@@ -86,7 +97,7 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
 
   const reset = () =>
     void act(async () => {
-      onSnapshot(await window.fluxon.settings.reset(state.key));
+      onSnapshot(await window.fluxon.settings.reset(state.key, scope));
       setOutcome({ kind: 'note', text: t('reset') });
     });
 
@@ -112,9 +123,11 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
     <form className="settings-row" onSubmit={save}>
       <div className="settings-head">
         <span className="name">{t(`keys.${state.key}.label`)}</span>
-        <span className={`badge settings-source ${state.source}`}>{sourceWords(t, state)}</span>
+        {/* A project row without its own value is using the app's: said so, not as the app's source. */}
+        <span className={`badge settings-source ${state.source}`}>{scope === 'project' && state.source !== 'project' ? t('source.app') : sourceWords(t, state)}</span>
       </div>
       <p className="muted small settings-hint">{t(`keys.${state.key}.hint`)}</p>
+      {scope === 'app' && (ProjectSettingKeys as readonly string[]).includes(state.key) && <p className="muted small settings-hint">{t('appDefault')}</p>}
 
       <div className="settings-inuse">
         <span className="muted small">{t('inUse')}</span>
@@ -162,7 +175,12 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
         </div>
       </label>
 
-      {busy && <p className="muted small settings-result">{t('checking')}</p>}
+      {busy && (
+        <p className="muted small settings-result">
+          <FluxSpinner size={14} />
+          {t('checking')}
+        </p>
+      )}
       {!busy && outcome && (
         <p className={`settings-result ${good ? 'good' : 'bad'}`}>
           <Glyph path={good ? Tick : Cross} />
@@ -174,17 +192,23 @@ function SettingRow({ state, onSnapshot }: { readonly state: SettingState; reado
   );
 }
 
-/** The dialog's sections, down its left side, and the settings each one holds. */
-export const SettingsSections = ['repository', 'android', 'mac', 'github', 'about'] as const;
+/**
+ * The dialog's sections, down its left side, and the settings each one holds (2026-11-24):
+ * This project first, what the window's project sets for itself, then the app's. The
+ * repository has no section: a window's project is the folder it opened.
+ */
+export const SettingsSections = ['project', 'android', 'mac', 'github', 'about'] as const;
 
 export type SettingsSection = (typeof SettingsSections)[number];
 
-const SectionKeys: Record<Exclude<SettingsSection, 'about'>, readonly SettingKey[]> = {
-  repository: ['repo'],
+const AppKeys: Record<Exclude<SettingsSection, 'about' | 'project'>, readonly SettingKey[]> = {
   android: ['androidSdk'],
   mac: ['macHost', 'macRepo'],
   github: ['githubAccount'],
 };
+
+/** Which group of the nav a section sits in. */
+const GroupOf: Record<SettingsSection, 'project' | 'app'> = { project: 'project', android: 'app', mac: 'app', github: 'app', about: 'app' };
 
 /**
  * About: which Fluxon this is, whether a newer one is released, and where the
@@ -284,7 +308,7 @@ const Icon = (
 
 /** A small outline per section, in the nav. */
 const SectionIcons: Record<SettingsSection, string> = {
-  repository: Glyphs.folder,
+  project: Glyphs.folder,
   android: 'M7 18V9a5 5 0 0 1 10 0v9a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1zM7 11h10M9.5 4.5 8 2.5M14.5 4.5 16 2.5',
   mac: 'M4 5h16v10H4zM2 19h20M10 15l-1 4M14 15l1 4',
   github: Glyphs.branch,
@@ -348,7 +372,10 @@ export function SettingsDialog({
     }
   }, [open, load]);
 
-  const keys = section && section !== 'about' ? SectionKeys[section] : [];
+  // A window with no project has no This project; it opens on the first of the app's.
+  const sections = SettingsSections.filter((id) => id !== 'project' || snapshot?.project);
+  const shown: SettingsSection | null = section === 'project' && snapshot && !snapshot.project ? 'android' : section;
+  const appKeys = shown && shown !== 'about' && shown !== 'project' ? AppKeys[shown] : [];
 
   return (
     <dialog
@@ -366,44 +393,57 @@ export function SettingsDialog({
         }
       }}
     >
-      {section && (
+      {shown && (
         <div className="settings-frame">
           <nav className="settings-nav" aria-label={t('nav')}>
             <div className="settings-nav-title">{t('title')}</div>
-            {SettingsSections.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className={id === section ? 'settings-nav-item active' : 'settings-nav-item'}
-                aria-current={id === section ? 'page' : undefined}
-                onClick={() => onSection(id)}
-              >
-                <Glyph path={SectionIcons[id]} />
-                <span>{t(`sections.${id}.title`)}</span>
-              </button>
+            {sections.map((id, index) => (
+              <div key={id} className="settings-nav-entry">
+                {GroupOf[id] !== GroupOf[sections[index - 1] ?? 'about'] || index === 0 ? <div className="settings-nav-group">{t(`groups.${GroupOf[id]}`)}</div> : null}
+                <button
+                  type="button"
+                  className={id === shown ? 'settings-nav-item active' : 'settings-nav-item'}
+                  aria-current={id === shown ? 'page' : undefined}
+                  onClick={() => onSection(id)}
+                >
+                  <Glyph path={SectionIcons[id]} />
+                  <span>{id === 'project' && snapshot?.project ? snapshot.project.name : t(`sections.${id}.title`)}</span>
+                </button>
+              </div>
             ))}
           </nav>
 
           <div className="settings-content">
             <header className="settings-content-head">
               <span className="settings-content-icon">
-                <Glyph path={SectionIcons[section]} size={22} />
+                <Glyph path={SectionIcons[shown]} size={22} />
               </span>
               <div className="grow">
-                <h2>{t(`sections.${section}.title`)}</h2>
-                <p className="muted small">{t(`sections.${section}.lead`)}</p>
+                <h2>{shown === 'project' && snapshot?.project ? snapshot.project.name : t(`sections.${shown}.title`)}</h2>
+                <p className="muted small">{t(`sections.${shown}.lead`)}</p>
               </div>
               <IconButton label={t('close')} path={Glyphs.close} onClick={onClose} />
             </header>
 
             <div className="settings-body">
               {error && <p className="problem">{common('error', { error })}</p>}
-              {section === 'about' ? (
+              {shown === 'about' ? (
                 <About file={snapshot?.file} />
+              ) : shown === 'project' && snapshot?.project ? (
+                <>
+                  <div className="settings-inuse">
+                    <span className="muted small">{t('projectFolder')}</span>
+                    <code data-tip={snapshot.project.root}>{snapshot.project.root}</code>
+                  </div>
+                  <p className="muted small">{t('projectRecord', { file: snapshot.project.file })}</p>
+                  {snapshot.project.settings.map((state) => (
+                    <SettingRow key={`project-${state.key}`} state={state} scope="project" onSnapshot={setSnapshot} />
+                  ))}
+                </>
               ) : (
                 snapshot?.settings
-                  .filter((state) => keys.includes(state.key))
-                  .map((state) => <SettingRow key={state.key} state={state} onSnapshot={setSnapshot} />)
+                  .filter((state) => appKeys.includes(state.key))
+                  .map((state) => <SettingRow key={state.key} state={state} scope="app" onSnapshot={setSnapshot} />)
               )}
             </div>
           </div>

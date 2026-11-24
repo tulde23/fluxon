@@ -1,4 +1,5 @@
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FluxSpinner } from '../../ui/FluxSpinner.tsx';
 
 import githubText from '../../../locales/en-US/github.json';
 import { createT } from '../../shared/i18n.ts';
@@ -335,7 +336,12 @@ function Runs({ epoch, onWho }: { readonly epoch: number; readonly onWho: (who: 
             </tbody>
           </table>
           {!loading && runs.length === 0 && <p className="muted github-empty">{t('runs.none')}</p>}
-          {loading && <p className="muted github-empty">{t('loading')}</p>}
+          {loading && (
+            <p className="muted github-empty github-loading">
+              <FluxSpinner size={18} />
+              {t('loading')}
+            </p>
+          )}
           {!loading && hasMore && (
             <div className="github-more">
               <IconButton showLabel label={t('runs.loadMore')} path={Glyphs.follow} onClick={() => void load(page + 1)} />
@@ -522,7 +528,12 @@ function Pulls({ epoch, onWho }: { readonly epoch: number; readonly onWho: (who:
             </tbody>
           </table>
           {!loading && pulls?.length === 0 && <p className="muted github-empty">{t('pulls.none')}</p>}
-          {loading && <p className="muted github-empty">{t('loading')}</p>}
+          {loading && (
+            <p className="muted github-empty github-loading">
+              <FluxSpinner size={18} />
+              {t('loading')}
+            </p>
+          )}
         </div>
       )}
     </div>

@@ -192,3 +192,9 @@
   justify-content: center;
   padding: 10px;
 }
+
+.github-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

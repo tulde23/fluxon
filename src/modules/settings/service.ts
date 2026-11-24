@@ -30,8 +30,9 @@ import {
   type SettingCheck,
   type SettingKey,
   SettingKeys,
-  type SettingState,
-} from '../../shared/settings.ts';
+  type SettingState, ProjectSettingKeys, type ProjectSettingKey } from '../../shared/settings.ts';
+import { currentProject, inProject, outsideProject } from '../../engine/projectScope.ts';
+import { projectName, projectRecord, projectsFile, scopeOf, updateProject } from '../../engine/projects.ts';
 import type { SaveResult, SettingsSnapshot } from './api.ts';
 
 const States: Record<SettingKey, () => SettingState> = {
@@ -45,8 +46,79 @@ const States: Record<SettingKey, () => SettingState> = {
 export const isSettingKey = (value: unknown): value is SettingKey =>
   typeof value === 'string' && (SettingKeys as readonly string[]).includes(value);
 
+/**
+ * The app's values, and in a window its project's too. The app's are read as nobody's,
+ * so a project's own Mac checkout never shows as the app's.
+ */
 export function snapshot(): SettingsSnapshot {
-  return { file: settingsFile(), settings: SettingKeys.map((key) => States[key]()) };
+  const settings = outsideProject(() => SettingKeys.map((key) => States[key]()));
+  const scope = currentProject();
+
+  if (!scope) {
+    return { file: settingsFile(), settings };
+  }
+
+  // Read from the record as it is now, not the scope the request began with: a save
+  // earlier in this request has changed it.
+  const record = projectRecord(scope.root) ?? { root: scope.root, lastOpened: '' };
+
+  return {
+    file: settingsFile(),
+    settings,
+    project: {
+      root: scope.root,
+      name: projectName(scope.root),
+      file: projectsFile(),
+      settings: inProject(scopeOf(record), () =>
+        ProjectSettingKeys.map((key) => {
+          const own = record[key];
+          const { saved: _app, savedStatus: _status, ...effective } = States[key]();
+
+          return { ...effective, ...(own ? { saved: own, savedStatus: 'inEffect' as const } : {}) };
+        }),
+      ),
+    },
+  };
+}
+
+const isProjectKey = (key: SettingKey): key is ProjectSettingKey => (ProjectSettingKeys as readonly string[]).includes(key);
+
+/** Saves for this window's project, into its record (engine/projects.ts), never the settings file. */
+export function saveProjectValue(key: SettingKey, raw: string): SaveResult {
+  const scope = currentProject();
+
+  if (!scope || !isProjectKey(key)) {
+    throw new Error('Only the Mac checkout and the GitHub account are set per project, from a project\'s window');
+  }
+
+  const check = judge(key, raw);
+
+  if (check.status === 'ok' && check.value) {
+    updateProject(scope.root, { [key]: check.value });
+
+    if (key === 'githubAccount') {
+      forgetGitHub();
+    }
+  }
+
+  return { check, snapshot: snapshot() };
+}
+
+/** Clears what this window's project set, so the app's value applies to it again. */
+export function resetProjectValue(key: SettingKey): SettingsSnapshot {
+  const scope = currentProject();
+
+  if (!scope || !isProjectKey(key)) {
+    throw new Error('Only the Mac checkout and the GitHub account are set per project, from a project\'s window');
+  }
+
+  updateProject(scope.root, { [key]: null });
+
+  if (key === 'githubAccount') {
+    forgetGitHub();
+  }
+
+  return snapshot();
 }
 
 /** A value as it would be stored. */
@@ -155,7 +227,7 @@ export async function settingChoices(key: SettingKey): Promise<string[]> {
 
 /** Saves a value `judge` passes. One it does not is refused, and the check says why. */
 export function saveValue(key: SettingKey, raw: string): SaveResult {
-  const check = judge(key, raw);
+  const check = outsideProject(() => judge(key, raw));
 
   if (check.status === 'ok' && check.value) {
     saveSetting(key, check.value);

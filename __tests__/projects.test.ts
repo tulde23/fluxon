@@ -127,3 +127,32 @@ describe('a window\'s project scope', () => {
     });
   });
 });
+
+describe('Settings in a project window', () => {
+  it('lists the app’s values apart from the project’s, and saves each where it belongs', async () => {
+    const { resetProjectValue, saveProjectValue, saveValue, snapshot } = await import('../src/modules/settings/service.ts');
+    const orbit = project('Orbit');
+
+    writeSettings({ repo: orbit, macRepo: '~/development/default' });
+
+    inProject(scopeOf(recordOpened(orbit)), () => {
+      const saved = saveProjectValue('macRepo', '~/src/orbit');
+
+      expect(saved.check.status).toBe('ok');
+      expect(saved.snapshot.project?.settings.find((state) => state.key === 'macRepo')).toMatchObject({ value: '~/src/orbit', source: 'project', saved: '~/src/orbit' });
+      expect(saved.snapshot.settings.find((state) => state.key === 'macRepo')).toMatchObject({ value: '~/development/default', source: 'setting' });
+
+      // The app's save goes to the settings file, and the project keeps its own.
+      saveValue('macRepo', '~/development/other');
+      expect(snapshot().project?.settings.find((state) => state.key === 'macRepo')?.value).toBe('~/src/orbit');
+
+      const reset = resetProjectValue('macRepo');
+
+      expect(reset.project?.settings.find((state) => state.key === 'macRepo')).toMatchObject({ value: '~/development/other', source: 'setting' });
+      expect(reset.project?.settings.find((state) => state.key === 'macRepo')?.saved).toBeUndefined();
+      expect(() => saveProjectValue('androidSdk', 'C:/sdk')).toThrow();
+    });
+
+    expect(() => saveProjectValue('macRepo', '~/x')).toThrow();
+  });
+});

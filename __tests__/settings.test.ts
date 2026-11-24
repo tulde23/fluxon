@@ -158,7 +158,9 @@ describe('precedence: environment, then saved setting, then default', () => {
   });
 
   it('applies to the repository folder, and the walk-up is the default', () => {
-    const walked = repoRoot();
+    // Outside the Orbit repository since Fluxon left it (2026-11-24), the walk-up finds
+    // nothing and the default is null; inside one, it is that repository.
+    const walked = repoSetting().value;
     const saved = fakeRepo('elsewhere');
 
     writeSettings({ repo: saved });

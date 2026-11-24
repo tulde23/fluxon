@@ -33,7 +33,7 @@ import { appLinks, key, openLink, push, readLogBuffers, setCondition, tap, type 
 import { startRoute, setLocation, stopRoute } from './location.ts';
 import { startLogs, stopLogs } from './logs.ts';
 import { planDeviceTrip, startTrip, stopTrip } from './trip.ts';
-import { CruiseOptionsMph, WaitOptionsMinutes } from '@orbit-trip/trip';
+import { CruiseOptionsMph, WaitOptionsMinutes } from '../../trip/trip';
 import { bootById, listAll, resolveDevice, screenshotById, shutdownById } from './service.ts';
 import { coordinate, integerIn, link, point, pushPayload, typedText } from './validate.ts';
 

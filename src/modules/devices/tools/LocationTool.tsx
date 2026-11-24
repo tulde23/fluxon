@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { ArriveSecondsDriving, CruiseOptionsMph, DefaultCruiseMph, SettleSeconds, WaitOptionsMinutes } from '@orbit-trip/trip';
+import { ArriveSecondsDriving, CruiseOptionsMph, DefaultCruiseMph, SettleSeconds, WaitOptionsMinutes } from '../../../trip/trip';
 
 import { Glyphs } from '../../../ui/glyphs.ts';
 import { IconButton } from '../../../ui/IconButton.tsx';
@@ -63,7 +63,7 @@ const PlanAfterMs = 600;
 /**
  * Where an emulator or simulator is, and trips for it (2026-10-14 rebuild).
  *
- * A trip is the admin portal's simulator trip (`@orbit-trip/trip`) played into the
+ * A trip is the admin portal's simulator trip (`src/trip/trip.ts`) played into the
  * device's own location: roads from OSRM, real speeds with slower ends, a settle before
  * leaving and a stay after arriving long enough to close a drive, and an optional
  * return. A click on the map picks the start or the destination; Set puts the device

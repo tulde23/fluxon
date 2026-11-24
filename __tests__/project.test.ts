@@ -289,6 +289,7 @@ describe('detectApps', () => {
     expect(apps).toEqual([
       {
         key: 'client',
+        name: 'Stay Orbit',
         framework: 'expo',
         root: 'client',
         android: { id: 'app.stayorbit' },
@@ -323,6 +324,21 @@ describe('detectApps', () => {
       ['missing', 'scheme'],
       ['missing', 'id'],
     ]);
+  });
+
+  it('names an app at the repository root, and the project, by the app, never the checkout folder', async () => {
+    const { projectNameOf } = await import('../src/project/detect.ts');
+    const checkout = join(dir, 'fluxon-yaml');
+
+    mkdirSync(checkout, { recursive: true });
+    writeFileSync(join(checkout, 'package.json'), JSON.stringify({ name: 'inkstat', dependencies: { expo: '58.0.0' } }));
+    writeFileSync(join(checkout, 'app.json'), JSON.stringify({ expo: { name: 'InkStat', android: { package: 'com.inkstat.app' } } }));
+
+    const apps = detectApps(checkout);
+
+    expect(apps.map((app) => [app.key, app.name])).toEqual([['inkstat', 'InkStat']]);
+    expect(projectNameOf(apps, checkout)).toBe('InkStat');
+    expect(projectNameOf([], checkout)).toBe('fluxon-yaml');
   });
 
   it('takes the app bundle id, not its tests', () => {

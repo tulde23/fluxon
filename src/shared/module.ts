@@ -13,8 +13,11 @@
  */
 import type { IpcMain } from 'electron';
 
-/** Every module, in the order of the tabs. */
-export const ModuleIds = ['devices', 'builds', 'doctor', 'github', 'settings'] as const;
+/**
+ * Every module, in the order of the tabs. Builds leads (2026-11-24): a project's window
+ * is mostly for building it, and Devices is the one tab every project shares.
+ */
+export const ModuleIds = ['builds', 'devices', 'doctor', 'github', 'settings'] as const;
 
 export type ModuleId = (typeof ModuleIds)[number];
 

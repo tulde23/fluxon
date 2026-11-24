@@ -51,6 +51,18 @@ for people; this file is the rules and the reasons behind them.
     need, and that was the first of four columns on Devices. The chosen module is a
     per-viewer convenience in `localStorage`. Every module stays mounted and the others
     are hidden, so leaving Devices mid-boot or mid-refresh loses nothing.
+  - **Application events** (`src/shared/events.ts`, 2026-11-24, Keylo's idea): whoever
+    changes something publishes a named event (`publish` in `engine/events.ts`), main
+    sends every event to every window on `app:event`, and a component subscribes by name
+    (`useAppEvent`, or `window.fluxon.events.on`) without knowing who made the change:
+    this window, another, a terminal, a build finishing. Today: `settings.changed` (with
+    `outside` when the settings file changed outside every window, watched every 2 s by
+    `settings/watch.ts`), `job.changed`, `devices.changed`, `update.checked`. **Events are
+    facts; streams stay a module's channels** (build output, log lines, Metro, trip
+    progress): never put a stream on the event channel. A new event goes in `AppEvents`
+    and `AppEventNames` together; the bridge drops any name it doesn't know, and holds one
+    IPC listener however many components subscribe. `engine/events.ts` has no Electron,
+    so services the CLI runs can publish; nothing listens there.
   - **A status bar along the bottom** (`StatusBar.tsx`) says whether the PC and the Mac
     answer, whether they hold the same commit (compared in full: `--short` differs in
     length between repositories), devices running, Metro, and what is building. Status

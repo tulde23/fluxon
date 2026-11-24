@@ -31,9 +31,9 @@ export const BuildsChannels = {
   setVersion: 'builds:set-version',
 } as const;
 
+/** Build output, a stream. A job's changes are the `job.changed` application event. */
 export const BuildsEvents = {
   output: 'builds:output',
-  job: 'builds:job',
 } as const;
 
 /** Which code a machine would build. */
@@ -177,7 +177,6 @@ export interface BuildsApi {
   /** Pushes a higher `expo.version` to main, then moves this PC and the Mac onto it. */
   setVersion(version: string): Promise<VersionChange>;
   onOutput(listener: (batch: OutputBatch) => void): () => void;
-  onJob(listener: (job: Job) => void): () => void;
 }
 
 const C = BuildsChannels;
@@ -198,7 +197,6 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   suggestTag: () => invoke(C.suggestTag) as Promise<TagSuggestion>,
   setVersion: (version) => invoke(C.setVersion, version) as Promise<VersionChange>,
   onOutput: (listener) => on(BuildsEvents.output, (payload) => listener(payload as OutputBatch)),
-  onJob: (listener) => on(BuildsEvents.job, (payload) => listener(payload as Job)),
 });
 
 /** A commit id as people read it: the first seven characters, the same on every machine. */

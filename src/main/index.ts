@@ -10,6 +10,8 @@ import { join } from 'node:path';
 
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
 
+import { subscribe } from '../engine/events.ts';
+import { AppEventChannel } from '../shared/events.ts';
 import { ModuleIds } from '../shared/module.ts';
 import { MainModules } from './modules.ts';
 
@@ -77,6 +79,9 @@ void app.whenReady().then(() => {
       window.webContents.send(channel, payload);
     }
   };
+
+  // Every application event reaches every window, on one channel (src/shared/events.ts).
+  subscribe((event) => emit(AppEventChannel, event));
 
   for (const id of ModuleIds) {
     MainModules[id].register(ipcMain, emit);

@@ -190,6 +190,8 @@ An environment variable wins over a saved value, and a saved value wins over the
 
 ## Development
 
+Fluxon's parts talk through **application events**, as Keylo's do. Whoever changes something publishes a named event, and every window hears it, whether the change came from that window, another one, a terminal running `fluxon`, or a build that finished on its own. A setting changed with `fluxon settings set` shows in an open window within two seconds. The events are listed in `src/shared/events.ts`; components subscribe with `useAppEvent`.
+
 ```bash
 npm run dev         # the window, with hot reload
 npm run typecheck

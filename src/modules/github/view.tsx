@@ -542,8 +542,8 @@ function GitHub() {
 
   useEffect(
     () =>
-      window.fluxon.settings.onChanged((key) => {
-        if (key === 'githubAccount' || key === 'repo') {
+      window.fluxon.events.on('settings.changed', ({ keys }) => {
+        if (keys.includes('githubAccount') || keys.includes('repo')) {
           setWho(null);
           setEpoch((before) => before + 1);
         }

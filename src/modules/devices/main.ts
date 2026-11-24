@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { app, shell } from 'electron';
 
 import { connect, disconnect, discover, discoveryAvailable, pair, restartAdb } from '../../engine/android.ts';
+import { publish } from '../../engine/events.ts';
 import type { MainModule } from '../../shared/module.ts';
 import type { Device } from '../../shared/types.ts';
 import {
@@ -97,7 +98,21 @@ const outputDir = () => join(app.getPath('downloads'), 'Fluxon');
 
 export const devicesMain: MainModule = {
   register(ipc, emit) {
-    ipc.handle(C.list, () => listAll());
+    // Any window's listing that differs from the last tells every window (`devices.changed`).
+    let lastSeen: string | undefined;
+
+    ipc.handle(C.list, async () => {
+      const list = await listAll();
+      const seen = list.devices.map((device) => `${device.id}=${device.state}`).sort().join(',');
+
+      if (lastSeen !== undefined && seen !== lastSeen) {
+        publish('devices.changed', { running: list.devices.filter((device) => device.state === 'running').length, total: list.devices.length });
+      }
+
+      lastSeen = seen;
+
+      return list;
+    });
     ipc.handle(C.boot, (_event, id: unknown) => bootById(deviceId(id)));
     ipc.handle(C.shutdown, async (_event, id: unknown) => shutdownById((await able(id, 'shutdown')).id));
     ipc.handle(C.screenshot, async (_event, id: unknown) => (await screenshotById(deviceId(id))).toString('base64'));

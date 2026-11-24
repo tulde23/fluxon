@@ -9,6 +9,7 @@ import { askConfirm } from '../../ui/Confirm.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
+import { useAppEvent } from '../../ui/useAppEvent.ts';
 import type { SettingsSnapshot, UpdateState } from './api.ts';
 import { checkWords, savedWords, sourceWords } from './words.ts';
 import './settings.css';
@@ -200,7 +201,7 @@ function About({ file }: { readonly file?: string }) {
     window.fluxon.settings.version().then(setVersion, () => undefined);
     window.fluxon.settings.checkUpdate().then(setState, (caught: unknown) => setError(message(caught)));
 
-    return window.fluxon.settings.onUpdate(setState);
+    return window.fluxon.events.on('update.checked', setState);
   }, []);
 
   const act = async (work: () => Promise<void>) => {
@@ -324,6 +325,13 @@ export function SettingsDialog({
       setError(message(caught));
     }
   }, []);
+
+  // Saved in another window or a terminal: show it here too, while Settings is open.
+  useAppEvent('settings.changed', ({ outside }) => {
+    if (outside && open) {
+      void load();
+    }
+  });
 
   useEffect(() => {
     const element = dialog.current;

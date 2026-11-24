@@ -20,6 +20,7 @@
     "badPath": "\"{{path}}\" in \"{{key}}\" must be a folder inside the project: relative to fluxon.yaml, with no \"..\".",
     "pathNotFound": "\"{{path}}\" doesn't exist in this checkout.",
     "badSecret": "\"{{key}}\" must say where the secret is kept: keylo:<name>, env:<VARIABLE> or file:<absolute path>. The secret itself never goes in fluxon.yaml.",
+    "needsParts": "\"{{key}}\" has several parts, so it's either a block naming each one ({{parts}}) or one keylo:<name> item that holds them all.",
     "secretFileRelative": "\"{{key}}\" needs an absolute path, or one starting with ~/. A relative path would point at a different file depending on where Fluxon runs, and a key inside the repository is one commit away from being published.",
     "badVersionFile": "\"{{found}}\" isn't a place Fluxon can read a version from. Use a JSON file and a key path (app.json#expo.version), or a Gradle file, which holds it as versionName.",
     "versionKeyNotFound": "{{file}} has no text at \"{{key}}\".",
@@ -71,7 +72,21 @@
     "wrote": "Wrote {{file}}, with {{count}} apps:",
     "wrote_one": "Wrote {{file}}, with 1 app:",
     "found": "  {{key}}  {{framework}}, in {{root}}",
-    "next": "Fill in the commented lines Fluxon couldn't find, then run \"fluxon project\" to check the file."
+    "next": "Fill in the commented lines Fluxon couldn't find, then run \"fluxon project\" to check the file.",
+    "askingMac": "Asking the Mac ({{host}}) about the iOS side…",
+    "macNoCheckout": "The project's checkout on the Mac wasn't found at {{repo}}, so only the Mac's certificates and keys were read. \"fluxon settings set macRepo <path>\" or --mac-repo <path> names it.",
+    "macUnknownCheckout": "This isn't the repository in Settings, so Fluxon doesn't know where its checkout is on the Mac. Only the Mac's certificates and keys were read. --mac-repo <path> names it.",
+    "macFailed": "The Mac didn't answer ({{reason}}). Its parts are left as comments. --no-mac skips asking.",
+    "macBadRepo": "\"{{repo}}\" isn't a Mac path Fluxon accepts: an absolute path or one starting with ~/, with no spaces.",
+    "macFound": "The Mac: {{found}}.",
+    "macFoundNothing": "The Mac had nothing to add.",
+    "macParts": {
+      "project": "the generated Xcode project for {{app}}",
+      "teams": "{{count}} distribution teams",
+      "teams_one": "1 distribution team",
+      "keys": "{{count}} App Store Connect keys",
+      "keys_one": "1 App Store Connect key"
+    }
   },
   "init": {
     "header": "What Fluxon knows about this project. \"fluxon project\" checks this file. Secrets are referred to by where they're kept, never written here.",
@@ -79,11 +94,17 @@
     "noScheme": "not found: the Xcode scheme that builds the app",
     "noBundleId": "not found: the app's bundle id",
     "versionCodeBase": "this app's version codes start here",
-    "signing": "where the upload keystore is kept",
+    "signing": "the upload keystore, or one keylo:<name> item holding all of it",
     "play": "the Play service account key, for uploads",
     "team": "the Apple team that signs it",
-    "appStore": "the App Store Connect API key, for uploads",
+    "appStore": "the App Store Connect API key (key, keyId, issuer), for uploads",
     "noVersion": "where the app's version (1.2.3) is written",
-    "numbers": "the next build number is one more than the store's highest"
+    "numbers": "the next build number is one more than the store's highest",
+    "teamFound": "found on the Mac",
+    "teamChoices": "the Mac has certificates or projects for these teams: {{teams}}",
+    "appStoreFound": "this key file is on the Mac.",
+    "otherKeys": " Other keys found there: {{ids}}.",
+    "appStoreEnv": "set in {{file}} on the Mac",
+    "fillRest": "Fill in the rest (the issuer id is under Users and Access, Integrations, in App Store Connect), then uncomment the line."
   }
 }

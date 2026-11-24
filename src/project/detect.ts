@@ -15,6 +15,7 @@ import { basename, join } from 'node:path';
 
 import type ProjectText from '../../locales/en-US/project.json';
 import type { Translate } from '../shared/i18n.ts';
+import type { MacFindings } from './probe.ts';
 import { type Framework, ProjectFileName, SchemaVersion } from './project.ts';
 
 export interface DetectedAndroid {
@@ -29,6 +30,19 @@ export interface DetectedIos {
   readonly root?: string;
   readonly scheme?: string;
   readonly id?: string;
+
+  /** The team, when the Mac named exactly one; `teams` when it named several. */
+  readonly team?: string;
+  readonly teams?: readonly string[];
+
+  /** App Store Connect keys found on the Mac, by `~/` path. */
+  readonly appStoreKeys?: readonly { readonly id: string; readonly path: string }[];
+
+  /**
+   * The App Store Connect variables the app's env file on the Mac sets, by name, and
+   * the file: `client/.env.local`, `ASC_KEY_PATH`. Each part is there only if found.
+   */
+  readonly appStoreEnv?: { readonly file: string; readonly key?: string; readonly keyId?: string; readonly issuer?: string };
 }
 
 export interface DetectedApp {
@@ -244,12 +258,85 @@ export function detectApps(dir: string): DetectedApp[] {
   return apps;
 }
 
+/** The usual names of App Store Connect's three parts in an env file: `ASC_KEY_PATH`, `APP_STORE_CONNECT_ISSUER_ID`. */
+const AppStoreEnv = {
+  key: /^(ASC|APP_STORE_CONNECT|APPSTORE)_.*(KEY_PATH|KEY_FILE|P8)/,
+  keyId: /^(ASC|APP_STORE_CONNECT|APPSTORE)_.*KEY_ID$/,
+  issuer: /^(ASC|APP_STORE_CONNECT|APPSTORE)_.*ISSUER/,
+};
+
+const dropUndefined = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, part]) => part !== undefined)) as T;
+
+/**
+ * The apps with what the Mac saw added. The Mac's generated project beats a scheme
+ * guessed from an Expo app's name; anything found here first stays.
+ */
+export function withMac(apps: readonly DetectedApp[], mac: MacFindings): DetectedApp[] {
+  return apps.map((app) => {
+    if (!app.ios) {
+      return app;
+    }
+
+    const seen = mac.apps[app.root];
+    const local = app.ios;
+    const scheme = (app.framework === 'expo' ? (seen?.scheme ?? local.scheme) : (local.scheme ?? seen?.scheme)) || undefined;
+    const id = local.id ?? [...(seen?.bundleIds ?? [])].sort((a, b) => a.length - b.length)[0];
+    const fromProject = seen?.teams ?? [];
+    const teams = fromProject.length > 0 ? fromProject : mac.distributionTeams;
+    const appStoreEnv = Object.entries(seen?.envNames ?? {})
+      .map(([file, names]) => ({
+        file: `${app.root === '.' ? '' : `${app.root}/`}${file}`,
+        key: names.find((name) => AppStoreEnv.key.test(name)),
+        keyId: names.find((name) => AppStoreEnv.keyId.test(name)),
+        issuer: names.find((name) => AppStoreEnv.issuer.test(name)),
+      }))
+      .find((found) => found.key || found.keyId || found.issuer);
+
+    return {
+      ...app,
+      ios: {
+        ...local,
+        ...(scheme ? { scheme } : {}),
+        ...(id ? { id } : {}),
+        ...(teams.length === 1 ? { team: teams[0] } : teams.length > 1 ? { teams } : {}),
+        ...(mac.appStoreKeys.length > 0 ? { appStoreKeys: mac.appStoreKeys } : {}),
+        ...(appStoreEnv ? { appStoreEnv: dropUndefined(appStoreEnv) } : {}),
+      },
+    };
+  });
+}
+
 function readdirSafe(folder: string): string[] {
   try {
     return readdirSync(folder);
   } catch {
     return [];
   }
+}
+
+/**
+ * The `appStore` line. Written live when every part is found: the app's own variables
+ * on the Mac, or a key file plus whatever of its key id and issuer they hold. Otherwise
+ * a commented line with what was found filled in, saying what's left.
+ */
+function appStoreLines(ios: DetectedIos, t: Translate<typeof ProjectText>): string[] {
+  const env = ios.appStoreEnv;
+  const file = ios.appStoreKeys?.[0];
+  const key = env?.key ? `env:${env.key}` : file ? `file:${file.path}` : undefined;
+  const keyId = env?.keyId ? `env:${env.keyId}` : file && !env?.key ? file.id : undefined;
+  const issuer = env?.issuer ? `env:${env.issuer}` : undefined;
+  const where = env ? t('init.appStoreEnv', { file: env.file }) : file ? t('init.appStoreFound') : '';
+  const others = (ios.appStoreKeys?.length ?? 0) > 1 && !env?.key ? t('init.otherKeys', { ids: ios.appStoreKeys?.map((found) => found.id).join(', ') ?? '' }) : '';
+
+  if (key && keyId && issuer) {
+    return [`      appStore: { key: ${key}, keyId: ${keyId}, issuer: ${issuer} }   # ${where}${others}`];
+  }
+
+  if (key || keyId || issuer) {
+    return [`      # appStore: { key: ${key ?? '<key>'}, keyId: ${keyId ?? '<key id>'}, issuer: ${issuer ?? '<issuer id>'} }   # ${where} ${t('init.fillRest')}${others}`];
+  }
+
+  return [`      # appStore: keylo:<name>   # ${t('init.appStore')}`];
 }
 
 /** A value as YAML writes it: plain when that reads the same, quoted otherwise. */
@@ -287,7 +374,7 @@ export function initText(name: string, apps: readonly DetectedApp[], t: Translat
         lines.push(`      versionCodeBase: ${app.android.versionCodeBase}   # ${t('init.versionCodeBase')}`);
       }
 
-      todo('      ', 'signing: keylo:<name>', t('init.signing'));
+      todo('      ', 'signing: { keystore: file:<path>, alias: <alias>, storePassword: env:<VARIABLE> }', t('init.signing'));
       todo('      ', 'play: { key: keylo:<name>, track: internal }', t('init.play'));
     }
 
@@ -310,8 +397,15 @@ export function initText(name: string, apps: readonly DetectedApp[], t: Translat
         todo('      ', 'id: com.example.app', t('init.noBundleId'));
       }
 
-      todo('      ', 'team: ABCDE12345', t('init.team'));
-      todo('      ', 'appStore: { key: keylo:<name> }', t('init.appStore'));
+      if (app.ios.team) {
+        lines.push(`      team: ${app.ios.team}   # ${t('init.teamFound')}`);
+      } else if (app.ios.teams) {
+        todo('      ', `team: ${app.ios.teams[0]}`, t('init.teamChoices', { teams: app.ios.teams.join(', ') }));
+      } else {
+        todo('      ', 'team: ABCDE12345', t('init.team'));
+      }
+
+      lines.push(...appStoreLines(app.ios, t));
     }
   }
 

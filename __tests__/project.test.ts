@@ -5,7 +5,8 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import project from '../locales/en-US/project.json';
-import { bundleIdIn, detectApps, initText } from '../src/project/detect.ts';
+import { bundleIdIn, detectApps, initText, withMac } from '../src/project/detect.ts';
+import { type MacFindings, macProbeScript, parseMacProbe } from '../src/project/probe.ts';
 import { findProjectFile, parseProject, type Problem, ProblemCodes, type ProblemCode } from '../src/project/project.ts';
 import { createT } from '../src/shared/i18n.ts';
 
@@ -52,7 +53,7 @@ describe('parseProject', () => {
         '      scheme: Orbit',
         '      id: app.stayorbit',
         '      team: ABCDE12345',
-        '      appStore: { key: file:~/keys/asc.p8 }',
+        '      appStore: { key: file:~/keys/asc.p8, keyId: ABC123DEF4, issuer: env:ASC_ISSUER_ID }',
         '      hooks:',
         '        beforeBuild: node scripts/watch.mjs',
         '  wear:',
@@ -83,7 +84,7 @@ describe('parseProject', () => {
             module: 'app',
             id: 'app.stayorbit',
             versionCodeBase: 0,
-            signing: { kind: 'keylo', name: 'orbit/android-upload' },
+            signing: { keylo: 'orbit/android-upload' },
             play: { key: { kind: 'env', name: 'PLAY_KEY' }, track: 'internal' },
             hooks: {},
           },
@@ -92,7 +93,7 @@ describe('parseProject', () => {
             scheme: 'Orbit',
             id: 'app.stayorbit',
             team: 'ABCDE12345',
-            appStore: { key: { kind: 'file', name: '~/keys/asc.p8' } },
+            appStore: { key: { kind: 'file', name: '~/keys/asc.p8' }, keyId: 'ABC123DEF4', issuer: { kind: 'env', name: 'ASC_ISSUER_ID' } },
             hooks: { beforeBuild: 'node scripts/watch.mjs' },
           },
         },
@@ -198,9 +199,35 @@ describe('parseProject', () => {
 
     expect(codes(pasted)).toEqual(['badSecret']);
     expect(JSON.stringify(pasted)).not.toContain('hunter2');
-    expect(codes(parseProject(app('file:keys/upload.jks'), dir).problems)).toEqual(['secretFileRelative']);
-    expect(codes(parseProject(app('env:not a name'), dir).problems)).toEqual(['badSecret']);
-    expect(parseProject(app('file:/keys/upload.jks'), dir).problems).toEqual([]);
+    expect(codes(parseProject(app('{ keystore: file:keys/upload.jks, alias: upload, storePassword: env:STORE }'), dir).problems)).toEqual(['secretFileRelative']);
+    expect(codes(parseProject(app('keylo:not a name'), dir).problems)).toEqual(['badSecret']);
+    expect(parseProject(app('keylo:orbit/upload'), dir).problems).toEqual([]);
+  });
+
+  it("takes signing as its parts, the key password defaulting to the store's", () => {
+    put('a/x');
+
+    const app = (signing: string) => yaml(...Header, '  a:', '    framework: android', '    root: a', '    android:', '      id: a.b', `      signing: ${signing}`);
+    const read = parseProject(app('{ keystore: env:UPLOAD_STORE_FILE, alias: upload, storePassword: env:UPLOAD_STORE_PASSWORD }'), dir);
+
+    expect(read.problems).toEqual([]);
+    expect(read.project?.apps[0]?.android?.signing).toEqual({
+      keystore: { kind: 'env', name: 'UPLOAD_STORE_FILE' },
+      alias: 'upload',
+      storePassword: { kind: 'env', name: 'UPLOAD_STORE_PASSWORD' },
+      keyPassword: { kind: 'env', name: 'UPLOAD_STORE_PASSWORD' },
+    });
+    expect(parseProject(app('{ keystore: file:/k.jks, alias: env:ALIAS, storePassword: keylo:s, keyPassword: keylo:k }'), dir).problems).toEqual([]);
+  });
+
+  it('refuses a single reference where several parts are needed, and names the missing ones', () => {
+    put('a/x');
+
+    const ios = (appStore: string) => yaml(...Header, '  a:', '    framework: ios', '    root: a', '    ios:', '      scheme: A', '      id: a.b', `      appStore: ${appStore}`);
+
+    expect(parseProject(ios('file:/keys/AuthKey.p8'), dir).problems).toMatchObject([{ code: 'needsParts', values: { key: 'appStore', parts: 'key, keyId, issuer' } }]);
+    expect(parseProject(ios('{ key: file:/keys/AuthKey.p8 }'), dir).problems.map((problem) => problem.values.key)).toEqual(['keyId', 'issuer']);
+    expect(parseProject(ios('keylo:orbit/app-store'), dir).problems).toEqual([]);
   });
 
   it('finds the version in JSON or Gradle', () => {
@@ -219,7 +246,7 @@ describe('parseProject', () => {
   });
 
   it('has words for every problem, with every placeholder filled', () => {
-    const values = { key: 'k', keys: 'a, b', near: 'n', found: 'f', supported: 1, choices: 'a, b', name: 'n', platform: 'ios', framework: 'android', path: 'p', file: 'f', detail: 'd' };
+    const values = { parts: 'a, b', key: 'k', keys: 'a, b', near: 'n', found: 'f', supported: 1, choices: 'a, b', name: 'n', platform: 'ios', framework: 'android', path: 'p', file: 'f', detail: 'd' };
 
     for (const code of ProblemCodes) {
       expect(t(`problems.${code}`, values)).not.toContain('{{');
@@ -300,5 +327,93 @@ describe('detectApps', () => {
 
   it('takes the app bundle id, not its tests', () => {
     expect(bundleIdIn('PRODUCT_BUNDLE_IDENTIFIER = "a.b.c.watchkitapp";\nPRODUCT_BUNDLE_IDENTIFIER = a.b.c;')).toBe('a.b.c');
+  });
+});
+
+describe('the Mac probe', () => {
+  it('keeps only lines of the shapes the script prints', () => {
+    const found = parseMacProbe(
+      [
+        'Last login: Tue Nov 24 on ttys001',
+        'checkout',
+        'distribution|ABCDE12345',
+        'distribution|  1) 0123456789ABCDEF0123456789ABCDEF01234567 "Apple Distribution: X (ABCDE12345)"',
+        'key|~/.appstoreconnect/private_keys/AuthKey_KEY1234567.p8',
+        'key|/etc/passwd',
+        'scheme|client|Orbit',
+        'team|client|ABCDE12345',
+        'bundle|client|app.stayorbit',
+        'bundle|client|app.stayorbit.watchkitapp',
+        'bundle|client|$(PRODUCT_BUNDLE_IDENTIFIER)',
+        'env|client|.env.local|ASC_KEY_PATH',
+        'env|client|.env.local|ASC_KEY_ID',
+        'env|client|.env.local|ASC_ISSUER_ID',
+        'env|client|.bashrc|SECRET',
+        'env|../x|.env|A',
+      ].join('\n'),
+    );
+
+    expect(found).toEqual({
+      checkout: true,
+      distributionTeams: ['ABCDE12345'],
+      appStoreKeys: [{ id: 'KEY1234567', path: '~/.appstoreconnect/private_keys/AuthKey_KEY1234567.p8' }],
+      apps: {
+        client: {
+          scheme: 'Orbit',
+          bundleIds: ['app.stayorbit', 'app.stayorbit.watchkitapp'],
+          teams: ['ABCDE12345'],
+          envNames: { '.env.local': ['ASC_ISSUER_ID', 'ASC_KEY_ID', 'ASC_KEY_PATH'] },
+        },
+      },
+    });
+    expect(JSON.stringify(found)).not.toContain('0123456789ABCDEF');
+  });
+
+  it('runs under sh, cuts certificates down to their team on the Mac, and quotes every root', () => {
+    const script = macProbeScript('~/development/orbit', ['client', "it's"]);
+
+    expect(script.startsWith('/bin/sh -c ')).toBe(true);
+    expect(script).toContain('Distribution:');
+    expect(script).toContain('tr -d');
+    expect(script).toContain('R=~/development/orbit;');
+  });
+
+  it('reads no checkout from a path it does not trust', () => {
+    expect(macProbeScript('~/x; rm -rf ~', ['client'])).not.toContain('R=');
+    expect(macProbeScript(undefined, ['client'])).not.toContain('checkout');
+  });
+
+  const mac = (apps: MacFindings['apps'], extra: Partial<MacFindings> = {}): MacFindings => ({ checkout: true, apps, distributionTeams: [], appStoreKeys: [], ...extra });
+
+  it('fills the iOS side from the Mac, and writes a file that reads back clean', () => {
+    put('client/package.json', JSON.stringify({ dependencies: { expo: '57.0.0' } }));
+    put('client/app.json', JSON.stringify({ expo: { name: 'Stay Orbit', version: '1.0.5', android: { package: 'app.stayorbit' } } }));
+
+    const apps = withMac(
+      detectApps(dir),
+      mac(
+        { client: { scheme: 'Orbit', bundleIds: ['app.stayorbit.watchkitapp', 'app.stayorbit'], teams: [], envNames: { '.env.local': ['ASC_ISSUER_ID', 'ASC_KEY_ID', 'ASC_KEY_PATH'] } } },
+        { distributionTeams: ['ABCDE12345'] },
+      ),
+    );
+
+    expect(apps[0]?.ios).toMatchObject({ scheme: 'Orbit', id: 'app.stayorbit', team: 'ABCDE12345' });
+
+    const text = initText('orbit', apps, t);
+
+    expect(text).toContain('appStore: { key: env:ASC_KEY_PATH, keyId: env:ASC_KEY_ID, issuer: env:ASC_ISSUER_ID }');
+    expect(parseProject(text, dir).problems).toEqual([]);
+  });
+
+  it('leaves a key file it found commented until the issuer is known, and several teams as a choice', () => {
+    put('client/package.json', JSON.stringify({ dependencies: { expo: '57.0.0' } }));
+    put('client/app.json', JSON.stringify({ expo: { name: 'Orbit', android: { package: 'a.b' }, ios: { bundleIdentifier: 'a.b' } } }));
+
+    const apps = withMac(detectApps(dir), mac({}, { distributionTeams: ['ABCDE12345', 'FGHIJ67890'], appStoreKeys: [{ id: 'KEY1234567', path: '~/private_keys/AuthKey_KEY1234567.p8' }] }));
+    const text = initText('orbit', apps, t);
+
+    expect(text).toContain('# appStore: { key: file:~/private_keys/AuthKey_KEY1234567.p8, keyId: KEY1234567, issuer: <issuer id> }');
+    expect(text).toContain('# team: ABCDE12345');
+    expect(parseProject(text, dir).problems).toEqual([]);
   });
 });

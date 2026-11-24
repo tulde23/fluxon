@@ -85,7 +85,7 @@ fluxon <command> [--json]
 | `runs [page]` / `prs` | GitHub Actions runs and open pull requests |
 | `settings [set <key> <value> \| unset <key>]` | Show or change a setting |
 | `project [folder]` | Check the project's `fluxon.yaml` and show what it describes |
-| `init [folder]` | Write a first `fluxon.yaml` from the apps found in a repository |
+| `init [folder] [--mac-repo <path>] [--no-mac]` | Write a first `fluxon.yaml` from the apps found, asking the Mac about the iOS side |
 
 Device ids look like `local:serial:emulator-5554`, `local:avd:Pixel_10_Pro` or `mac:sim:<udid>`.
 
@@ -103,13 +103,16 @@ apps:
     root: client
     android:
       id: app.stayorbit
-      signing: keylo:orbit/android-upload
+      signing:
+        keystore: file:~/keys/orbit-upload.jks
+        alias: upload
+        storePassword: keylo:orbit/upload-password
       play: { key: keylo:orbit/play, track: internal }
     ios:
       scheme: Orbit
       id: app.stayorbit
       team: ABCDE12345
-      appStore: { key: keylo:orbit/app-store-connect }
+      appStore: { key: env:ASC_KEY_PATH, keyId: env:ASC_KEY_ID, issuer: env:ASC_ISSUER_ID }
       hooks:
         beforeBuild: node scripts/watch-prebuild.mjs
   wear:
@@ -128,11 +131,25 @@ recipes:
 ```
 
 - **Paths** are relative to `fluxon.yaml` and stay inside the repository. An Expo or React Native app's native folders default to `android` and `ios` under its root.
-- **Secrets are never written here.** `signing` and the store keys say where each one is kept: `keylo:<name>`, `env:<VARIABLE>`, or `file:` with an absolute path.
+- **Secrets are never written here.** Each part says where it's kept: `keylo:<name>`, `env:<VARIABLE>`, or `file:` with an absolute path.
+  - **Signing** is `keystore`, `alias`, `storePassword` and `keyPassword`, which defaults to the store's.
+  - **App Store Connect** is `key` (the .p8), `keyId` and `issuer`.
+  - **Keylo:** either one can instead be a single `keylo:<name>` item that holds every part.
+  - **Where they're read:** on the machine that runs the step, for example the keystore where Android builds and the .p8 on the Mac.
+  - **`env:` lookups:** an `env:` variable is looked up in the environment, then in the app's `.env.local` and `.env` there.
+  - **Files:** for a keystore or key file, `env:` names a variable that holds its path.
 - **Hooks** (`beforeBuild`, `afterBuild`, `beforeUpload`, `afterUpload`) run a command at that point in a platform's build, for the odd step Fluxon's own don't cover.
 - **Recipes** are any other commands worth a button. `name: command` runs on this PC. The long form, `{ run, platform, cwd }`, with `platform: ios`, runs wherever Xcode is.
 
-`fluxon init` writes a first file by reading the project's `app.json`, Gradle files and Xcode projects, and leaves a commented line for anything it can't find. `fluxon project` checks the file. A key it doesn't know is an error that names the key you probably meant, so a misspelled `signing` can't be silently ignored. Every problem comes with its line and column.
+`fluxon init` writes a first file by reading the project's `app.json`, Gradle files and Xcode projects, and leaves a commented line for anything it can't find.
+
+For an app with an iOS side, it also asks the Mac over ssh, because an Expo app's Xcode project only exists after a prebuild there. It runs one read-only script, and only names come back:
+- **The project:** the generated project's scheme and bundle ids.
+- **Teams:** the team on each distribution certificate in the keychain.
+- **App Store Connect keys:** those in Apple's usual folders.
+- **Env files:** the names of the variables set in the app's env files, never their values.
+
+The Mac's checkout is the one in Settings for the repository in Settings; `--mac-repo <path>` names it for any other. `--no-mac` skips asking. A Mac that doesn't answer leaves those lines as comments. `fluxon project` checks the file. A key it doesn't know is an error that names the key you probably meant, so a misspelled `signing` can't be silently ignored. Every problem comes with its line and column.
 
 ## Settings
 

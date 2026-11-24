@@ -43,6 +43,10 @@ export type NumberSource = (typeof NumberSources)[number];
 /**
  * Where a secret is kept: in Keylo by name, in an environment variable, or in a file
  * outside the repository. Only the reference is ever in `fluxon.yaml`.
+ *
+ * An `env:` variable is looked up in the environment, then in the app's `.env.local` and
+ * `.env`, on the machine that runs the step (as Expo does), so a project that keeps its
+ * App Store Connect key's path in `client/.env.local` on the Mac refers to it unchanged.
  */
 export const SecretKinds = ['keylo', 'env', 'file'] as const;
 export type SecretKind = (typeof SecretKinds)[number];
@@ -51,6 +55,38 @@ export interface SecretRef {
   readonly kind: SecretKind;
   readonly name: string;
 }
+
+/**
+ * Something that isn't a secret but is kept beside one (a key alias, an App Store
+ * Connect key id or issuer): written out, or referred to like a secret.
+ */
+export type Value = string | SecretRef;
+
+/**
+ * Everything signing an Android build takes. A keystore or a key is a file, so a
+ * `file:` reference is its path, and an `env:` one names a variable holding the path.
+ * Every `file:` path is read on the machine that runs the step: the keystore on
+ * whichever builds Android, an App Store Connect key on the Mac.
+ */
+export interface AndroidSigningParts {
+  readonly keystore: SecretRef;
+  readonly alias: Value;
+  readonly storePassword: SecretRef;
+
+  /** Defaults to the store's password, as a PKCS12 keystore's always is. */
+  readonly keyPassword: SecretRef;
+}
+
+/** An App Store Connect API key: the .p8 file, its key id and the team's issuer id. */
+export interface AppStoreParts {
+  readonly key: SecretRef;
+  readonly keyId: Value;
+  readonly issuer: Value;
+}
+
+/** Either every part named, or one Keylo item that holds them all. */
+export type Signing = AndroidSigningParts | { readonly keylo: string };
+export type AppStoreKey = AppStoreParts | { readonly keylo: string };
 
 export interface AndroidTarget {
   /** The Gradle project, relative to the app's root: `android` for Expo and React Native. */
@@ -65,7 +101,7 @@ export interface AndroidTarget {
    * a Wear app at 100000 beside a phone counting from 1. Fluxon tells a store's codes apart by it.
    */
   readonly versionCodeBase: number;
-  readonly signing?: SecretRef;
+  readonly signing?: Signing;
   readonly play?: { readonly key: SecretRef; readonly track: string };
   readonly hooks: Hooks;
 }
@@ -76,7 +112,7 @@ export interface IosTarget {
   readonly scheme: string;
   readonly id: string;
   readonly team?: string;
-  readonly appStore?: { readonly key: SecretRef };
+  readonly appStore?: AppStoreKey;
   readonly hooks: Hooks;
 }
 
@@ -133,6 +169,7 @@ export const ProblemCodes = [
   'badPath',
   'pathNotFound',
   'badSecret',
+  'needsParts',
   'secretFileRelative',
   'badVersionFile',
   'versionKeyNotFound',
@@ -362,6 +399,64 @@ function secretOf(ctx: Context, entry: Entry | undefined): SecretRef | undefined
   return { kind, name };
 }
 
+/** A value written out, or a reference when it starts like one. */
+function valueOf(ctx: Context, entry: Entry | undefined): Value | undefined {
+  const value = stringOf(ctx, entry);
+
+  if (value === undefined || !entry) {
+    return undefined;
+  }
+
+  return /^(keylo|env|file):/.test(value) ? secretOf(ctx, entry) : value;
+}
+
+/**
+ * A block of named parts, or one `keylo:` item holding them all. Any other single
+ * reference can't hold several parts, and says which it needs.
+ */
+function partsOf<T>(ctx: Context, entry: Entry | undefined, names: readonly string[], read: (fields: Map<string, Entry>, at: unknown) => T | undefined): T | { keylo: string } | undefined {
+  if (!entry) {
+    return undefined;
+  }
+
+  if (isScalar(entry.value) && entry.value.value !== null) {
+    const ref = secretOf(ctx, entry);
+
+    if (ref && ref.kind !== 'keylo') {
+      report(ctx, nodeOf(entry), 'needsParts', { key: entry.key, parts: names.join(', ') });
+
+      return undefined;
+    }
+
+    return ref ? { keylo: ref.name } : undefined;
+  }
+
+  const map = mapOf(ctx, entry);
+
+  return map ? read(entries(ctx, map, names), entry.keyNode) : undefined;
+}
+
+function signingOf(ctx: Context, entry: Entry | undefined): Signing | undefined {
+  return partsOf(ctx, entry, ['keystore', 'alias', 'storePassword', 'keyPassword'], (fields, at) => {
+    const keystore = required(ctx, at, fields, 'keystore', (field) => secretOf(ctx, field));
+    const alias = required(ctx, at, fields, 'alias', (field) => valueOf(ctx, field));
+    const storePassword = required(ctx, at, fields, 'storePassword', (field) => secretOf(ctx, field));
+    const keyPassword = fields.has('keyPassword') ? secretOf(ctx, fields.get('keyPassword')) : storePassword;
+
+    return keystore && alias && storePassword && keyPassword ? { keystore, alias, storePassword, keyPassword } : undefined;
+  });
+}
+
+function appStoreOf(ctx: Context, entry: Entry | undefined): AppStoreKey | undefined {
+  return partsOf(ctx, entry, ['key', 'keyId', 'issuer'], (fields, at) => {
+    const key = required(ctx, at, fields, 'key', (field) => secretOf(ctx, field));
+    const keyId = required(ctx, at, fields, 'keyId', (field) => valueOf(ctx, field));
+    const issuer = required(ctx, at, fields, 'issuer', (field) => valueOf(ctx, field));
+
+    return key && keyId && issuer ? { key, keyId, issuer } : undefined;
+  });
+}
+
 function hooksOf(ctx: Context, entry: Entry | undefined): Hooks {
   const map = mapOf(ctx, entry);
   const hooks: Hooks = {};
@@ -416,7 +511,7 @@ function androidOf(ctx: Context, entry: Entry, app: { root: string; framework: F
     }
   }
 
-  const signing = secretOf(ctx, fields.get('signing'));
+  const signing = signingOf(ctx, fields.get('signing'));
   let play: AndroidTarget['play'];
   const playMap = mapOf(ctx, fields.get('play'));
 
@@ -475,17 +570,7 @@ function iosOf(ctx: Context, entry: Entry, app: { root: string; framework: Frame
     }
   }
 
-  let appStore: IosTarget['appStore'];
-  const storeMap = mapOf(ctx, fields.get('appStore'));
-
-  if (storeMap) {
-    const storeFields = entries(ctx, storeMap, ['key']);
-    const key = required(ctx, fields.get('appStore')?.keyNode, storeFields, 'key', (field) => secretOf(ctx, field));
-
-    if (key) {
-      appStore = { key };
-    }
-  }
+  const appStore = appStoreOf(ctx, fields.get('appStore'));
 
   const hooks = hooksOf(ctx, fields.get('hooks'));
 

@@ -11,10 +11,13 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import type ProjectText from '../../../locales/en-US/project.json';
 import { repoSetting } from '../../engine/repo.ts';
-import { detectApps, initText } from '../../project/detect.ts';
+import { macHost, macRepo } from '../../engine/settings.ts';
+import { type DetectedApp, detectApps, initText, withMac } from '../../project/detect.ts';
+import { type MacFindings, probeMac } from '../../project/probe.ts';
 import { findProjectFile, type Problem, type Project, ProjectFileName, readProject } from '../../project/project.ts';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
+import { isSafeMacPath, normaliseMacPath } from '../../shared/settings.ts';
 
 const t = loadT<typeof ProjectText>('project');
 
@@ -138,11 +141,86 @@ const project: CliCommand = {
   },
 };
 
+const sameFolder = (a: string, b: string | undefined): boolean =>
+  b !== undefined && (process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
+
+/** `[folder] [--mac-repo <path>] [--no-mac]`, in any order; undefined when they don't parse. */
+function initArgs(args: readonly string[]): { folder?: string; noMac: boolean; macRepo?: string } | undefined {
+  const parsed: { folder?: string; noMac: boolean; macRepo?: string } = { noMac: false };
+
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index] ?? '';
+
+    if (arg === '--no-mac') {
+      parsed.noMac = true;
+    } else if (arg === '--mac-repo' && args[index + 1] !== undefined) {
+      parsed.macRepo = normaliseMacPath(args[++index] ?? '');
+    } else if (!arg.startsWith('--') && parsed.folder === undefined) {
+      parsed.folder = arg;
+    } else {
+      return undefined;
+    }
+  }
+
+  return parsed;
+}
+
+function macSummary(apps: readonly DetectedApp[], mac: MacFindings): string {
+  const parts = [
+    ...apps.filter((app) => app.ios && (mac.apps[app.root]?.scheme || (mac.apps[app.root]?.bundleIds.length ?? 0) > 0)).map((app) => t('cli.macParts.project', { app: app.key })),
+    ...(mac.distributionTeams.length > 0 ? [t(mac.distributionTeams.length === 1 ? 'cli.macParts.teams_one' : 'cli.macParts.teams', { count: mac.distributionTeams.length })] : []),
+    ...(mac.appStoreKeys.length > 0 ? [t(mac.appStoreKeys.length === 1 ? 'cli.macParts.keys_one' : 'cli.macParts.keys', { count: mac.appStoreKeys.length })] : []),
+  ];
+
+  return parts.length > 0 ? t('cli.macFound', { found: list(parts) }) : t('cli.macFoundNothing');
+}
+
+/**
+ * The iOS side, from the Mac: its checkout when Fluxon knows where that is (the
+ * repository in Settings, or --mac-repo), and its keychain and keys either way.
+ */
+async function askMac(top: string, apps: DetectedApp[], repoArg: string | undefined): Promise<DetectedApp[]> {
+  const host = macHost();
+  const repo = repoArg ?? (sameFolder(top, repoSetting().value ?? undefined) ? macRepo() : undefined);
+
+  console.log(t('cli.askingMac', { host }));
+
+  const probe = await probeMac(host, repo, apps.filter((app) => app.ios).map((app) => app.root));
+
+  if (!probe.ok) {
+    console.log(t('cli.macFailed', { reason: probe.reason }));
+
+    return apps;
+  }
+
+  if (repo === undefined) {
+    console.log(t('cli.macUnknownCheckout'));
+  } else if (!probe.findings.checkout) {
+    console.log(t('cli.macNoCheckout', { repo }));
+  }
+
+  console.log(macSummary(apps, probe.findings));
+
+  return withMac(apps, probe.findings);
+}
+
 const init: CliCommand = {
   name: 'init',
-  usage: 'init [folder]   write a fluxon.yaml from the apps found in a repository',
+  usage: 'init [folder] [--mac-repo <path>] [--no-mac]   write a fluxon.yaml from the apps found, asking the Mac about iOS',
   async run(args) {
-    const top = repositoryTop(folderOf(args[0]));
+    const parsed = initArgs(args);
+
+    if (!parsed) {
+      return 2;
+    }
+
+    if (parsed.macRepo !== undefined && !isSafeMacPath(parsed.macRepo)) {
+      console.error(t('cli.macBadRepo', { repo: parsed.macRepo }));
+
+      return 1;
+    }
+
+    const top = repositoryTop(folderOf(parsed.folder));
     const file = join(top, ProjectFileName);
 
     if (existsSync(file)) {
@@ -151,13 +229,15 @@ const init: CliCommand = {
       return 1;
     }
 
-    const apps = detectApps(top);
+    const found = detectApps(top);
 
-    if (apps.length === 0) {
+    if (found.length === 0) {
       console.error(t('cli.nothingFound', { folder: top }));
 
       return 1;
     }
+
+    const apps = !parsed.noMac && found.some((app) => app.ios) ? await askMac(top, found, parsed.macRepo) : found;
 
     // `wx`: never over a file that appeared since the check above.
     writeFileSync(file, initText(basename(top), apps, t), { encoding: 'utf8', flag: 'wx' });

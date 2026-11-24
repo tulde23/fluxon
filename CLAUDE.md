@@ -233,8 +233,19 @@ for people; this file is the rules and the reasons behind them.
   problem has a line and column. **Secrets are references only** (`keylo:`, `env:`,
   `file:` with an absolute path), never read by the loader, and **a refused reference is
   never echoed**: a password pasted where its reference belongs would be printed.
-  `fluxon init` writes a first one from `app.json`, Gradle and Xcode, leaving commented
-  lines for what it cannot find; `fluxon project` checks it, finding the file from the
+  **Signing and App Store keys have parts** (`keystore`, `alias`, `storePassword`,
+  `keyPassword`; `key`, `keyId`, `issuer`), or are one `keylo:` item holding them all.
+  A `file:` path is read on the machine running the step; an `env:` variable is looked up
+  in the environment, then the app's `.env.local` and `.env` there (Orbit's App Store
+  Connect key is `ASC_KEY_PATH` in `client/.env.local` on the Mac); for a key file it
+  holds the path. `fluxon init` writes a first one from `app.json`, Gradle and Xcode,
+  leaving commented lines for what it cannot find, **and asks the Mac** for the iOS side
+  (`src/project/probe.ts`): one read-only script under `/bin/sh` (zsh stops at a glob that
+  matches nothing), printing names only. Certificates are cut down to their team on the
+  Mac so no hash crosses, key files are listed and never opened, env files give their
+  variables' names and never values, and the parser keeps only lines of the expected
+  shapes. Machine facts (hosts, SDKs, which machine builds what) are per developer and
+  go in Fluxon's settings, never `fluxon.yaml`; Linux probing comes with the machine list; `fluxon project` checks it, finding the file from the
   current folder up to the repository's top as git does. Orbit specifics belong in
   Orbit's `fluxon.yaml`, never in Fluxon's code; `versionCodeBase` is Orbit's Wear
   100000 made into a setting.

@@ -1,4 +1,4 @@
-import mark from '@orbit-assets/orbit-mark.svg';
+import mark from '../../../assets/mark.svg';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
 import settingsText from '../../../locales/en-US/settings.json';

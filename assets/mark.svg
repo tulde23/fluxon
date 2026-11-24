@@ -1,0 +1,40 @@
+<!--
+  The Orbit mark: a ring with a notch, and the dot that fills it.
+
+  The single source of truth for the mark across every surface. `scripts/icons.mjs`
+  rasterises this into the app icon, the adaptive-icon layers, the splash mark, and
+  the favicon, so the shapes cannot drift between platforms the way hand-exported
+  PNGs do.
+
+  WHY THE RING IS BROKEN
+    It was a full ring at 35% opacity with a small dot passing over it, and it had
+    three problems. Hierarchy built from transparency collapses the moment the mark
+    sits on anything but navy. The dot was 2.5 units of 32 — about one pixel in a
+    favicon — so the only brand colour in the mark disappeared exactly where
+    recognition matters. And a ring with a particle is the atom: it read as physics
+    rather than as anything to do with people or places.
+
+    Full weight, a gap, and a dot grown to fill it fixes all three. The dot is now
+    structural: it is the thing completing the ring, not a detail laid over it. That
+    also makes the shape a letter O with a deliberate cut in it, which is what lets
+    the mark stand in for the O in the wordmark.
+
+  WHY THE GEOMETRY LOOKS ARBITRARY
+    The circumference at r=11 is 69.115. A dash of 60.4 and a gap of 8.7 puts the
+    gap's centre at 64.76 along the path, which is 337.3 degrees clockwise from the
+    3 o'clock start. The rotation brings that to 270 — straight up — where the dot
+    is. Change the radius or the gap and this rotation has to be recomputed, or the
+    dot drifts off its notch.
+
+  The dot is static here. Motion belongs to the runtime component
+  (src/components/OrbitMark.tsx on the app, components/OrbitMark.tsx on the web) —
+  a rasterised icon has no way to animate, and a splash screen that spun would just
+  delay the app. Note that the runtime version rotates the *ring* along with the
+  dot, so the gap travels with it and the mark is never drawn with an empty notch.
+-->
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="16" cy="16" r="11" stroke="#FFFFFF" stroke-width="2.75" fill="none"
+          stroke-dasharray="60.4 8.7" transform="rotate(-67.3 16 16)" />
+  <circle cx="16" cy="16" r="3.6" fill="#FFFFFF" />
+  <circle cx="16" cy="5" r="3.4" fill="#1B6FF0" />
+</svg>

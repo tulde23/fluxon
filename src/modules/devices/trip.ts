@@ -2,7 +2,7 @@
  * A trip for the device in hand: the admin portal's simulator trips, played into an
  * emulator or simulator's own location (2026-10-14).
  *
- * The plan is the portal's (`@orbit-trip/trip`): roads from FOSSGIS's OSRM servers,
+ * The plan is the portal's (`src/trip/trip.ts`): roads from FOSSGIS's OSRM servers,
  * real speeds with a slower pace near each end, settling before leaving and staying
  * after arriving long enough for the server to close a drive, an optional wait and
  * return. The portal reports its fixes to the API as somebody else; this hands them to
@@ -16,8 +16,8 @@
 import { runAdb } from '../../engine/android.ts';
 import { runOn, text } from '../../engine/exec.ts';
 import type { Device } from '../../shared/types.ts';
-import { parseRoute, planTrip, routeUrl, tripFixes, tripStages, type TravelMode, type TripPlan } from '@orbit-trip/trip';
-import type { Coordinate } from '@orbit-trip/geo';
+import { parseRoute, planTrip, routeUrl, tripFixes, tripStages, type TravelMode, type TripPlan } from '../../trip/trip';
+import type { Coordinate } from '../../trip/geo';
 import type { TripProgress, TripRequest, TripSummary } from './api.ts';
 import { setLocation, stopRoute } from './location.ts';
 

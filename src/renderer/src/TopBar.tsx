@@ -1,4 +1,4 @@
-import mark from '@orbit-assets/orbit-mark.svg';
+import mark from '../../../assets/mark.svg';
 
 import shellText from '../../../locales/en-US/shell.json';
 import type { ModuleId } from '../../shared/module.ts';

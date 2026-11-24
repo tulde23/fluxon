@@ -1,0 +1,153 @@
+<p align="center">
+  <img src="assets/icon.png" width="96" alt="">
+</p>
+
+<h1 align="center">Fluxon</h1>
+
+<p align="center">Your emulators, simulators, devices and builds, across every machine.</p>
+
+![The Fluxon splash: field lines converging on the mark](docs/splash.png)
+
+Fluxon is a desktop app and a command line for mobile developers who work across more than one machine. It puts the Android emulators and phones on your PC and the iOS simulators on your Mac in one list. From there you can boot them, look at their screens, install builds, read their logs, and run builds and store releases on whichever machine has the toolchain.
+
+It started as Orb Studio, the developer tool inside [Orbit](https://github.com/tulde23/orbit), and moved to its own repository on 2026-11-24. Orbit is still the project it manages today. Making it work for any project, through a `fluxon.yaml` file in the project's repository, is the next piece of work (see [Roadmap](#roadmap)).
+
+## What it does
+
+The window has a tab per module, and every module has the same commands in the CLI.
+
+| Tab | What it's for |
+|---|---|
+| **Devices** | Every emulator, phone, simulator and Wear OS watch, addressed by id, never by name. Boot and wait, take a screenshot, tap and type on an Android screen, and record video. Seven tools sit beside the screen: **App** (install, launch, stop, clear, uninstall, crash), **Logs** (Android logcat or iOS `log stream`, in colored columns), **Location** (a single position or a trip along real roads), **Links**, **Conditions** (airplane mode, battery, dark mode, Doze, log buffers), **Push** (simulators) and **Diagnostics** (exit reasons, who is using GPS, which phone a watch is paired to, crash reports). |
+| **Builds** | Runs the project's build and release recipes: Android on this PC, Xcode on the Mac over ssh. Output streams into a console with "problems only" filtering. Jobs run side by side unless they share a checkout. TestFlight unlocks the Mac's keychain in the same ssh session, with the password written to stdin and never stored. |
+| **Doctor** | Checks each machine: adb, the emulator and its virtual devices on this PC, plus ssh, Xcode, the simulators, the Android SDK and the project's checkout on the Mac. |
+| **GitHub** | The repository's Actions runs (filter, select, delete in bulk) and open pull requests (checks, mergeability, merge). |
+| **Settings** | Where the repository, the Android SDK and the Mac are, and which GitHub account to use. It also checks for Fluxon updates and installs them. |
+
+A status bar along the bottom shows whether each machine answers, whether both are on the same commit, how many devices are running, Metro, and what is building.
+
+## Install
+
+### The app
+
+Download the newest `fluxon-<version>.exe` from [Releases](https://github.com/tulde23/fluxon/releases) and run it. It's a portable app, so there's no installer, and you can keep it wherever you like. It isn't signed, so Windows SmartScreen asks once ("More info", then "Run anyway").
+
+After that, Fluxon updates itself. It checks for new releases at startup and every six hours, and **Settings → About → Update and restart** swaps in the new version.
+
+### From source
+
+```bash
+git clone github-personal:tulde23/fluxon.git
+cd fluxon
+npm ci
+npm run dev       # the window, with hot reload
+npm link          # puts `fluxon` on your PATH
+```
+
+You need Node 22.6 or newer, for its type stripping.
+
+## Machines
+
+Fluxon works with two machines today:
+
+- **This PC** runs the window and Android: the SDK's `adb` and emulator, and Gradle builds.
+- **The Mac** handles iOS: `xcrun simctl`, Xcode and TestFlight. Fluxon reaches it with `ssh mac` in batch mode, so set up an ssh host alias with key authentication. Fluxon stores no credentials of its own. Every value that reaches a command line on the Mac is checked and quoted.
+
+## The command line
+
+```
+fluxon <command> [--json]
+```
+
+`--json` prints the engine's own data instead of columns, which is what a script or an agent wants.
+
+| Command | What it does |
+|---|---|
+| `devices` | List every device on both machines |
+| `boot <id>` / `shutdown <id>` | Start, or turn off, an emulator or simulator |
+| `shot <id> [file.png]` | Take a screenshot |
+| `builds <id>` / `install <id>` | List the builds that fit a device, or install the newest |
+| `app <id> <launch\|stop\|clear\|uninstall\|crash\|info>` | Control the app on a device |
+| `logs <id> [device]` | Stream the app's log, or the whole device's |
+| `geo <id> <lat,lon> [<lat,lon> <m/s>]` | Set a position, or drive a route |
+| `link <id> <url>` | Open a link on a device |
+| `push <id> <payload.json>` | Send a push notification to a simulator |
+| `record <id> [folder]` | Record the screen |
+| `capture <id> [folder]` | Save logs and system dumps to a dated folder |
+| `exits <id>` | Why the app last died |
+| `location-users <id> [all]` | Who asked for location, and when GPS ran |
+| `logbuf <id> [size\|reset]` | How much log the device keeps, until it restarts |
+| `watch-link <id>` | Which phone a watch is paired to, or a phone's watches |
+| `wifi [scan \| pair … \| connect …]` | Connect a Wear OS watch over Wi-Fi |
+| `code` / `match-mac` | Which commit each machine holds, and putting the Mac on this branch |
+| `set-version <x.y.z>` | Raise the app's version on main, then move both machines onto it |
+| `doctor` | Check both machines |
+| `runs [page]` / `prs` | GitHub Actions runs and open pull requests |
+| `settings [set <key> <value> \| unset <key>]` | Show or change a setting |
+
+Device ids look like `local:serial:emulator-5554`, `local:avd:Pixel_10_Pro` or `mac:sim:<udid>`.
+
+## Settings
+
+The window and the CLI share one settings file, so a change in either takes effect at the other's next command:
+
+| Platform | File |
+|---|---|
+| Windows | `%APPDATA%\fluxon\settings.json` |
+| macOS | `~/Library/Application Support/fluxon/settings.json` |
+| Linux | `$XDG_CONFIG_HOME/fluxon/settings.json`, or `~/.config/fluxon/settings.json` |
+
+| Key | What it is | Also read from |
+|---|---|---|
+| `repo` | The project's checkout on this PC | |
+| `androidSdk` | The Android SDK folder | `ANDROID_HOME`, `ANDROID_SDK_ROOT` |
+| `macHost` | The Mac's ssh host alias (default `mac`) | `FLUXON_MAC_HOST` |
+| `macRepo` | The project's checkout on the Mac | |
+| `githubAccount` | The `gh` account to act as | `FLUXON_GITHUB_ACCOUNT` |
+
+An environment variable wins over a saved value, and a saved value wins over the default. A value that isn't usable, such as a folder that isn't the repository or a host name that isn't safe for ssh, is skipped, and Settings says why. If you used Orb Studio, your settings are copied across the first time Fluxon runs.
+
+## Development
+
+```bash
+npm run dev         # the window, with hot reload
+npm run typecheck
+npm test            # vitest
+npm run build       # electron-vite: main, preload and renderer
+npm run package     # dist/fluxon-<version>.exe
+npm run icons       # assets/icon.png from assets/icon.svg
+```
+
+```
+src/
+  engine/       adb, simctl, ssh, gh and settings: Node built-ins only
+  modules/<id>/ one folder per tab: api.ts, service.ts, main.ts, view.tsx, cli.ts
+  main/         the Electron main process and its module registry
+  preload/      the bridge the window gets as window.fluxon, and nothing else
+  renderer/     the React shell: top bar, status bar, splash
+  ui/           shared components: icon buttons, popovers, confirms, pickers
+  trip/         the trip model the Location tool plays into devices
+locales/en-US/  every word a person reads, one file per module
+assets/         the mark, the icon and its source
+```
+
+To add a module, create its folder and add its id to `ModuleIds` in `src/shared/module.ts`. Then register it in the four registries: main, preload, renderer and the CLI. They're separate bundles, so a missed registration fails the typecheck.
+
+The engine sticks to TypeScript that Node can run by stripping types, with no build step: no enums, no parameter properties, no JSON imports. That's why the CLI runs straight from source.
+
+`CLAUDE.md` holds the rules and the incidents behind them. Read it before changing anything you don't understand. The obvious simplification is usually the bug it describes.
+
+### Releases
+
+Every change merged to `main` is built on GitHub's Windows runner and published as `fluxon-v<major>.<minor>.<run number>` (`.github/workflows/release.yml`), and the newest five are kept. To start a new minor version, raise major.minor in `package.json`. Pull requests are typechecked and tested on Linux (`check.yml`).
+
+## Roadmap
+
+- **Any project, through `fluxon.yaml`.** Each project describes itself in a `fluxon.yaml` in its repository: its apps and their ids, its build and release recipes, its scenarios. Orbit becomes the first project rather than the only one.
+- **Any machines.** A list of machines, each local or reached over ssh, on Windows, macOS or Linux, with what each one can build. That replaces the fixed pairing of this PC and the Mac.
+- **Passwords from Keylo.** The Mac's keychain password for signing comes from [Keylo](https://github.com/tulde23/keylo) behind a Windows Hello prompt, with the dialog as the fallback.
+- **An MCP server.** `fluxon mcp` lets agents list devices, take screenshots, read logs and run recipes. Anything that leaves the machine, such as a store upload or a merge, still needs your approval.
+
+## Brand
+
+The mark is three field lines pinched through one point, where the fluxon sits: the many devices and machines, meeting in one place. It's cyan on deep teal with a coral point. The source is `assets/mark.svg`, and `assets/icon.svg` is the same mark on its tile.

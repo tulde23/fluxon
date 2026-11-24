@@ -33,6 +33,7 @@
   "inUse": "In use",
   "nothingFound": "Nothing found",
   "source": {
+    "project": "this window's project",
     "env": "from {{name}}",
     "setting": "saved setting",
     "default": "default"

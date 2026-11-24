@@ -36,6 +36,7 @@ import {
   type SettingState,
 } from '../shared/settings.ts';
 import { isGitHubLogin } from './ghAccounts.ts';
+import { currentProject } from './projectScope.ts';
 
 export type SavedSettings = Partial<Record<SettingKey, string>>;
 
@@ -207,6 +208,15 @@ export interface Resolution {
  */
 export function resolveSetting(key: SettingKey, how: Resolution): SettingState {
   const tidy = how.normalise ?? ((value: string) => value.trim());
+
+  // In a window, its project's own value comes first (projectScope.ts): its checkout
+  // here and on the Mac, and its GitHub account, are the project's, not the machine's.
+  const fromProject = currentProject()?.values[key];
+
+  if (fromProject !== undefined && how.accepts(tidy(fromProject))) {
+    return { key, value: tidy(fromProject), source: 'project' };
+  }
+
   let ignoredEnv: string | undefined;
   let fromEnv: { name: string; value: string } | undefined;
 

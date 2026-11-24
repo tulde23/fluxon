@@ -72,6 +72,9 @@ export type JobStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';
 export interface Job {
   readonly id: string;
   readonly recipe: RecipeId;
+
+  /** The project's folder it builds; every window hears every job and shows its own project's. */
+  readonly project?: string;
   readonly machine: MachineId;
 
   /** The command as run, for the header and for copying: never holds a password. */

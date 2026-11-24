@@ -44,15 +44,41 @@ export const SettingsChannels = {
   version: 'settings:version',
   checkUpdate: 'settings:checkUpdate',
   applyUpdate: 'settings:applyUpdate',
+  project: 'settings:project',
+  projects: 'settings:projects',
+  openProject: 'settings:open-project',
+  chooseProject: 'settings:choose-project',
+  forgetProject: 'settings:forget-project',
+  newWindow: 'settings:new-window',
 } as const;
 
+/** This window's project, or null for a window that has none yet. */
+export interface WindowProject {
+  readonly root: string;
+  readonly name: string;
+}
+
+/** A project on the recent list, and whether a window has it open. */
+export interface RecentProject {
+  readonly root: string;
+  readonly name: string;
+  readonly lastOpened: string;
+
+  /** Whether the folder is still there and still a project. */
+  readonly available: boolean;
+  readonly hasProjectFile: boolean;
+  readonly open: boolean;
+}
+
+/** Where a project opens: a window of its own, or this one. */
+export type OpenWhere = 'new' | 'here';
+
 /**
- * What main says unasked: a setting was saved or reset from the window. The GitHub tab
- * listens, so choosing another account reloads it at once rather than at its next
- * refresh (2026-10-15). A change made with `fluxon settings` is another process and is
- * not announced; the tab reads the setting afresh on every call, so its next refresh
- * picks that up.
+ * What opening asked for came to. A folder that is already open somewhere brings that
+ * window forward (`focused`); one that isn't a project is refused, and says so.
  */
+export type OpenResult = { readonly outcome: 'opened' | 'focused' | 'cancelled' } | { readonly outcome: 'notProject'; readonly folder: string };
+
 export interface SettingsApi {
   list(): Promise<SettingsSnapshot>;
 
@@ -83,6 +109,22 @@ export interface SettingsApi {
   /** Downloads the newest release, replaces this .exe with it and restarts. */
   applyUpdate(): Promise<void>;
 
+  /** This window's project (src/main/windows.ts). */
+  project(): Promise<WindowProject | null>;
+
+  /** The projects opened before, newest first. */
+  projects(): Promise<readonly RecentProject[]>;
+  openProject(root: string, where: OpenWhere): Promise<OpenResult>;
+
+  /** A folder picker, then opens what was picked. */
+  chooseProject(where: OpenWhere): Promise<OpenResult>;
+
+  /** Takes one off the recent list; its folder is untouched. */
+  forgetProject(root: string): Promise<void>;
+
+  /** A window with no project, which offers the recent list. */
+  newWindow(): Promise<void>;
+
 }
 
 export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
@@ -95,4 +137,10 @@ export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
   version: () => invoke(SettingsChannels.version) as Promise<string>,
   checkUpdate: (fresh) => invoke(SettingsChannels.checkUpdate, fresh === true) as Promise<UpdateState>,
   applyUpdate: () => invoke(SettingsChannels.applyUpdate) as Promise<void>,
+  project: () => invoke(SettingsChannels.project) as Promise<WindowProject | null>,
+  projects: () => invoke(SettingsChannels.projects) as Promise<readonly RecentProject[]>,
+  openProject: (root, where) => invoke(SettingsChannels.openProject, root, where) as Promise<OpenResult>,
+  chooseProject: (where) => invoke(SettingsChannels.chooseProject, where) as Promise<OpenResult>,
+  forgetProject: (root) => invoke(SettingsChannels.forgetProject, root) as Promise<void>,
+  newWindow: () => invoke(SettingsChannels.newWindow) as Promise<void>,
 });

@@ -63,5 +63,32 @@
       "one": "Stopped 1 daemon.",
       "other": "Stopped {{count}} daemons."
     }
+  },
+  "windowTitle": "{{project}} · Fluxon",
+  "projects": {
+    "button": "Switch project",
+    "none": "No project",
+    "openWindows": "Open windows",
+    "recent": "Recent",
+    "thisWindow": "This window",
+    "goTo": "Go to window",
+    "newWindow": "New window",
+    "openFolder": "Open folder…",
+    "find": "Find a project",
+    "findPlaceholder": "Find a project",
+    "forget": "Remove from the list",
+    "missing": "Folder not found",
+    "noProjectFile": "No fluxon.yaml yet",
+    "notProject": "{{folder}} isn't a project. A project has a fluxon.yaml; \"fluxon init\" in that folder writes one.",
+    "chooseTitle": "Open a project",
+    "keysHint": "Enter opens in its own window, Ctrl+Enter in this one",
+    "welcomeTitle": "Open a project",
+    "welcomeLead": "A project is a repository with a fluxon.yaml. Each project gets its own window; opening one that's already open brings its window forward.",
+    "welcomeEmpty": "No projects yet. Open a folder to start.",
+    "shared": "Shared by every window",
+    "sharedDevices": "Devices: a phone or simulator isn't any one project's.",
+    "sharedMachines": "Machines: this PC, the Mac, and any Linux box you add.",
+    "sharedQueue": "The build queue: two builds never share a checkout.",
+    "sharedKeylo": "Keylo and updates: one identity check, one update."
   }
 }

@@ -15,8 +15,11 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { RepoMarker, type SettingState } from '../shared/settings.ts';
 import { resolveSetting, tidyFolder } from './settings.ts';
 
-/** Whether a folder on this PC is the repository: absolute, and holding `client/app.json`. */
-export const isRepoFolder = (dir: string): boolean => isAbsolute(dir) && existsSync(join(dir, ...RepoMarker));
+/**
+ * Whether a folder on this PC is a project: absolute, and holding a `fluxon.yaml`, or
+ * Orbit's `client/app.json` from before projects described themselves.
+ */
+export const isRepoFolder = (dir: string): boolean => isAbsolute(dir) && (existsSync(join(dir, 'fluxon.yaml')) || existsSync(join(dir, ...RepoMarker)));
 
 /**
  * The walk-up, cached: it depends only on where this code sits, which no setting

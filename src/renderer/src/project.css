@@ -1,0 +1,305 @@
+/* The project button and its list (ProjectSwitcher.tsx), and the window with no project (Welcome.tsx). */
+
+.project-switch {
+  position: relative;
+  min-width: 0;
+  margin-right: 14px;
+}
+
+.project-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 420px;
+  height: 36px;
+  padding: 0 12px;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.project-button:hover,
+.project-button.open {
+  border-color: var(--primary);
+}
+
+.project-button .project-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.project-button .project-root {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.project-button svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.project-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+  box-sizing: border-box;
+}
+
+.project-dot.open {
+  border: none;
+  background: var(--primary);
+}
+
+.project-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  width: min(520px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.project-find {
+  height: 40px;
+  padding: 0 12px;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.project-find:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.project-heading {
+  padding: 6px 8px 2px;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.project-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.project-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text);
+  text-align: left;
+}
+
+.project-pick:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+
+.project-pick.current {
+  background: var(--surface);
+  opacity: 1;
+}
+
+.project-pick:disabled:not(.current) {
+  opacity: 0.55;
+}
+
+.project-names {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.project-pick .project-name {
+  font-weight: 600;
+}
+
+.project-pick .project-root {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.project-note {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.project-forget {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+.project-forget:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.project-problem {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.project-actions button {
+  min-height: 40px;
+  padding: 0 12px;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.project-actions button:hover {
+  border-color: var(--primary);
+}
+
+.project-keys {
+  margin: 0;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* --- A window with no project. --- */
+
+.welcome {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 40px max(24px, 6%);
+}
+
+.welcome-main {
+  flex: 999 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.welcome h1 {
+  margin: 0;
+  font-family: 'Chakra Petch', system-ui, sans-serif;
+  font-size: 34px;
+  font-weight: 600;
+}
+
+.welcome-lead {
+  margin: 0;
+  max-width: 560px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.welcome-open {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 18px;
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: 8px;
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.welcome .project-list {
+  max-height: none;
+}
+
+.welcome .project-pick {
+  min-height: 60px;
+  padding: 0 16px;
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.welcome-shared {
+  flex: 1 1 300px;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.welcome-shared h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.welcome-shared p {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}

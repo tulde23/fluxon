@@ -32,12 +32,21 @@ export interface AppEvents {
 
   /** Fluxon looked for a newer release of itself, and what it found. */
   'update.checked': UpdateState;
+
+  /** A window opened, closed or changed project: every project with a window now. */
+  'windows.changed': { readonly open: readonly OpenProject[] };
+}
+
+/** A project with a window open on it. */
+export interface OpenProject {
+  readonly root: string;
+  readonly name: string;
 }
 
 export type AppEventName = keyof AppEvents;
 
 /** Every name, for checking what crosses the bridge. Kept in step with `AppEvents`. */
-export const AppEventNames = ['settings.changed', 'job.changed', 'devices.changed', 'update.checked'] as const satisfies readonly AppEventName[];
+export const AppEventNames = ['settings.changed', 'job.changed', 'devices.changed', 'update.checked', 'windows.changed'] as const satisfies readonly AppEventName[];
 
 export interface AppEvent<K extends AppEventName = AppEventName> {
   readonly name: K;

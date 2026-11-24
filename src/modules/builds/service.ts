@@ -7,7 +7,9 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
-import { repoRoot } from '../../engine/repo.ts';
+import { currentProject } from '../../engine/projectScope.ts';
+import { sameFolder } from '../../engine/projects.ts';
+import { repoRoot, repoSetting } from '../../engine/repo.ts';
 import { isToolTag } from '../../shared/release.ts';
 import type { MachineId } from '../../shared/types.ts';
 import { discardAndPull, type GitRunner, pull as pullCheckout, type PullReport } from './pull.ts';
@@ -472,8 +474,16 @@ export function listJobs(): JobWithLines[] {
 }
 
 /** The running job a recipe would collide with, if any (see `Workspace`). */
-export const blockerOf = (recipe: RecipeId) =>
-  [...jobs.values()].find((entry) => entry.job.status === 'running' && conflicts(entry.job.recipe, recipe))?.job;
+/** The project work is for now: its window's, or the one repository outside any window. */
+const projectNow = (): string | undefined => currentProject()?.root ?? repoSetting().value ?? undefined;
+
+const sameProject = (a: string | undefined, b: string | undefined): boolean => a === undefined || b === undefined || sameFolder(a, b);
+
+export const blockerOf = (recipe: RecipeId) => {
+  const project = projectNow();
+
+  return [...jobs.values()].find((entry) => entry.job.status === 'running' && conflicts(entry.job.recipe, recipe, sameProject(entry.job.project, project)))?.job;
+};
 
 /** The pattern that picks Gradle's and Kotlin's daemons out of every java process. */
 const DaemonPattern = 'GradleDaemon|KotlinCompileDaemon';
@@ -781,9 +791,11 @@ function launch(
     throw new Error('Signing needs the Mac login password to unlock its keychain');
   }
 
+  const project = projectNow();
   const job: Job = {
     id: randomUUID(),
     recipe,
+    ...(project ? { project } : {}),
     machine: spec.machine,
     command: `orb ${args.join(' ')}`,
     status: 'running',

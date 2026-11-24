@@ -20,7 +20,7 @@ export const LocalFolderKeys: readonly SettingKey[] = ['repo', 'androidSdk'];
  * wins over the built-in default or discovery: an environment variable is set for one
  * shell or one session on purpose, and saving a setting must not quietly undo that.
  */
-export type SettingSource = 'env' | 'setting' | 'default';
+export type SettingSource = 'project' | 'env' | 'setting' | 'default';
 
 /** What became of a saved value: used, beaten by the environment, or refused as invalid. */
 export type SavedStatus = 'inEffect' | 'overridden' | 'invalid';

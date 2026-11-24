@@ -1,13 +1,17 @@
 import mark from '../../../assets/mark.svg';
 
 import shellText from '../../../locales/en-US/shell.json';
+import type { WindowProject } from '../../modules/settings/api.ts';
 import type { ModuleId } from '../../shared/module.ts';
 import { createT } from '../../shared/i18n.ts';
 import { TabModules, Views } from './modules.ts';
+import { ProjectSwitcher } from './ProjectSwitcher.tsx';
 
 const t = createT(shellText);
 
 interface TopBarProps {
+  /** This window's project; none shows the bar without tabs, over the recent list. */
+  readonly project: WindowProject | null;
   readonly active: ModuleId;
   readonly onChoose: (id: ModuleId) => void;
   readonly onOpenSettings: () => void;
@@ -21,12 +25,13 @@ interface TopBarProps {
  * columns side by side (sidebar, device list, screen, tools), so the space went to the
  * screen instead. The active tab carries the name the stage heading used to repeat.
  */
-export function TopBar({ active, onChoose, onOpenSettings }: TopBarProps) {
+export function TopBar({ project, active, onChoose, onOpenSettings }: TopBarProps) {
   return (
     <header className="topbar">
       <img className="mark" src={mark} alt="" />
       <span className="brand">{t('brand')}</span>
-      <nav className="tabs" aria-label={t('nav')}>
+      {project ? <ProjectSwitcher project={project} /> : null}
+      <nav className="tabs" aria-label={t('nav')} hidden={!project}>
         {TabModules.map((id) => {
           const view = Views[id];
 

@@ -18,7 +18,7 @@ const Checks: readonly CheckId[] = ['adb', 'emulator', 'avds', 'ssh', 'xcode', '
 const Kinds: readonly DeviceKind[] = ['emulator', 'simulator', 'physical'];
 const States: readonly DeviceState[] = ['running', 'shutdown', 'booting', 'offline', 'unauthorized'];
 const CheckStatuses: readonly SettingCheckStatus[] = ['ok', 'empty', 'notAbsolute', 'notFound', 'unsafe', 'unreachable'];
-const Sources: readonly SettingSource[] = ['env', 'setting', 'default'];
+const Sources: readonly SettingSource[] = ['project', 'env', 'setting', 'default'];
 
 describe('locales/en-US', () => {
   it('has a label and a hint for every check', () => {

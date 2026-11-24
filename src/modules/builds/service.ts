@@ -7,7 +7,9 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
-import { repoRoot } from '../../engine/repo.ts';
+import { currentProject } from '../../engine/projectScope.ts';
+import { projectName, sameFolder } from '../../engine/projects.ts';
+import { repoRoot, repoSetting } from '../../engine/repo.ts';
 import { isToolTag } from '../../shared/release.ts';
 import type { MachineId } from '../../shared/types.ts';
 import { discardAndPull, type GitRunner, pull as pullCheckout, type PullReport } from './pull.ts';
@@ -463,6 +465,9 @@ interface Running {
 
   /** A failed bundle job's bundle, for Upload again (`leftoverBundle`). */
   bundle?: BuiltBundle;
+
+  /** A Mac job's folder there, for Cancel. */
+  mac?: MacJobFiles;
 }
 
 const jobs = new Map<string, Running>();
@@ -472,8 +477,16 @@ export function listJobs(): JobWithLines[] {
 }
 
 /** The running job a recipe would collide with, if any (see `Workspace`). */
-export const blockerOf = (recipe: RecipeId) =>
-  [...jobs.values()].find((entry) => entry.job.status === 'running' && conflicts(entry.job.recipe, recipe))?.job;
+/** The project work is for now: its window's, or the one repository outside any window. */
+const projectNow = (): string | undefined => currentProject()?.root ?? repoSetting().value ?? undefined;
+
+const sameProject = (a: string | undefined, b: string | undefined): boolean => a === undefined || b === undefined || sameFolder(a, b);
+
+export const blockerOf = (recipe: RecipeId) => {
+  const project = projectNow();
+
+  return [...jobs.values()].find((entry) => entry.job.status === 'running' && conflicts(entry.job.recipe, recipe, sameProject(entry.job.project, project)))?.job;
+};
 
 /** The pattern that picks Gradle's and Kotlin's daemons out of every java process. */
 const DaemonPattern = 'GradleDaemon|KotlinCompileDaemon';
@@ -600,8 +613,39 @@ export function dismissJob(jobId: string): void {
   }
 }
 
-/** The remote script's pid file, so a cancel can end the whole process group on the Mac. */
-const PidFile = '/tmp/fluxon-build.pid';
+/**
+ * Where one Mac job keeps its files (2026-11-24): `/tmp/fluxon/<project>/<job>/`, its pid
+ * for Cancel and, for a detached job, its log, exit code and runner. A folder per job, so
+ * two projects build on the Mac at once without touching each other's files. Both parts
+ * are made of `[a-z0-9-]` only, so they are safe unquoted in every shell line here.
+ */
+export interface MacJobFiles {
+  /** All this project's jobs, for the still-running check. */
+  readonly projectDir: string;
+  readonly dir: string;
+  readonly pid: string;
+}
+
+/** Before a folder per job: every Mac job shared this one. Still honoured by the check below. */
+const LegacyPidFile = '/tmp/fluxon-build.pid';
+
+/** A project's name as a folder name on the Mac: `Orbit` → `orbit`. */
+export const macSlug = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40) || 'project';
+
+export function macJobFiles(project: string, jobId: string): MacJobFiles {
+  const projectDir = `/tmp/fluxon/${macSlug(project)}`;
+  const dir = `${projectDir}/${jobId.toLowerCase().replace(/[^a-z0-9-]/g, '')}`;
+
+  return { projectDir, dir, pid: `${dir}/pid` };
+}
+
+/** A detached job's log in its folder, named as its recipe names it: `…/ios.log`. */
+export const macJobLog = (files: MacJobFiles, recipeLog: string): string => `${files.dir}/${recipeLog.split('/').pop() ?? 'job.log'}`;
 
 /**
  * Refuses to start while a job this tool started earlier is still running on the Mac.
@@ -620,10 +664,15 @@ const PidFile = '/tmp/fluxon-build.pid';
  */
 export const StillRunningCode = 75;
 
-const StillRunning =
-  `if [ -f ${PidFile} ] && P=$(cat ${PidFile}) && kill -0 "$P" 2>/dev/null && ps -p "$P" -o command= | grep -qE "orb|script"; then `
-  + `echo "fluxon: a build started earlier is still running on the Mac (pid $P), probably from before fluxon restarted. `
-  + `Wait for it to finish, or cancel it there. A TestFlight run logs to /tmp/ios.log."; exit ${StillRunningCode}; fi; `;
+/**
+ * This project's jobs, and the old shared pid file. Listed with `find`, never a glob:
+ * zsh, the Mac's login shell, stops the whole line at a glob that matches nothing.
+ */
+const stillRunning = (files: MacJobFiles) =>
+  `for F in ${LegacyPidFile} $(find ${files.projectDir} -mindepth 2 -maxdepth 2 -name pid 2>/dev/null); do `
+  + `if [ -f "$F" ] && P=$(cat "$F") && kill -0 "$P" 2>/dev/null && ps -p "$P" -o command= | grep -qE "orb|script"; then `
+  + `echo "fluxon: a build of this project started earlier is still running on the Mac (pid $P), probably from before fluxon restarted. `
+  + `Wait for it to finish, or cancel it there. A TestFlight run logs to /tmp/ios.log."; exit ${StillRunningCode}; fi; done; `;
 
 /**
  * The remote side of a Mac job. The password, if any, arrives on stdin and goes
@@ -632,8 +681,8 @@ const StillRunning =
  * in a log. `exec` keeps the script's pid, which is its process group, so cancelling
  * with `kill -- -pid` takes xcodebuild and everything under it.
  */
-export function macScript(args: string[], keychain: boolean): string {
-  return `${MacPath} ${StillRunning}cd ${macRepo()} || exit 1; echo $$ > ${PidFile}; ${keychain ? Unlock : ''}exec orb ${args.map(shellQuote).join(' ')}`;
+export function macScript(args: string[], keychain: boolean, files: MacJobFiles): string {
+  return `${MacPath} ${stillRunning(files)}cd ${macRepo()} || exit 1; mkdir -p ${files.dir} && echo $$ > ${files.pid}; ${keychain ? Unlock : ''}exec orb ${args.map(shellQuote).join(' ')}`;
 }
 
 /** Reads the first line of stdin as the password and unlocks the login keychain with it. */
@@ -671,11 +720,12 @@ export function detachedRunner(args: string[], log: string): string {
  * refuses job control without a terminal. `nohup` keeps it running after this session
  * closes, which is the point.
  */
-export function detachedLaunch(log: string, keychain: boolean): string {
+export function detachedLaunch(log: string, keychain: boolean, files: MacJobFiles): string {
   const { exit, runner } = detachedFiles(log);
 
-  return `${MacPath} ${StillRunning}${keychain ? Unlock : ''}cat > ${runner} && rm -f ${exit} && : > ${log} && `
-    + `/bin/sh -c 'set -m; nohup script -q ${log} /bin/sh ${runner} </dev/null >/dev/null 2>&1 & echo $! > ${PidFile}'`;
+  // /tmp/ios.log follows the newest release, wherever its folder is, as it always named it.
+  return `${MacPath} ${stillRunning(files)}${keychain ? Unlock : ''}mkdir -p ${files.dir} && cat > ${runner} && rm -f ${exit} && : > ${log} && ln -sf ${log} /tmp/ios.log && `
+    + `/bin/sh -c 'set -m; nohup script -q ${log} /bin/sh ${runner} </dev/null >/dev/null 2>&1 & echo $! > ${files.pid}'`;
 }
 
 /**
@@ -683,11 +733,11 @@ export function detachedLaunch(log: string, keychain: boolean): string {
  * prints the code after `ExitMarker`. If the job disappears without one (killed, or the
  * Mac rebooted), it is recorded as a failure rather than followed forever.
  */
-export function detachedFollow(log: string): string {
+export function detachedFollow(log: string, files: MacJobFiles): string {
   const { exit } = detachedFiles(log);
 
   return `${MacPath} exec /bin/sh -c 'tail -n +1 -f ${log} & T=$!; `
-    + `while [ ! -f ${exit} ]; do sleep 2; kill -0 $(cat ${PidFile}) 2>/dev/null || { sleep 1; [ -f ${exit} ] || echo 1 > ${exit}; }; done; `
+    + `while [ ! -f ${exit} ]; do sleep 2; kill -0 $(cat ${files.pid}) 2>/dev/null || { sleep 1; [ -f ${exit} ] || echo 1 > ${exit}; }; done; `
     // The blank echo ends a last log line cut off mid-write, which would otherwise have
     // the marker glued to its end.
     + `sleep 1; kill $T; echo; echo "${ExitMarker}$(cat ${exit})"'`;
@@ -781,9 +831,11 @@ function launch(
     throw new Error('Signing needs the Mac login password to unlock its keychain');
   }
 
+  const project = projectNow();
   const job: Job = {
     id: randomUUID(),
     recipe,
+    ...(project ? { project } : {}),
     machine: spec.machine,
     command: `orb ${args.join(' ')}`,
     status: 'running',
@@ -923,11 +975,15 @@ function launch(
 
   sink.job(job);
 
+  const files = macJobFiles(project ? projectName(project) : 'project', job.id);
+
+  entry.mac = files;
+
   if (spec.machine === 'mac' && spec.log) {
-    const log = spec.log;
+    const log = macJobLog(files, spec.log);
     const input = `${spec.needsKeychain && password ? `${password}\n` : ''}${detachedRunner(args, log)}`;
 
-    void run('ssh', [...SshOptions, macHost(), detachedLaunch(log, spec.needsKeychain === true)], { input, timeoutMs: 60_000 }).then(
+    void run('ssh', [...SshOptions, macHost(), detachedLaunch(log, spec.needsKeychain === true, files)], { input, timeoutMs: 60_000 }).then(
       (launched) => {
         if (launched.code !== 0) {
           `${text(launched)}\n${launched.stderr}`.split('\n').filter((line) => line.trim()).forEach(push);
@@ -937,7 +993,7 @@ function launch(
         }
 
         push(`fluxon: running on the Mac under script; the whole log is ${log} there, and it keeps going if this window closes.`);
-        attach(spawn('ssh', [...SshOptions, macHost(), detachedFollow(log)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }));
+        attach(spawn('ssh', [...SshOptions, macHost(), detachedFollow(log, files)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }));
       },
     );
 
@@ -978,7 +1034,7 @@ function launch(
           env: { ...process.env, ...releaseEnv, NO_COLOR: '1', FORCE_COLOR: '0' },
           stdio: ['ignore', 'pipe', 'pipe'],
         })
-      : spawn('ssh', [...SshOptions, macHost(), macScript(args, spec.needsKeychain === true)], {
+      : spawn('ssh', [...SshOptions, macHost(), macScript(args, spec.needsKeychain === true, files)], {
           windowsHide: true,
           stdio: ['pipe', 'pipe', 'pipe'],
         });
@@ -1008,9 +1064,9 @@ export async function cancelJob(jobId: string): Promise<void> {
     // process group: a detached job runs under `script`, which starts its command in a
     // new session on its own pty, and killing the recorded group left xcodebuild
     // running (seen 2026-09-28).
-    await runShellOnMac(
-      `k() { for c in $(pgrep -P "$1"); do k "$c"; done; kill -TERM "$1" 2>/dev/null; }; P=$(cat ${PidFile} 2>/dev/null) && k "$P"; rm -f ${PidFile}`,
-    );
+    const pid = entry.mac?.pid ?? LegacyPidFile;
+
+    await runShellOnMac(`k() { for c in $(pgrep -P "$1"); do k "$c"; done; kill -TERM "$1" 2>/dev/null; }; P=$(cat ${pid} 2>/dev/null) && k "$P"; rm -f ${pid}`);
     entry.child.kill();
 
     return;

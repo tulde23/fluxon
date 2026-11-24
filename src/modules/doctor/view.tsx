@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { FluxSpinner } from '../../ui/FluxSpinner.tsx';
 
 import doctorText from '../../../locales/en-US/doctor.json';
 import { createT } from '../../shared/i18n.ts';
@@ -72,11 +73,7 @@ function Doctor() {
   return (
     <div className="doctor">
       <header className={`doctor-summary ${checks === null ? 'pending' : failing === 0 ? 'ok' : 'warn'}`}>
-        <Glyph
-          size={22}
-          path={checks === null ? Refresh : failing === 0 ? StatusGlyph.ok : StatusGlyph.warn}
-          className={running ? 'spinning' : undefined}
-        />
+        {running ? <FluxSpinner size={22} /> : <Glyph size={22} path={checks === null ? Refresh : failing === 0 ? StatusGlyph.ok : StatusGlyph.warn} />}
         <div className="grow">
           <strong>
             {checks === null
@@ -90,7 +87,7 @@ function Doctor() {
           <div className="muted small">{t('intro')}</div>
         </div>
         <button className="doctor-rerun" onClick={() => void run()} disabled={running} aria-label={t('run')} data-tip={t('run')}>
-          <Glyph path={Refresh} className={running ? 'spinning' : undefined} />
+          {running ? <FluxSpinner size={16} /> : <Glyph path={Refresh} />}
         </button>
       </header>
 

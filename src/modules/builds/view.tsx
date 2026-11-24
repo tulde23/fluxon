@@ -5,6 +5,7 @@ import { createT } from '../../shared/i18n.ts';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
+import { isOwnJob, windowProject } from '../../ui/project.ts';
 import { common } from '../../ui/text.ts';
 import type { CodeState, Job, PullReport, TagSuggestion } from './api.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
@@ -158,13 +159,24 @@ function Builds() {
     }
   }, []);
 
+  // This window's project: the queue is every project's, and this tab shows its own jobs.
+  const projectRoot = useRef<string | undefined>(undefined);
+
   useEffect(() => {
     void refreshCode();
     void refreshSuggestion();
-    void window.fluxon.builds.jobs().then((found) => {
-      setJobs(found.map(({ lines, ...rest }) => ({ ...rest, log: logOf(lines) })));
-      setSelectedJob((current) => current ?? found.at(-1)?.id ?? null);
-    });
+    void windowProject()
+      .then((project) => {
+        projectRoot.current = project?.root;
+
+        return window.fluxon.builds.jobs();
+      })
+      .then((all) => {
+        const found = all.filter((job) => isOwnJob(job, projectRoot.current));
+
+        setJobs(found.map(({ lines, ...rest }) => ({ ...rest, log: logOf(lines) })));
+        setSelectedJob((current) => current ?? found.at(-1)?.id ?? null);
+      });
 
     const offOutput = window.fluxon.builds.onOutput((batch) =>
       setJobs((current) =>
@@ -172,6 +184,10 @@ function Builds() {
       ),
     );
     const offJob = window.fluxon.events.on('job.changed', (job: Job) => {
+      if (!isOwnJob(job, projectRoot.current)) {
+        return;
+      }
+
       setJobs((current) =>
         current.some((existing) => existing.id === job.id)
           ? // Replaced rather than merged, keeping only the lines: main sends the whole job,

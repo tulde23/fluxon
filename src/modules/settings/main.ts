@@ -15,7 +15,7 @@ import type { MainModule } from '../../shared/module.ts';
 import { LocalFolderKeys, type SettingKey } from '../../shared/settings.ts';
 import { publish } from '../../engine/events.ts';
 import { SettingsChannels as C } from './api.ts';
-import { checkSetting, isSettingKey, resetValue, saveValue, settingChoices, snapshot } from './service.ts';
+import { checkSetting, isSettingKey, resetProjectValue, resetValue, saveProjectValue, saveValue, settingChoices, snapshot } from './service.ts';
 import { applyUpdate, checkForUpdate, lastUpdateState, removeReplacedExe, UpdateCheckMs } from './update.ts';
 import { settled, watchSettings } from './watch.ts';
 
@@ -37,9 +37,9 @@ function value(raw: unknown): string | undefined {
 export const settingsMain: MainModule = {
   register(ipc) {
     ipc.handle(C.list, () => snapshot());
-    ipc.handle(C.save, (_event, k: unknown, v: unknown) => {
+    ipc.handle(C.save, (_event, k: unknown, v: unknown, s: unknown) => {
       const which = key(k);
-      const result = saveValue(which, value(v) ?? '');
+      const result = s === 'project' ? saveProjectValue(which, value(v) ?? '') : saveValue(which, value(v) ?? '');
 
       if (result.check.status === 'ok') {
         settled();
@@ -48,9 +48,9 @@ export const settingsMain: MainModule = {
 
       return result;
     });
-    ipc.handle(C.reset, (_event, k: unknown) => {
+    ipc.handle(C.reset, (_event, k: unknown, s: unknown) => {
       const which = key(k);
-      const result = resetValue(which);
+      const result = s === 'project' ? resetProjectValue(which) : resetValue(which);
 
       settled();
       publish('settings.changed', { keys: [which], outside: false });

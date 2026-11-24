@@ -46,6 +46,7 @@ describe('modules', () => {
     await api.devices.link('local:serial:emulator-5554', 'orbit://join/ABC123', false);
     await api.doctor.run();
     await api.settings.save('macHost', 'studio');
+    await api.settings.save('macRepo', '~/src/orbit', 'project');
     await api.github.deleteRuns([1, 2]);
     await api.github.merge(7, 'a'.repeat(40));
 
@@ -53,7 +54,8 @@ describe('modules', () => {
       ['devices:boot', 'local:avd:Pixel_10_Pro'],
       ['devices:link', 'local:serial:emulator-5554', 'orbit://join/ABC123', false],
       ['doctor:run'],
-      ['settings:save', 'macHost', 'studio'],
+      ['settings:save', 'macHost', 'studio', 'app'],
+      ['settings:save', 'macRepo', '~/src/orbit', 'project'],
       ['github:delete-runs', [1, 2]],
       ['github:merge', 7, 'a'.repeat(40)],
     ]);

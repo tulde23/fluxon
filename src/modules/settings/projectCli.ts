@@ -10,7 +10,9 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import type ProjectText from '../../../locales/en-US/project.json';
-import { repoSetting } from '../../engine/repo.ts';
+import { launchApp, readAppLaunch } from '../../engine/appLaunch.ts';
+import { projectName } from '../../engine/projects.ts';
+import { isRepoFolder, repoSetting } from '../../engine/repo.ts';
 import { macHost, macRepo } from '../../engine/settings.ts';
 import { type DetectedApp, detectApps, initText, withMac } from '../../project/detect.ts';
 import { type MacFindings, probeMac } from '../../project/probe.ts';
@@ -255,4 +257,41 @@ const init: CliCommand = {
   },
 };
 
-export const projectCli: readonly CliCommand[] = [project, init];
+/**
+ * `fluxon open [folder]`: the project in a Fluxon window, as `code <folder>` opens VS
+ * Code. The app is started the way it last recorded starting (engine/appLaunch.ts); if
+ * it's running, the folder goes to it, which opens a window or brings that project's
+ * window forward.
+ */
+const open: CliCommand = {
+  name: 'open',
+  usage: 'open [folder]   the project in a Fluxon window, or its window brought forward',
+  async run(args) {
+    if (args.length > 1) {
+      return 2;
+    }
+
+    const top = repositoryTop(folderOf(args[0]));
+
+    if (!isRepoFolder(top)) {
+      console.error(t('cli.openNotProject', { folder: top }));
+
+      return 1;
+    }
+
+    const launch = readAppLaunch();
+
+    if (!launch) {
+      console.error(t('cli.openNoApp'));
+
+      return 1;
+    }
+
+    launchApp(launch, top);
+    console.log(t('cli.opening', { name: projectName(top), folder: top }));
+
+    return 0;
+  },
+};
+
+export const projectCli: readonly CliCommand[] = [project, init, open];

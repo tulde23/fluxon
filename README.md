@@ -22,10 +22,25 @@ The window has a tab per module, and every module has the same commands in the C
 | **Devices** | Every emulator, phone, simulator and Wear OS watch, addressed by id, never by name. Boot and wait, take a screenshot, tap and type on an Android screen, and record video. Seven tools sit beside the screen: **App** (install, launch, stop, clear, uninstall, crash), **Logs** (Android logcat or iOS `log stream`, in colored columns), **Location** (a single position or a trip along real roads), **Links**, **Conditions** (airplane mode, battery, dark mode, Doze, log buffers), **Push** (simulators) and **Diagnostics** (exit reasons, who is using GPS, which phone a watch is paired to, crash reports). |
 | **Doctor** | Checks each machine: adb, the emulator and its virtual devices on this PC, plus ssh, Xcode, the simulators, the Android SDK and the project's checkout on the Mac. |
 | **GitHub** | The repository's Actions runs (filter, select, delete in bulk) and open pull requests (checks, mergeability, merge). |
-| **Settings** | Where the repository, the Android SDK and the Mac are, and which GitHub account to use. It also checks for Fluxon updates and installs them. |
+| **Settings** | **This project**: its checkout on the Mac and its GitHub account. **App**: the Android SDK, the Mac, and the defaults for every project. It also checks for Fluxon updates and installs them. |
 
 A status bar along the bottom shows whether each machine answers, whether both are on the same commit, how many devices are running, Metro, and what is building.
 
+### A window per project
+
+Fluxon opens a window per project, as VS Code opens a window per folder. A project is a repository with a `fluxon.yaml`.
+
+- **The project button** at the top of each window (or Ctrl+R) lists the open windows and the recent projects, with **Open folder** and **New window**. Enter or a click opens a project in its own window; with Ctrl, in this one. A project that already has a window is brought forward instead of opened twice.
+- **From a terminal**, `fluxon open [folder]` opens a project in Fluxon, or brings its window forward.
+- **What each window owns:** its project's builds, its checkout here and on the Mac, and its GitHub account.
+- **What every window shares,** since it belongs to no one project:
+  - **Devices:** a phone or simulator shows in every window.
+  - **Machines:** this PC, the Mac, and any Linux box.
+  - **The build queue:** two builds never run in one checkout, while different projects build side by side, on the Mac too. Each Mac job keeps its files in `/tmp/fluxon/<project>/<job>/` there, and `/tmp/ios.log` still points at the newest TestFlight run.
+  - **Keylo and updates.**
+- **One process:** launching Fluxon again opens a window in the app that's running.
+
+Fluxon shows that it's working with its own progress indicator: the splash's field in miniature, with particles streaming along the mark's lines through the coral point.
 ## Install
 
 ### The app
@@ -87,6 +102,7 @@ fluxon <command> [--json]
 | `project [folder]` | Check the project's `fluxon.yaml` and show what it describes |
 | `keys [folder]` | Where each signing and store key is kept, and whether Keylo has it |
 | `keys import [folder] [--dry-run] [--overwrite]` | Move the project's keys into Keylo |
+| `open [folder]` | Open a project in a Fluxon window, or bring its window forward |
 | `init [folder] [--mac-repo <path>] [--no-mac]` | Write a first `fluxon.yaml` from the apps found, asking the Mac about the iOS side |
 
 Device ids look like `local:serial:emulator-5554`, `local:avd:Pixel_10_Pro` or `mac:sim:<udid>`.
@@ -188,6 +204,8 @@ The window and the CLI share one settings file, so a change in either takes effe
 
 An environment variable wins over a saved value, and a saved value wins over the default. A value that isn't usable, such as a folder that isn't the repository or a host name that isn't safe for ssh, is skipped, and Settings says why. If you used Orb Studio, your settings are copied across the first time Fluxon runs.
 
+**Per project.** In a window, its project's own values come first: its folder is the repository, and its Mac checkout and GitHub account, when it sets them in Settings → This project, beat the app's. They're kept in `projects.json` beside the settings file, one record per project, never in `fluxon.yaml`, since they differ from one developer to the next. The first time a window opens, the repository the settings file named becomes the first project, with its Mac checkout and GitHub account. The CLI reads the settings file as before.
+
 ## Development
 
 Fluxon's parts talk through **application events**, as Keylo's do. Whoever changes something publishes a named event, and every window hears it, whether the change came from that window, another one, a terminal running `fluxon`, or a build that finished on its own. A setting changed with `fluxon settings set` shows in an open window within two seconds. The events are listed in `src/shared/events.ts`; components subscribe with `useAppEvent`.
@@ -226,6 +244,7 @@ Every change merged to `main` is built on GitHub's Windows runner and published 
 
 ## Roadmap
 
+- **A window per project.** In (see [A window per project](#a-window-per-project)).
 - **Any project, through `fluxon.yaml`.** The file and its checks are in (see [The project file](#the-project-file)). Next, Fluxon's own build steps read it: Android (Gradle, the signing check, Play uploads), then iOS (prebuild, pods, archive, export, TestFlight), then store-aware build numbers, then the Builds tab. Orbit becomes the first project rather than the only one, and its `orb` build commands retire.
 - **Any machines.** A list of machines, each local or reached over ssh, on Windows, macOS or Linux, with what each one can build. That replaces the fixed pairing of this PC and the Mac.
 - **Passwords from Keylo.** The Mac's keychain password for signing comes from [Keylo](https://github.com/tulde23/keylo) behind a Windows Hello prompt, with the dialog as the fallback.
@@ -233,4 +252,4 @@ Every change merged to `main` is built on GitHub's Windows runner and published 
 
 ## Brand
 
-The mark is three field lines pinched through one point, where the fluxon sits: the many devices and machines, meeting in one place. It's cyan on deep teal with a coral point. The source is `assets/mark.svg`, and `assets/icon.svg` is the same mark on its tile.
+The mark is three field lines pinched through one point, where the fluxon sits: the many devices and machines, meeting in one place. It's cyan on deep teal with a coral point. The source is `assets/mark.svg`, and `assets/icon.svg` is the same mark on its tile. The progress indicator (`src/ui/FluxSpinner.tsx`) is the same mark with the splash's particles streaming through it.

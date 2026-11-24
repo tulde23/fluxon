@@ -1,0 +1,60 @@
+/**
+ * How to start the Fluxon app, for `fluxon open`: recorded by the app each time it
+ * starts, since the CLI can't know where it lives (a portable .exe kept anywhere, or a
+ * dev build run by Electron from a checkout).
+ *
+ * Starting it again with `--project=<folder>` either starts it on that project or, when
+ * it's running already, hands the folder to the running app, whose single-instance lock
+ * turns it into a window (src/main/windows.ts). Kept beside the settings file.
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+import { settingsFile } from './settings.ts';
+
+export interface AppLaunch {
+  /** The executable: the packaged .exe, or Electron for a dev build. */
+  readonly exe: string;
+
+  /** What goes before Fluxon's own arguments: the app's folder, for a dev build. */
+  readonly args: readonly string[];
+  readonly version: string;
+  readonly recordedAt: string;
+}
+
+export const appLaunchFile = (): string => join(dirname(settingsFile()), 'app.json');
+
+export function recordAppLaunch(launch: Omit<AppLaunch, 'recordedAt'>): void {
+  const file = appLaunchFile();
+  const temp = `${file}.${process.pid}.tmp`;
+
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(temp, `${JSON.stringify({ ...launch, recordedAt: new Date().toISOString() }, null, 2)}\n`, 'utf8');
+  renameSync(temp, file);
+}
+
+/** The last launch the app recorded, if its executable is still there. */
+export function readAppLaunch(): AppLaunch | undefined {
+  try {
+    const raw = JSON.parse(readFileSync(appLaunchFile(), 'utf8')) as Partial<AppLaunch>;
+
+    if (typeof raw.exe !== 'string' || !Array.isArray(raw.args) || !raw.args.every((arg) => typeof arg === 'string') || !existsSync(raw.exe)) {
+      return undefined;
+    }
+
+    return { exe: raw.exe, args: raw.args, version: String(raw.version ?? ''), recordedAt: String(raw.recordedAt ?? '') };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The arguments that open `folder`: the launch's own, then the project. */
+export const openArguments = (launch: AppLaunch, folder: string): string[] => [...launch.args, `--project=${folder}`];
+
+/** Starts the app on `folder`, detached, so the terminal is free at once. */
+export function launchApp(launch: AppLaunch, folder: string): void {
+  const child = spawn(launch.exe, openArguments(launch, folder), { detached: true, stdio: 'ignore', windowsHide: false });
+
+  child.unref();
+}

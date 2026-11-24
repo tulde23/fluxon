@@ -155,8 +155,13 @@ export function stopsGradleFirst(recipe: RecipeId, running: readonly RecipeId[])
 }
 
 /** Whether two recipes write to a checkout in common, and so cannot run at once. */
-export function conflicts(a: RecipeId, b: RecipeId): boolean {
-  return Recipes[a].uses.some((workspace) => Recipes[b].uses.includes(workspace));
+/**
+ * Whether two recipes can't run at once. With a window per project (2026-11-24), every
+ * checkout, here and on the Mac, is its project's own, and each Mac job has a folder of
+ * its own there (service.ts), so two recipes clash only within one project.
+ */
+export function conflicts(a: RecipeId, b: RecipeId, sameProject = true): boolean {
+  return sameProject && Recipes[a].uses.some((workspace) => Recipes[b].uses.includes(workspace));
 }
 
 export type RecipeOptions = Partial<Record<OptionId, boolean>> & {

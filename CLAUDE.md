@@ -258,7 +258,15 @@ for people; this file is the rules and the reasons behind them.
   update left 1.2.0 earlier on the PATH. A Mac shell script joins its lines with
   newlines: functions defined side by side with spaces don't parse. Over ssh, the Mac's
   Keylo can't open its vault (the login keychain is locked), which the Mac build steps
-  must solve before they call `keylo run` there; `fluxon project` checks it, finding the file from the
+  must solve before they call `keylo run` there. **Unlocking the login keychain over ssh
+  isn't enough** (tested 2026-11-24: unlocked, Keylo still answered "User interaction is
+  not allowed"), so Mac steps take their keys from the PC's Keylo over the session's
+  stdin, never from the Mac's. **The Mac's keychain password is `mac/keychain` in Keylo's
+  iOS category** (`builds/keychain.ts`): a signing job started without one reads it in
+  the main process (never the window) and logs that it came from Keylo; not there, Keylo
+  missing or the identity check declined, `start` throws `PasswordNeeded` and the window
+  asks as before. A Keylo command on the Mac must get `</dev/null`: `keylo list` read the
+  password meant for `security` from the session's stdin and hung; `fluxon project` checks it, finding the file from the
   current folder up to the repository's top as git does. Orbit specifics belong in
   Orbit's `fluxon.yaml`, never in Fluxon's code; `versionCodeBase` is Orbit's Wear
   100000 made into a setting.

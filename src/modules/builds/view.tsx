@@ -8,7 +8,7 @@ import { IconButton } from '../../ui/IconButton.tsx';
 import { common } from '../../ui/text.ts';
 import type { CodeState, Job, PullReport, TagSuggestion } from './api.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
-import { shortCommit } from './api.ts';
+import { PasswordNeeded, shortCommit } from './api.ts';
 import {
   type BuiltBundle,
   compareAppVersions,
@@ -260,12 +260,6 @@ function Builds() {
       return;
     }
 
-    if (spec.needsKeychain && !password) {
-      setAskingPassword(recipe);
-
-      return;
-    }
-
     // The release a prune deletes is the one the suggestion was made from, named in the
     // form beside the checkbox, never worked out afresh after the build.
     const previous = recipe === 'androidRelease' && typeof suggestion === 'object' && 'repo' in suggestion ? suggestion.latest : undefined;
@@ -276,6 +270,13 @@ function Builds() {
       setSelectedJob(started.id);
       setFollow(true);
     } catch (error) {
+      // Keylo doesn't have the Mac's password (or the identity check was declined): ask.
+      if (spec.needsKeychain && !password && message(error).includes(PasswordNeeded)) {
+        setAskingPassword(recipe);
+
+        return;
+      }
+
       setExpanded(recipe);
       setFormError({ recipe, text: message(error) });
     }

@@ -4,9 +4,12 @@
  * refuses what does not fit. The password for signing passes through, once, to the
  * ssh session's stdin, and is never stored, logged or echoed.
  */
+import buildsText from '../../../locales/en-US/builds.json';
+import { createT } from '../../shared/i18n.ts';
 import type { MainModule } from '../../shared/module.ts';
-import { BuildsChannels as C, BuildsEvents } from './api.ts';
-import { RecipeIds, type RecipeId, type RecipeOptions } from './recipes.ts';
+import { BuildsChannels as C, BuildsEvents, PasswordNeeded } from './api.ts';
+import { keychainFromKeylo } from './keychain.ts';
+import { RecipeIds, type RecipeId, type RecipeOptions, Recipes } from './recipes.ts';
 import {
   allCode,
   artifacts,
@@ -23,6 +26,8 @@ import {
   suggestTag,
   uploadAgain,
 } from './service.ts';
+
+const t = createT(buildsText);
 
 function recipe(value: unknown): RecipeId {
   if (typeof value !== 'string' || !(RecipeIds as readonly string[]).includes(value)) {
@@ -64,12 +69,24 @@ export const buildsMain: MainModule = {
 
       return discardAndPullOn(machine, files as string[]);
     });
-    ipc.handle(C.start, (_event, id: unknown, opts: unknown, password: unknown) =>
-      startJob(recipe(id), options(opts), typeof password === 'string' && password.length <= 256 ? password : undefined, {
-        output: (jobId, lines) => emit(BuildsEvents.output, { jobId, lines }),
-        job: (job) => emit(BuildsEvents.job, job),
-      }),
-    );
+    // A signing recipe started without a password takes it from Keylo, saying so in its
+    // console; without one there, the window is told to ask (keychain.ts).
+    ipc.handle(C.start, async (_event, id: unknown, opts: unknown, password: unknown) => {
+      const chosen = recipe(id);
+      const given = typeof password === 'string' && password.length > 0 && password.length <= 256 ? password : undefined;
+      const fromKeylo = Recipes[chosen].needsKeychain && !given ? await keychainFromKeylo() : undefined;
+
+      if (Recipes[chosen].needsKeychain && !given && !fromKeylo) {
+        throw new Error(PasswordNeeded);
+      }
+
+      const sink = {
+        output: (jobId: string, lines: string[]) => emit(BuildsEvents.output, { jobId, lines }),
+        job: (job: Parameters<typeof emit>[1]) => emit(BuildsEvents.job, job),
+      };
+
+      return startJob(chosen, options(opts), given ?? fromKeylo?.password, sink, fromKeylo ? [t('passwordFromKeylo', { name: fromKeylo.name })] : []);
+    });
     ipc.handle(C.uploadAgain, (_event, jobId: unknown) => {
       if (typeof jobId !== 'string') {
         throw new Error('Expected a job');

@@ -720,8 +720,9 @@ function leftoverBundle(recipe: RecipeId, options: RecipeOptions, exit: number |
   return { ...built, pushBuildNumber: options.pushBuildNumber === true };
 }
 
-export function startJob(recipe: RecipeId, options: RecipeOptions, password: string | undefined, sink: JobSink): Job {
-  return launch(recipe, orbArgs(recipe, options, macRepo()), options, password, sink);
+/** `notes` are the job's first console lines, as where its password came from. */
+export function startJob(recipe: RecipeId, options: RecipeOptions, password: string | undefined, sink: JobSink, notes: readonly string[] = []): Job {
+  return launch(recipe, orbArgs(recipe, options, macRepo()), options, password, sink, undefined, notes);
 }
 
 /**
@@ -759,7 +760,15 @@ interface Again {
   readonly bundle: BuiltBundle;
 }
 
-function launch(recipe: RecipeId, args: string[], options: RecipeOptions, password: string | undefined, sink: JobSink, again?: Again): Job {
+function launch(
+  recipe: RecipeId,
+  args: string[],
+  options: RecipeOptions,
+  password: string | undefined,
+  sink: JobSink,
+  again?: Again,
+  notes: readonly string[] = [],
+): Job {
   const spec = Recipes[recipe];
 
   const blocker = blockerOf(recipe);
@@ -802,6 +811,10 @@ function launch(recipe: RecipeId, args: string[], options: RecipeOptions, passwo
       entry.lines.splice(0, entry.lines.length - MaxLines);
     }
   };
+
+  for (const note of notes) {
+    push(note);
+  }
 
   const flush = setInterval(() => {
     if (batch.length > 0) {

@@ -110,6 +110,23 @@ export async function keyloItems(path: string): Promise<Map<string, string | und
 /** Keylo compares categories without case, so `iOS` and `IOS` are one. */
 export const sameCategory = (a: string | undefined, b: string): boolean => a !== undefined && a.toLowerCase() === b.toLowerCase();
 
+/**
+ * One secret's value as text, for the rare value Fluxon itself must hand on (the Mac's
+ * keychain password, to an ssh session's stdin). `keylo get` asks for the identity
+ * check; a refusal, or no such secret, is undefined.
+ */
+export async function keyloReadText(path: string, name: string): Promise<string | undefined> {
+  const result = await run(path, ['get', name], { timeoutMs: 120_000 });
+
+  if (result.code !== 0) {
+    return undefined;
+  }
+
+  const value = result.stdout.toString('utf8').replace(/\r?\n$/, '');
+
+  return value.length > 0 ? value : undefined;
+}
+
 export type KeyloValue = { readonly file: string } | { readonly text: string };
 
 /**

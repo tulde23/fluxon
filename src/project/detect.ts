@@ -1,0 +1,331 @@
+/**
+ * `fluxon init`: a first `fluxon.yaml`, from the apps found in a repository.
+ *
+ * It reads what the project already says about itself (an Expo app's `app.json`, a
+ * Gradle module's `applicationId`, an Xcode project's bundle id) and writes it down, so
+ * the file starts out right rather than as a form to fill in. What it cannot find, such
+ * as where the signing keys are kept, it leaves as commented lines, and `fluxon project`
+ * then says what is still missing.
+ *
+ * It never reads a secret, and never looks inside `node_modules`, build output or a
+ * generated native folder it has already claimed for an Expo or React Native app.
+ */
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+
+import type ProjectText from '../../locales/en-US/project.json';
+import type { Translate } from '../shared/i18n.ts';
+import { type Framework, ProjectFileName, SchemaVersion } from './project.ts';
+
+export interface DetectedAndroid {
+  /** Only when it is not the framework's default (`android`, or `.` for a native app). */
+  readonly root?: string;
+  readonly module?: string;
+  readonly id?: string;
+  readonly versionCodeBase?: number;
+}
+
+export interface DetectedIos {
+  readonly root?: string;
+  readonly scheme?: string;
+  readonly id?: string;
+}
+
+export interface DetectedApp {
+  readonly key: string;
+  readonly framework: Framework;
+
+  /** Relative to the repository, with forward slashes. */
+  readonly root: string;
+  readonly android?: DetectedAndroid;
+  readonly ios?: DetectedIos;
+
+  /** Where its marketing version is written, in `versions.marketing`'s form. */
+  readonly version?: string;
+}
+
+/** How deep to look: Orbit's apps are at `client` and `watch/wear`. */
+const MaxDepth = 4;
+
+const Skipped = new Set(['node_modules', '.git', 'build', 'dist', 'out', 'Pods', 'DerivedData', '.gradle', '.expo', '.next', 'vendor', 'coverage']);
+
+function readJson(file: string): Record<string, unknown> | undefined {
+  try {
+    const value = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readText(file: string): string | undefined {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+const field = (value: unknown, ...path: string[]): unknown =>
+  path.reduce<unknown>((at, part) => (at && typeof at === 'object' ? (at as Record<string, unknown>)[part] : undefined), value);
+
+const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined);
+
+function dependsOn(pkg: Record<string, unknown> | undefined, name: string): boolean {
+  return ['dependencies', 'devDependencies'].some((key) => typeof field(pkg, key, name) === 'string');
+}
+
+function subfolders(dir: string): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !Skipped.has(entry.name) && !entry.name.startsWith('.'))
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+const gradleFile = (dir: string): string | undefined => ['build.gradle.kts', 'build.gradle'].map((name) => join(dir, name)).find(existsSync);
+
+/** The Gradle module that applies the Android application plugin: `app`, usually. */
+function appModule(project: string): string | undefined {
+  const candidates = ['app', ...subfolders(project).filter((name) => name !== 'app')];
+
+  return candidates.find((name) => {
+    const file = gradleFile(join(project, name));
+
+    return file !== undefined && /com\.android\.application|androidApplication/.test(readText(file) ?? '');
+  });
+}
+
+export const applicationIdIn = (gradle: string): string | undefined => /applicationId\s*=?\s*["']([^"']+)["']/.exec(gradle)?.[1];
+
+const versionCodeIn = (gradle: string): number | undefined => {
+  const found = /versionCode\s*=?\s*(\d+)/.exec(gradle)?.[1];
+
+  return found === undefined ? undefined : Number(found);
+};
+
+/**
+ * A version code of 100000 or more is an app counting from a base, as a Wear app beside
+ * a phone does, and its base is the power of ten below it.
+ */
+const baseOf = (code: number | undefined): number | undefined => (code !== undefined && code >= 100_000 ? 10 ** Math.floor(Math.log10(code)) : undefined);
+
+function androidAt(project: string): DetectedAndroid {
+  const module = appModule(project);
+  const gradle = module ? readText(gradleFile(join(project, module)) ?? '') : undefined;
+  const id = gradle ? applicationIdIn(gradle) : undefined;
+  const versionCodeBase = gradle ? baseOf(versionCodeIn(gradle)) : undefined;
+
+  return { ...(module && module !== 'app' ? { module } : {}), ...(id ? { id } : {}), ...(versionCodeBase ? { versionCodeBase } : {}) };
+}
+
+/**
+ * The app's bundle id in an Xcode project: the `PRODUCT_BUNDLE_IDENTIFIER` that is a
+ * literal and the shortest, since the tests' and extensions' ids extend the app's.
+ */
+export function bundleIdIn(pbxproj: string): string | undefined {
+  const ids = [...pbxproj.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = "?([A-Za-z0-9.-]+)"?;/g)].map((match) => match[1] ?? '').filter(Boolean);
+
+  return ids.sort((a, b) => a.length - b.length)[0];
+}
+
+function iosAt(folder: string): DetectedIos {
+  const names = (() => {
+    try {
+      return readdirSync(folder);
+    } catch {
+      return [];
+    }
+  })();
+  const project = names.find((name) => name.endsWith('.xcodeproj'));
+  const workspace = names.find((name) => name.endsWith('.xcworkspace'));
+  const scheme = (workspace ?? project)?.replace(/\.(xcworkspace|xcodeproj)$/, '');
+  const id = project ? bundleIdIn(readText(join(folder, project, 'project.pbxproj')) ?? '') : undefined;
+
+  return { ...(scheme ? { scheme } : {}), ...(id ? { id } : {}) };
+}
+
+/** The key an app gets: its folder's name, made into a name `fluxon.yaml` takes. */
+function keyFor(root: string, taken: Set<string>, project: string): string {
+  const base = (root === '.' ? project : basename(root)).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+/, '').replace(/-+$/, '').slice(0, 32) || 'app';
+  let key = base;
+
+  for (let n = 2; taken.has(key); n++) {
+    key = `${base}-${n}`;
+  }
+
+  taken.add(key);
+
+  return key;
+}
+
+/** Expo names its generated Xcode project after the app's name, without what Xcode refuses. */
+const expoScheme = (name: string | undefined): string | undefined => text(name?.normalize('NFD').replace(/[^A-Za-z0-9]/g, ''));
+
+/** Every app under `dir`, in the order a person reading the tree would meet them. */
+export function detectApps(dir: string): DetectedApp[] {
+  const apps: DetectedApp[] = [];
+  const taken = new Set<string>();
+  const project = basename(dir);
+
+  const visit = (relative: string, depth: number): void => {
+    const folder = relative === '.' ? dir : join(dir, relative);
+    const pkg = readJson(join(folder, 'package.json'));
+    const at = (name: string) => (relative === '.' ? name : `${relative}/${name}`);
+    const claimed = new Set<string>();
+
+    if (dependsOn(pkg, 'expo') && (existsSync(join(folder, 'app.json')) || ['app.config.js', 'app.config.ts'].some((name) => existsSync(join(folder, name))))) {
+      const expo = field(readJson(join(folder, 'app.json')), 'expo');
+      const androidId = text(field(expo, 'android', 'package'));
+      const iosId = text(field(expo, 'ios', 'bundleIdentifier'));
+      const native = existsSync(join(folder, 'ios')) ? iosAt(join(folder, 'ios')) : {};
+      const scheme = native.scheme ?? expoScheme(text(field(expo, 'name')));
+
+      apps.push({
+        key: keyFor(relative, taken, project),
+        framework: 'expo',
+        root: relative,
+        android: androidId ? { id: androidId } : {},
+        ios: { ...(scheme ? { scheme } : {}), ...(iosId ? { id: iosId } : {}) },
+        ...(text(field(expo, 'version')) ? { version: `${at('app.json')}#expo.version` } : {}),
+      });
+      claimed.add('android').add('ios');
+    } else if (dependsOn(pkg, 'react-native') && (existsSync(join(folder, 'android')) || existsSync(join(folder, 'ios')))) {
+      apps.push({
+        key: keyFor(relative, taken, project),
+        framework: 'react-native',
+        root: relative,
+        ...(existsSync(join(folder, 'android')) ? { android: androidAt(join(folder, 'android')) } : {}),
+        ...(existsSync(join(folder, 'ios')) ? { ios: iosAt(join(folder, 'ios')) } : {}),
+        ...(typeof field(pkg, 'version') === 'string' ? { version: `${at('package.json')}#version` } : {}),
+      });
+      claimed.add('android').add('ios');
+    } else if (existsSync(join(folder, 'gradlew')) && ['settings.gradle.kts', 'settings.gradle'].some((name) => existsSync(join(folder, name)))) {
+      const android = androidAt(folder);
+      const module = appModule(folder);
+
+      if (module) {
+        const gradle = gradleFile(join(folder, module));
+
+        apps.push({
+          key: keyFor(relative, taken, project),
+          framework: 'android',
+          root: relative,
+          android,
+          ...(gradle && /versionName\s*=?\s*["']/.test(readText(gradle) ?? '') ? { version: at(`${module}/${basename(gradle)}`) } : {}),
+        });
+      }
+
+      // A Gradle project's modules are its own, never separate apps.
+      return;
+    } else if (readdirSafe(folder).some((name) => name.endsWith('.xcodeproj'))) {
+      apps.push({ key: keyFor(relative, taken, project), framework: 'ios', root: relative, ios: iosAt(folder) });
+
+      return;
+    }
+
+    if (depth >= MaxDepth) {
+      return;
+    }
+
+    for (const name of subfolders(folder)) {
+      if (!claimed.has(name)) {
+        visit(at(name), depth + 1);
+      }
+    }
+  };
+
+  visit('.', 0);
+
+  return apps;
+}
+
+function readdirSafe(folder: string): string[] {
+  try {
+    return readdirSync(folder);
+  } catch {
+    return [];
+  }
+}
+
+/** A value as YAML writes it: plain when that reads the same, quoted otherwise. */
+const scalar = (value: string | number): string => (typeof value === 'number' || /^[A-Za-z0-9._/#-]+$/.test(value) ? String(value) : JSON.stringify(value));
+
+/**
+ * The file `fluxon init` writes, with a comment beside whatever it could not find. The
+ * comments are the only prose in it, and come from `locales/en-US/project.json`.
+ */
+export function initText(name: string, apps: readonly DetectedApp[], t: Translate<typeof ProjectText>): string {
+  const lines: string[] = [`# ${t('init.header', { file: ProjectFileName })}`, `fluxon: ${SchemaVersion}`, `name: ${scalar(name)}`, '', 'apps:'];
+  const todo = (indent: string, line: string, note: string) => lines.push(`${indent}# ${line}   # ${note}`);
+
+  for (const app of apps) {
+    lines.push(`  ${app.key}:`, `    framework: ${app.framework}`, `    root: ${scalar(app.root)}`);
+
+    if (app.android) {
+      lines.push('    android:');
+
+      if (app.android.root) {
+        lines.push(`      root: ${scalar(app.android.root)}`);
+      }
+
+      if (app.android.module) {
+        lines.push(`      module: ${scalar(app.android.module)}`);
+      }
+
+      if (app.android.id) {
+        lines.push(`      id: ${scalar(app.android.id)}`);
+      } else {
+        todo('      ', 'id: com.example.app', t('init.noAndroidId'));
+      }
+
+      if (app.android.versionCodeBase) {
+        lines.push(`      versionCodeBase: ${app.android.versionCodeBase}   # ${t('init.versionCodeBase')}`);
+      }
+
+      todo('      ', 'signing: keylo:<name>', t('init.signing'));
+      todo('      ', 'play: { key: keylo:<name>, track: internal }', t('init.play'));
+    }
+
+    if (app.ios) {
+      lines.push('    ios:');
+
+      if (app.ios.root) {
+        lines.push(`      root: ${scalar(app.ios.root)}`);
+      }
+
+      if (app.ios.scheme) {
+        lines.push(`      scheme: ${scalar(app.ios.scheme)}`);
+      } else {
+        todo('      ', 'scheme: App', t('init.noScheme'));
+      }
+
+      if (app.ios.id) {
+        lines.push(`      id: ${scalar(app.ios.id)}`);
+      } else {
+        todo('      ', 'id: com.example.app', t('init.noBundleId'));
+      }
+
+      todo('      ', 'team: ABCDE12345', t('init.team'));
+      todo('      ', 'appStore: { key: keylo:<name> }', t('init.appStore'));
+    }
+  }
+
+  const version = apps.find((app) => app.version)?.version;
+
+  lines.push('', 'versions:');
+
+  if (version) {
+    lines.push(`  marketing: ${scalar(version)}`);
+  } else {
+    todo('  ', 'marketing: app.json#expo.version', t('init.noVersion'));
+  }
+
+  lines.push(`  numbers: store   # ${t('init.numbers')}`, '');
+
+  return lines.join('\n');
+}

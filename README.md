@@ -84,8 +84,55 @@ fluxon <command> [--json]
 | `doctor` | Check both machines |
 | `runs [page]` / `prs` | GitHub Actions runs and open pull requests |
 | `settings [set <key> <value> \| unset <key>]` | Show or change a setting |
+| `project [folder]` | Check the project's `fluxon.yaml` and show what it describes |
+| `init [folder]` | Write a first `fluxon.yaml` from the apps found in a repository |
 
 Device ids look like `local:serial:emulator-5554`, `local:avd:Pixel_10_Pro` or `mac:sim:<udid>`.
+
+## The project file
+
+A project describes itself to Fluxon in a `fluxon.yaml` at the top of its repository: its apps, where each one lives, its store ids, and where its signing and store keys are kept. Fluxon owns the build steps, so a project lists what it is rather than scripting how to build it.
+
+```yaml
+fluxon: 1
+name: Orbit
+
+apps:
+  client:
+    framework: expo                # expo, react-native, android or ios
+    root: client
+    android:
+      id: app.stayorbit
+      signing: keylo:orbit/android-upload
+      play: { key: keylo:orbit/play, track: internal }
+    ios:
+      scheme: Orbit
+      id: app.stayorbit
+      team: ABCDE12345
+      appStore: { key: keylo:orbit/app-store-connect }
+      hooks:
+        beforeBuild: node scripts/watch-prebuild.mjs
+  wear:
+    framework: android
+    root: watch/wear
+    android:
+      id: app.stayorbit
+      versionCodeBase: 100000      # this app's version codes start here
+
+versions:
+  marketing: client/app.json#expo.version
+  numbers: store                   # the next build number is one more than the store's highest
+
+recipes:
+  seed: node scripts/seed-demo.mjs
+```
+
+- **Paths** are relative to `fluxon.yaml` and stay inside the repository. An Expo or React Native app's native folders default to `android` and `ios` under its root.
+- **Secrets are never written here.** `signing` and the store keys say where each one is kept: `keylo:<name>`, `env:<VARIABLE>`, or `file:` with an absolute path.
+- **Hooks** (`beforeBuild`, `afterBuild`, `beforeUpload`, `afterUpload`) run a command at that point in a platform's build, for the odd step Fluxon's own don't cover.
+- **Recipes** are any other commands worth a button. `name: command` runs on this PC. The long form, `{ run, platform, cwd }`, with `platform: ios`, runs wherever Xcode is.
+
+`fluxon init` writes a first file by reading the project's `app.json`, Gradle files and Xcode projects, and leaves a commented line for anything it can't find. `fluxon project` checks the file. A key it doesn't know is an error that names the key you probably meant, so a misspelled `signing` can't be silently ignored. Every problem comes with its line and column.
 
 ## Settings
 
@@ -143,7 +190,7 @@ Every change merged to `main` is built on GitHub's Windows runner and published 
 
 ## Roadmap
 
-- **Any project, through `fluxon.yaml`.** Each project describes itself in a `fluxon.yaml` in its repository: its apps and their ids, its build and release recipes, its scenarios. Orbit becomes the first project rather than the only one.
+- **Any project, through `fluxon.yaml`.** The file and its checks are in (see [The project file](#the-project-file)). Next, Fluxon's own build steps read it: Android (Gradle, the signing check, Play uploads), then iOS (prebuild, pods, archive, export, TestFlight), then store-aware build numbers, then the Builds tab. Orbit becomes the first project rather than the only one, and its `orb` build commands retire.
 - **Any machines.** A list of machines, each local or reached over ssh, on Windows, macOS or Linux, with what each one can build. That replaces the fixed pairing of this PC and the Mac.
 - **Passwords from Keylo.** The Mac's keychain password for signing comes from [Keylo](https://github.com/tulde23/keylo) behind a Windows Hello prompt, with the dialog as the fallback.
 - **An MCP server.** `fluxon mcp` lets agents list devices, take screenshots, read logs and run recipes. Anything that leaves the machine, such as a store upload or a merge, still needs your approval.

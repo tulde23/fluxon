@@ -222,7 +222,22 @@ for people; this file is the rules and the reasons behind them.
   the capture fails.
 - **The engine is Node built-ins only**, so `fluxon` runs its TypeScript with
   `--experimental-strip-types` and no build. Keep it erasable-only: no enums, no
-  parameter properties, no JSON imports in anything `src/cli.ts` reaches.
+  parameter properties, no JSON imports in anything `src/cli.ts` reaches. The one
+  exception is `yaml` (pure JavaScript, no dependencies of its own), for `fluxon.yaml`.
+- **A project is its `fluxon.yaml`** (`src/project/`, 2026-11-24): its apps, their
+  frameworks (`expo`, `react-native`, `android`, `ios`), store ids, signing and store keys,
+  where its version is written, plus `hooks` and `recipes` for what Fluxon's own steps
+  don't cover. Projects describe themselves and never script their builds: the build
+  steps are Fluxon's. **Read strictly**: an unknown key is an error naming the key it
+  was probably meant to be, since an ignored misspelled `signing` ships unsigned. Every
+  problem has a line and column. **Secrets are references only** (`keylo:`, `env:`,
+  `file:` with an absolute path), never read by the loader, and **a refused reference is
+  never echoed**: a password pasted where its reference belongs would be printed.
+  `fluxon init` writes a first one from `app.json`, Gradle and Xcode, leaving commented
+  lines for what it cannot find; `fluxon project` checks it, finding the file from the
+  current folder up to the repository's top as git does. Orbit specifics belong in
+  Orbit's `fluxon.yaml`, never in Fluxon's code; `versionCodeBase` is Orbit's Wear
+  100000 made into a setting.
 - **No `"type": "module"` in its package.json.** electron-vite then emits CommonJS for
   main and preload, which a sandboxed preload requires.
 - Its text is in `locales/en-US/`, one file per module plus

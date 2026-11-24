@@ -293,6 +293,16 @@
   line-height: 1.45;
 }
 
+/*
+ * A chunk of 256 lines (consoleLog.ts). Off screen, the browser skips its layout and
+ * paint and reserves its last measured height (`auto`), so a 20,000-line log costs what
+ * is in view. The 600px is only a first guess, before a chunk has been drawn once.
+ */
+.console-chunk {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 600px;
+}
+
 .console-line {
   white-space: pre-wrap;
   word-break: break-all;

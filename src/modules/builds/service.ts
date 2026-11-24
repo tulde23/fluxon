@@ -449,6 +449,9 @@ const MaxLines = 20_000;
 /** Jobs kept after they finish, so a reload still shows the last few. */
 const KeptJobs = 8;
 
+/** How far past `MaxLines` a job's lines may run before the front is trimmed. */
+const TrimSlack = 1_000;
+
 const BatchMs = 150;
 
 interface Running {
@@ -792,7 +795,9 @@ function launch(recipe: RecipeId, args: string[], options: RecipeOptions, passwo
     batch.push(clean);
     entry.lines.push(clean);
 
-    if (entry.lines.length > MaxLines) {
+    // Trimmed a thousand at a time, not a line at a time: once a long log was full,
+    // splicing the front of a 20,000-line array on every line was a copy per line.
+    if (entry.lines.length > MaxLines + TrimSlack) {
       entry.lines.splice(0, entry.lines.length - MaxLines);
     }
   };

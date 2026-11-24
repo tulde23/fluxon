@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
@@ -6,7 +6,7 @@ import { message, type ModuleView } from '../../ui/module.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { common } from '../../ui/text.ts';
-import type { CodeState, Job, JobWithLines, PullReport, TagSuggestion } from './api.ts';
+import type { CodeState, Job, PullReport, TagSuggestion } from './api.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
 import { shortCommit } from './api.ts';
 import {
@@ -14,7 +14,6 @@ import {
   compareAppVersions,
   conflicts,
   isAppVersion,
-  isProblem,
   isTag,
   type OptionId,
   orbArgs,
@@ -24,15 +23,39 @@ import {
   Recipes,
   uploadRecipeFor,
 } from './recipes.ts';
-import { lineTone } from './lineTone.ts';
+import { appendLines, emptyLog, logOf, problemsOnly as onlyProblems, type ConsoleChunk, type ConsoleLog } from './consoleLog.ts';
 import { PasswordDialog } from './PasswordDialog.tsx';
 import { VersionDialog } from './VersionDialog.tsx';
 import './builds.css';
 
 const t = createT(buildsText);
 
-/** The newest lines kept in the window per job; main keeps its own copy for a reload. */
-const MaxLines = 20_000;
+/** A job as the window holds it: its lines are a chunked log (consoleLog.ts), not an array. */
+type ViewJob = Job & { readonly log: ConsoleLog };
+
+/**
+ * One chunk of a console. Memoised on the chunk, which never changes once full, so a
+ * batch re-renders only the last one; `content-visibility` in builds.css lets the
+ * browser skip laying out and painting the chunks scrolled out of view.
+ */
+const ConsoleChunkView = memo(function ConsoleChunkView({ chunk }: { chunk: ConsoleChunk }) {
+  return (
+    <div className="console-chunk">
+      {chunk.lines.map((line, index) => (
+        <div key={index} className={`console-line tone-${line.tone}`}>
+          {line.head ? (
+            <>
+              <span className="step-head">{line.text.slice(0, line.head)}</span>
+              <span className="step-rest">{line.text.slice(line.head)}</span>
+            </>
+          ) : (
+            line.text
+          )}
+        </div>
+      ))}
+    </div>
+  );
+});
 
 const elapsed = (from: string, to?: string) => {
   const seconds = Math.max(0, Math.round(((to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000));
@@ -74,7 +97,7 @@ function Builds() {
   const [codeBusy, setCodeBusy] = useState<'refresh' | 'match' | 'pull' | null>(null);
   const [pulls, setPulls] = useState<readonly PullReport[] | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
-  const [jobs, setJobs] = useState<JobWithLines[]>([]);
+  const [jobs, setJobs] = useState<ViewJob[]>([]);
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<RecipeId | null>(null);
   // Pruning the release a new one replaces is the usual case, so it starts ticked.
@@ -139,13 +162,13 @@ function Builds() {
     void refreshCode();
     void refreshSuggestion();
     void window.orb.builds.jobs().then((found) => {
-      setJobs([...found]);
+      setJobs(found.map(({ lines, ...rest }) => ({ ...rest, log: logOf(lines) })));
       setSelectedJob((current) => current ?? found.at(-1)?.id ?? null);
     });
 
     const offOutput = window.orb.builds.onOutput((batch) =>
       setJobs((current) =>
-        current.map((job) => (job.id === batch.jobId ? { ...job, lines: [...job.lines, ...batch.lines].slice(-MaxLines) } : job)),
+        current.map((job) => (job.id === batch.jobId ? { ...job, log: appendLines(job.log, batch.lines) } : job)),
       ),
     );
     const offJob = window.orb.builds.onJob((job: Job) => {
@@ -153,8 +176,8 @@ function Builds() {
         current.some((existing) => existing.id === job.id)
           ? // Replaced rather than merged, keeping only the lines: main sends the whole job,
             // and a field it has dropped (a bundle uploaded since) must go here too.
-            current.map((existing) => (existing.id === job.id ? { ...job, lines: existing.lines } : existing))
-          : [...current, { ...job, lines: [] }],
+            current.map((existing) => (existing.id === job.id ? { ...job, log: existing.log } : existing))
+          : [...current, { ...job, log: emptyLog }],
       );
 
       // A new job with no tab chosen gets chosen; one started beside a tab being read
@@ -208,13 +231,13 @@ function Builds() {
     return () => clearInterval(timer);
   }, [anyRunning]);
 
-  const shown = useMemo(() => (job ? (problemsOnly ? job.lines.filter(isProblem) : job.lines) : []), [job, problemsOnly]);
+  const shown = useMemo(() => (job ? (problemsOnly ? onlyProblems(job.log) : job.log) : emptyLog), [job, problemsOnly]);
 
   useEffect(() => {
     if (follow) {
       bottom.current?.scrollIntoView({ block: 'end' });
     }
-  }, [shown.length, follow, selectedJob]);
+  }, [shown.count, follow, selectedJob]);
 
   const optionsFor = (recipe: RecipeId) => options[recipe] ?? {};
   const setOption = (recipe: RecipeId, change: Partial<RecipeOptions>) =>
@@ -259,7 +282,7 @@ function Builds() {
   };
 
   /** Upload again, from a bundle job that built its bundle and failed to send it. */
-  const uploadAgain = async (from: JobWithLines) => {
+  const uploadAgain = async (from: ViewJob) => {
     setAgainError(null);
 
     try {
@@ -328,7 +351,7 @@ function Builds() {
 
   const copy = async () => {
     if (job) {
-      await navigator.clipboard.writeText(shown.join('\n'));
+      await navigator.clipboard.writeText(shown.chunks.flatMap((chunk) => chunk.lines.map((line) => line.text)).join('\n'));
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     }
@@ -601,26 +624,13 @@ function Builds() {
           }}
         >
           {!job && <p className="muted">{t('console.empty')}</p>}
-          {job && problemsOnly && shown.length === 0 && <p className="muted">{t('console.noProblems')}</p>}
-          {shown.map((line, index) => {
-            const { tone, head } = lineTone(line);
-
-            return (
-              <div key={index} className={`console-line tone-${tone}`}>
-                {head ? (
-                  <>
-                    <span className="step-head">{line.slice(0, head)}</span>
-                    <span className="step-rest">{line.slice(head)}</span>
-                  </>
-                ) : (
-                  line
-                )}
-              </div>
-            );
-          })}
+          {job && problemsOnly && shown.count === 0 && <p className="muted">{t('console.noProblems')}</p>}
+          {shown.chunks.map((chunk) => (
+            <ConsoleChunkView key={chunk.seq} chunk={chunk} />
+          ))}
           <div ref={bottom} />
         </div>
-        {job && <div className="console-foot muted small">{t('console.lines', { count: job.lines.length })}</div>}
+        {job && <div className="console-foot muted small">{t('console.lines', { count: job.log.count })}</div>}
       </div>
       {askingPassword && (
         <PasswordDialog

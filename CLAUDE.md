@@ -392,6 +392,14 @@ machine. `npm run dev` there, or `orb dev app`.
   because an iOS build builds whatever the Mac has checked out; "Put the Mac on this
   branch" fetches and fast-forwards there, refused when the Mac is dirty or the branch
   is unpushed, and "Sync working tree" is `orb sync mac:~/development/orbit`.
+  - **The console holds a job's lines as a chunked log, never one array**
+    (2026-11-24, `builds/consoleLog.ts`). Chunks of 256 lines never change once full,
+    each line's tone and problem flag are worked out once on arrival, the view memoises
+    each chunk (`ConsoleChunkView`), and `content-visibility: auto` skips drawing the
+    ones out of view. Before, every 150 ms batch from any job copied the job's
+    20,000-line array and re-rendered and re-coloured every line on screen, as did the
+    one-second elapsed tick, and memory climbed with concurrent builds. Main trims its
+    copy a thousand lines at a time (`TrimSlack`), not one per line.
   - **TestFlight is signed over ssh by unlocking the keychain in the same session.**
     Measured 2026-09-28: `codesign` over ssh fails with `errSecInternalComponent`, and
     after `security unlock-keychain` in that session it signs and verifies. The

@@ -152,7 +152,7 @@ function localEnv(name: string, appDir: string, env: NodeJS.ProcessEnv): { value
  * A reference on this PC, as a source. `asFile` is for a keystore or key: a `file:` is
  * its path and an `env:` holds its path; otherwise an `env:` holds the value itself.
  */
-function localSource(ref: Value, appDir: string, asFile: boolean, env: NodeJS.ProcessEnv, home: string): Source | undefined {
+export function localSource(ref: Value, appDir: string, asFile: boolean, env: NodeJS.ProcessEnv = process.env, home = homedir()): Source | undefined {
   if (typeof ref === 'string') {
     return { kind: 'localText', text: ref, where: 'fluxon.yaml' };
   }

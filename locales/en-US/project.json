@@ -138,5 +138,29 @@
     "done": "Saved {{count}} values to Keylo, each read back and checked, and pointed {{file}} at them. The originals are where they were; delete them once a build has worked from Keylo.",
     "done_one": "Saved 1 value to Keylo, read back and checked, and pointed {{file}} at it. The original is where it was; delete it once a build has worked from Keylo.",
     "checkFailed": "Saved {{count}} values to Keylo, but they couldn't be read back to check them. Keylo said: {{error}} fluxon.yaml wasn't changed; run the import again with --overwrite once that's fixed."
+  },
+  "build": {
+    "noApp": "fluxon.yaml has no app by that name. Its apps: {{apps}}.",
+    "whichApp": "Name the app to build: {{apps}}.",
+    "noAndroid": "\"{{app}}\" has no Android build in fluxon.yaml.",
+    "noGradle": "There's no Gradle project at {{folder}}: no gradlew. Check the app's android root in fluxon.yaml.",
+    "keyNotFound": "The upload key's {{part}} wasn't found. \"fluxon keys\" says where each key should be.",
+    "noKeylo": "The upload key is in Keylo, and Keylo 2.4.32 or later wasn't found. FLUXON_KEYLO=<path> names it.",
+    "variants": {
+      "debug": "a debug APK",
+      "release": "a signed release APK",
+      "bundle": "a signed App Bundle"
+    },
+    "starting": "Building {{variant}} of {{app}}.",
+    "signedKeylo": "Signed with the upload key from Keylo ({{name}}). Keylo may ask for your identity check.",
+    "signed": {
+      "local": "Signed with the upload key named in fluxon.yaml, from this PC.",
+      "project": "fluxon.yaml names no upload key, so this is signed as the project's Gradle files say. A fresh Expo project signs a release with its debug key, which Play refuses.",
+      "none": "Signed with the debug key, as every debug build is."
+    },
+    "step": "── {{step}}",
+    "failed": "The build failed (exit {{code}}).",
+    "built": "Built {{file}}",
+    "noOutput": "The build finished, but nothing new was found in {{folder}}."
   }
 }

@@ -7,6 +7,7 @@ import type Builds from '../../../locales/en-US/builds.json';
 import type Common from '../../../locales/en-US/common.json';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
+import { build } from './buildCli.ts';
 import { allCode, matchMac, setVersion } from './service.ts';
 import { shortCommit } from './api.ts';
 
@@ -79,4 +80,4 @@ const version: CliCommand = {
   },
 };
 
-export const buildsCli: readonly CliCommand[] = [code, match, version];
+export const buildsCli: readonly CliCommand[] = [code, match, version, build];

@@ -283,6 +283,15 @@ for people; this file is the rules and the reasons behind them.
   variables' names and never values, and the parser keeps only lines of the expected
   shapes. Machine facts (hosts, SDKs, which machine builds what) are per developer and
   go in Fluxon's settings, never `fluxon.yaml`; Linux probing comes with the machine list;
+  **Android builds from `fluxon.yaml`** (`src/project/androidBuild.ts`, `fluxon build
+  [app] android <debug|release|bundle> [--clean]`, 2026-11-24): hook, Expo prebuild only
+  when `android/` is missing or `--clean`, Gradle, hook. **Signing is AGP's injected
+  signing** (`android.injected.signing.*`), so the key `fluxon.yaml` names wins over the
+  project's own Gradle setup (proven: a throwaway key signed Orbit's Wear APK). It reaches
+  Gradle as `ORG_GRADLE_PROJECT_<property>` from `gradle-signing.cjs`, started by `keylo
+  run` (`--file` for the keystore, `--env` for the rest) or with local parts in its
+  environment: never an argument. A release with no key named signs as the project's
+  Gradle says (a fresh Expo app: the debug key), and the build says so.
   **Keys live in Keylo 2** (`src/project/keylo.ts`, `keys.ts`, `fluxon keys [import]`),
   whose vault syncs between machines through a shared folder, so a build anywhere reads
   them with `keylo run`. Names are `<project>/<key>/<part>`; **Android signing and Play go

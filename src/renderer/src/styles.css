@@ -1,10 +1,14 @@
 /*
  * The shell and what every module shares. A module's own layout is in its folder
- * (src/modules/<id>/<id>.css). The section 9 palette, dark only: this is a tool that
- * sits beside an emulator.
+ * (src/modules/<id>/<id>.css). Dark only: this is a tool that sits beside an emulator.
+ *
+ * Every colour is a token here, and nothing else in the stylesheets names one (shadows
+ * aside), so the palette is this block. Translucent forms are `color-mix` of a token.
+ * Two places cannot read CSS and keep their own copy: the window's background before
+ * the page loads (src/main/index.ts) and the trip map's layers (TripMap.tsx).
  */
 :root {
-  --navy: #0d1b2a;
+  --bg: #0d1b2a;
   --bar: #0a1622;
   --surface: #13263a;
   --raised: #1a3149;
@@ -16,6 +20,25 @@
   --ok: #2fbf71;
   --warn: #f2a93b;
   --danger: #ef4d4d;
+  --line-strong: #4a6480;
+  --scrim: rgba(5, 12, 20, 0.6);
+
+  /* Platforms, in their own colours: recipe icons. */
+  --android: #3ddc84;
+  --apple: #5ac8fa;
+
+  /* Consoles and logs: the build console, device logs, crash reports. */
+  --console-bg: #06101a;
+  --console-text: #b9c7d6;
+  --code-dim: #6f879f;
+  --code-info: #6fb3ff;
+  --code-key: #8fb7dd;
+  --code-good: #5fd38d;
+  --code-warn: #f5b94a;
+  --code-bad: #ff6b6b;
+  --code-bad-soft: #ffb3b3;
+  --code-step: #c79bff;
+  --code-state: #67d4e8;
   color-scheme: dark;
 }
 
@@ -31,7 +54,7 @@ body,
 }
 
 body {
-  background: var(--navy);
+  background: var(--bg);
   color: var(--text);
   font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
   overflow: hidden;
@@ -266,7 +289,7 @@ button.status-item.clickable:hover {
   width: min(420px, 92vw);
   display: flex;
   flex-direction: column;
-  background: var(--navy);
+  background: var(--bg);
   border-left: 1px solid var(--line);
   box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35);
   transform: translateX(calc(100% + 40px));
@@ -453,12 +476,12 @@ button.drawer-row:hover {
 .badge.physical,
 .badge.warn {
   background: var(--warn);
-  color: var(--navy);
+  color: var(--bg);
 }
 
 .badge.ok {
   background: var(--ok);
-  color: var(--navy);
+  color: var(--bg);
 }
 
 .badge.missing {

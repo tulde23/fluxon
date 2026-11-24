@@ -15,7 +15,7 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 45%, #13263a 0%, var(--navy) 55%, #060f18 100%);
+  background: radial-gradient(ellipse at 50% 45%, #13263a 0%, var(--bg) 55%, #060f18 100%);
   cursor: pointer;
   transition: opacity 550ms ease, transform 550ms cubic-bezier(0.4, 0, 0.2, 1), filter 550ms ease;
 }

@@ -114,8 +114,8 @@
       "appStore": "App Store Connect key"
     },
     "keylo": "Keylo {{version}} ({{path}})",
-    "keyloOld": "Keylo {{version}} at {{path}} is too old. Fluxon needs Keylo 2 or later, which keeps secrets in a vault that syncs between your machines. If you've updated, an older copy may be earlier on your PATH; FLUXON_KEYLO=<path> names the one to use.",
-    "keyloMissing": "Keylo wasn't found. Install Keylo 2 or later, or name it with FLUXON_KEYLO=<path>.",
+    "keyloOld": "Keylo {{version}} at {{path}} is too old. Fluxon needs Keylo 2.4.32 or later, whose vault syncs between your machines and whose \"keylo run --file\" hands a keystore to a build. If you've updated, an older copy may be earlier on your PATH; FLUXON_KEYLO=<path> names the one to use.",
+    "keyloMissing": "Keylo wasn't found. Install Keylo 2.4.32 or later, or name it with FLUXON_KEYLO=<path>.",
     "fixFirst": "{{file}} has errors. Run \"fluxon project\" to see them, then try again.",
     "line": {
       "notSet": "  {{app}}  {{kind}}: not set",

@@ -16,8 +16,27 @@ import { join } from 'node:path';
 
 import { run } from '../engine/exec.ts';
 
-/** Sync, the vault and `keylo run --file` all came with 2. */
-export const KeyloMinimumMajor = 2;
+/**
+ * Sync and the vault came with 2.0, and `keylo run --file` with 2.3; 2.4.32 is the first
+ * whose `--file` hands over a binary value (a keystore, a .p12) rather than refusing it.
+ */
+export const KeyloMinimum = [2, 4, 32] as const;
+
+/** Whether `a.b.c` is at least the minimum. */
+export function keyloNewEnough(version: string): boolean {
+  const parts = version.split('.').map(Number);
+
+  for (let index = 0; index < KeyloMinimum.length; index++) {
+    const have = parts[index] ?? 0;
+    const need = KeyloMinimum[index] ?? 0;
+
+    if (have !== need) {
+      return have > need;
+    }
+  }
+
+  return true;
+}
 
 export type KeyloFound = { readonly ok: true; readonly path: string; readonly version: string } | { readonly ok: false; readonly old?: { readonly path: string; readonly version: string } };
 
@@ -44,7 +63,7 @@ export function keyloCandidates(env: NodeJS.ProcessEnv = process.env, platform: 
 
 let found: Promise<KeyloFound> | undefined;
 
-/** The first Keylo of version 2 or later; cached for the process. */
+/** The first Keylo new enough (`KeyloMinimum`); cached for the process. */
 export function findKeylo(): Promise<KeyloFound> {
   found ??= (async () => {
     let old: { path: string; version: string } | undefined;
@@ -57,7 +76,7 @@ export function findKeylo(): Promise<KeyloFound> {
         continue;
       }
 
-      if (Number(version.split('.')[0]) >= KeyloMinimumMajor) {
+      if (keyloNewEnough(version)) {
         return { ok: true, path, version };
       }
 

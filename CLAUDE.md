@@ -253,7 +253,8 @@ for people; this file is the rules and the reasons behind them.
   category isn't counted (categories compare without case). Values go to `keylo set` as
   a file Keylo reads or on stdin, never as an argument; the import reads every value back
   through `keylo run --file` and compares SHA-256s before it changes `fluxon.yaml`, and
-  leaves the originals. Find Keylo by version (2 or later), never by PATH alone: an
+  leaves the originals. Find Keylo by version (2.4.32 or later: 2.3's `run --file`
+  refused a binary value, so a keystore couldn't reach a build), never by PATH alone: an
   update left 1.2.0 earlier on the PATH. A Mac shell script joins its lines with
   newlines: functions defined side by side with spaces don't parse. Over ssh, the Mac's
   Keylo can't open its vault (the login keychain is locked), which the Mac build steps

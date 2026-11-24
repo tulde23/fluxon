@@ -155,7 +155,7 @@ The Mac's checkout is the one in Settings for the repository in Settings; `--mac
 
 ### Keys in Keylo
 
-[Keylo](https://github.com/tulde23/keylo) 2 keeps secrets in a vault that syncs between your machines through a folder they already share, so a key saved on the PC is on the Mac and a Linux box too. `fluxon keys import` moves a project's keys into it:
+[Keylo](https://github.com/tulde23/keylo) (2.4.32 or later) keeps secrets in a vault that syncs between your machines through a folder they already share, so a key saved on the PC is on the Mac and a Linux box too. `fluxon keys import` moves a project's keys into it:
 
 1. **Finds each key** where the project keeps it today:
    - whatever `fluxon.yaml` refers to;
@@ -166,7 +166,7 @@ The Mac's checkout is the one in Settings for the repository in Settings; `--mac
 3. **Reads each value back** through `keylo run --file`, as a build will, and compares it with the original by SHA-256, so no value is ever shown.
 4. **Only then points `fluxon.yaml` at Keylo:** `signing: keylo:orbit/android-signing`.
 
-The originals stay where they were until you delete them. `--dry-run` shows what would move and from where. `fluxon keys` checks every reference by name alone, so it never asks for an identity check. A key filed under another category isn't counted as found. Fluxon finds Keylo 2 even when an older 1.x is earlier on your PATH; `FLUXON_KEYLO=<path>` names the one to use.
+The originals stay where they were until you delete them. `--dry-run` shows what would move and from where. `fluxon keys` checks every reference by name alone, so it never asks for an identity check. A key filed under another category isn't counted as found. Fluxon finds a new enough Keylo even when an older one is earlier on your PATH; `FLUXON_KEYLO=<path>` names the one to use.
 
 ## Settings
 

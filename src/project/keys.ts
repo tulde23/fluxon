@@ -486,7 +486,15 @@ export function rewriteForKeylo(text: string, plan: ImportPlan): string {
     }
   }
 
-  return doc.toString();
+  // The hints `fluxon init` left for a key now set (`# signing: …`) go, since the live
+  // line is right above them.
+  const set = new Set(plan.groups.map((group) => (group.kind === 'appStore' ? 'appStore' : group.kind)));
+
+  return doc
+    .toString()
+    .split('\n')
+    .filter((line) => !/^\s*# (signing|play|appStore): /.test(line) || !set.has((/# (\w+):/.exec(line)?.[1] ?? '') as KeyKind))
+    .join('\n');
 }
 
 /**

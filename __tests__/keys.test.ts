@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import project from '../locales/en-US/project.json';
-import { keyloCandidates, keyloVersionOf, sameCategory } from '../src/project/keylo.ts';
+import { keyloCandidates, keyloNewEnough, keyloVersionOf, sameCategory } from '../src/project/keylo.ts';
 import { gradleSigning, KeyCategory, keyloHas, macReadScript, parseMacRead, planImport, projectSlug, readProperties, rewriteForKeylo } from '../src/project/keys.ts';
 import { parseProject } from '../src/project/project.ts';
 import { createT } from '../src/shared/i18n.ts';
@@ -133,7 +133,7 @@ describe('rewriteForKeylo', () => {
       [{ keylo: 'orbit/android-signing' }, { kind: 'keylo', name: 'orbit/play' }, undefined],
     ]);
     expect(text).toContain('versionCodeBase: 100000');
-    expect(text).toContain('# signing: keylo:<name>');
+    expect(text).not.toContain('# signing:');
   });
 });
 
@@ -196,6 +196,8 @@ describe('the Mac read', () => {
 describe('Keylo itself', () => {
   it('reads its version, and looks in the newest install places before the PATH', () => {
     expect(keyloVersionOf('keylo 2.3.31 · built 2026-11-20 · 8d7f1e0')).toBe('2.3.31');
+    // 2.3.31's run --file refused a keystore; 2.4.32 hands it over.
+    expect(['1.2.0', '2.3.31', '2.4.31', '2.4.32', '2.5.0', '3.0.0'].map(keyloNewEnough)).toEqual([false, false, false, true, true, true]);
     expect(keyloCandidates({ FLUXON_KEYLO: '/opt/keylo' }, 'linux', home)).toEqual(['/opt/keylo', 'keylo']);
   });
 

@@ -6,8 +6,9 @@
  */
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
+import { publish } from '../../engine/events.ts';
 import type { MainModule } from '../../shared/module.ts';
-import { BuildsChannels as C, BuildsEvents, PasswordNeeded } from './api.ts';
+import { BuildsChannels as C, BuildsEvents, type Job, PasswordNeeded } from './api.ts';
 import { keychainFromKeylo } from './keychain.ts';
 import { RecipeIds, type RecipeId, type RecipeOptions, Recipes } from './recipes.ts';
 import {
@@ -82,7 +83,7 @@ export const buildsMain: MainModule = {
 
       const sink = {
         output: (jobId: string, lines: string[]) => emit(BuildsEvents.output, { jobId, lines }),
-        job: (job: Parameters<typeof emit>[1]) => emit(BuildsEvents.job, job),
+        job: (job: Job) => publish('job.changed', job),
       };
 
       return startJob(chosen, options(opts), given ?? fromKeylo?.password, sink, fromKeylo ? [t('passwordFromKeylo', { name: fromKeylo.name })] : []);
@@ -94,7 +95,7 @@ export const buildsMain: MainModule = {
 
       return uploadAgain(jobId, {
         output: (id, lines) => emit(BuildsEvents.output, { jobId: id, lines }),
-        job: (job) => emit(BuildsEvents.job, job),
+        job: (job) => publish('job.changed', job),
       });
     });
     ipc.handle(C.cancel, (_event, jobId: unknown) => {

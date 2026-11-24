@@ -53,11 +53,6 @@ export const SettingsChannels = {
  * not announced; the tab reads the setting afresh on every call, so its next refresh
  * picks that up.
  */
-export const SettingsEvents = {
-  changed: 'settings:changed',
-  update: 'settings:update',
-} as const;
-
 export interface SettingsApi {
   list(): Promise<SettingsSnapshot>;
 
@@ -79,9 +74,6 @@ export interface SettingsApi {
   /** Values to offer beside the field: the accounts signed in to gh, for the GitHub account. */
   choices(key: SettingKey): Promise<readonly string[]>;
 
-  /** A setting was saved or reset from the window; the key says which. */
-  onChanged(listener: (key: SettingKey) => void): () => void;
-
   /** This window's version, such as 0.1.12: package.json's, with the build stamped by CI. */
   version(): Promise<string>;
 
@@ -91,20 +83,16 @@ export interface SettingsApi {
   /** Downloads the newest release, replaces this .exe with it and restarts. */
   applyUpdate(): Promise<void>;
 
-  /** Main checked for an update on its own (at start, then every few hours). */
-  onUpdate(listener: (state: UpdateState) => void): () => void;
 }
 
-export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
+export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
   list: () => invoke(SettingsChannels.list) as Promise<SettingsSnapshot>,
   save: (key, value) => invoke(SettingsChannels.save, key, value) as Promise<SaveResult>,
   reset: (key) => invoke(SettingsChannels.reset, key) as Promise<SettingsSnapshot>,
   check: (key, value) => invoke(SettingsChannels.check, key, value) as Promise<SettingCheck>,
   browse: (key, current) => invoke(SettingsChannels.browse, key, current) as Promise<string | null>,
   choices: (key) => invoke(SettingsChannels.choices, key) as Promise<readonly string[]>,
-  onChanged: (listener) => on(SettingsEvents.changed, (payload) => listener(payload as SettingKey)),
   version: () => invoke(SettingsChannels.version) as Promise<string>,
   checkUpdate: (fresh) => invoke(SettingsChannels.checkUpdate, fresh === true) as Promise<UpdateState>,
   applyUpdate: () => invoke(SettingsChannels.applyUpdate) as Promise<void>,
-  onUpdate: (listener) => on(SettingsEvents.update, (payload) => listener(payload as UpdateState)),
 });

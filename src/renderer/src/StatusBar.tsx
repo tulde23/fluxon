@@ -47,7 +47,7 @@ export function StatusBar({ onOpenBuilds, onOpenSettings }: { readonly onOpenBui
     void window.fluxon.settings.version().then(setVersion).catch(() => undefined);
     void window.fluxon.settings.checkUpdate().then(setUpdate).catch(() => undefined);
 
-    return window.fluxon.settings.onUpdate(setUpdate);
+    return window.fluxon.events.on('update.checked', setUpdate);
   }, []);
 
   const readDaemons = useCallback(() => {
@@ -71,7 +71,7 @@ export function StatusBar({ onOpenBuilds, onOpenSettings }: { readonly onOpenBui
 
     // A job reports every change of its own, so this follows builds without polling,
     // and a finished build is when Gradle's daemons are worth counting again.
-    const off = window.fluxon.builds.onJob((job) => {
+    const off = window.fluxon.events.on('job.changed', (job) => {
       setJobs((previous) => [...previous.filter((other) => other.id !== job.id), job]);
 
       if (job.status !== 'running') {
@@ -79,10 +79,22 @@ export function StatusBar({ onOpenBuilds, onOpenSettings }: { readonly onOpenBui
       }
     });
 
+    // Another window or a terminal changed something this bar shows: look now, not at the next tick.
+    const offDevices = window.fluxon.events.on('devices.changed', () => {
+      void window.fluxon.devices.list().then((list) => live && setDevices(list)).catch(() => undefined);
+    });
+    const offSettings = window.fluxon.events.on('settings.changed', ({ keys }) => {
+      if (keys.some((key) => key === 'repo' || key === 'macHost' || key === 'macRepo')) {
+        refresh();
+      }
+    });
+
     return () => {
       live = false;
       clearInterval(timer);
       off();
+      offDevices();
+      offSettings();
     };
   }, [readDaemons]);
 

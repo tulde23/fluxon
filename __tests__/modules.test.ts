@@ -4,7 +4,7 @@ import { BuildsChannels, BuildsEvents } from '../src/modules/builds/api.ts';
 import { DevicesChannels, DevicesEvents } from '../src/modules/devices/api.ts';
 import { DoctorChannels } from '../src/modules/doctor/api.ts';
 import { GitHubChannels } from '../src/modules/github/api.ts';
-import { SettingsChannels, SettingsEvents } from '../src/modules/settings/api.ts';
+import { SettingsChannels } from '../src/modules/settings/api.ts';
 import { createApi } from '../src/preload/bridges.ts';
 import { type ModuleId, ModuleIds, type Transport } from '../src/shared/module.ts';
 
@@ -13,7 +13,7 @@ const Channels: Record<ModuleId, readonly string[]> = {
   builds: [...Object.values(BuildsChannels), ...Object.values(BuildsEvents)],
   doctor: Object.values(DoctorChannels),
   github: Object.values(GitHubChannels),
-  settings: [...Object.values(SettingsChannels), ...Object.values(SettingsEvents)],
+  settings: Object.values(SettingsChannels),
 };
 
 const quiet: Transport = { invoke: async () => undefined, on: () => () => undefined };
@@ -29,8 +29,8 @@ describe('modules', () => {
     expect(new Set(all.map((entry) => entry.channel)).size).toBe(all.length);
   });
 
-  it('expose one bridge per module and nothing else', () => {
-    expect(Object.keys(createApi(quiet)).sort()).toEqual([...ModuleIds].sort());
+  it('expose one bridge per module, the application events, and nothing else', () => {
+    expect(Object.keys(createApi(quiet)).sort()).toEqual([...ModuleIds, 'events'].sort());
   });
 
   it('send each call on its own channel', async () => {
@@ -72,8 +72,10 @@ describe('modules', () => {
 
     api.devices.onLogLines(() => undefined);
     api.devices.onRoute(() => undefined);
-    api.settings.onChanged(() => undefined);
+    api.events.on('settings.changed', () => undefined);
+    api.events.on('job.changed', () => undefined);
 
-    expect(subscribed).toEqual(['devices:log-lines', 'devices:route', 'settings:changed']);
+    // Every application event shares one channel and one listener on it.
+    expect(subscribed).toEqual(['devices:log-lines', 'devices:route', 'app:event']);
   });
 });

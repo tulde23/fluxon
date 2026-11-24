@@ -98,7 +98,7 @@ export function AppTool({ device, caps, tick }: ToolProps) {
 
   useEffect(
     () =>
-      window.fluxon.builds.onJob((job) => {
+      window.fluxon.events.on('job.changed', (job) => {
         if (job.status === 'succeeded') {
           void loadBuilds();
         }

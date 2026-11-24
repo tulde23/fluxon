@@ -171,7 +171,7 @@ function Builds() {
         current.map((job) => (job.id === batch.jobId ? { ...job, log: appendLines(job.log, batch.lines) } : job)),
       ),
     );
-    const offJob = window.fluxon.builds.onJob((job: Job) => {
+    const offJob = window.fluxon.events.on('job.changed', (job: Job) => {
       setJobs((current) =>
         current.some((existing) => existing.id === job.id)
           ? // Replaced rather than merged, keeping only the lines: main sends the whole job,

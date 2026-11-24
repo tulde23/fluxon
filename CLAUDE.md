@@ -47,7 +47,7 @@ for people; this file is the rules and the reasons behind them.
     so a missed registration fails the typecheck. `modules.test.ts` checks every
     channel is prefixed `<id>:` and that the preload exposes exactly the modules.
   - **A bar across the top holds a tab per module, icon and name** (`TopBar.tsx`,
-    2026-10-08). It replaced a grouped, collapsible sidebar that three modules did not
+    2026-10-08), in `ModuleIds` order: Builds first since 2026-11-24, then Devices. It replaced a grouped, collapsible sidebar that three modules did not
     need, and that was the first of four columns on Devices. The chosen module is a
     per-viewer convenience in `localStorage`. Every module stays mounted and the others
     are hidden, so leaving Devices mid-boot or mid-refresh loses nothing.

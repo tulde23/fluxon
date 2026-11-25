@@ -211,8 +211,10 @@ for people; this file is the rules and the reasons behind them.
   newest five kept; notes alone do not release. The patch is stamped in CI, never
   committed; raise major.minor in package.json by hand. **Four jobs, so a failure reruns
   only itself** (2026-11-25): test (Linux), package (Windows, the .exe files as the run's
-  artifact), publish (Linux, from the artifact; finishes a half-made release rather than
-  refusing the tag), prune. A failed publish is "Re-run failed jobs", never a rebuild.
+  artifact), publish (Linux, from the artifact), prune. A failed publish is "Re-run
+  failed jobs", never a rebuild. **Publish makes a draft, uploads, then publishes**, each
+  call retried four times (GitHub's release API answers passing HTTP 500s), so a
+  half-uploaded release is a draft the updater never offers, and a rerun finishes it.
   **The updater reads only `ReleaseRepo`, never the project's repository**
   (`shared/release.ts`), and **the Builds tab's app-tag suggestion skips both
   `fluxon-v` and Orb Studio's old `orb-studio-v` tags** (`isToolTag`), which are still

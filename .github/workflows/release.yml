@@ -123,23 +123,43 @@ jobs:
           name: fluxon-${{ needs.package.outputs.version }}
           path: dist
 
-      # A rerun after a failure partway (the release made, an upload lost) finishes that
-      # release: the files go up again, replacing any half-uploaded copy. Never a second
-      # release for one version.
+      # Draft first, files, then published: the updater ignores drafts (isDraft), so a
+      # release whose upload failed partway is never offered to anybody. Each call is
+      # tried four times, because GitHub's release API answers a passing HTTP 500 (it
+      # failed the release for #15 on 2026-11-25, with nothing wrong on our side). A rerun
+      # finds the draft, or a release a failed attempt left, and finishes it: never a
+      # second release for one version.
       - name: Publish the release
         run: |
           tag="fluxon-v$VERSION"
           files=("dist/fluxon-setup-$VERSION.exe" "dist/fluxon-$VERSION.exe")
 
-          if gh release view "$tag" > /dev/null 2>&1; then
-            echo "$tag exists from an earlier attempt; uploading its files again."
-            gh release upload "$tag" "${files[@]}" --clobber
-          else
-            gh release create "$tag" "${files[@]}" \
+          retry() {
+            for attempt in 1 2 3 4; do
+              "$@" && return 0
+              [ "$attempt" = 4 ] && return 1
+              echo "Attempt $attempt failed; trying again in $((attempt * 15)) s."
+              sleep $((attempt * 15))
+            done
+          }
+
+          # Drafts have no tag yet, so look for this one among every release.
+          existing=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .tag_name")
+
+          if [ -z "$existing" ]; then
+            retry gh release create "$tag" --draft \
               --target "$GITHUB_SHA" \
               --title "Fluxon $VERSION" \
               --notes "Built from $GITHUB_SHA. fluxon-setup-$VERSION.exe installs Fluxon; fluxon-$VERSION.exe is the portable copy. Either updates itself from Settings → About."
+          else
+            echo "$tag exists from an earlier attempt; finishing it."
           fi
+
+          for file in "${files[@]}"; do
+            retry gh release upload "$tag" "$file" --clobber
+          done
+
+          retry gh release edit "$tag" --draft=false --latest
 
   prune:
     name: Keep the newest five

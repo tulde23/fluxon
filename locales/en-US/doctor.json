@@ -38,8 +38,8 @@
       "hint": "Not installed. Only needed to run Android emulators on the Mac."
     },
     "macRepo": {
-      "label": "Orbit repository on the Mac",
-      "hint": "Clone the repository to that path, or change the path in Settings. orb sync and orb ios run there."
+      "label": "Project checkout on the Mac",
+      "hint": "Clone the project on the Mac and set its path in Settings, This project. Its iOS builds run there."
     }
   },
   "cli": {

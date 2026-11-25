@@ -90,9 +90,9 @@
     },
     "macRepo": {
       "label": "Mac repository path",
-      "hint": "Where the Orbit repository is on the Mac. Builds, Sync, simulator installs and the doctor all use it.",
-      "ok": "The Orbit repository is there.",
-      "notFound": "There is no client/app.json at that path on the Mac.",
+      "hint": "Where this project's checkout is on the Mac. Builds, Sync, simulator installs and the doctor all use it. A project other than the app's repository has none until you set it, so its builds stay on this PC.",
+      "ok": "The project is there.",
+      "notFound": "There is no fluxon.yaml (or Orbit's client/app.json) at that path on the Mac.",
       "unsafe": "A full path or one under ~/, in letters, digits and . _ - only: it goes into commands on the Mac unquoted."
     },
     "githubAccount": {

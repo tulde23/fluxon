@@ -161,7 +161,7 @@ const lastLine = (stderr: string): string | undefined => stderr.trim().split(/\r
 
 /**
  * A value judged, and for the Mac's two, tried: the host with `ssh … true`, the path
- * by looking for `client/app.json` there over the host in effect. With no value, what
+ * by looking for a `fluxon.yaml`, or Orbit's `client/app.json`, there over the host in effect. With no value, what
  * is in effect now is checked.
  */
 export async function checkSetting(key: SettingKey, value?: string): Promise<SettingCheck> {
@@ -182,7 +182,7 @@ export async function checkSetting(key: SettingKey, value?: string): Promise<Set
   if (key === 'macRepo') {
     // Unquoted so `~` expands, which `isSafeMacPath` makes safe: no character in it
     // means anything to the shell.
-    const result = await runShellOnMac(`test -f ${judged.value}/client/app.json && echo found`, { timeoutMs: 15_000 });
+    const result = await runShellOnMac(`{ test -f ${judged.value}/fluxon.yaml || test -f ${judged.value}/client/app.json; } && echo found`, { timeoutMs: 15_000 });
 
     if (text(result).includes('found')) {
       return judged;

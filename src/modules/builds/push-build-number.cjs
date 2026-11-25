@@ -79,7 +79,30 @@ const Modes = {
   },
 };
 
-const mode = Modes[process.argv[2]] ?? Modes.ios;
+/*
+ * Any project's version code, for a fluxon.yaml build (2026-11-25):
+ * `node push-build-number.cjs file <repo> <file relative to it> expo|gradle`. An Expo
+ * app.json holds it as "versionCode", a Gradle file as `versionCode 5` or `= 5`.
+ */
+function fileMode(file, kind) {
+  return kind === 'gradle'
+    ? {
+        file,
+        read: (text) => Number(text.match(/versionCode\s*=?\s*(\d+)/)?.[1]),
+        pattern: /(versionCode\s*=?\s*)\d+()/,
+        label: 'the Android version code',
+        machine: 'this checkout',
+      }
+    : {
+        file,
+        read: (text) => Number(text.match(/"versionCode"\s*:\s*(\d+)/)?.[1]),
+        pattern: /("versionCode"\s*:\s*)\d+()/,
+        label: 'the Android version code',
+        machine: 'this checkout',
+      };
+}
+
+const mode = process.argv[2] === 'file' ? fileMode(String(process.argv[4] ?? '').replace(/\\/g, '/'), process.argv[5]) : (Modes[process.argv[2]] ?? Modes.ios);
 
 if (process.argv[3]) {
   process.chdir(process.argv[3]);

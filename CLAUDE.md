@@ -298,6 +298,19 @@ for people; this file is the rules and the reasons behind them.
   run` (`--file` for the keystore, `--env` for the rest) or with local parts in its
   environment: never an argument. A release with no key named signs as the project's
   Gradle says (a fresh Expo app: the debug key), and the build says so.
+  **A bundle's release options** (2026-11-25, `AndroidOptions`, `--prebuild --bump
+  --upload --push`, ticked per row in the Builds tab): `src/project/play-release.cjs`
+  sets the version code before Gradle (Play's highest in the app's `versionCodeBase`
+  range plus one when Play has caught up, never lowered; `--bump` adds one; edited as
+  text, and an Expo app.json gets one in **`expo.android` exactly**, found by key path,
+  since plugin settings can hold an `"android"` too), checks the bundle isn't
+  debug-signed (strict before an upload; fingerprints never printed), and uploads,
+  ported from orb's `play upload` (draft-app retry, changesNotSentForReview, one retry
+  when Play never answered). **The Play key reaches the script as a file** (`keylo run
+  --file FLUXON_PLAY_KEY=<name>` or the project's own path); Fluxon never holds it.
+  `--push` runs `push-build-number.cjs file <repo> <file> expo|gradle`. **Fluxon's
+  helper scripts run under `node`, never `process.execPath`** (in the app that is Fluxon
+  itself), found by `ownScript`, and src/project's are packaged too (`extraResources`).
   **The Builds tab reads `fluxon.yaml`** (`builds/ProjectRecipes.tsx`, 2026-11-24): an
   Android card per app and the project's `recipes`, run as `recipe: 'fluxon'` jobs
   (`planProjectJob`, then `startPlannedJob`: problems come back as codes the main process

@@ -75,8 +75,18 @@ export type JobStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';
  * What a job built from `fluxon.yaml` runs (2026-11-24): an app's Android variant through
  * Fluxon's own build (src/project/androidBuild.ts), or one of the project's `recipes`.
  */
+/** What an Android build is asked to do beyond Gradle (androidBuild.ts `AndroidOptions`). */
+export interface AndroidRunOptions {
+  readonly prebuild?: boolean;
+  readonly bump?: boolean;
+  readonly upload?: boolean;
+  readonly push?: boolean;
+}
+
+export const AndroidRunOptionIds = ['prebuild', 'bump', 'upload', 'push'] as const;
+
 export type ProjectRun =
-  | { readonly kind: 'android'; readonly app: string; readonly variant: 'debug' | 'release' | 'bundle' }
+  | { readonly kind: 'android'; readonly app: string; readonly variant: 'debug' | 'release' | 'bundle'; readonly options?: AndroidRunOptions }
   | { readonly kind: 'recipe'; readonly name: string };
 
 /** A job's recipe: one of `orb`'s (recipes.ts), or `fluxon` for one run from `fluxon.yaml`. */
@@ -93,7 +103,17 @@ export interface ProjectRecipes {
   readonly apps: readonly {
     readonly key: string;
     readonly framework: string;
-    readonly android?: { readonly id: string; readonly signer: 'keylo' | 'local' | 'project'; readonly key?: string };
+    readonly android?: {
+      readonly id: string;
+      readonly signer: 'keylo' | 'local' | 'project';
+      readonly key?: string;
+
+      /** The Play track an upload goes to, when fluxon.yaml names a Play key. */
+      readonly track?: string;
+
+      /** Whether the version code comes from the store (`versions.numbers: store`). */
+      readonly storeNumbers: boolean;
+    };
   }[];
   readonly recipes: readonly { readonly name: string; readonly run: string; readonly platform: 'android' | 'ios' }[];
 

@@ -165,6 +165,8 @@
     "noProjectFile": "This project has no fluxon.yaml. \"fluxon init\" in its folder writes one.",
     "projectProblems": "fluxon.yaml has errors. \"fluxon project\" shows them.",
     "noRecipe": "fluxon.yaml has no recipe by that name any more.",
-    "noMacCheckout": "This recipe runs on the Mac, and this project has no checkout there yet. Set where it is in Settings, under This project."
+    "noMacCheckout": "This recipe runs on the Mac, and this project has no checkout there yet. Set where it is in Settings, under This project.",
+    "noVersionFile": "Fluxon can't find where \"{{app}}\" keeps its version code: an Expo app's app.json, or its Gradle module's build.gradle. An app.config.js isn't edited.",
+    "noPlayKey": "fluxon.yaml names no Play key for \"{{app}}\", so the bundle can't be uploaded. Add play: { key: keylo:<name> } under its android, or \"fluxon keys import\" to save one to Keylo."
   }
 }

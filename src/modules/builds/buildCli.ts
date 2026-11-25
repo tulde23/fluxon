@@ -19,10 +19,13 @@ const isVariant = (value: string | undefined): value is AndroidVariant => (Andro
 
 export const build: CliCommand = {
   name: 'build',
-  usage: 'build [app] android <debug|release|bundle> [--clean]   build an app as fluxon.yaml describes it',
+  usage:
+    'build [app] android <debug|release|bundle> [--clean] [--prebuild] [--bump] [--upload] [--push]   build an app as fluxon.yaml describes it; a bundle can take its version code from Play, be uploaded and have its number pushed to main',
   async run(args) {
-    const clean = args.includes('--clean');
-    const words = args.filter((arg) => arg !== '--clean');
+    const flags = ['--clean', '--prebuild', '--bump', '--upload', '--push'];
+    const has = (flag: string) => args.includes(flag);
+    const clean = has('--clean');
+    const words = args.filter((arg) => !flags.includes(arg));
     const at = words.indexOf('android');
     const app = at === 1 ? words[0] : undefined;
     const variant = words[at + 1];
@@ -47,7 +50,14 @@ export const build: CliCommand = {
       return 1;
     }
 
-    const plan = await planAndroidBuild(read.project, dirname(file), app, variant, { clean, keylo: await findKeylo() });
+    const plan = await planAndroidBuild(read.project, dirname(file), app, variant, {
+      clean,
+      prebuild: has('--prebuild'),
+      bump: has('--bump'),
+      upload: has('--upload'),
+      push: has('--push'),
+      keylo: await findKeylo(),
+    });
 
     if ('problem' in plan) {
       const values: Record<string, string> =

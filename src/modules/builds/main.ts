@@ -9,7 +9,7 @@ import { createT } from '../../shared/i18n.ts';
 import { publish } from '../../engine/events.ts';
 import type { MainModule } from '../../shared/module.ts';
 import projectText from '../../../locales/en-US/project.json';
-import { BuildsChannels as C, BuildsEvents, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
+import { AndroidRunOptionIds, BuildsChannels as C, BuildsEvents, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
 import { keychainFromKeylo } from './keychain.ts';
 import { RecipeIds, type RecipeId, type RecipeOptions, Recipes } from './recipes.ts';
 import {
@@ -41,7 +41,11 @@ function projectRun(raw: unknown): ProjectRun {
   const name = (field: unknown) => typeof field === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(field);
 
   if (value?.kind === 'android' && name(value.app) && (value.variant === 'debug' || value.variant === 'release' || value.variant === 'bundle')) {
-    return { kind: 'android', app: value.app as string, variant: value.variant };
+    // Only the known options, as booleans: anything else is dropped, never passed on.
+    const raw = (value.options ?? {}) as Record<string, unknown>;
+    const chosen = Object.fromEntries(AndroidRunOptionIds.filter((id) => raw[id] === true).map((id) => [id, true]));
+
+    return { kind: 'android', app: value.app as string, variant: value.variant, ...(Object.keys(chosen).length > 0 ? { options: chosen } : {}) };
   }
 
   if (value?.kind === 'recipe' && name(value.name)) {

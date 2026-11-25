@@ -164,6 +164,7 @@
     "noOutput": "The build finished, but nothing new was found in {{folder}}.",
     "noProjectFile": "This project has no fluxon.yaml. \"fluxon init\" in its folder writes one.",
     "projectProblems": "fluxon.yaml has errors. \"fluxon project\" shows them.",
-    "noRecipe": "fluxon.yaml has no recipe by that name any more."
+    "noRecipe": "fluxon.yaml has no recipe by that name any more.",
+    "noMacCheckout": "This recipe runs on the Mac, and this project has no checkout there yet. Set where it is in Settings, under This project."
   }
 }

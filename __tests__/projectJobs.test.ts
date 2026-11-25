@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { inProject } from '../src/engine/projectScope.ts';
-import { useSettingsFile } from '../src/engine/settings.ts';
+import { macCheckout, macRepoSetting, useSettingsFile, writeSettings } from '../src/engine/settings.ts';
 import { isOrbRecipe } from '../src/modules/builds/api.ts';
 import { projectJobTitle } from '../src/modules/builds/ProjectRecipes.tsx';
 import { orbWorkspaces, planProjectJob, projectRecipes } from '../src/modules/builds/service.ts';
@@ -83,12 +83,14 @@ describe('a project\'s recipes from fluxon.yaml', () => {
     await inProject(scope(root), async () => {
       const android = await planProjectJob({ kind: 'android', app: 'inkstat', variant: 'debug' });
       const local = await planProjectJob({ kind: 'recipe', name: 'seed' });
-      const mac = await planProjectJob({ kind: 'recipe', name: 'pods' });
+      const mac = await inProject({ root, values: { repo: root, macRepo: '~/development/inkstat' } }, () => planProjectJob({ kind: 'recipe', name: 'pods' }));
 
       expect(android).toMatchObject({ machine: 'local', command: 'fluxon build inkstat android debug', workspaces: [key(join(root, 'android'))] });
       expect(local).toMatchObject({ machine: 'local', command: 'node scripts/seed.mjs', workspaces: [`recipe:${key(root)}:seed`] });
       expect(mac).toMatchObject({ machine: 'mac', workspaces: [`mac:${key(root)}`] });
-      expect('steps' in mac && mac.steps[0]?.args.at(-1)).toContain('pod install');
+      expect('steps' in mac && mac.steps[0]?.args.at(-1)).toContain('cd ~/development/inkstat || exit 1; pod install');
+      // Without a checkout of its own on the Mac, an iOS recipe has nowhere to run.
+      expect(await planProjectJob({ kind: 'recipe', name: 'pods' })).toEqual({ problem: 'noMacCheckout' });
       expect(await planProjectJob({ kind: 'recipe', name: 'gone' })).toEqual({ problem: 'noRecipe' });
     });
   });
@@ -118,5 +120,21 @@ describe('a project\'s recipes from fluxon.yaml', () => {
     expect(projectJobTitle({ kind: 'recipe', name: 'seed' })).toBe('seed');
     expect(isOrbRecipe('fluxon')).toBe(false);
     expect(isOrbRecipe('androidPhone')).toBe(true);
+  });
+
+  it("gives the app-wide Mac checkout only to the app's repository; other projects have none until they set one", () => {
+    const orbit = join(dir, 'orbit');
+    const other = project(Ink);
+
+    mkdirSync(orbit, { recursive: true });
+    writeSettings({ repo: orbit, macRepo: '~/src/orbit' });
+
+    expect(macCheckout()).toBe('~/src/orbit');
+    inProject({ root: orbit, values: { repo: orbit } }, () => expect(macCheckout()).toBe('~/src/orbit'));
+    inProject(scope(other), () => {
+      expect(macCheckout()).toBeUndefined();
+      expect(macRepoSetting()).toEqual({ key: 'macRepo', value: null, source: 'default' });
+    });
+    inProject({ root: other, values: { repo: other, macRepo: '~/src/inkstat' } }, () => expect(macCheckout()).toBe('~/src/inkstat'));
   });
 });

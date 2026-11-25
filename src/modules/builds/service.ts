@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
+import { macCheckout, MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild } from '../../project/androidBuild.ts';
 import { findKeylo } from '../../project/keylo.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
@@ -84,7 +84,8 @@ export async function macCode(): Promise<CodeState> {
   return { machine: 'mac', reachable: true, branch, commit, subject, dirty: Number(dirty?.trim() ?? 0), version: version?.trim() || undefined };
 }
 
-export const allCode = () => Promise.all([localCode(), macCode()]);
+/** Each machine's code: this PC's, and the Mac's when this project has a checkout there. */
+export const allCode = (): Promise<CodeState[]> => Promise.all(macCheckout() === undefined ? [localCode()] : [localCode(), macCode()]);
 
 /** Each machine's git, for pull.ts: `git -C` here, `cd <repo> && git …` on the Mac. */
 const gitOn = (machine: MachineId): GitRunner => async (args) => {
@@ -115,7 +116,7 @@ export async function pullBoth(): Promise<PullReport[]> {
       : pullCheckout(machine, gitOn(machine));
   };
 
-  return Promise.all([one('local'), one('mac')]);
+  return Promise.all(macCheckout() === undefined ? [one('local')] : [one('local'), one('mac')]);
 }
 
 /** Discards exactly the confirmed files in the way on one machine, then fast-forwards it. */
@@ -138,6 +139,10 @@ export async function discardAndPullOn(machine: MachineId, files: readonly strin
  * only, so a Mac branch that has moved on its own is reported rather than overwritten.
  */
 export async function matchMac(): Promise<CodeState> {
+  if (macCheckout() === undefined) {
+    throw new Error('This project has no checkout on the Mac. Set one in Settings, This project.');
+  }
+
   // Moving the Mac's checkout under a build that is reading it is the collision
   // `Workspace` exists to prevent, whichever button asked for it.
   const building = [...jobs.values()].find((entry) => entry.job.status === 'running' && usesMac(entry.job));
@@ -1123,7 +1128,7 @@ export interface PlannedJob {
  * Works out a `fluxon.yaml` job before anything runs, so the window can be told what
  * stands in its way: a missing app or key comes back as a problem, never a failed job.
  */
-export async function planProjectJob(request: ProjectRun): Promise<PlannedJob | PlanProblem | { readonly problem: 'noProjectFile' | 'projectProblems' | 'noRecipe' }> {
+export async function planProjectJob(request: ProjectRun): Promise<PlannedJob | PlanProblem | { readonly problem: 'noProjectFile' | 'projectProblems' | 'noRecipe' | 'noMacCheckout' }> {
   const root = repoRoot();
   const file = join(root, ProjectFileName);
 
@@ -1162,7 +1167,13 @@ export async function planProjectJob(request: ProjectRun): Promise<PlannedJob | 
 
   // An iOS recipe runs on the Mac, in this project's checkout there, as written in fluxon.yaml.
   if (recipe.platform === 'ios') {
-    const remote = `${MacPath} cd ${macRepo()}${recipe.cwd === '.' ? '' : `/${recipe.cwd}`} || exit 1; ${recipe.run}`;
+    const checkout = macCheckout();
+
+    if (checkout === undefined) {
+      return { problem: 'noMacCheckout' };
+    }
+
+    const remote = `${MacPath} cd ${checkout}${recipe.cwd === '.' ? '' : `/${recipe.cwd}`} || exit 1; ${recipe.run}`;
 
     return {
       run: request,

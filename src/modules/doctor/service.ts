@@ -7,7 +7,7 @@
  */
 import type { MachineId } from '../../shared/types.ts';
 import { adbVersion, listAvds } from '../../engine/android.ts';
-import { macRepo, run, runOn, runShellOnMac, text } from '../../engine/exec.ts';
+import { macCheckout, run, runOn, runShellOnMac, text } from '../../engine/exec.ts';
 import { listSimulators } from '../../engine/ios.ts';
 import { localEmulator } from '../../engine/sdk.ts';
 import type { Check } from './api.ts';
@@ -45,13 +45,15 @@ async function macChecks(): Promise<Check[]> {
     return [{ machine, id: 'ssh', status: 'missing', value: ssh.stderr.trim().split(/\r?\n/).at(-1) }];
   }
 
-  // Unquoted on purpose so `~` expands; `macRepo()` only ever returns a path that is safe so.
-  const repoPath = macRepo();
+  // Unquoted on purpose so `~` expands; `macCheckout()` only ever returns a path that is safe so.
+  // A project with no checkout on the Mac (only the app's repository has one by default)
+  // is told so, rather than checked against another project's folder.
+  const repoPath = macCheckout();
   const [xcode, simulators, adb, repo] = await Promise.all([
     runOn(machine, 'xcodebuild', ['-version'], { timeoutMs: 20_000 }),
     listSimulators().catch(() => null),
     adbVersion(machine),
-    runShellOnMac(`test -d ${repoPath}/.git`, { timeoutMs: 15_000 }),
+    repoPath === undefined ? null : runShellOnMac(`test -d ${repoPath}/.git`, { timeoutMs: 15_000 }),
   ]);
 
   const xcodeVersion = /^Xcode\s+(\S+)/m.exec(text(xcode))?.[1];
@@ -66,8 +68,10 @@ async function macChecks(): Promise<Check[]> {
       : { machine, id: 'simulators', status: 'missing' },
     // An Android SDK on the Mac is optional: iOS work needs none. So its absence warns.
     adb ? { machine, id: 'macAdb', status: 'ok', value: adb } : { machine, id: 'macAdb', status: 'warn' },
-    repo.code === 0
-      ? { machine, id: 'macRepo', status: 'ok', value: repoPath }
-      : { machine, id: 'macRepo', status: 'missing', value: repoPath },
+    repo === null
+      ? { machine, id: 'macRepo', status: 'warn' }
+      : repo.code === 0
+        ? { machine, id: 'macRepo', status: 'ok', value: repoPath }
+        : { machine, id: 'macRepo', status: 'missing', value: repoPath },
   ];
 }

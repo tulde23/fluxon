@@ -269,8 +269,38 @@ export function resolveSetting(key: SettingKey, how: Resolution): SettingState {
 export const macHostSetting = (): SettingState =>
   resolveSetting('macHost', { accepts: isSafeHost, fallback: () => DefaultMacHost });
 
-export const macRepoSetting = (): SettingState =>
-  resolveSetting('macRepo', { accepts: isSafeMacPath, normalise: normaliseMacPath, fallback: () => DefaultMacRepo });
+/**
+ * Whether `root` is the app's own repository, the one the app-wide Mac checkout and its
+ * default have always described: the project Fluxon was before there were projects.
+ * Compared with the saved setting, outside any window's scope.
+ */
+function isAppRepository(root: string): boolean {
+  const saved = readSettings().repo;
+
+  if (!saved) {
+    return false;
+  }
+
+  const same = (path: string) => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path));
+
+  return same(saved) === same(root);
+}
+
+/**
+ * Where this project's checkout is on the Mac. A window's project names its own; one
+ * that doesn't has none (value null), unless it's the app's repository, which keeps the
+ * app-wide setting and its default. Without this every project was compared with, and
+ * would have built from, Orbit's checkout on the Mac (2026-11-24).
+ */
+export const macRepoSetting = (): SettingState => {
+  const project = currentProject();
+
+  if (project && project.values.macRepo === undefined && !isAppRepository(project.root)) {
+    return { key: 'macRepo', value: null, source: 'default' };
+  }
+
+  return resolveSetting('macRepo', { accepts: isSafeMacPath, normalise: normaliseMacPath, fallback: () => DefaultMacRepo });
+};
 
 /**
  * The ssh host for the Mac. Always a value `isSafeHost` accepts: the default is one,
@@ -279,10 +309,17 @@ export const macRepoSetting = (): SettingState =>
 export const macHost = (): string => macHostSetting().value ?? DefaultMacHost;
 
 /**
- * Where the repository is on the Mac, safe to put into a remote shell line unquoted
- * (see `isSafeMacPath`), which every caller does so that `~` expands.
+ * Where this project's checkout is on the Mac, or undefined when it has none there (see
+ * `macRepoSetting`). Safe to put into a remote shell line unquoted (`isSafeMacPath`),
+ * which every caller does so that `~` expands.
  */
-export const macRepo = (): string => macRepoSetting().value ?? DefaultMacRepo;
+export const macCheckout = (): string | undefined => macRepoSetting().value ?? undefined;
+
+/**
+ * The Mac checkout, for what only the app's repository runs (orb's recipes, its doctor
+ * check, simulator installs): its value, or the default.
+ */
+export const macRepo = (): string => macCheckout() ?? DefaultMacRepo;
 
 /**
  * The GitHub account the GitHub tab speaks as (2026-10-15). No default: when nothing is

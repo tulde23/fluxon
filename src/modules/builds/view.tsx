@@ -550,7 +550,8 @@ function Builds() {
               )}
             </span>
           ))}
-          {code && (
+          {/* Only with a Mac checkout to compare: a project without one builds here alone. */}
+          {code && mac && (
             <span className={differs ? 'warn-text small' : 'muted small'}>{differs ? t('code.differs') : t('code.same')}</span>
           )}
           {differs && (

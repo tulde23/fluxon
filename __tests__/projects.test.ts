@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { inProject } from '../src/engine/projectScope.ts';
 import { forgetProject, listProjects, MaxRecent, projectRecord, readProjects, recordOpened, sameFolder, scopeOf, updateProject } from '../src/engine/projects.ts';
 import { repoRoot, repoSetting } from '../src/engine/repo.ts';
-import { githubAccountSetting, macRepo, useSettingsFile, writeSettings } from '../src/engine/settings.ts';
+import { githubAccountSetting, macCheckout, macHost, macRepo, useSettingsFile, writeSettings } from '../src/engine/settings.ts';
 
 let dir: string;
 
@@ -117,13 +117,14 @@ describe('a window\'s project scope', () => {
     expect(githubAccountSetting().value).toBe('tulde23');
   });
 
-  it('falls back to the machine for anything the project leaves unset', () => {
+  it('falls back to the machine for anything the project leaves unset, but the Mac checkout, which is a project’s own', () => {
     const keylo = project('Keylo');
 
-    writeSettings({ macRepo: '~/development/default' });
+    writeSettings({ macHost: 'studio', macRepo: '~/development/default' });
 
     inProject(scopeOf(recordOpened(keylo)), () => {
-      expect(macRepo()).toBe('~/development/default');
+      expect(macHost()).toBe('studio');
+      expect(macCheckout()).toBeUndefined();
     });
   });
 });

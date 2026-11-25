@@ -44,7 +44,12 @@ describe('app versions', () => {
  * The script against real repositories: a bare origin, this PC's clone and the Mac's,
  * with the Mac holding the unpushed bump to 89 that 2026-10-31's refused upload left.
  */
-describe('set-version.cjs', () => {
+// Real git repositories and a dozen git commands per test: well under a second here, but
+// past vitest's 5 s default on GitHub's Windows runner, where it failed a release
+// (2026-11-25). Generous rather than tight: a slow runner isn't a broken script.
+const GitTimeout = 60_000;
+
+describe('set-version.cjs', { timeout: GitTimeout }, () => {
   let root: string;
   let origin: string;
   let pc: string;
@@ -76,7 +81,7 @@ describe('set-version.cjs', () => {
     git(root, 'clone', '--quiet', origin, mac);
     writeFileSync(join(mac, 'client', 'app.json'), AppJson('1.0.1', '89'));
     git(mac, 'commit', '--quiet', '-am', 'Bump the iOS build number to 89');
-  });
+  }, GitTimeout);
 
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 

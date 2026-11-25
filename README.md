@@ -31,6 +31,9 @@ A status bar along the bottom shows whether each machine answers, whether both a
 Fluxon opens a window per project, as VS Code opens a window per folder. A project is a repository with a `fluxon.yaml`.
 
 - **The project button** at the top of each window (or Ctrl+R) lists the open windows and the recent projects, with **Open folder** and **New window**. Enter or a click opens a project in its own window; with Ctrl, in this one. A project that already has a window is brought forward instead of opened twice.
+- **Each project's branch** shows beside its name and in the list, in amber when it isn't the default branch or has uncommitted changes, with what there is to push or pull. Two actions sit under each project:
+  - **Pull** fast-forwards it, never merging or rebasing.
+  - **Switch to main** asks first. It then fetches, switches the checkout to the repository's default branch and brings it up to date. The branch you leave keeps its commits. It's refused, saying why, when there are uncommitted changes, when a build is running in that checkout, or when git won't switch (for example, `main` is checked out in another worktree).
 - **From a terminal**, `fluxon open [folder]` opens a project in Fluxon, or brings its window forward.
 - **What each window owns:** its project's builds, its checkout here and on the Mac, and its GitHub account.
 - **What every window shares,** since it belongs to no one project:

@@ -51,6 +51,13 @@ for people; this file is the rules and the reasons behind them.
     need, and that was the first of four columns on Devices. The chosen module is a
     per-viewer convenience in `localStorage`. Every module stays mounted and the others
     are hidden, so leaving Devices mid-boot or mid-refresh loses nothing.
+  - **Each project's branch in the switcher** (`engine/checkout.ts`, 2026-11-25): read
+    from local state only (`git status --porcelain=v2 --branch`, no fetch), with Pull
+    (builds/pull.ts, fast-forward only) and Switch to the default branch (`origin/HEAD`,
+    else main/master). **Switch refuses with tracked changes or a build running in that
+    checkout, never discards, never merges or resets**; a local default branch with
+    commits of its own is left and said so. The handlers act only on a folder on the
+    recent list (`recentRoot`), and announce `checkout.changed`, which the code bar hears.
   - **A window per project** (`src/main/windows.ts`, 2026-11-24), as VS Code's per folder,
     in one process (`requestSingleInstanceLock`; a second launch, or `fluxon open`, becomes
     a window there). **Every module registers on `scopedIpc`**, which runs each request in

@@ -303,3 +303,65 @@
   font-size: 13px;
   line-height: 1.5;
 }
+
+/* A project's checkout (2026-11-25): its branch beside the name in the header, and under
+   each row its branch, what's uncommitted or to push and pull, and Pull / Switch. A branch
+   other than the default, or uncommitted changes, is the amber worth noticing. */
+.project-chip {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.project-chip.warn,
+.project-branch.warn {
+  color: var(--warn, #f5b041);
+  border-color: color-mix(in srgb, var(--warn, #f5b041) 45%, transparent);
+}
+
+.project-row {
+  flex-wrap: wrap;
+}
+
+.project-git {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 8px 30px;
+}
+
+.project-branch {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.project-git-action {
+  padding: 2px 9px;
+  border: 1px solid var(--primary);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.project-git-action.quiet {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.project-git-action:hover {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.project-notice {
+  margin: 8px 10px 0;
+  color: var(--text);
+  font-size: 12px;
+}

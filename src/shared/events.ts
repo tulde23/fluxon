@@ -35,6 +35,9 @@ export interface AppEvents {
 
   /** A window opened, closed or changed project: every project with a window now. */
   'windows.changed': { readonly open: readonly OpenProject[] };
+
+  /** A project's checkout moved: a pull, or a switch of branch, from the project switcher. */
+  'checkout.changed': { readonly root: string };
 }
 
 /** A project with a window open on it. */
@@ -46,7 +49,7 @@ export interface OpenProject {
 export type AppEventName = keyof AppEvents;
 
 /** Every name, for checking what crosses the bridge. Kept in step with `AppEvents`. */
-export const AppEventNames = ['settings.changed', 'job.changed', 'devices.changed', 'update.checked', 'windows.changed'] as const satisfies readonly AppEventName[];
+export const AppEventNames = ['settings.changed', 'job.changed', 'devices.changed', 'update.checked', 'windows.changed', 'checkout.changed'] as const satisfies readonly AppEventName[];
 
 export interface AppEvent<K extends AppEventName = AppEventName> {
   readonly name: K;

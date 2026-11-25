@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 
 import shellText from '../../../locales/en-US/shell.json';
-import type { OpenResult, OpenWhere, RecentProject, WindowProject } from '../../modules/settings/api.ts';
+import type { OpenResult, OpenWhere, ProjectBranch, RecentProject, WindowProject } from '../../modules/settings/api.ts';
 import { createT } from '../../shared/i18n.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import './project.css';
@@ -19,9 +19,32 @@ export const openProblem = (result: OpenResult): string | null => (result.outcom
  * it has one; Ctrl with either opens it in this window instead. Ctrl+R opens the list
  * from anywhere in the window.
  */
+/** The branch line under a project: its branch, then only what needs saying. */
+export function branchLine(state: ProjectBranch): string {
+  if (!state) {
+    return '';
+  }
+
+  return [
+    state.branch ? t('projects.branch', { branch: state.branch }) : t('projects.detached'),
+    state.changed > 0 ? t('projects.changed', { count: state.changed }) : '',
+    state.ahead > 0 ? t('projects.ahead', { count: state.ahead }) : '',
+    state.behind > 0 ? t('projects.behind', { count: state.behind }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function ProjectSwitcher({ project }: { readonly project: WindowProject }) {
   const [open, setOpen] = useState(false);
   const [recent, setRecent] = useState<readonly RecentProject[]>([]);
+
+  // Each project's checkout (engine/checkout.ts), by root; what a Pull or Switch said;
+  // which row is asking to switch; which is working.
+  const [branches, setBranches] = useState<Readonly<Record<string, ProjectBranch>>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -30,7 +53,22 @@ export function ProjectSwitcher({ project }: { readonly project: WindowProject }
 
   const load = useCallback(() => {
     void window.fluxon.settings.projects().then(setRecent).catch(() => undefined);
+    void window.fluxon.settings.projectBranches().then(setBranches).catch(() => undefined);
   }, []);
+
+  // The header shows this project's branch, so it is read at once, and again whenever a
+  // checkout moves or a build finishes (a build can leave a checkout changed).
+  const loadBranches = useCallback(() => {
+    void window.fluxon.settings.projectBranches().then(setBranches).catch(() => undefined);
+  }, []);
+
+  useEffect(loadBranches, [loadBranches]);
+  useAppEvent('checkout.changed', loadBranches);
+  useAppEvent('job.changed', (job) => {
+    if (job.status !== 'running') {
+      loadBranches();
+    }
+  });
 
   useAppEvent('windows.changed', () => {
     if (open) {
@@ -46,6 +84,8 @@ export function ProjectSwitcher({ project }: { readonly project: WindowProject }
     load();
     setQuery('');
     setProblem(null);
+    setNotice(null);
+    setAsking(null);
     find.current?.focus();
 
     const outside = (event: MouseEvent) => {
@@ -96,6 +136,89 @@ export function ProjectSwitcher({ project }: { readonly project: WindowProject }
   };
 
   const here = (root: string) => root.toLowerCase() === project.root.toLowerCase();
+  const branchOf = (root: string): ProjectBranch => Object.entries(branches).find(([key]) => key.toLowerCase() === root.toLowerCase())?.[1] ?? null;
+
+  const pullOne = async (item: RecentProject) => {
+    setWorking(item.root);
+    setNotice(null);
+
+    try {
+      const result = await window.fluxon.settings.pullProject(item.root);
+
+      setNotice(t(`projects.pullOutcome.${result.outcome}`, { name: item.name, detail: result.detail ?? '', files: (result.blockers ?? []).join(', ') }));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      setWorking(null);
+      loadBranches();
+    }
+  };
+
+  const switchOne = async (item: RecentProject) => {
+    setAsking(null);
+    setWorking(item.root);
+    setNotice(null);
+
+    try {
+      const report = await window.fluxon.settings.switchToDefault(item.root);
+
+      setNotice(t(`projects.outcome.${report.outcome}`, { name: item.name, to: report.to, detail: report.detail ?? '' }));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      setWorking(null);
+      loadBranches();
+    }
+  };
+
+  /** The branch line and its two actions, under a row; nothing for a folder that isn't a checkout. */
+  const git = (item: RecentProject) => {
+    const state = branchOf(item.root);
+
+    if (!state || !item.available) {
+      return null;
+    }
+
+    const elsewhere = state.branch !== state.defaultBranch;
+    const from = state.branch ?? t('projects.detached');
+    const busy = working === item.root;
+
+    if (asking === item.root) {
+      return (
+        <div className="project-git asking">
+          <span className="project-branch">{t('projects.switchAsk', { name: item.name, from, branch: state.defaultBranch })}</span>
+          <button type="button" className="project-git-action" onClick={() => void switchOne(item)}>
+            {t('projects.switchYes')}
+          </button>
+          <button type="button" className="project-git-action quiet" onClick={() => setAsking(null)}>
+            {t('projects.switchNo', { from })}
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="project-git">
+        <span className={state.changed > 0 || elsewhere ? 'project-branch warn' : 'project-branch'}>{branchLine(state)}</span>
+        {busy ? <span className="project-branch">{t('projects.working')}</span> : null}
+        {!busy && state.branch && state.upstream ? (
+          <button type="button" className="project-git-action quiet" data-tip={t('projects.pullHint', { branch: state.branch })} onClick={() => void pullOne(item)}>
+            {t('projects.pull')}
+          </button>
+        ) : null}
+        {!busy && elsewhere ? (
+          <button
+            type="button"
+            className="project-git-action"
+            data-tip={t('projects.switchHint', { branch: state.defaultBranch, from })}
+            onClick={() => setAsking(item.root)}
+          >
+            {t('projects.switch', { branch: state.defaultBranch })}
+          </button>
+        ) : null}
+      </div>
+    );
+  };
   const matching = recent.filter((item) => `${item.name} ${item.root}`.toLowerCase().includes(query.trim().toLowerCase()));
   const windows = matching.filter((item) => item.open);
   const others = matching.filter((item) => !item.open);
@@ -140,6 +263,7 @@ export function ProjectSwitcher({ project }: { readonly project: WindowProject }
             </svg>
           </button>
         ) : null}
+        {git(item)}
       </li>
     );
   };
@@ -157,6 +281,11 @@ export function ProjectSwitcher({ project }: { readonly project: WindowProject }
       >
         <span className="project-dot open" aria-hidden="true" />
         <span className="project-name">{project.name}</span>
+        {branchOf(project.root)?.branch ? (
+          <span className={branchOf(project.root)?.branch === branchOf(project.root)?.defaultBranch ? 'project-chip' : 'project-chip warn'}>
+            {branchOf(project.root)?.branch}
+          </span>
+        ) : null}
         <span className="project-root">{project.root}</span>
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
           <path d={open ? 'M3 7.5 6 4.5 9 7.5' : 'M3 4.5 6 7.5 9 4.5'} fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -184,6 +313,7 @@ export function ProjectSwitcher({ project }: { readonly project: WindowProject }
           ) : null}
 
           {problem ? <p className="project-problem" role="alert">{problem}</p> : null}
+          {notice ? <p className="project-notice" role="status">{notice}</p> : null}
 
           <div className="project-actions">
             <button type="button" onClick={(event) => void choose(event.ctrlKey || event.metaKey ? 'here' : 'new')}>

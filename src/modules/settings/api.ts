@@ -4,6 +4,8 @@
  * The window names a setting and offers a value; it never names a file or a command.
  * Main validates both before anything is saved or run (main.ts, service.ts).
  */
+import type { CheckoutState, SwitchReport } from '../../engine/checkout.ts';
+import type { PullOutcome } from '../builds/pull.ts';
 import type { Transport } from '../../shared/module.ts';
 import type { SettingCheck, SettingKey, SettingState, SettingScope } from '../../shared/settings.ts';
 
@@ -62,6 +64,9 @@ export const SettingsChannels = {
   openProject: 'settings:open-project',
   chooseProject: 'settings:choose-project',
   forgetProject: 'settings:forget-project',
+  projectBranches: 'settings:project-branches',
+  pullProject: 'settings:pull-project',
+  switchToDefault: 'settings:switch-to-default',
   newWindow: 'settings:new-window',
 } as const;
 
@@ -81,6 +86,17 @@ export interface RecentProject {
   readonly available: boolean;
   readonly hasProjectFile: boolean;
   readonly open: boolean;
+}
+
+/** A project's checkout, for the switcher (engine/checkout.ts). Null: not a git checkout. */
+export type ProjectBranch = CheckoutState | null;
+
+/** What Pull did to a project's checkout. */
+export interface ProjectPullResult {
+  readonly outcome: PullOutcome;
+  readonly branch?: string;
+  readonly detail?: string;
+  readonly blockers?: readonly string[];
 }
 
 /** Where a project opens: a window of its own, or this one. */
@@ -138,6 +154,15 @@ export interface SettingsApi {
   /** A window with no project, which offers the recent list. */
   newWindow(): Promise<void>;
 
+  /** Each recent project's branch and what's uncommitted, from local git state. */
+  projectBranches(): Promise<Readonly<Record<string, ProjectBranch>>>;
+
+  /** Fast-forwards a recent project's checkout (builds/pull.ts). */
+  pullProject(root: string): Promise<ProjectPullResult>;
+
+  /** Puts a recent project's checkout on its default branch, up to date (engine/checkout.ts). */
+  switchToDefault(root: string): Promise<SwitchReport>;
+
 }
 
 export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
@@ -155,5 +180,8 @@ export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
   openProject: (root, where) => invoke(SettingsChannels.openProject, root, where) as Promise<OpenResult>,
   chooseProject: (where) => invoke(SettingsChannels.chooseProject, where) as Promise<OpenResult>,
   forgetProject: (root) => invoke(SettingsChannels.forgetProject, root) as Promise<void>,
+  projectBranches: () => invoke(SettingsChannels.projectBranches) as Promise<Readonly<Record<string, ProjectBranch>>>,
+  pullProject: (root) => invoke(SettingsChannels.pullProject, root) as Promise<ProjectPullResult>,
+  switchToDefault: (root) => invoke(SettingsChannels.switchToDefault, root) as Promise<SwitchReport>,
   newWindow: () => invoke(SettingsChannels.newWindow) as Promise<void>,
 });

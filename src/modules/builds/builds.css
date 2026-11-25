@@ -360,6 +360,11 @@
   margin-top: 3px;
 }
 
+/* An option that can't be had yet (an upload with no Play key) says why, dimmed. */
+.recipe-form .toggle.disabled {
+  color: var(--muted);
+}
+
 .apk {
   display: flex;
   flex-direction: column;

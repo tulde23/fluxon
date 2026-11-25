@@ -58,7 +58,7 @@ describe('planning an Android build', () => {
     const kept = (await planAndroidBuild(project(Expo('')), dir, 'ink', 'bundle', { keylo: noKeylo })) as AndroidPlan;
     const cleaned = (await planAndroidBuild(project(Expo('')), dir, 'ink', 'bundle', { keylo: noKeylo, clean: true })) as AndroidPlan;
 
-    expect(kept.steps.map((step) => step.label)).toEqual(['gradle']);
+    expect(kept.steps.map((step) => step.label)).toEqual(['gradle', 'signer']);
     expect(kept.steps[0]?.args).toEqual([':app:bundleRelease']);
     expect(kept.outputExtension).toBe('.aab');
     expect(cleaned.steps[0]?.args).toContain('--clean');

@@ -1,5 +1,6 @@
 /**
- * Where Fluxon's own helper scripts are (`set-version.cjs`, `push-build-number.cjs`).
+ * Where Fluxon's own helper scripts are (`set-version.cjs`, `push-build-number.cjs`, and
+ * src/project's `gradle-signing.cjs` and `play-release.cjs`).
  *
  * Until 2026-11-24 they were read from the project's checkout at
  * `tools/orb-insights/src/modules/builds/`, because Fluxon lived there. It has its own
@@ -24,7 +25,13 @@ export function ownScript(name: string): string {
   const bundled = typeof __dirname === 'string' && isAbsolute(__dirname) ? __dirname : undefined;
   const here = bundled ?? import.meta.dirname ?? process.cwd();
 
-  candidates.push(join(here, name), join(here, '..', '..', 'src', 'modules', 'builds', name));
+  // src/project's (gradle-signing.cjs, play-release.cjs) beside src/modules/builds' own.
+  candidates.push(
+    join(here, name),
+    join(here, '..', '..', 'project', name),
+    join(here, '..', '..', 'src', 'modules', 'builds', name),
+    join(here, '..', '..', 'src', 'project', name),
+  );
 
   const found = candidates.find((candidate) => existsSync(candidate));
 

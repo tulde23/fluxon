@@ -27,6 +27,10 @@ extraResources:
     to: scripts
     filter:
       - "*.cjs"
+  - from: src/project
+    to: scripts
+    filter:
+      - "*.cjs"
 win:
   target:
     - target: nsis

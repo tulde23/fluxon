@@ -174,16 +174,25 @@ The Mac's checkout is the one in Settings for the repository in Settings; `--mac
 
 ### Building from it
 
-`fluxon build [app] android <debug|release|bundle>` builds an app from anywhere in its project, with no build scripts of the project's own:
+`fluxon build [app] android <debug|release|bundle> [--prebuild] [--bump] [--upload] [--push]` builds an app from anywhere in its project, with no build scripts of the project's own:
 
 1. The app's `beforeBuild` hook, if it has one.
-2. For an Expo app, `expo prebuild` when its `android` folder isn't there yet, or with `--clean`.
-3. Gradle: `assembleDebug`, `assembleRelease` or `bundleRelease`.
-4. The `afterBuild` hook. Fluxon then names the APK or App Bundle it made.
+2. For a bundle, its version code (see below).
+3. For an Expo app, `expo prebuild` when its `android` folder isn't there yet, with `--prebuild`, or with `--clean`.
+4. Gradle: `assembleDebug`, `assembleRelease` or `bundleRelease`.
+5. For a bundle, a check that it isn't signed with the debug key, then with `--upload`, the upload to the Play track `fluxon.yaml` names.
+6. The `afterBuild` hook. Fluxon then names the APK or App Bundle it made.
+7. With `--push`, the new version code goes to main as a one-line commit.
+
+The Builds tab offers the same options on each Android row: open the row to tick them, and it shows the `fluxon build` line it will run.
+
+**The version code.** Play refuses a code it has ever been given, and says so only after the upload. So with `versions: { numbers: store }` (the default) and a Play key named, Fluxon asks Play for the highest code it holds for this app before Gradle runs, and sets the app's code one past that when Play has caught up. It never lowers it. Codes are counted from the app's `versionCodeBase` up to the next app's on the same listing, so a Wear app at 100000 is told apart from its phone. `--bump` adds one first. The code is in an Expo app's `app.json` (added to `expo.android` if it isn't there; Expo's default is 1) or the module's Gradle file, edited as text so nothing else in the file changes.
+
+**Uploading** needs a Google Cloud service account invited to the Play Console with "Release apps to testing tracks", its JSON key named under the app's `android` as `play: { key: keylo:<name>, track: internal }`. The key reaches Fluxon's helper as a file, through `keylo run --file` or the project's own path, and is never printed. An app Play doesn't know yet must be created in the Play Console, with its first bundle uploaded there by hand. Until its first production release, Play takes only draft releases by API, so Fluxon uploads a draft and says to roll it out once in the Console.
 
 A release or bundle is signed with the upload key `fluxon.yaml` names, whatever the project's own Gradle files say, the way Android Studio signs (Android's `android.injected.signing.*` properties). A key in Keylo reaches Gradle through `keylo run`: the keystore as a private temp file that's removed afterwards, the alias and passwords in the environment, never as arguments. With no key named, a release is signed as the project's Gradle files say, which for a fresh Expo app is its debug key; Fluxon says so, since Play refuses it.
 
-The iOS build, store-aware build numbers and the Play and TestFlight uploads come next.
+The iOS build and the TestFlight upload come next.
 
 ### Keys in Keylo
 

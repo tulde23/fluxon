@@ -17,7 +17,7 @@ import { isToolTag } from '../../shared/release.ts';
 import type { MachineId } from '../../shared/types.ts';
 import { discardAndPull, type GitRunner, pull as pullCheckout, type PullReport } from './pull.ts';
 import { androidBuilds } from '../devices/app.ts';
-import { type Artifacts, type CodeState, type GradleDaemon, isOrbRecipe, type Job, type JobWithLines, type ProjectRecipes, type ProjectRun, type TagSuggestion, type VersionChange } from './api.ts';
+import { AndroidRunOptionIds, type AndroidRunOptions, type Artifacts, type CodeState, type GradleDaemon, isOrbRecipe, type Job, type JobWithLines, type ProjectRecipes, type ProjectRun, type TagSuggestion, type VersionChange } from './api.ts';
 import {
   type BuiltBundle,
   builtBundleIn,
@@ -1107,12 +1107,26 @@ export function projectRecipes(): ProjectRecipes {
       return {
         key: app.key,
         framework: app.framework,
-        ...(app.android ? { android: { id: app.android.id, signer, ...(signing && 'keylo' in signing ? { key: signing.keylo } : {}) } as const } : {}),
+        ...(app.android
+          ? {
+              android: {
+                id: app.android.id,
+                signer,
+                ...(signing && 'keylo' in signing ? { key: signing.keylo } : {}),
+                ...(app.android.play ? { track: app.android.play.track } : {}),
+                storeNumbers: read.project?.versions.numbers === 'store',
+              } as const,
+            }
+          : {}),
       };
     }),
     recipes: read.project.recipes.map(({ name, run: command, platform }) => ({ name, run: command, platform })),
   };
 }
+
+/** The `fluxon build` line a job is the same as, flags and all. */
+export const androidCommand = (app: string, variant: string, options: AndroidRunOptions = {}): string =>
+  [`fluxon build ${app} android ${variant}`, ...AndroidRunOptionIds.filter((id) => options[id]).map((id) => `--${id}`)].join(' ');
 
 /** A `fluxon.yaml` job, planned: what it runs, where, and in which places. */
 export interface PlannedJob {
@@ -1143,7 +1157,7 @@ export async function planProjectJob(request: ProjectRun): Promise<PlannedJob | 
   }
 
   if (request.kind === 'android') {
-    const plan = await planAndroidBuild(read.project, dirname(file), request.app, request.variant, { keylo: await findKeylo() });
+    const plan = await planAndroidBuild(read.project, dirname(file), request.app, request.variant, { ...request.options, keylo: await findKeylo() });
 
     if ('problem' in plan) {
       return plan;
@@ -1152,7 +1166,7 @@ export async function planProjectJob(request: ProjectRun): Promise<PlannedJob | 
     return {
       run: request,
       machine: 'local',
-      command: `fluxon build ${plan.app} android ${plan.variant}`,
+      command: androidCommand(plan.app, plan.variant, request.options),
       steps: plan.steps,
       workspaces: [folderKey(plan.androidRoot)],
       android: plan,

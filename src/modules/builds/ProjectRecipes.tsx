@@ -6,11 +6,27 @@ import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message } from '../../ui/module.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
-import type { Job, ProjectRecipes as Recipes, ProjectRun } from './api.ts';
+import type { AndroidRunOptions, Job, ProjectRecipes as Recipes, ProjectRun } from './api.ts';
 
 const t = createT(buildsText);
 
 const Variants = ['debug', 'release', 'bundle'] as const;
+
+type Variant = (typeof Variants)[number];
+type AndroidApp = NonNullable<Recipes['apps'][number]['android']>;
+type OptionId = keyof AndroidRunOptions;
+
+/** The options a variant offers: a prebuild for an Expo app, and for a bundle the release ones. */
+export function variantOptions(variant: Variant, framework: string): OptionId[] {
+  return [...(framework === 'expo' ? (['prebuild'] as const) : []), ...(variant === 'bundle' ? (['bump', 'upload', 'push'] as const) : [])];
+}
+
+/** What a variant starts with ticked: a bundle prebuilds first, as a release should. */
+const defaults = (variant: Variant, framework: string): AndroidRunOptions => (variant === 'bundle' && framework === 'expo' ? { prebuild: true } : {});
+
+/** The `fluxon build` line a row runs, as the job will be named. */
+export const androidLine = (app: string, variant: Variant, options: AndroidRunOptions): string =>
+  [`fluxon build ${app} android ${variant}`, ...(['prebuild', 'bump', 'upload', 'push'] as const).filter((id) => options[id]).map((id) => `--${id}`)].join(' ');
 
 /** A `fluxon` job's name on its console tab: `inkstat · Release APK`, or a recipe's name. */
 export function projectJobTitle(run: ProjectRun | undefined): string {
@@ -36,6 +52,10 @@ const holds = (job: Job, run: ProjectRun): boolean =>
 export function ProjectRecipesPanel({ jobs, onStarted }: { readonly jobs: readonly Job[]; readonly onStarted: (job: Job) => void }) {
   const [recipes, setRecipes] = useState<Recipes | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Which row is open, and what each row has ticked, by `<app>/<variant>`.
+  const [open, setOpen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<Record<string, AndroidRunOptions>>({});
 
   const load = useCallback(async () => {
     try {
@@ -87,25 +107,50 @@ export function ProjectRecipesPanel({ jobs, onStarted }: { readonly jobs: readon
         <section key={app.key} className="card recipes project-recipes">
           <h3>{t('yaml.androidTitle', { app: app.key })}</h3>
           {Variants.map((variant) => {
-            const run: ProjectRun = { kind: 'android', app: app.key, variant };
+            const id = `${app.key}/${variant}`;
+            const offered = variantOptions(variant, app.framework);
+            const options = chosen[id] ?? defaults(variant, app.framework);
+            const run: ProjectRun = { kind: 'android', app: app.key, variant, ...(offered.length > 0 ? { options } : {}) };
             const busy = jobs.some((job) => holds(job, run));
             const label = t(`yaml.variants.${variant}.label`);
+            const line = androidLine(app.key, variant, offered.length > 0 ? options : {});
+            const expanded = open === id;
+            const set = (option: OptionId, on: boolean) => setChosen((current) => ({ ...current, [id]: { ...options, [option]: on } }));
 
             return (
-              <div key={variant} className="recipe">
+              <div key={variant} className={expanded ? 'recipe open' : 'recipe'}>
                 <div className="recipe-row">
-                  <span className="recipe-toggle static">
-                    <span className="name">{label}</span>
-                  </span>
+                  {offered.length > 0 ? (
+                    <button className="recipe-toggle" onClick={() => setOpen(expanded ? null : id)} aria-expanded={expanded} data-tip={label}>
+                      <svg className="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d={expanded ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} />
+                      </svg>
+                      <span className="name">{label}</span>
+                      <span className="has-options small muted">{t('hasOptions')}</span>
+                    </button>
+                  ) : (
+                    <span className="recipe-toggle static">
+                      <span className="name">{label}</span>
+                    </span>
+                  )}
                   <IconButton
                     tone="primary"
                     label={busy ? t('busy') : t('runRecipe', { recipe: label })}
-                    hint={`${t(`yaml.variants.${variant}.hint`)} fluxon build ${app.key} android ${variant}`}
+                    hint={`${t(`yaml.variants.${variant}.hint`)} ${line}`}
                     disabled={busy}
                     onClick={() => void start(run)}
                     path={Glyphs.run}
                   />
                 </div>
+                {expanded && (
+                  <div className="recipe-form">
+                    <p className="muted small">{t(`yaml.variants.${variant}.hint`)}</p>
+                    {offered.map((option) => (
+                      <AndroidOption key={option} option={option} android={app.android as AndroidApp} checked={options[option] === true} onChange={(on) => set(option, on)} />
+                    ))}
+                    <code className="address block">{line}</code>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -148,6 +193,29 @@ export function ProjectRecipesPanel({ jobs, onStarted }: { readonly jobs: readon
 
       {error && <p className="problem small">{error}</p>}
     </>
+  );
+}
+
+/**
+ * One option on an Android row. Uploading needs a Play key in fluxon.yaml, so without one
+ * it can't be ticked and says what to add; the version code says where it comes from.
+ */
+function AndroidOption({ option, android, checked, onChange }: { readonly option: OptionId; readonly android: AndroidApp; readonly checked: boolean; readonly onChange: (on: boolean) => void }) {
+  const noPlay = option === 'upload' && !android.track;
+  const words =
+    option === 'upload'
+      ? android.track
+        ? t('yaml.options.upload', { track: android.track })
+        : t('yaml.options.uploadNoKey')
+      : option === 'bump'
+        ? t(android.storeNumbers && android.track ? 'yaml.options.bumpStore' : 'yaml.options.bump')
+        : t(`yaml.options.${option}`);
+
+  return (
+    <label className={noPlay ? 'toggle disabled' : 'toggle'}>
+      <input type="checkbox" checked={checked && !noPlay} disabled={noPlay} onChange={(event) => onChange(event.target.checked)} />
+      {words}
+    </label>
   );
 }
 

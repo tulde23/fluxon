@@ -225,6 +225,14 @@
     "none": "This project has no fluxon.yaml, so Fluxon doesn't know its apps yet. Run \"fluxon init\" in its folder to describe them, and their builds appear here.",
     "problems": "fluxon.yaml has {{count}} errors, so its builds can't run. \"fluxon project\" shows them.",
     "problems_one": "fluxon.yaml has 1 error, so its builds can't run. \"fluxon project\" shows it.",
-    "orbNote": "Orbit's orb, until fluxon.yaml covers this."
+    "orbNote": "Orbit's orb, until fluxon.yaml covers this.",
+    "options": {
+      "prebuild": "Prebuild first (expo prebuild), so the generated Android project matches the app",
+      "bump": "Raise the version code by one first (every upload after the first needs a new one)",
+      "bumpStore": "Raise the version code by one first. Play is always asked for its highest, and the code is set past that",
+      "upload": "Upload to Play ({{track}}) once built and checked for the upload key",
+      "uploadNoKey": "Upload to Play: fluxon.yaml names no Play key for this app yet (play: { key: ... })",
+      "push": "Push the new version code to main once it all works"
+    }
   }
 }

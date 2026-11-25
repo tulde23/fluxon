@@ -14,15 +14,25 @@
  * gradle-signing.cjs turns those into Gradle's properties. The key is never an argument
  * and never printed. A release with no key named builds as the project's Gradle says,
  * which for a fresh Expo app is its debug key, and the plan says so.
+ *
+ * A bundle for Play can also (2026-11-25, `AndroidOptions`), with play-release.cjs:
+ * take its version code from the store (one past the highest Play holds for this app,
+ * when `versions.numbers` is `store` and a Play key is named) and raise it by one
+ * (`bump`); be checked for the debug key after Gradle; go to the Play track the file
+ * names (`upload`); and put its new version code on main (`push`). The Play key reaches
+ * the script as a file, by `keylo run --file` or the project's own path, and Fluxon never
+ * holds it. Fluxon's helper scripts run under `node`, never `process.execPath`, which in
+ * the app is Fluxon itself.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
+import { ownScript } from '../modules/builds/ownScript.ts';
 import { type KeyloFound, keyloItems } from './keylo.ts';
 import { localSource } from './keys.ts';
-import type { App, Hooks, Project, Signing, Value } from './project.ts';
+import type { AndroidTarget, App, Hooks, Project, Signing, Value } from './project.ts';
 
 export const AndroidVariants = ['debug', 'release', 'bundle'] as const;
 export type AndroidVariant = (typeof AndroidVariants)[number];
@@ -41,6 +51,24 @@ export interface BuildStep {
   readonly env?: Readonly<Record<string, string>>;
 }
 
+/** What a build is asked to do beyond Gradle; the release options apply to a bundle only. */
+export interface AndroidOptions {
+  /** `expo prebuild --clean` first. */
+  readonly clean?: boolean;
+
+  /** `expo prebuild` first, as a release should: the generated project may be older than the app. */
+  readonly prebuild?: boolean;
+
+  /** Raise the version code by one before building. */
+  readonly bump?: boolean;
+
+  /** Send the bundle to the Play track fluxon.yaml names, once built and checked. */
+  readonly upload?: boolean;
+
+  /** Put the new version code on main once the rest has worked. */
+  readonly push?: boolean;
+}
+
 export type Signer = { readonly from: 'keylo'; readonly name: string } | { readonly from: 'local' } | { readonly from: 'project' } | { readonly from: 'none' };
 
 export interface AndroidPlan {
@@ -57,6 +85,12 @@ export interface AndroidPlan {
 
   /** Whose key signs it: Keylo's, one kept on this PC, the project's own Gradle setup, or none (debug). */
   readonly signer: Signer;
+
+  /** Where its version code is, relative to the project: app.json for Expo, else the module's Gradle file. */
+  readonly versionFile?: string;
+
+  /** The Play track an upload goes to, when it uploads. */
+  readonly track?: string;
 }
 
 export type PlanProblem =
@@ -65,7 +99,9 @@ export type PlanProblem =
   | { readonly problem: 'noAndroid'; readonly app: string }
   | { readonly problem: 'noGradle'; readonly folder: string }
   | { readonly problem: 'keyNotFound'; readonly part: string }
-  | { readonly problem: 'noKeylo' };
+  | { readonly problem: 'noKeylo' }
+  | { readonly problem: 'noVersionFile'; readonly app: string }
+  | { readonly problem: 'noPlayKey'; readonly app: string };
 
 const TaskOf: Record<AndroidVariant, string> = { debug: 'assembleDebug', release: 'assembleRelease', bundle: 'bundleRelease' };
 
@@ -76,7 +112,87 @@ type SigningPart = keyof typeof SigningEnv;
 
 const windows = process.platform === 'win32';
 
-export const gradleSigningScript = (): string => join(import.meta.dirname, 'gradle-signing.cjs');
+export const gradleSigningScript = (): string => ownScript('gradle-signing.cjs');
+
+/** Where an app's version code is written, and how: Expo's app.json, or the module's Gradle file. */
+export function versionCodeFile(app: App, dir: string): { readonly file: string; readonly kind: 'expo' | 'gradle' } | undefined {
+  const android = app.android;
+
+  if (!android) {
+    return undefined;
+  }
+
+  if (app.framework === 'expo') {
+    const file = join(dir, app.root, 'app.json');
+
+    return existsSync(file) ? { file, kind: 'expo' } : undefined;
+  }
+
+  const module = join(dir, android.root, android.module);
+  const file = [join(module, 'build.gradle.kts'), join(module, 'build.gradle')].find((candidate) => existsSync(candidate));
+
+  return file ? { file, kind: 'gradle' } : undefined;
+}
+
+/**
+ * Where the next app's version codes start, on the same Play listing: this app's range
+ * ends there, so the store's codes are told apart (`versionCodeBase`).
+ */
+export function versionCodeCeiling(project: Project, app: App): number | undefined {
+  const own = app.android;
+
+  if (!own) {
+    return undefined;
+  }
+
+  const above = project.apps
+    .map((other) => other.android)
+    .filter((other): other is AndroidTarget => other !== undefined && other.id === own.id && other.versionCodeBase > own.versionCodeBase)
+    .map((other) => other.versionCodeBase);
+
+  return above.length > 0 ? Math.min(...above) : undefined;
+}
+
+/**
+ * A step of play-release.cjs with the Play key in hand: Keylo's by `keylo run --file`,
+ * or this PC's file named in its environment. Without a key, the step as it is.
+ */
+async function playStep(
+  label: string,
+  args: readonly string[],
+  cwd: string,
+  play: AndroidTarget['play'],
+  appDir: string,
+  keylo: KeyloFound,
+  env: NodeJS.ProcessEnv,
+  home: string,
+): Promise<BuildStep | PlanProblem> {
+  const script = ownScript('play-release.cjs');
+
+  if (!play) {
+    return { label, command: 'node', args: [script, ...args], cwd };
+  }
+
+  if (play.key.kind === 'keylo') {
+    if (!keylo.ok) {
+      return { problem: 'noKeylo' };
+    }
+
+    if (!(await keyloItems(keylo.path)).has(play.key.name)) {
+      return { problem: 'keyNotFound', part: play.key.name };
+    }
+
+    return { label, command: keylo.path, args: ['run', '--file', `FLUXON_PLAY_KEY=${play.key.name}`, '--', 'node', script, ...args], cwd };
+  }
+
+  const source = localSource(play.key, appDir, true, env, home);
+
+  if (!source || source.kind !== 'localFile') {
+    return { problem: 'keyNotFound', part: `${play.key.kind}:${play.key.name}` };
+  }
+
+  return { label, command: 'node', args: [script, ...args], cwd, env: { FLUXON_PLAY_KEY: source.path } };
+}
 
 function hookStep(hooks: Hooks, which: 'beforeBuild' | 'afterBuild', cwd: string): BuildStep[] {
   const command = hooks[which];
@@ -178,7 +294,7 @@ export async function planAndroidBuild(
   dir: string,
   appName: string | undefined,
   variant: AndroidVariant,
-  options: { readonly clean?: boolean; readonly keylo: KeyloFound; readonly env?: NodeJS.ProcessEnv; readonly home?: string },
+  options: AndroidOptions & { readonly keylo: KeyloFound; readonly env?: NodeJS.ProcessEnv; readonly home?: string },
 ): Promise<AndroidPlan | PlanProblem> {
   const chosen = chooseApp(project, appName);
 
@@ -197,8 +313,49 @@ export async function planAndroidBuild(
   const gradlew = join(androidRoot, windows ? 'gradlew.bat' : 'gradlew');
   const generated = chosen.framework === 'expo';
   const steps: BuildStep[] = [...hookStep(android.hooks, 'beforeBuild', androidRoot)];
+  const env = options.env ?? process.env;
+  const home = options.home ?? homedir();
+  const bundle = variant === 'bundle';
+  const store = project.versions.numbers === 'store' && android.play !== undefined;
+  const numbered = bundle && (options.bump === true || store || options.push === true);
+  const where = numbered ? versionCodeFile(chosen, dir) : undefined;
 
-  if (generated && (options.clean || !existsSync(gradlew))) {
+  if (numbered && !where) {
+    return { problem: 'noVersionFile', app: chosen.key };
+  }
+
+  if (bundle && options.upload && !android.play) {
+    return { problem: 'noPlayKey', app: chosen.key };
+  }
+
+  // The version code first: the prebuild copies app.json's into the generated project.
+  if (where && (options.bump || store)) {
+    const ceiling = versionCodeCeiling(project, chosen);
+    const args = [
+      'number',
+      '--file',
+      where.file,
+      '--kind',
+      where.kind,
+      ...(where.kind === 'expo' ? ['--also', join(androidRoot, android.module, 'build.gradle')] : []),
+      '--package',
+      android.id,
+      '--base',
+      String(android.versionCodeBase),
+      ...(ceiling === undefined ? [] : ['--ceiling', String(ceiling)]),
+      ...(options.bump ? ['--bump'] : []),
+      ...(store ? ['--store'] : []),
+    ];
+    const step = await playStep('version code', args, dir, store ? android.play : undefined, appDir, options.keylo, env, home);
+
+    if (isProblem(step)) {
+      return step;
+    }
+
+    steps.push(step);
+  }
+
+  if (generated && (options.clean || options.prebuild || !existsSync(gradlew))) {
     steps.push({
       label: 'prebuild',
       command: 'npx',
@@ -214,35 +371,79 @@ export async function planAndroidBuild(
   let signer: Signer = variant === 'debug' ? { from: 'none' } : { from: 'project' };
 
   if (variant !== 'debug' && android.signing) {
-    const parts = await signingParts(android.signing, appDir, options.keylo, options.env ?? process.env, options.home ?? homedir());
+    const parts = await signingParts(android.signing, appDir, options.keylo, env, home);
 
     if (isProblem(parts)) {
       return parts;
     }
 
-    const runner = [process.execPath, gradleSigningScript(), gradlew, task];
-    const env = Object.fromEntries(Object.entries(parts.local).map(([part, value]) => [SigningEnv[part as SigningPart], value]));
+    const runner = ['node', gradleSigningScript(), gradlew, task];
+    const signingEnv = Object.fromEntries(Object.entries(parts.local).map(([part, value]) => [SigningEnv[part as SigningPart], value]));
     const keyloArgs = Object.entries(parts.keylo).flatMap(([part, name]) => [part === 'keystore' ? '--file' : '--env', `${SigningEnv[part as SigningPart]}=${name}`]);
 
     if (keyloArgs.length > 0 && options.keylo.ok) {
-      steps.push({ label: 'gradle', command: options.keylo.path, args: ['run', ...keyloArgs, '--', ...runner], cwd: androidRoot, env });
+      steps.push({ label: 'gradle', command: options.keylo.path, args: ['run', ...keyloArgs, '--', ...runner], cwd: androidRoot, env: signingEnv });
       signer = { from: 'keylo', name: 'keylo' in android.signing ? android.signing.keylo : 'parts' };
     } else {
-      steps.push({ label: 'gradle', command: runner[0] as string, args: runner.slice(1), cwd: androidRoot, env });
+      steps.push({ label: 'gradle', command: runner[0] as string, args: runner.slice(1), cwd: androidRoot, env: signingEnv });
       signer = { from: 'local' };
     }
   } else {
     steps.push({ label: 'gradle', command: gradlew, args: [task], cwd: androidRoot, shell: windows });
   }
 
-  steps.push(...hookStep(android.hooks, 'afterBuild', androidRoot));
-
   const outputDir =
     variant === 'bundle'
       ? join(androidRoot, android.module, 'build', 'outputs', 'bundle', 'release')
       : join(androidRoot, android.module, 'build', 'outputs', 'apk', variant === 'debug' ? 'debug' : 'release');
 
-  return { app: chosen.key, variant, androidRoot, steps, outputDir, outputExtension: variant === 'bundle' ? '.aab' : '.apk', signer };
+  // Who signed the bundle: a debug-signed one builds and Play refuses it afterwards, so
+  // before an upload that stops the build; otherwise it is said.
+  if (bundle) {
+    steps.push({
+      label: 'signer',
+      command: 'node',
+      args: [ownScript('play-release.cjs'), 'check', '--aab-dir', outputDir, '--android-root', androidRoot, ...(options.upload ? ['--strict'] : [])],
+      cwd: androidRoot,
+    });
+  }
+
+  if (bundle && options.upload && android.play) {
+    const step = await playStep(
+      'upload',
+      ['upload', '--aab-dir', outputDir, '--package', android.id, '--track', android.play.track],
+      androidRoot,
+      android.play,
+      appDir,
+      options.keylo,
+      env,
+      home,
+    );
+
+    if (isProblem(step)) {
+      return step;
+    }
+
+    steps.push(step);
+  }
+
+  steps.push(...hookStep(android.hooks, 'afterBuild', androidRoot));
+
+  if (where && options.push) {
+    steps.push({ label: 'push', command: 'node', args: [ownScript('push-build-number.cjs'), 'file', dir, relative(dir, where.file), where.kind], cwd: dir });
+  }
+
+  return {
+    app: chosen.key,
+    variant,
+    androidRoot,
+    steps,
+    outputDir,
+    outputExtension: variant === 'bundle' ? '.aab' : '.apk',
+    signer,
+    ...(where ? { versionFile: relative(dir, where.file) } : {}),
+    ...(bundle && options.upload && android.play ? { track: android.play.track } : {}),
+  };
 }
 
 /** Runs one step, its output to `out` line by line; resolves with its exit code. */

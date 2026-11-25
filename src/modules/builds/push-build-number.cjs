@@ -85,21 +85,31 @@ const Modes = {
  * app.json holds it as "versionCode", a Gradle file as `versionCode 5` or `= 5`.
  */
 function fileMode(file, kind) {
-  return kind === 'gradle'
-    ? {
-        file,
-        read: (text) => Number(text.match(/versionCode\s*=?\s*(\d+)/)?.[1]),
-        pattern: /(versionCode\s*=?\s*)\d+()/,
-        label: 'the Android version code',
-        machine: 'this checkout',
-      }
-    : {
-        file,
-        read: (text) => Number(text.match(/"versionCode"\s*:\s*(\d+)/)?.[1]),
-        pattern: /("versionCode"\s*:\s*)\d+()/,
-        label: 'the Android version code',
-        machine: 'this checkout',
-      };
+  // The same reading and writing as the build's version-code step (play-release.cjs), so
+  // the two agree on where the number is. Above all, an Expo app.json with no versionCode
+  // yet (Expo's default is 1) gets one in expo.android exactly, found by key path, as the
+  // build added it: a plain replace found nothing in main's file and refused (2026-11-25,
+  // InkStat's first upload through Fluxon). Beside this script when packaged, in
+  // src/project when run from source; loaded only here, since the Mac's iOS mode runs
+  // this script from stdin with nothing beside it.
+  const release = [path.join(__dirname, 'play-release.cjs'), path.join(__dirname, '..', '..', 'project', 'play-release.cjs')]
+    .filter((candidate) => fs.existsSync(candidate))
+    .map((candidate) => require(candidate))[0];
+
+  if (!release) {
+    throw new Error("Fluxon's play-release.cjs is missing beside push-build-number.cjs");
+  }
+
+  const which = kind === 'gradle' ? 'gradle' : 'expo';
+
+  return {
+    file,
+    read: (text) => release.readCode(text, which) ?? 1,
+    write: (text, value) => release.writeCode(text, which, value),
+    pattern: which === 'gradle' ? /(versionCode\s*=?\s*)\d+()/ : /("versionCode"\s*:\s*)\d+()/,
+    label: 'the Android version code',
+    machine: 'this checkout',
+  };
 }
 
 const mode = process.argv[2] === 'file' ? fileMode(String(process.argv[4] ?? '').replace(/\\/g, '/'), process.argv[5]) : (Modes[process.argv[2]] ?? Modes.ios);
@@ -111,6 +121,10 @@ if (process.argv[3]) {
 // The file as git names it (forward slashes), and as the disk does from a root.
 const { file: versionFile, pattern, label, machine } = mode;
 const buildNumber = mode.read;
+
+// The number written into a file's text: the file mode's own writer (which can add a
+// missing versionCode), else the pattern's one-number replace.
+const withNumber = (text, value) => (mode.write ? mode.write(text, value) : text.replace(pattern, `$1${value}$2`));
 const localPath = (root = '.') => path.join(root, ...versionFile.split('/'));
 
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
@@ -141,7 +155,7 @@ function reconcileMain() {
     const normal = (text) => text.replace(/\r\n/g, '\n').trimEnd();
     const local = normal(fs.readFileSync(localPath(), 'utf8'));
     const main = normal(git('show', `origin/main:${versionFile}`));
-    const ownBump = normal(git('show', `HEAD:${versionFile}`).replace(pattern, `$1${uploaded}$2`));
+    const ownBump = normal(withNumber(git('show', `HEAD:${versionFile}`), uploaded));
 
     if (local === main || (local === ownBump && buildNumber(main) >= uploaded)) {
       git('checkout', '--', versionFile);
@@ -182,7 +196,7 @@ function pushOneLine(onMain) {
     const text = fs.readFileSync(file, 'utf8');
 
     // A textual edit of the one value, so main's formatting is kept exactly.
-    const next = text.replace(pattern, `$1${uploaded}$2`);
+    const next = withNumber(text, uploaded);
 
     if (next === text) {
       throw new Error(`could not find ${label} in main's ${versionFile}`);

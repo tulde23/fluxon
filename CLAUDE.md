@@ -206,10 +206,13 @@ for people; this file is the rules and the reasons behind them.
   a pull, or let it update itself (below). The helper scripts go in its resources
   (`extraResources`), outside the asar, so node can run them.
 - **Released and updated from GitHub** (2026-11-20; from this repository since
-  2026-11-24). `.github/workflows/release.yml` builds every change that reaches main on
-  GitHub's Windows runner and publishes `fluxon-v<major>.<minor>.<run number>` in
-  `tulde23/fluxon` with both files, newest five kept; notes alone do not release. The
-  patch is stamped in CI, never committed; raise major.minor in package.json by hand.
+  2026-11-24). `.github/workflows/release.yml` builds every change that reaches main and
+  publishes `fluxon-v<major>.<minor>.<run number>` in `tulde23/fluxon` with both files,
+  newest five kept; notes alone do not release. The patch is stamped in CI, never
+  committed; raise major.minor in package.json by hand. **Four jobs, so a failure reruns
+  only itself** (2026-11-25): test (Linux), package (Windows, the .exe files as the run's
+  artifact), publish (Linux, from the artifact; finishes a half-made release rather than
+  refusing the tag), prune. A failed publish is "Re-run failed jobs", never a rebuild.
   **The updater reads only `ReleaseRepo`, never the project's repository**
   (`shared/release.ts`), and **the Builds tab's app-tag suggestion skips both
   `fluxon-v` and Orb Studio's old `orb-studio-v` tags** (`isToolTag`), which are still

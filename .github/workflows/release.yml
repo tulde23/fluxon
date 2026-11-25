@@ -9,9 +9,22 @@
 # the patch is this workflow's run number, so every release is newer than the last
 # without a version-bump commit on main. Raise major.minor in package.json by hand.
 #
-# GitHub's Windows runner: setting a Windows .exe's icon and version needs Windows (or
-# Wine). Windows minutes on a private repository count double, so changes to notes alone
-# do not release. Moved from Orbit's orb-studio.yml when Fluxon left it (2026-11-24).
+# FOUR JOBS, SO A FAILURE RERUNS ONLY ITSELF (2026-11-25)
+#   test     Linux: typecheck and test. Cheaper and faster than Windows, whose minutes
+#            count double on a private repository, and the same check check.yml runs on
+#            every pull request.
+#   package  Windows: stamp the version, build, electron-builder. Setting a Windows
+#            .exe's icon and version needs Windows (or Wine). The two .exe files go up as
+#            this run's artifact.
+#   publish  Linux: the release, from that artifact. A failed publish is rerun alone
+#            ("Re-run failed jobs"), which keeps the run's artifact and run number, so
+#            nothing is built again. It finishes a release a failed attempt left half
+#            made rather than refusing because the tag exists.
+#   prune    Linux: keep the newest five releases. Its own job, so a failure here never
+#            reads as a failed release.
+#
+# Changes to notes alone do not release. Moved from Orbit's orb-studio.yml when Fluxon
+# left it (2026-11-24).
 
 name: Release
 
@@ -27,14 +40,34 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  release:
-    name: Build and release
+  test:
+    name: Typecheck and test
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+
+  package:
+    name: Package for Windows
+    needs: test
     runs-on: windows-latest
     timeout-minutes: 30
-    permissions:
-      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     defaults:
       run:
         shell: bash
@@ -49,11 +82,6 @@ jobs:
       - name: Install
         run: npm ci --no-audit --no-fund
 
-      - name: Typecheck and test
-        run: |
-          npm run typecheck
-          npm test
-
       - name: Stamp the version
         id: version
         run: |
@@ -67,19 +95,64 @@ jobs:
           npx electron-vite build
           npx electron-builder --win --publish never
 
-      - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          gh release create "fluxon-v$VERSION" "dist/fluxon-setup-$VERSION.exe" "dist/fluxon-$VERSION.exe" \
-            --target "$GITHUB_SHA" \
-            --title "Fluxon $VERSION" \
-            --notes "Built from $GITHUB_SHA. fluxon-setup-$VERSION.exe installs Fluxon; fluxon-$VERSION.exe is the portable copy. Either updates itself from Settings → About."
+      # Exactly the two files the release carries, so publish needs nothing else.
+      - name: Keep the installer and the portable .exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: fluxon-${{ steps.version.outputs.version }}
+          path: |
+            dist/fluxon-setup-${{ steps.version.outputs.version }}.exe
+            dist/fluxon-${{ steps.version.outputs.version }}.exe
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Keep the newest five
-        env:
-          GH_TOKEN: ${{ github.token }}
+  publish:
+    name: Publish the release
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.package.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fluxon-${{ needs.package.outputs.version }}
+          path: dist
+
+      # A rerun after a failure partway (the release made, an upload lost) finishes that
+      # release: the files go up again, replacing any half-uploaded copy. Never a second
+      # release for one version.
+      - name: Publish the release
+        run: |
+          tag="fluxon-v$VERSION"
+          files=("dist/fluxon-setup-$VERSION.exe" "dist/fluxon-$VERSION.exe")
+
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "$tag exists from an earlier attempt; uploading its files again."
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" "${files[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "Fluxon $VERSION" \
+              --notes "Built from $GITHUB_SHA. fluxon-setup-$VERSION.exe installs Fluxon; fluxon-$VERSION.exe is the portable copy. Either updates itself from Settings → About."
+          fi
+
+  prune:
+    name: Keep the newest five
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Delete older releases
         run: |
           gh release list --limit 100 --json tagName --jq '.[].tagName' \
             | grep '^fluxon-v' \

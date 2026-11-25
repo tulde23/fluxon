@@ -11,12 +11,12 @@ import { join } from 'node:path';
 
 import { app, BrowserWindow } from 'electron';
 
-import { recordAppLaunch } from '../engine/appLaunch.ts';
+import { projectFlags, recordAppLaunch } from '../engine/appLaunch.ts';
 import { subscribe } from '../engine/events.ts';
 import { AppEventChannel } from '../shared/events.ts';
 import { ModuleIds } from '../shared/module.ts';
 import { MainModules } from './modules.ts';
-import { createWindow, firstProject, registerWindowHandlers, scopedIpc } from './windows.ts';
+import { createWindow, firstProject, openProject, registerWindowHandlers, scopedIpc } from './windows.ts';
 
 /** The mark on its tile, for the Dock (see windows.ts). */
 const Icon = join(__dirname, '..', '..', 'assets', 'icon.png');
@@ -61,6 +61,12 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     createWindow(firstProject(process.argv));
+
+    // An update restarts the app with a --project for each window that was open
+    // (update.ts): the first is above, and each other gets its own window again.
+    for (const folder of projectFlags(process.argv).slice(1)) {
+      openProject(folder, 'new');
+    }
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {

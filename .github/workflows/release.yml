@@ -1,8 +1,9 @@
-# Build the portable .exe and publish it as a GitHub release of this repository.
+# Build the installer and the portable .exe and publish them as a GitHub release of this repository.
 #
 # Every change that reaches main is released as `fluxon-v<major>.<minor>.<run number>`,
-# with the .exe attached. The window's updater (src/modules/settings/update.ts) reads
-# these releases through gh and replaces itself, so nobody has to rebuild after a pull.
+# with both attached. The window's updater (src/modules/settings/update.ts) reads
+# these releases through gh and updates itself with whichever kind it is, so nobody has
+# to rebuild after a pull.
 #
 # The version is stamped here and never committed: major.minor come from package.json,
 # the patch is this workflow's run number, so every release is newer than the last
@@ -71,10 +72,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "fluxon-v$VERSION" "dist/fluxon-$VERSION.exe" \
+          gh release create "fluxon-v$VERSION" "dist/fluxon-setup-$VERSION.exe" "dist/fluxon-$VERSION.exe" \
             --target "$GITHUB_SHA" \
             --title "Fluxon $VERSION" \
-            --notes "Built from $GITHUB_SHA. Fluxon updates itself from Settings → About, or download the .exe."
+            --notes "Built from $GITHUB_SHA. fluxon-setup-$VERSION.exe installs Fluxon; fluxon-$VERSION.exe is the portable copy. Either updates itself from Settings → About."
 
       - name: Keep the newest five
         env:

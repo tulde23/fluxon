@@ -55,7 +55,7 @@
   "checking": "Checking…",
   "update": {
     "title": "Fluxon {{version}}",
-    "hint": "New versions are published on GitHub when a change to Fluxon reaches main. Updating downloads it, replaces this .exe under the same name and restarts.",
+    "hint": "New versions are published on GitHub when a change to Fluxon reaches main. Updating closes Fluxon, installs the new version (or replaces this portable .exe), and reopens every project you had open.",
     "fromSource": "This copy runs from the source, so it updates with git pull, not from GitHub.",
     "available": "Fluxon {{version}} is available.",
     "upToDate": "This is the newest release.",

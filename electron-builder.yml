@@ -1,4 +1,8 @@
-# Packages the window as one portable .exe: `npm run package`, into dist/ (gitignored).
+# Packages the window two ways, `npm run package`, into dist/ (gitignored):
+#   fluxon-setup-<version>.exe  an installer (NSIS): per user, no admin, Start menu and
+#                               desktop shortcuts, an uninstaller in Settings → Apps.
+#   fluxon-<version>.exe        the portable copy, kept wherever you like.
+# Each updates itself in its own way (src/modules/settings/update.ts).
 #
 # Only the window is packaged; `fluxon` runs from source in the repository as before. A
 # packaged copy still needs the repository on this PC (builds, git, the Mac's checkout)
@@ -25,11 +29,26 @@ extraResources:
       - "*.cjs"
 win:
   target:
+    - target: nsis
+      arch: [x64]
     - target: portable
       arch: [x64]
   icon: assets/icon.png
 portable:
   artifactName: fluxon-${version}.exe
+nsis:
+  artifactName: fluxon-setup-${version}.exe
+  # An installer with pages, not one click: where to install can be changed.
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Fluxon
+  # Settings and the project list live in the user's fluxon folder under AppData, and stay.
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true
 mac:
   target: dir
   icon: assets/icon.png

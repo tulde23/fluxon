@@ -52,6 +52,13 @@ export function readAppLaunch(): AppLaunch | undefined {
 /** The arguments that open `folder`: the launch's own, then the project. */
 export const openArguments = (launch: AppLaunch, folder: string): string[] => [...launch.args, `--project=${folder}`];
 
+/** Every folder a launch names with `--project=<folder>`, in order: an update reopens them all. */
+export const projectFlags = (argv: readonly string[]): string[] =>
+  argv.filter((arg) => arg.startsWith('--project=')).map((arg) => arg.slice('--project='.length)).filter((folder) => folder.length > 0);
+
+/** The arguments that reopen these projects, one window each. */
+export const reopenArguments = (roots: readonly string[]): string[] => roots.map((root) => `--project=${root}`);
+
 /** Starts the app on `folder`, detached, so the terminal is free at once. */
 export function launchApp(launch: AppLaunch, folder: string): void {
   const child = spawn(launch.exe, openArguments(launch, folder), { detached: true, stdio: 'ignore', windowsHide: false });

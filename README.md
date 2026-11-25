@@ -45,9 +45,11 @@ Fluxon shows that it's working with its own progress indicator: the splash's fie
 
 ### The app
 
-Download the newest `fluxon-<version>.exe` from [Releases](https://github.com/tulde23/fluxon/releases) and run it. It's a portable app, so there's no installer, and you can keep it wherever you like. It isn't signed, so Windows SmartScreen asks once ("More info", then "Run anyway").
+Download the newest `fluxon-setup-<version>.exe` from [Releases](https://github.com/tulde23/fluxon/releases) and run it. It installs Fluxon for you alone, with no administrator prompt. It puts Fluxon in the Start menu and on the desktop, and Windows' Apps settings can uninstall it. Uninstalling keeps your settings and project list. You can choose where it installs.
 
-After that, Fluxon updates itself. It checks for new releases at startup and every six hours, and **Settings → About → Update and restart** swaps in the new version.
+If you'd rather not install anything, `fluxon-<version>.exe` is the same app as a portable copy you can keep wherever you like. Neither is signed, so Windows SmartScreen asks once ("More info", then "Run anyway").
+
+After that, Fluxon updates itself. It checks for new releases at startup and every six hours. **Settings → About → Update and restart** closes Fluxon, installs the new version (or swaps in the new portable .exe), and reopens every project you had open.
 
 ### From source
 
@@ -229,7 +231,7 @@ npm run dev         # the window, with hot reload
 npm run typecheck
 npm test            # vitest
 npm run build       # electron-vite: main, preload and renderer
-npm run package     # dist/fluxon-<version>.exe
+npm run package     # dist/fluxon-setup-<version>.exe and dist/fluxon-<version>.exe
 npm run icons       # assets/icon.png from assets/icon.svg
 ```
 

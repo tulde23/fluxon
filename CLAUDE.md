@@ -198,7 +198,8 @@ for people; this file is the rules and the reasons behind them.
     `merge_method=merge` pinned to the head the window showed, and never deletes the
     branch. `mergeable` is computed lazily by GitHub, so a null is read once more and
     then shown as Checking. Deleting and merging are tested against a fake gh only.
-- **`npm run package` makes one portable `.exe`** (`dist/fluxon-<version>.exe`,
+- **`npm run package` makes an installer and a portable `.exe`**
+  (`dist/fluxon-setup-<version>.exe`, NSIS, per user, no admin; `dist/fluxon-<version>.exe`;
   `electron-builder.yml`): the window only; the CLI stays source. It needs the
   project's repository on this PC and finds it through Settings. Unsigned, so
   SmartScreen warns on first run, and it runs the code it was built from: rebuild after
@@ -207,17 +208,22 @@ for people; this file is the rules and the reasons behind them.
 - **Released and updated from GitHub** (2026-11-20; from this repository since
   2026-11-24). `.github/workflows/release.yml` builds every change that reaches main on
   GitHub's Windows runner and publishes `fluxon-v<major>.<minor>.<run number>` in
-  `tulde23/fluxon` with the .exe, newest five kept; notes alone do not release. The
+  `tulde23/fluxon` with both files, newest five kept; notes alone do not release. The
   patch is stamped in CI, never committed; raise major.minor in package.json by hand.
   **The updater reads only `ReleaseRepo`, never the project's repository**
   (`shared/release.ts`), and **the Builds tab's app-tag suggestion skips both
   `fluxon-v` and Orb Studio's old `orb-studio-v` tags** (`isToolTag`), which are still
   in Orbit's repository. The window asks `gh` (the owner's token, as everywhere here)
   15 s after start and every 6 hours; the status bar and Settings say when one is newer,
-  and Settings' Update and restart swaps it in (`settings/update.ts`): rename the
-  running .exe to `.old`, copy the new one in under the same name, start it, quit; the
-  next start deletes the `.old`. Only a packaged portable copy updates
-  (`PORTABLE_EXECUTABLE_FILE`); `npm run dev` says to git pull. The status bar always
+  and Settings' Update and restart (`settings/update.ts`) downloads the file for this
+  kind of copy and hands it to a detached PowerShell step, then quits. **Never replace the
+  running .exe from inside it, and never start the new one before this one has exited**
+  (2026-11-24): the rename failed with EBUSY, and a new copy that finds the
+  single-instance lock still held hands itself to the dying one and exits. The step waits
+  for Fluxon to exit, runs the installer with `/S /D=<its folder>` or copies the portable
+  .exe in (retrying while held), and starts it with a `--project` per window that was
+  open. Only a packaged copy updates: portable (`PORTABLE_EXECUTABLE_FILE`) or installed
+  (`Uninstall Fluxon.exe` beside it); `npm run dev` says to git pull. The status bar always
   shows the window's version (`settings:version`, read at once, never waiting for gh).
   `check.yml` typechecks and tests every pull request on Linux.
 - **The code bar's Pull and refresh pulls both machines** (2026-11-20, `builds/pull.ts`):

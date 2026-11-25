@@ -10,8 +10,6 @@
 
 Fluxon is a desktop app and a command line for mobile developers who work across more than one machine. It puts the Android emulators and phones on your PC and the iOS simulators on your Mac in one list. From there you can boot them, look at their screens, install builds, read their logs, and run builds and store releases on whichever machine has the toolchain.
 
-It started as Orb Studio, the developer tool inside [Orbit](https://github.com/tulde23/orbit), and moved to its own repository on 2026-11-24. Orbit is still the project it manages today. Making it work for any project, through a `fluxon.yaml` file in the project's repository, is the next piece of work (see [Roadmap](#roadmap)).
-
 ## What it does
 
 The window has a tab per module, and every module has the same commands in the CLI.
@@ -31,6 +29,9 @@ A status bar along the bottom shows whether each machine answers, whether both a
 Fluxon opens a window per project, as VS Code opens a window per folder. A project is a repository with a `fluxon.yaml`.
 
 - **The project button** at the top of each window (or Ctrl+R) lists the open windows and the recent projects, with **Open folder** and **New window**. Enter or a click opens a project in its own window; with Ctrl, in this one. A project that already has a window is brought forward instead of opened twice.
+- **Each project's branch** shows beside its name and in the list, in amber when it isn't the default branch or has uncommitted changes, with what there is to push or pull. Two actions sit under each project:
+  - **Pull** fast-forwards it, never merging or rebasing.
+  - **Switch to main** asks first. It then fetches, switches the checkout to the repository's default branch and brings it up to date. The branch you leave keeps its commits. It's refused, saying why, when there are uncommitted changes, when a build is running in that checkout, or when git won't switch (for example, `main` is checked out in another worktree).
 - **From a terminal**, `fluxon open [folder]` opens a project in Fluxon, or brings its window forward.
 - **What each window owns:** its project's builds, its checkout here and on the Mac, and its GitHub account.
 - **What every window shares,** since it belongs to no one project:
@@ -45,23 +46,37 @@ Fluxon shows that it's working with its own progress indicator: the splash's fie
 
 ### The app
 
-Download the newest `fluxon-setup-<version>.exe` from [Releases](https://github.com/tulde23/fluxon/releases) and run it. It installs Fluxon for you alone, with no administrator prompt. It puts Fluxon in the Start menu and on the desktop, and Windows' Apps settings can uninstall it. Uninstalling keeps your settings and project list. You can choose where it installs.
+Download the newest `fluxon-setup-<version>.exe` from [Releases](https://github.com/tulde23/fluxon/releases) and run it.
 
-If you'd rather not install anything, `fluxon-<version>.exe` is the same app as a portable copy you can keep wherever you like. Neither is signed, so Windows SmartScreen asks once ("More info", then "Run anyway").
+- It installs Fluxon for you alone, so there's no administrator prompt, and you can choose the folder.
+- It adds Fluxon to the Start menu and the desktop.
+- Windows' **Settings → Apps** uninstalls it. Your settings and project list are kept.
+- The installer isn't signed, so Windows SmartScreen asks once: choose "More info", then "Run anyway".
 
-After that, Fluxon updates itself. It checks for new releases at startup and every six hours. **Settings → About → Update and restart** closes Fluxon, installs the new version (or swaps in the new portable .exe), and reopens every project you had open.
+If you'd rather not install anything, `fluxon-<version>.exe` from the same release is the app as a single portable file, kept wherever you like.
 
-### From source
+**Updates:** Fluxon checks for a new release when it starts and every six hours. **Settings → About → Update and restart** then:
+
+1. closes Fluxon;
+2. runs the new installer in the background, or swaps in the new portable .exe;
+3. reopens every project you had open.
+
+A portable copy from before the installer (0.1.8 or older) updates to the new portable .exe. To switch to the installed app, download the installer once.
+
+### The command line
+
+The installer adds the window only. The `fluxon` command runs from a checkout of this repository:
 
 ```bash
 git clone github-personal:tulde23/fluxon.git
 cd fluxon
 npm ci
-npm run dev       # the window, with hot reload
 npm link          # puts `fluxon` on your PATH
 ```
 
-You need Node 22.6 or newer, for its type stripping.
+You need Node 22.6 or newer, for its type stripping. `fluxon open [folder]` opens a project in the app: the copy that last ran, installed or portable, started if it isn't running.
+
+To work on Fluxon itself, `npm run dev` runs the window from the checkout with hot reload (see [Development](#development)).
 
 ## Machines
 
@@ -265,7 +280,7 @@ The engine sticks to TypeScript that Node can run by stripping types, with no bu
 
 ### Releases
 
-Every change merged to `main` is built on GitHub's Windows runner and published as `fluxon-v<major>.<minor>.<run number>` (`.github/workflows/release.yml`), and the newest five are kept. To start a new minor version, raise major.minor in `package.json`. Pull requests are typechecked and tested on Linux (`check.yml`).
+Every change merged to `main` is built on GitHub's Windows runner and published as `fluxon-v<major>.<minor>.<run number>` (`.github/workflows/release.yml`), with the installer and the portable .exe attached. The newest five are kept. To start a new minor version, raise major.minor in `package.json`. Pull requests are typechecked and tested on Linux (`check.yml`).
 
 ## Roadmap
 

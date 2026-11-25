@@ -89,6 +89,41 @@
     "sharedDevices": "Devices: a phone or simulator isn't any one project's.",
     "sharedMachines": "Machines: this PC, the Mac, and any Linux box you add.",
     "sharedQueue": "The build queue: two builds never share a checkout.",
-    "sharedKeylo": "Keylo and updates: one identity check, one update."
+    "sharedKeylo": "Keylo and updates: one identity check, one update.",
+    "branch": "On {{branch}}",
+    "detached": "Not on a branch",
+    "changed": "{{count}} changed",
+    "changed_one": "1 changed",
+    "ahead": "{{count}} to push",
+    "behind": "{{count}} to pull",
+    "pull": "Pull",
+    "pullHint": "Fast-forward {{branch}} from origin. Never merges or rebases.",
+    "switch": "Switch to {{branch}}",
+    "switchHint": "Fetch, switch this checkout to {{branch}} and bring it up to date. {{from}} keeps its commits.",
+    "switchAsk": "Switch {{name}} from {{from}} to {{branch}}?",
+    "switchYes": "Switch",
+    "switchNo": "Keep {{from}}",
+    "busy": "Waiting for {{command}}, which is building in this checkout.",
+    "working": "Working…",
+    "outcome": {
+      "switched": "{{name}} is on {{to}} now, up to date.",
+      "pulled": "{{name}}: {{to}} brought up to date.",
+      "upToDate": "{{name}} is already on {{to}}, up to date.",
+      "dirty": "{{name}} has {{detail}} uncommitted change(s) to tracked files. Commit or stash them first; nothing was changed.",
+      "busy": "{{detail}}",
+      "diverged": "{{name}} is on {{to}}, but its {{to}} has commits of its own that origin doesn't, so it wasn't moved: {{detail}}",
+      "failed": "{{name}} wasn't switched: {{detail}}"
+    },
+    "pullOutcome": {
+      "upToDate": "{{name}} is up to date.",
+      "fastForwarded": "{{name}} pulled.",
+      "ahead": "{{name}} has commits to push and nothing to pull.",
+      "diverged": "{{name}} has commits of its own and origin has others: merge them in a terminal.",
+      "blocked": "{{name}} has uncommitted changes in the files the pull would change: {{files}}.",
+      "noUpstream": "{{name}}'s branch has no upstream to pull from.",
+      "detached": "{{name}} isn't on a branch.",
+      "unreachable": "{{name}}: origin couldn't be reached.",
+      "failed": "{{name}} wasn't pulled: {{detail}}"
+    }
   }
 }

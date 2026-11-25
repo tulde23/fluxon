@@ -16,12 +16,16 @@ import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, type IpcMain, shell, type WebContents } from 'electron';
 
 import shellText from '../../locales/en-US/shell.json';
+import { checkoutState, switchToDefault } from '../engine/checkout.ts';
 import { publish } from '../engine/events.ts';
+import { run, text } from '../engine/exec.ts';
 import { inProject, type ProjectScope } from '../engine/projectScope.ts';
 import { forgetProject, listProjects, projectName, projectRecord, readProjects, recordOpened, sameFolder, scopeOf } from '../engine/projects.ts';
 import { isRepoFolder } from '../engine/repo.ts';
 import { tidyFolder } from '../engine/settings.ts';
-import { type OpenResult, type OpenWhere, type RecentProject, SettingsChannels as C, type WindowProject } from '../modules/settings/api.ts';
+import { pull } from '../modules/builds/pull.ts';
+import { listJobs } from '../modules/builds/service.ts';
+import { type OpenResult, type OpenWhere, type ProjectBranch, type ProjectPullResult, type RecentProject, SettingsChannels as C, type WindowProject } from '../modules/settings/api.ts';
 import type { OpenProject } from '../shared/events.ts';
 import { createT } from '../shared/i18n.ts';
 
@@ -198,6 +202,25 @@ export function firstProject(argv: readonly string[]): string | undefined {
 
 const where = (value: unknown): OpenWhere => (value === 'here' ? 'here' : 'new');
 
+/**
+ * A folder a window may run git in: one on the recent list, never any path a window
+ * names. The switcher only offers these, so anything else is refused.
+ */
+function recentRoot(raw: unknown): string {
+  const root = typeof raw === 'string' ? listProjects().find((project) => sameFolder(project.root, raw))?.root : undefined;
+
+  if (!root) {
+    throw new Error('Not a project on the recent list');
+  }
+
+  return root;
+}
+
+/** A build running in this project's checkout, which a pull or a switch would move under it. */
+function buildIn(root: string): string | undefined {
+  return listJobs().find((job) => job.status === 'running' && job.project !== undefined && sameFolder(job.project, root))?.command;
+}
+
 /** The calls a window makes about projects and windows, on the Settings bridge's channels. */
 export function registerWindowHandlers(): void {
   ipcMain.handle(C.project, (event): WindowProject | null => {
@@ -234,6 +257,51 @@ export function registerWindowHandlers(): void {
     const folder = chosen.canceled ? undefined : chosen.filePaths[0];
 
     return folder ? openProject(folder, where(to), owner ?? undefined) : { outcome: 'cancelled' };
+  });
+
+  ipcMain.handle(C.projectBranches, async (): Promise<Record<string, ProjectBranch>> => {
+    const roots = listProjects()
+      .filter((project) => project.available)
+      .map((project) => project.root);
+    const states = await Promise.all(roots.map((root) => checkoutState(root).catch(() => null)));
+
+    return Object.fromEntries(roots.map((root, index) => [root, states[index] ?? null]));
+  });
+
+  ipcMain.handle(C.pullProject, async (_event, raw: unknown): Promise<ProjectPullResult> => {
+    const root = recentRoot(raw);
+    const busy = buildIn(root);
+
+    if (busy) {
+      return { outcome: 'failed', detail: t('projects.busy', { command: busy }) };
+    }
+
+    const report = await pull('local', async (args) => {
+      const result = await run('git', ['-C', root, ...args], { timeoutMs: 120_000 });
+
+      return { code: result.code, out: text(result), err: result.stderr };
+    });
+
+    publish('checkout.changed', { root });
+
+    return {
+      outcome: report.outcome,
+      ...(report.branch ? { branch: report.branch } : {}),
+      ...(report.detail ? { detail: report.detail } : {}),
+      ...(report.blockers ? { blockers: report.blockers } : {}),
+    };
+  });
+
+  ipcMain.handle(C.switchToDefault, async (_event, raw: unknown) => {
+    const root = recentRoot(raw);
+    const busy = buildIn(root);
+    const report = await switchToDefault(root, busy ? t('projects.busy', { command: busy }) : undefined);
+
+    if (report.outcome === 'switched' || report.outcome === 'pulled') {
+      publish('checkout.changed', { root });
+    }
+
+    return report;
   });
 
   ipcMain.handle(C.forgetProject, (_event, root: unknown) => {

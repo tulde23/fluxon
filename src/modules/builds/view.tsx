@@ -7,6 +7,7 @@ import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { isOwnJob, windowProject } from '../../ui/project.ts';
 import { common } from '../../ui/text.ts';
+import { useAppEvent } from '../../ui/useAppEvent.ts';
 import type { CodeState, Job, PullReport, TagSuggestion } from './api.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
 import { isOrbRecipe, PasswordNeeded, shortCommit } from './api.ts';
@@ -138,6 +139,9 @@ function Builds() {
       setCodeBusy(null);
     }
   }, []);
+
+  // A pull or a branch switch from the project switcher moves this checkout: show it.
+  useAppEvent('checkout.changed', () => void refreshCode());
 
   /**
    * The next tag, from the newest published release. It fills the tag field only when

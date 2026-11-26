@@ -21,7 +21,9 @@
  *   (the portable launcher, a second launch handing itself over), and the new .exe, started
  *   before this one had finished quitting, found the single-instance lock still held,
  *   handed itself to the process on its way out and exited. So now the download is handed
- *   to a detached PowerShell step (`Swap`), and this process quits. The step waits for it
+ *   to a PowerShell step (`Swap`), started outside Electron's process job (outliveApp.ts;
+ *   a `detached` child is killed when Electron quits, which on 2026-11-25 left Fluxon
+ *   closed with nothing installed), and this process quits. The step waits for it
  *   and its launcher to exit, then either runs the installer silently (`/S`, into the
  *   folder this copy is installed in) or copies the new .exe over the old, retrying while
  *   the file is still held, and starts Fluxon with a `--project` for every window that was
@@ -32,7 +34,6 @@
  * `npm run dev`, an unpacked build and `fluxon` run from elsewhere, and update with
  * `git pull`.
  */
-import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -45,6 +46,7 @@ import { run, text } from '../../engine/exec.ts';
 import { compareVersions, newestReleaseVersion, ReleaseRepo, ReleaseTagPrefix } from '../../shared/release.ts';
 import { ghEnv } from '../builds/service.ts';
 import type { UpdateState } from './api.ts';
+import { startOutsideApp, swapCommandLine, swapWaits } from './outliveApp.ts';
 import { saveValue, snapshot } from './service.ts';
 
 /** How often a running window asks again. Releases come with merges, a few a day at most. */
@@ -164,30 +166,34 @@ export async function applyUpdate(): Promise<void> {
 
   // Taken now: each window that closes as this one quits announces itself gone.
   const reopen = reopenArguments(openRoots).join('|');
-  const swap = spawn(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script,
-      '-Mode', copy.kind, '-Source', join(folder, file), '-Target', copy.exe, '-Waits', `${process.pid},${process.ppid}`, '-Reopen', reopen || 'none'],
-    { detached: true, stdio: 'ignore', windowsHide: true },
-  );
-
-  await new Promise<void>((resolve, reject) => {
-    swap.once('spawn', resolve);
-    swap.once('error', (error) => {
-      rmSync(folder, { recursive: true, force: true });
-      reject(error);
-    });
+  const commandLine = swapCommandLine({
+    script,
+    mode: copy.kind,
+    source: join(folder, file),
+    target: copy.exe,
+    waits: swapWaits(copy.kind, process.pid, process.ppid),
+    reopen,
   });
-  swap.unref();
+
+  // Outside Fluxon's process job, or it dies with Fluxon (outliveApp.ts). If it can't be
+  // started at all, Fluxon stays open and says so, with nothing replaced.
+  try {
+    startOutsideApp(commandLine);
+  } catch (error) {
+    rmSync(folder, { recursive: true, force: true });
+    throw error;
+  }
+
   app.quit();
 }
 
 /**
  * The detached step that puts the new version in place once Fluxon has quit (see the top
  * of this file). `-Mode installed` runs the installer silently into the folder `-Target`
- * is in; `-Mode portable` copies the .exe over `-Target`. `-Waits` is this process and
- * its parent (the portable launcher); `-Reopen` the
+ * is in; `-Mode portable` copies the .exe over `-Target`. `-Waits` is this process, and
+ * for a portable copy its parent (the launcher); `-Reopen` the
  * `--project=<folder>` arguments joined with `|`, which no Windows path holds, or `none`.
+ * Started outside Fluxon's process job (outliveApp.ts), or it would die as Fluxon quits.
  */
 export const Swap = String.raw`param([string]$Mode, [string]$Source, [string]$Target, [string]$Waits, [string]$Reopen)
 foreach ($id in $Waits -split ',') { if ($id) { Wait-Process -Id ([int]$id) -Timeout 120 -ErrorAction SilentlyContinue } }

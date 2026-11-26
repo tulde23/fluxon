@@ -231,7 +231,12 @@ for people; this file is the rules and the reasons behind them.
   kind of copy and hands it to a detached PowerShell step, then quits. **Never replace the
   running .exe from inside it, and never start the new one before this one has exited**
   (2026-11-24): the rename failed with EBUSY, and a new copy that finds the
-  single-instance lock still held hands itself to the dying one and exits. The step waits
+  single-instance lock still held hands itself to the dying one and exits. **The step is
+  started outside Electron's process job** (`settings/outliveApp.ts`: WMI's
+  `Win32_Process.Create`, else `cmd /c start`, never `spawn({ detached: true })`, which
+  Electron kills on quit; 2026-11-25, 0.1.13 closed and never came back). It waits on
+  Fluxon, and on its parent only for a portable copy (an installed copy's is Explorer,
+  which never exits). The step waits
   for Fluxon to exit, runs the installer with `/S /D=<its folder>` or copies the portable
   .exe in (retrying while held), and starts it with a `--project` per window that was
   open. Only a packaged copy updates: portable (`PORTABLE_EXECUTABLE_FILE`) or installed

@@ -1,3 +1,8 @@
+
+[![Downloads](https://img.shields.io/github/downloads/tulde23/fluxon/total?style=for-the-badge&logo=github&color=007ec6)](https://github.com/tulde23/fluxon/releases)
+
+
+
 <p align="center">
   <img src="assets/icon.png" width="96" alt="">
 </p>

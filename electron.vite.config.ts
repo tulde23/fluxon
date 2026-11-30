@@ -19,7 +19,9 @@ export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
     define: { __FLUXON_BUILT_FROM__: JSON.stringify(BuiltFrom) },
-    build: { rollupOptions: { input: resolve(__dirname, 'src/main/index.ts') } },
+    // The window's main process, and the CLI beside it (2026-11-30): out/main/cli.js is
+    // what an installed `fluxon` runs on the app's own runtime (scripts/bin, mcp.ts).
+    build: { rollupOptions: { input: { index: resolve(__dirname, 'src/main/index.ts'), cli: resolve(__dirname, 'src/cli.ts') } } },
   },
   preload: {
     plugins: [externalizeDepsPlugin()],

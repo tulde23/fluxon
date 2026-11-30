@@ -68,9 +68,23 @@ If you'd rather not install anything, `fluxon-<version>.exe` from the same relea
 
 A portable copy from before the installer (0.1.8 or older) updates to the new portable .exe. To switch to the installed app, download the installer once.
 
-### The command line
+### The command line and the MCP server
 
-The installer adds the window only. The `fluxon` command runs from a checkout of this repository:
+Like Keylo, one install gives you three ways in:
+
+- **`fluxon <command>`**, the command line (see [The command line](#the-command-line)).
+- **`fluxon mcp`**, Fluxon's commands as an MCP server for Claude Code and other agents (see [Claude Code](#claude-code-mcp-server)).
+- **`fluxon ui [folder]`**, which opens the window, on a project or on the ones it had open.
+
+The installer puts `fluxon` on your user PATH, so it works in any terminal opened after the install. It runs on the app's own copy of Node, so you need no Node install and no checkout. Uninstalling takes it off the PATH again. The portable `.exe` leaves your PATH alone.
+
+On a Mac, link the command out of the app once:
+
+```bash
+ln -s /Applications/Fluxon.app/Contents/Resources/bin/fluxon /usr/local/bin/fluxon
+```
+
+To run the command line from a checkout of this repository instead:
 
 ```bash
 git clone github-personal:tulde23/fluxon.git
@@ -79,9 +93,7 @@ npm ci
 npm link          # puts `fluxon` on your PATH
 ```
 
-You need Node 22.6 or newer, for its type stripping. `fluxon open [folder]` opens a project in the app: the copy that last ran, installed or portable, started if it isn't running.
-
-To work on Fluxon itself, `npm run dev` runs the window from the checkout with hot reload (see [Development](#development)).
+From a checkout you need Node 22.6 or newer, for its type stripping. To work on Fluxon itself, `npm run dev` runs the window from the checkout with hot reload (see [Development](#development)).
 
 ## Machines
 
@@ -129,6 +141,22 @@ fluxon <command> [--json]
 | `init [folder] [--mac-repo <path>] [--no-mac]` | Write a first `fluxon.yaml` from the apps found, asking the Mac about the iOS side |
 
 Device ids look like `local:serial:emulator-5554`, `local:avd:Pixel_10_Pro` or `mac:sim:<udid>`.
+
+`fluxon --version` prints the version; `fluxon ui [folder]` and `fluxon mcp` are below and above.
+
+### Claude Code (MCP server)
+
+`fluxon mcp` serves Fluxon's commands over MCP, one tool per command: `fluxon_devices`, `fluxon_shot`, `fluxon_build` and so on. Each takes the command's own arguments, as on the command line. Register it once:
+
+```bash
+fluxon mcp --add-to-claude
+```
+
+That runs `claude mcp add fluxon --scope user …` with the exact command for this copy of Fluxon. Then run `/mcp` in Claude Code, or restart it.
+
+- **Each call runs its command in a fresh process** in the project Fluxon has open, and answers with what it printed. A build can take an hour; anything else is ended after three minutes (five for `boot`, `doctor` and `capture`, ten for `install`).
+- **What it leaves out:** `settings` and `keys` (where secrets are kept is never an agent's to change), `init` and `open`, and `logs` and `record`, which stream until stopped.
+- **Claude Code asks before each call** as usual. Tools that only read say so, and those that can lose something (`app` clear or uninstall, `set-version`, `build` with `--upload` or `--push`) are marked destructive.
 
 ## The project file
 

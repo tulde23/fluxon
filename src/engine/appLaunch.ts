@@ -59,9 +59,33 @@ export const projectFlags = (argv: readonly string[]): string[] =>
 /** The arguments that reopen these projects, one window each. */
 export const reopenArguments = (roots: readonly string[]): string[] => roots.map((root) => `--project=${root}`);
 
-/** Starts the app on `folder`, detached, so the terminal is free at once. */
-export function launchApp(launch: AppLaunch, folder: string): void {
-  const child = spawn(launch.exe, openArguments(launch, folder), { detached: true, stdio: 'ignore', windowsHide: false });
+/**
+ * The environment a window starts with: this one, without `ELECTRON_RUN_AS_NODE`. The
+ * installed `fluxon` command runs the CLI on the app's own runtime with that set
+ * (2026-11-30), and a window started with it inherited would run as plain Node, not open.
+ */
+export function windowEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const { ELECTRON_RUN_AS_NODE: _asNode, ...rest } = env;
+
+  return rest;
+}
+
+/** Starts the app on `folder` (or on its last projects, without one), detached, so the terminal is free at once. */
+export function launchApp(launch: AppLaunch, folder?: string): void {
+  const args = folder === undefined ? [...launch.args] : openArguments(launch, folder);
+  const child = spawn(launch.exe, args, { detached: true, stdio: 'ignore', windowsHide: false, env: windowEnv() });
 
   child.unref();
+}
+
+/**
+ * How to start the window from here: this very runtime when the CLI runs inside the
+ * installed app (the app is its own executable), else the launch the app last recorded.
+ */
+export function ownLaunch(): AppLaunch | undefined {
+  if (process.versions['electron'] && process.env['ELECTRON_RUN_AS_NODE']) {
+    return { exe: process.execPath, args: [], version: '', recordedAt: '' };
+  }
+
+  return readAppLaunch();
 }

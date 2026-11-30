@@ -10,7 +10,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 import type ProjectText from '../../../locales/en-US/project.json';
-import { launchApp, readAppLaunch } from '../../engine/appLaunch.ts';
+import { launchApp, ownLaunch } from '../../engine/appLaunch.ts';
 import { projectName } from '../../engine/projects.ts';
 import { isRepoFolder, repoSetting } from '../../engine/repo.ts';
 import { macHost, macRepo } from '../../engine/settings.ts';
@@ -279,7 +279,7 @@ const open: CliCommand = {
       return 1;
     }
 
-    const launch = readAppLaunch();
+    const launch = ownLaunch();
 
     if (!launch) {
       console.error(t('cli.openNoApp'));

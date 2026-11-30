@@ -1,0 +1,16 @@
+#!/bin/sh
+# fluxon: the CLI, MCP server and window of an installed Fluxon.app (2026-11-30).
+# Runs the CLI bundled in the app on the app's own runtime, as Node, so nothing else is
+# needed. Link it onto the PATH, e.g.:
+#   ln -s /Applications/Fluxon.app/Contents/Resources/bin/fluxon /usr/local/bin/fluxon
+# The link is followed back here, so the app is found wherever it was installed.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+here=$(cd "$(dirname "$self")" && pwd)
+ELECTRON_RUN_AS_NODE=1 exec "$here/../../MacOS/Fluxon" "$here/../app.asar/out/main/cli.js" "$@"

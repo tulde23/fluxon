@@ -4,10 +4,11 @@
 #   fluxon-<version>.exe        the portable copy, kept wherever you like.
 # Each updates itself in its own way (src/modules/settings/update.ts).
 #
-# Only the window is packaged; `fluxon` runs from source in the repository as before. A
-# packaged copy still needs the repository on this PC (builds, git, the Mac's checkout)
-# and finds it through Settings, defaulting to the folder it was built from
-# (`builtFrom` in src/engine/repo.ts).
+# The window and, since 2026-11-30, the `fluxon` command beside it: out/main/cli.js, run by
+# resources/bin/fluxon(.cmd) on the app's own runtime, which also serves `fluxon mcp` and
+# opens the window with `fluxon ui`. The installer puts resources/bin on the user PATH; the
+# portable copy doesn't touch PATH. A packaged copy still needs the project's repository
+# (builds, git, the Mac's checkout) and finds it through Settings or the folder it runs in.
 #
 # Unsigned: Windows SmartScreen warns the first time it is run ("More info", then "Run
 # anyway"). It is a tool for this PC, not something distributed.
@@ -19,6 +20,9 @@ directories:
 files:
   - out/**/*
   - assets/**/*
+  - "!assets/installer.nsh"
+  # The CLI's words (out/main/cli.js reads them from disk, src/shared/nodeText.ts).
+  - locales/**/*
 asar: true
 # Fluxon's own helper scripts, run by build steps against the project's checkout
 # (src/modules/builds/ownScript.ts). Outside the asar, so node can run them.
@@ -31,6 +35,10 @@ extraResources:
     to: scripts
     filter:
       - "*.cjs"
+  # `fluxon` (2026-11-30): the launcher that runs the bundled CLI on the app's runtime.
+  # On Windows the installer puts this folder on the user PATH (assets/installer.nsh).
+  - from: scripts/bin
+    to: bin
 win:
   target:
     - target: nsis

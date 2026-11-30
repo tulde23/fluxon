@@ -284,6 +284,19 @@ for people; this file is the rules and the reasons behind them.
   `--experimental-strip-types` and no build. Keep it erasable-only: no enums, no
   parameter properties, no JSON imports in anything `src/cli.ts` reaches. The one
   exception is `yaml` (pure JavaScript, no dependencies of its own), for `fluxon.yaml`.
+- **The install carries `fluxon`, `fluxon mcp` and `fluxon ui`** (2026-11-30, as Keylo
+  does). `src/cli.ts` is also bundled as `out/main/cli.js`; `scripts/bin/fluxon(.cmd)`
+  runs it on the app's own runtime with `ELECTRON_RUN_AS_NODE=1`, so code `cli.ts`
+  reaches must work both from source and bundled (`__dirname` there, `import.meta.dirname`
+  here; `loadT` reads `locales/` two folders up either way). **A window started from the
+  CLI drops `ELECTRON_RUN_AS_NODE`** (`windowEnv`), or it starts as Node. The installer
+  adds `resources\bin` to the user PATH by **writing HKCU\Environment directly** and
+  broadcasting with a timeout (`assets/installer.nsh`), never
+  `[Environment]::SetEnvironmentVariable`, whose broadcast hung for good in testing.
+- **`fluxon mcp` runs each tool call as a child `fluxon`** (`src/mcp.ts`): stdout is the
+  protocol, and a command's console.log would break it; a child also ends cleanly on a
+  timeout or a cancel. The protocol is by hand (tools only), no SDK. Settings, keys,
+  `init`, `open`, `logs` and `record` are not offered.
 - **A project is its `fluxon.yaml`** (`src/project/`, 2026-11-24): its apps, their
   frameworks (`expo`, `react-native`, `android`, `ios`), store ids, signing and store keys,
   where its version is written, plus `hooks` and `recipes` for what Fluxon's own steps

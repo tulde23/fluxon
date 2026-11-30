@@ -43,6 +43,11 @@
     "android": "Android · this PC",
     "ios": "iOS · MacBook"
   },
+  "platforms": {
+    "label": "Platform",
+    "ios": "iOS",
+    "android": "Android"
+  },
   "recipes": {
     "androidPhone": {
       "label": "Phone APK",

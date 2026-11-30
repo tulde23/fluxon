@@ -435,3 +435,41 @@
 .orb-note {
   margin: -4px 6px 6px;
 }
+
+/*
+ * iOS and Android, one tab each at the top of the side column (2026-11-30). The open one
+ * is filled like a run button and the other is plain text on the column, so which one is
+ * showing reads at a glance; tinting both the same family made them look alike.
+ */
+.platform-tabs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.platform-tabs button {
+  flex: 1;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.platform-tabs button:hover:not(.active) {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.platform-tabs button.active {
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}

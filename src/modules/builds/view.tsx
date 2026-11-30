@@ -11,7 +11,7 @@ import { useAppEvent } from '../../ui/useAppEvent.ts';
 import type { CodeState, Job, PullReport, TagSuggestion } from './api.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
 import { isOrbRecipe, PasswordNeeded, shortCommit } from './api.ts';
-import { ProjectRecipesPanel, projectJobTitle, useOrb } from './ProjectRecipes.tsx';
+import { ProjectRecipesPanel, projectJobTitle, projectPlatforms, useProjectRecipes, type BuildPlatform } from './ProjectRecipes.tsx';
 import {
   type BuiltBundle,
   compareAppVersions,
@@ -94,6 +94,17 @@ const Hidden: ReadonlySet<RecipeId> = new Set([
   'androidUploadAgain',
   'androidWearUploadAgain',
 ]);
+
+/**
+ * orb's only Android row kept once fluxon.yaml has Android apps (2026-11-30). The yaml's
+ * card per app (Debug APK, Release APK, App Bundle) builds what the others did, and both
+ * at once read as the same builds twice. Building phone and watch together, then checking
+ * their signatures match, has no yaml equivalent yet.
+ */
+const BesideYaml: ReadonlySet<RecipeId> = new Set(['androidBoth']);
+
+/** Where the side column's open platform tab is remembered. */
+const PlatformKey = 'fluxon.builds.platform';
 
 function Builds() {
   const [code, setCode] = useState<readonly CodeState[] | null>(null);
@@ -231,7 +242,38 @@ function Builds() {
   const macBusy = jobs.some((candidate) => candidate.status === 'running' && (isOrbRecipe(candidate.recipe) ? Recipes[candidate.recipe].uses.includes('mac') : candidate.machine === 'mac'));
 
   // orb's recipes are Orbit's: offered only in a project that has orb (ProjectRecipes.tsx).
-  const orb = useOrb();
+  const { recipes: projectRecipes, error: projectError, orb } = useProjectRecipes();
+
+  /*
+   * iOS and Android as two tabs at the top of the side column (2026-11-30), each showing
+   * only its own sections, where the column used to be every card in one long scroll.
+   * A project that builds for one platform has the one tab. The choice is remembered for
+   * the next window; a remembered platform this project doesn't build falls to the first.
+   */
+  const platforms = projectPlatforms(projectRecipes, orb);
+  const [chosenPlatform, setChosenPlatform] = useState<BuildPlatform | null>(() => {
+    try {
+      const kept = localStorage.getItem(PlatformKey);
+
+      return kept === 'ios' || kept === 'android' ? kept : null;
+    } catch {
+      return null;
+    }
+  });
+  const platform = chosenPlatform && platforms.includes(chosenPlatform) ? chosenPlatform : platforms[0];
+
+  // fluxon.yaml's Android cards build what orb's Android rows did (see BesideYaml).
+  const yamlAndroid =
+    projectRecipes !== null && projectRecipes.file !== null && projectRecipes.problems === 0 && projectRecipes.apps.some((app) => app.android);
+  const choosePlatform = (next: BuildPlatform) => {
+    setChosenPlatform(next);
+
+    try {
+      localStorage.setItem(PlatformKey, next);
+    } catch {
+      // Only a convenience: the tab still switches.
+    }
+  };
 
   /** A closed tab hands the view to its neighbour, the way a browser does. */
   const close = (id: string) => {
@@ -395,14 +437,26 @@ function Builds() {
   return (
     <div className="builds">
       <div className="builds-side">
+        {platforms.length > 0 && (
+          <div className="platform-tabs" role="tablist" aria-label={t('platforms.label')}>
+            {platforms.map((each) => (
+              <button key={each} type="button" role="tab" aria-selected={platform === each} className={platform === each ? 'active' : undefined} onClick={() => choosePlatform(each)}>
+                {t(`platforms.${each}`)}
+              </button>
+            ))}
+          </div>
+        )}
         <ProjectRecipesPanel
+          recipes={projectRecipes}
+          loadError={projectError}
+          platform={platform}
           jobs={jobs}
           onStarted={(started) => {
             setSelectedJob(started.id);
             setFollow(true);
           }}
         />
-        {orb !== false && (['android', 'ios'] as const).map((group) => (
+        {orb !== false && (['android', 'ios'] as const).filter((group) => group === platform).map((group) => (
           /*
             One line per recipe (2026-10-08): its name and ▶ to run. Clicking the row
             opens it, showing the description and the options when there are any. The
@@ -412,7 +466,7 @@ function Builds() {
           <section key={group} className="card recipes">
             <h3>{t(`groups.${group}`)}</h3>
             <p className="muted small orb-note">{t('yaml.orbNote')}</p>
-            {RecipeIds.filter((id) => Recipes[id].group === group && !Hidden.has(id)).map((id) => {
+            {RecipeIds.filter((id) => Recipes[id].group === group && !Hidden.has(id) && !(yamlAndroid && group === 'android' && !BesideYaml.has(id))).map((id) => {
               const spec = Recipes[id];
               const hasForm = spec.options.length > 0 || spec.needsTag;
               const waitingFor = blocker(id);

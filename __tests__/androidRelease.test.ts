@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { type AndroidPlan, gradleSigningScript, planAndroidBuild, versionCodeCeiling } from '../src/project/androidBuild.ts';
 import { parseProject } from '../src/project/project.ts';
-import { androidLine, variantOptions } from '../src/modules/builds/ProjectRecipes.tsx';
+import { androidLine, variantDefaults, variantOptions } from '../src/modules/builds/ProjectRecipes.tsx';
 import { androidCommand } from '../src/modules/builds/service.ts';
 
 const require = createRequire(import.meta.url);
@@ -120,6 +120,13 @@ describe('a bundle for Play', () => {
     expect(androidLine('inkstat', 'bundle', { push: true, bump: true })).toBe('fluxon build inkstat android bundle --bump --push');
     expect(variantOptions('bundle', 'expo')).toEqual(['prebuild', 'bump', 'upload', 'push']);
     expect(variantOptions('debug', 'android')).toEqual([]);
+  });
+
+  it('ticks the whole release for a bundle with a Play track, only the prebuild without one', () => {
+    expect(variantDefaults('bundle', 'expo', 'internal')).toEqual({ prebuild: true, bump: true, upload: true, push: true });
+    expect(variantDefaults('bundle', 'android', 'internal')).toEqual({ bump: true, upload: true, push: true });
+    expect(variantDefaults('bundle', 'expo', undefined)).toEqual({ prebuild: true });
+    expect(variantDefaults('release', 'expo', 'internal')).toEqual({});
   });
 });
 

@@ -15,9 +15,11 @@ export const openProblem = (result: OpenResult): string | null => (result.outcom
  * The project button at the top of the window, and the list it opens (2026-11-24): the
  * projects with a window open, then the recent ones, then Open folder and New window.
  *
- * Enter or a click opens a project in its own window, or brings its window forward if
- * it has one; Ctrl with either opens it in this window instead. Ctrl+R opens the list
- * from anywhere in the window.
+ * Enter or a click switches this window to a project, or brings its window forward if it
+ * has one; Ctrl with either, or a row's new-window button, opens it in a window of its
+ * own. Switching used to be the Ctrl one and a click opened a window every time, when
+ * mostly what was wanted was to change project (2026-11-30). Ctrl+R opens the list from
+ * anywhere in the window.
  */
 /** The branch line under a project: its branch, then only what needs saying. */
 export function branchLine(state: ProjectBranch): string {
@@ -232,7 +234,7 @@ export function ProjectSwitcher({ project }: { readonly project: WindowProject }
 
       if (first) {
         event.preventDefault();
-        void go(first.root, event.ctrlKey || event.metaKey ? 'here' : 'new');
+        void go(first.root, event.ctrlKey || event.metaKey ? 'new' : 'here');
       }
     }
   };
@@ -247,7 +249,7 @@ export function ProjectSwitcher({ project }: { readonly project: WindowProject }
           type="button"
           className={current ? 'project-pick current' : 'project-pick'}
           disabled={current || !item.available}
-          onClick={(event) => void go(item.root, event.ctrlKey || event.metaKey ? 'here' : 'new')}
+          onClick={(event) => void go(item.root, event.ctrlKey || event.metaKey ? 'new' : 'here')}
         >
           <span className={item.open ? 'project-dot open' : 'project-dot'} aria-hidden="true" />
           <span className="project-names">
@@ -256,6 +258,19 @@ export function ProjectSwitcher({ project }: { readonly project: WindowProject }
           </span>
           {note ? <span className="project-note">{note}</span> : null}
         </button>
+        {!current && !item.open && item.available ? (
+          <button
+            type="button"
+            className="project-new-window"
+            aria-label={`${t('projects.openNewWindow')}: ${item.name}`}
+            data-tip={t('projects.openNewWindow')}
+            onClick={() => void go(item.root, 'new')}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+            </svg>
+          </button>
+        ) : null}
         {!item.open ? (
           <button type="button" className="project-forget" aria-label={`${t('projects.forget')}: ${item.name}`} data-tip={t('projects.forget')} onClick={() => void window.fluxon.settings.forgetProject(item.root).then(load)}>
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
@@ -316,7 +331,7 @@ export function ProjectSwitcher({ project }: { readonly project: WindowProject }
           {notice ? <p className="project-notice" role="status">{notice}</p> : null}
 
           <div className="project-actions">
-            <button type="button" onClick={(event) => void choose(event.ctrlKey || event.metaKey ? 'here' : 'new')}>
+            <button type="button" onClick={(event) => void choose(event.ctrlKey || event.metaKey ? 'new' : 'here')}>
               {t('projects.openFolder')}
             </button>
             <button

@@ -166,6 +166,8 @@
   font-size: 12px;
 }
 
+/* A row's own "open in a new window", beside Remove: the click itself switches this window. */
+.project-new-window,
 .project-forget {
   flex: none;
   display: grid;
@@ -178,6 +180,7 @@
   color: var(--muted);
 }
 
+.project-new-window:hover,
 .project-forget:hover {
   background: var(--surface);
   color: var(--text);

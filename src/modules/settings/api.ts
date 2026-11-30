@@ -68,7 +68,54 @@ export const SettingsChannels = {
   pullProject: 'settings:pull-project',
   switchToDefault: 'settings:switch-to-default',
   newWindow: 'settings:new-window',
+  keys: 'settings:keys',
+  createKey: 'settings:create-key',
+  importKey: 'settings:import-key',
+  chooseKeyFile: 'settings:choose-key-file',
 } as const;
+
+/** What a key is for: Android signing, the Play upload key, the App Store Connect key. */
+export type KeyKindId = 'signing' | 'play' | 'appStore' | 'keychain';
+
+/** One part of a key: a file Keylo reads itself, or text; whether Keylo has it already. */
+export interface KeyPartView {
+  readonly id: string;
+  readonly name: string;
+  readonly asFile: boolean;
+  readonly secret: boolean;
+  readonly optional: boolean;
+  readonly present: boolean;
+}
+
+/** One of the project's keys, with the apps that use it (src/project/keyStatus.ts). */
+export interface ProjectKeyView {
+  readonly kind: KeyKindId;
+  readonly apps: readonly string[];
+  readonly state: 'notSet' | 'missing' | 'misfiled' | 'inKeylo' | 'elsewhere';
+  readonly where: string;
+  readonly category: string;
+  readonly missing: readonly string[];
+  readonly misfiled: readonly string[];
+  readonly target?: string;
+  readonly parts: readonly KeyPartView[];
+}
+
+/**
+ * Settings → Keys: whether Keylo is here, and the project's keys against it. `file` is
+ * null without a fluxon.yaml; `broken`, a yaml with errors, whose keys can't be read.
+ */
+export interface KeysView {
+  readonly keylo: { readonly ok: true; readonly version: string } | { readonly ok: false; readonly old?: string };
+  readonly file: string | null;
+  readonly broken: boolean;
+  readonly keys: readonly ProjectKeyView[];
+
+  /** Keylo was found but couldn't list its names. */
+  readonly listError?: string;
+}
+
+/** A value typed into Settings, or a file Keylo reads itself. Never shown back. */
+export type KeyPartInput = { readonly file: string } | { readonly text: string };
 
 /** This window's project, or null for a window that has none yet. */
 export interface WindowProject {
@@ -163,6 +210,20 @@ export interface SettingsApi {
   /** Puts a recent project's checkout on its default branch, up to date (engine/checkout.ts). */
   switchToDefault(root: string): Promise<SwitchReport>;
 
+  /** The project's keys and Keylo's state, from names alone (no value is read). */
+  keys(): Promise<KeysView>;
+
+  /**
+   * Saves a key's missing parts to Keylo under `target`, and points fluxon.yaml at it
+   * when it named no key. A part Keylo already has is refused, never replaced.
+   */
+  createKey(kind: KeyKindId, apps: readonly string[], target: string, parts: Readonly<Record<string, KeyPartInput>>): Promise<KeysView>;
+
+  /** Moves a key kept in an env file or a file into Keylo, as `fluxon keys import` does. */
+  importKey(kind: KeyKindId, apps: readonly string[]): Promise<KeysView>;
+
+  /** A file picker for a key's file part. Null when cancelled. */
+  chooseKeyFile(kind: KeyKindId, part: string): Promise<string | null>;
 }
 
 export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
@@ -184,4 +245,8 @@ export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
   pullProject: (root) => invoke(SettingsChannels.pullProject, root) as Promise<ProjectPullResult>,
   switchToDefault: (root) => invoke(SettingsChannels.switchToDefault, root) as Promise<SwitchReport>,
   newWindow: () => invoke(SettingsChannels.newWindow) as Promise<void>,
+  keys: () => invoke(SettingsChannels.keys) as Promise<KeysView>,
+  createKey: (kind, apps, target, parts) => invoke(SettingsChannels.createKey, kind, apps, target, parts) as Promise<KeysView>,
+  importKey: (kind, apps) => invoke(SettingsChannels.importKey, kind, apps) as Promise<KeysView>,
+  chooseKeyFile: (kind, part) => invoke(SettingsChannels.chooseKeyFile, kind, part) as Promise<string | null>,
 });

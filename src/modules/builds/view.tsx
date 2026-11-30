@@ -95,14 +95,6 @@ const Hidden: ReadonlySet<RecipeId> = new Set([
   'androidWearUploadAgain',
 ]);
 
-/**
- * orb's only Android row kept once fluxon.yaml has Android apps (2026-11-30). The yaml's
- * card per app (Debug APK, Release APK, App Bundle) builds what the others did, and both
- * at once read as the same builds twice. Building phone and watch together, then checking
- * their signatures match, has no yaml equivalent yet.
- */
-const BesideYaml: ReadonlySet<RecipeId> = new Set(['androidBoth']);
-
 /** Where the side column's open platform tab is remembered. */
 const PlatformKey = 'fluxon.builds.platform';
 
@@ -265,9 +257,17 @@ function Builds() {
   });
   const platform = chosenPlatform && platforms.includes(chosenPlatform) ? chosenPlatform : platforms[0];
 
-  // fluxon.yaml's Android cards build what orb's Android rows did (see BesideYaml).
-  const yamlAndroid =
-    projectRecipes !== null && projectRecipes.file !== null && projectRecipes.problems === 0 && projectRecipes.apps.some((app) => app.android);
+  /*
+   * A platform fluxon.yaml builds shows only the yaml's cards, none of orb's rows
+   * (2026-11-30): its Android and iOS builds do what orb's did, and both at once read as
+   * the same builds twice. orb's rows stay for a platform the yaml doesn't build yet, and
+   * for a yaml with problems, so a broken file never leaves nothing to run.
+   */
+  const yamlBuilds = (group: BuildPlatform) =>
+    projectRecipes !== null &&
+    projectRecipes.file !== null &&
+    projectRecipes.problems === 0 &&
+    projectRecipes.apps.some((app) => (group === 'android' ? app.android : app.ios));
   const choosePlatform = (next: BuildPlatform) => {
     setChosenPlatform(next);
 
@@ -464,7 +464,7 @@ function Builds() {
           }}
         />
         {runError && <p className="problem small">{runError}</p>}
-        {orb !== false && (['android', 'ios'] as const).filter((group) => group === platform).map((group) => (
+        {orb !== false && (['android', 'ios'] as const).filter((group) => group === platform && !yamlBuilds(group)).map((group) => (
           /*
             One line per recipe (2026-10-08): its name and ▶ to run. Clicking the row
             opens it, showing the description and the options when there are any. The
@@ -474,7 +474,7 @@ function Builds() {
           <section key={group} className="card recipes">
             <h3>{t(`groups.${group}`)}</h3>
             <p className="muted small orb-note">{t('yaml.orbNote')}</p>
-            {RecipeIds.filter((id) => Recipes[id].group === group && !Hidden.has(id) && !(yamlAndroid && group === 'android' && !BesideYaml.has(id))).map((id) => {
+            {RecipeIds.filter((id) => Recipes[id].group === group && !Hidden.has(id)).map((id) => {
               const spec = Recipes[id];
               const hasForm = spec.options.length > 0 || spec.needsTag;
               const waitingFor = blocker(id);

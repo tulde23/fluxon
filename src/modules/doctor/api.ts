@@ -7,7 +7,7 @@ import type { MachineId } from '../../shared/types.ts';
 
 export type CheckStatus = 'ok' | 'missing' | 'warn';
 
-export type CheckId = 'adb' | 'emulator' | 'avds' | 'ssh' | 'xcode' | 'simulators' | 'macAdb' | 'macRepo';
+export type CheckId = 'adb' | 'emulator' | 'avds' | 'keylo' | 'ssh' | 'xcode' | 'simulators' | 'macAdb' | 'macRepo';
 
 /**
  * One doctor line. `id` selects the wording in doctor.json; `value` is a fact to show

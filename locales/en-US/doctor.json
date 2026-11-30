@@ -21,6 +21,10 @@
       "label": "Android virtual devices",
       "hint": "None yet. Create one in Android Studio's Device Manager."
     },
+    "keylo": {
+      "label": "Keylo",
+      "hint": "Install Keylo 2.4.32 or newer. It holds the signing keys and App Store Connect key that fluxon.yaml names, and builds read them from it."
+    },
     "ssh": {
       "label": "SSH to the MacBook",
       "hint": "ssh has to reach the Mac without a password prompt: the host alias \"mac\" in ~/.ssh/config, or another host in Settings (or ORB_INSIGHTS_MAC_HOST)."

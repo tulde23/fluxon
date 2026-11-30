@@ -14,7 +14,8 @@ import { createT } from '../../shared/i18n.ts';
 import type { MainModule } from '../../shared/module.ts';
 import { LocalFolderKeys, type SettingKey } from '../../shared/settings.ts';
 import { publish } from '../../engine/events.ts';
-import { SettingsChannels as C } from './api.ts';
+import { SettingsChannels as C, type KeyKindId, type KeyPartInput } from './api.ts';
+import { createKey, importKey, isKeyKind, keyFileFilters, keysView } from './keysService.ts';
 import { checkSetting, isSettingKey, resetProjectValue, resetValue, saveProjectValue, saveValue, settingChoices, snapshot } from './service.ts';
 import { applyUpdate, checkForUpdate, lastUpdateState, removeReplacedExe, UpdateCheckMs } from './update.ts';
 import { settled, watchSettings } from './watch.ts';
@@ -27,6 +28,49 @@ function key(value: unknown): SettingKey {
   }
 
   return value;
+}
+
+function kind(raw: unknown): KeyKindId {
+  if (!isKeyKind(raw)) {
+    throw new Error('Not a kind of key');
+  }
+
+  return raw;
+}
+
+/** App keys from the window: a short list of short names. */
+function apps(raw: unknown): string[] {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 50 || !raw.every((app) => typeof app === 'string' && app.length > 0 && app.length <= 100)) {
+    throw new Error('Not a list of apps');
+  }
+
+  return raw as string[];
+}
+
+/** A key's parts from the window, each a file path or text; anything else is dropped. */
+function parts(raw: unknown): Record<string, KeyPartInput> {
+  const out: Record<string, KeyPartInput> = {};
+
+  if (typeof raw !== 'object' || raw === null) {
+    return out;
+  }
+
+  for (const [id, input] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof input !== 'object' || input === null || id.length > 40) {
+      continue;
+    }
+
+    const file = (input as { file?: unknown }).file;
+    const text = (input as { text?: unknown }).text;
+
+    if (typeof file === 'string' && file.length <= 1024) {
+      out[id] = { file };
+    } else if (typeof text === 'string') {
+      out[id] = { text };
+    }
+  }
+
+  return out;
 }
 
 /** A value from the window: a string of sane length, or nothing. */
@@ -86,6 +130,22 @@ export const settingsMain: MainModule = {
 
     // `fluxon settings set` in a terminal, or a hand edit, reaches every window (watch.ts).
     watchSettings();
+    // Settings → Keys (keysService.ts). Values arrive here and go only to Keylo.
+    ipc.handle(C.keys, () => keysView());
+    ipc.handle(C.createKey, (_event, k: unknown, a: unknown, target: unknown, p: unknown) => createKey(kind(k), apps(a), typeof target === 'string' ? target : '', parts(p)));
+    ipc.handle(C.importKey, (_event, k: unknown, a: unknown) => importKey(kind(k), apps(a)));
+    ipc.handle(C.chooseKeyFile, async (event, k: unknown, part: unknown) => {
+      const which = kind(k);
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      const options: Electron.OpenDialogOptions = {
+        title: t('keylo.files.title'),
+        properties: ['openFile'],
+        filters: keyFileFilters(which, typeof part === 'string' ? part : ''),
+      };
+      const chosen = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+
+      return chosen.canceled ? null : (chosen.filePaths[0] ?? null);
+    });
     ipc.handle(C.browse, async (event, k: unknown, current: unknown) => {
       const which = key(k);
 

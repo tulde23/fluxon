@@ -63,8 +63,15 @@ export function keyloCandidates(env: NodeJS.ProcessEnv = process.env, platform: 
 
 let found: Promise<KeyloFound> | undefined;
 
-/** The first Keylo new enough (`KeyloMinimum`); cached for the process. */
-export function findKeylo(): Promise<KeyloFound> {
+/**
+ * The first Keylo new enough (`KeyloMinimum`); cached for the process. `fresh` looks
+ * again, as Doctor does, so installing or updating Keylo shows without a restart.
+ */
+export function findKeylo(fresh = false): Promise<KeyloFound> {
+  if (fresh) {
+    found = undefined;
+  }
+
   found ??= (async () => {
     let old: { path: string; version: string } | undefined;
 

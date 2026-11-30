@@ -10,9 +10,9 @@
  * Read in the main process: a password from Keylo never reaches the window.
  */
 import { findKeylo, keyloItems, keyloReadText, sameCategory } from '../../project/keylo.ts';
+import { KeychainCategory, KeychainSecret } from '../../project/keyStatus.ts';
 
-export const KeychainSecret = 'mac/keychain';
-export const KeychainCategory = 'iOS';
+export { KeychainCategory, KeychainSecret };
 
 /** The password and where it came from, or nothing, which means ask. */
 export async function keychainFromKeylo(): Promise<{ readonly password: string; readonly name: string } | undefined> {

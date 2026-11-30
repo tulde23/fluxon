@@ -7,6 +7,10 @@
       "title": "This project",
       "lead": "What this project uses on your machines: its checkout on the Mac and its GitHub account. Kept on this PC, never in fluxon.yaml; anything not set here uses the app's."
     },
+    "keys": {
+      "title": "Keys",
+      "lead": "The signing and store keys this project's fluxon.yaml uses, and whether Keylo has them. Builds read them from Keylo on this PC."
+    },
     "android": {
       "title": "Android",
       "lead": "Where adb and the emulator come from."
@@ -125,5 +129,81 @@
   },
   "projectFolder": "Folder",
   "projectRecord": "Saved in {{file}}",
-  "appDefault": "The default for every project that doesn't set its own, in This project."
+  "appDefault": "The default for every project that doesn't set its own, in This project.",
+  "keylo": {
+    "title": "Keylo",
+    "refresh": "Look again",
+    "found": "Keylo {{version}} is installed.",
+    "old": "Keylo {{version}} is too old. Fluxon needs 2.4.32 or later.",
+    "missing": "Keylo isn't installed.",
+    "install": "Install Keylo 2.4.32 or later, then look again. FLUXON_KEYLO=<path> names a copy Fluxon doesn't find by itself.",
+    "listError": "Keylo couldn't list its keys: {{error}}",
+    "noYaml": "This project has no fluxon.yaml yet, so it names no keys.",
+    "broken": "{{file}} has errors, so its keys can't be read. \"fluxon project\" lists them.",
+    "none": "fluxon.yaml has no Android or iOS apps, so there are no keys to keep.",
+    "kind": {
+      "signing": "Android signing",
+      "play": "Play upload key",
+      "appStore": "App Store Connect key"
+    },
+    "state": {
+      "inKeylo": "In Keylo",
+      "elsewhere": "Not in Keylo",
+      "misfiled": "Wrong category",
+      "missing": "Missing",
+      "notSet": "Not set"
+    },
+    "apps": "Used by {{apps}}. Kept in Keylo's {{category}} category.",
+    "kept": "Kept",
+    "wouldBe": "nothing yet (would be keylo:{{name}})",
+    "nothing": "nothing yet",
+    "missingParts": "fluxon.yaml names Keylo, but Keylo has no {{names}}.",
+    "misfiled": "{{names}} is in Keylo under another category. Fluxon looks under {{category}}: \"keylo edit <name> --category {{category}}\" moves it.",
+    "notSetHint": "fluxon.yaml names no key. Adding one saves it to Keylo as {{name}} and points fluxon.yaml at it.",
+    "add": "Add to Keylo",
+    "move": "Move into Keylo",
+    "moveConfirm": "Move the {{kind}} from {{where}} into Keylo, and point fluxon.yaml at it? Each value is read back from Keylo to check it. The originals stay where they are.",
+    "moved": "Moved into Keylo and checked; fluxon.yaml points at it now. Delete the originals once a build has worked from Keylo.",
+    "formHint": "Files are read by Keylo itself; typed values go straight to Keylo and aren't kept or shown. Keylo may ask for your identity check.",
+    "optional": "(optional)",
+    "noFileChosen": "No file chosen",
+    "choose": "Choose file",
+    "save": "Save to Keylo",
+    "cancel": "Cancel",
+    "saving": "Saving to Keylo…",
+    "saved": "Saved to Keylo as {{name}}.",
+    "parts": {
+      "signing": {
+        "keystore": "Upload keystore (.jks or .keystore)",
+        "alias": "Key alias",
+        "storePassword": "Keystore password",
+        "keyPassword": "Key password, if it differs from the keystore password"
+      },
+      "play": {
+        "file": "Play service account key (.json)"
+      },
+      "appStore": {
+        "key": "App Store Connect API key (.p8)",
+        "keyId": "Key ID",
+        "issuer": "Issuer ID"
+      }
+    },
+    "files": {
+      "title": "Choose the key file",
+      "keystore": "Keystores",
+      "play": "Service account keys",
+      "appStore": "App Store Connect keys",
+      "any": "All files"
+    },
+    "errors": {
+      "changed": "fluxon.yaml or Keylo changed since this was shown. Look again, then try once more.",
+      "noKeylo": "Keylo 2.4.32 or later isn't installed.",
+      "partNeeded": "Fill in every part of the key first.",
+      "noFile": "That file isn't there anymore. Choose it again.",
+      "taken": "Keylo already has {{name}}, and Fluxon doesn't replace a key. Change it in Keylo itself.",
+      "notFound": "Fluxon couldn't find this key where fluxon.yaml says it's kept.",
+      "checkFailed": "Saved to Keylo, but the values couldn't be read back to check them, so fluxon.yaml wasn't changed. Keylo said: {{error}}",
+      "mismatch": "These didn't read back from Keylo as they were saved: {{names}}. fluxon.yaml wasn't changed."
+    }
+  }
 }

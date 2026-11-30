@@ -12,6 +12,7 @@ import { common } from '../../ui/text.ts';
 import { FluxSpinner } from '../../ui/FluxSpinner.tsx';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import type { SettingsSnapshot, UpdateState } from './api.ts';
+import { KeysSection } from './KeysSection.tsx';
 import { checkWords, savedWords, sourceWords } from './words.ts';
 import './settings.css';
 
@@ -195,20 +196,21 @@ function SettingRow({
 /**
  * The dialog's sections, down its left side, and the settings each one holds (2026-11-24):
  * This project first, what the window's project sets for itself, then the app's. The
- * repository has no section: a window's project is the folder it opened.
+ * repository has no section: a window's project is the folder it opened. Keys (2026-11-30)
+ * is the project's too: the keys its fluxon.yaml uses, against Keylo (KeysSection.tsx).
  */
-export const SettingsSections = ['project', 'android', 'mac', 'github', 'about'] as const;
+export const SettingsSections = ['project', 'keys', 'android', 'mac', 'github', 'about'] as const;
 
 export type SettingsSection = (typeof SettingsSections)[number];
 
-const AppKeys: Record<Exclude<SettingsSection, 'about' | 'project'>, readonly SettingKey[]> = {
+const AppKeys: Record<Exclude<SettingsSection, 'about' | 'project' | 'keys'>, readonly SettingKey[]> = {
   android: ['androidSdk'],
   mac: ['macHost', 'macRepo'],
   github: ['githubAccount'],
 };
 
 /** Which group of the nav a section sits in. */
-const GroupOf: Record<SettingsSection, 'project' | 'app'> = { project: 'project', android: 'app', mac: 'app', github: 'app', about: 'app' };
+const GroupOf: Record<SettingsSection, 'project' | 'app'> = { project: 'project', keys: 'project', android: 'app', mac: 'app', github: 'app', about: 'app' };
 
 /**
  * About: which Fluxon this is, whether a newer one is released, and where the
@@ -309,6 +311,7 @@ const Icon = (
 /** A small outline per section, in the nav. */
 const SectionIcons: Record<SettingsSection, string> = {
   project: Glyphs.folder,
+  keys: 'M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4',
   android: 'M7 18V9a5 5 0 0 1 10 0v9a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1zM7 11h10M9.5 4.5 8 2.5M14.5 4.5 16 2.5',
   mac: 'M4 5h16v10H4zM2 19h20M10 15l-1 4M14 15l1 4',
   github: Glyphs.branch,
@@ -373,9 +376,9 @@ export function SettingsDialog({
   }, [open, load]);
 
   // A window with no project has no This project; it opens on the first of the app's.
-  const sections = SettingsSections.filter((id) => id !== 'project' || snapshot?.project);
-  const shown: SettingsSection | null = section === 'project' && snapshot && !snapshot.project ? 'android' : section;
-  const appKeys = shown && shown !== 'about' && shown !== 'project' ? AppKeys[shown] : [];
+  const sections = SettingsSections.filter((id) => (id !== 'project' && id !== 'keys') || snapshot?.project);
+  const shown: SettingsSection | null = (section === 'project' || section === 'keys') && snapshot && !snapshot.project ? 'android' : section;
+  const appKeys = shown && shown !== 'about' && shown !== 'project' && shown !== 'keys' ? AppKeys[shown] : [];
 
   return (
     <dialog
@@ -429,6 +432,8 @@ export function SettingsDialog({
               {error && <p className="problem">{common('error', { error })}</p>}
               {shown === 'about' ? (
                 <About file={snapshot?.file} />
+              ) : shown === 'keys' ? (
+                snapshot?.project && <KeysSection key={snapshot.project.root} />
               ) : shown === 'project' && snapshot?.project ? (
                 <>
                   <div className="settings-inuse">

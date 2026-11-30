@@ -373,7 +373,9 @@ for people; this file is the rules and the reasons behind them.
   category isn't counted (categories compare without case). Values go to `keylo set` as
   a file Keylo reads or on stdin, never as an argument; the import reads every value back
   through `keylo run --file` and compares SHA-256s before it changes `fluxon.yaml`, and
-  leaves the originals. Find Keylo by version (2.4.32 or later: 2.3's `run --file`
+  leaves the originals. **Settings → Keys** (`keyStatus.ts`, `keysService.ts`) shares
+  `fluxon keys`' status code and adds parts a key lacks; it refuses a name Keylo already
+  has rather than replacing it, and a typed value goes only to `keylo set`'s stdin. Find Keylo by version (2.4.32 or later: 2.3's `run --file`
   refused a binary value, so a keystore couldn't reach a build), never by PATH alone: an
   update left 1.2.0 earlier on the PATH. A Mac shell script joins its lines with
   newlines: functions defined side by side with spaces don't parse. Over ssh, the Mac's

@@ -10,52 +10,14 @@ import { dirname, resolve } from 'node:path';
 
 import type ProjectText from '../../../locales/en-US/project.json';
 import { macHost, macRepo } from '../../engine/settings.ts';
-import { findKeylo, keyloItems, sameCategory } from '../../project/keylo.ts';
-import { type ImportPlan, KeyCategory, type KeyKind, KeyParts, keyloHas, planImport, rewriteForKeylo, runImport } from '../../project/keys.ts';
-import { findProjectFile, type Project, readProject, type SecretRef, type Value } from '../../project/project.ts';
+import { findKeylo, keyloItems } from '../../project/keylo.ts';
+import { keyStatuses, whereKept } from '../../project/keyStatus.ts';
+import { type ImportPlan, KeyCategory, type KeyKind, KeyParts, planImport, rewriteForKeylo, runImport } from '../../project/keys.ts';
+import { findProjectFile, type Project, readProject } from '../../project/project.ts';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
 
 const t = loadT<typeof ProjectText>('project');
-
-const describeValue = (value: Value): string => (typeof value === 'string' ? value : `${value.kind}:${value.name}`);
-
-/** Every key a project's apps need, with what `fluxon.yaml` says about it. */
-function keysOf(project: Project): { app: string; kind: KeyKind; refs: Value[]; keylo?: string }[] {
-  const out: { app: string; kind: KeyKind; refs: Value[]; keylo?: string }[] = [];
-
-  for (const app of project.apps) {
-    if (app.android) {
-      const signing = app.android.signing;
-
-      out.push(
-        !signing
-          ? { app: app.key, kind: 'signing', refs: [] }
-          : 'keylo' in signing
-            ? { app: app.key, kind: 'signing', refs: [], keylo: signing.keylo }
-            : { app: app.key, kind: 'signing', refs: [signing.keystore, signing.alias, signing.storePassword, signing.keyPassword] },
-      );
-
-      const play = app.android.play?.key;
-
-      out.push(!play ? { app: app.key, kind: 'play', refs: [] } : play.kind === 'keylo' ? { app: app.key, kind: 'play', refs: [], keylo: play.name } : { app: app.key, kind: 'play', refs: [play] });
-    }
-
-    if (app.ios) {
-      const store = app.ios.appStore;
-
-      out.push(
-        !store
-          ? { app: app.key, kind: 'appStore', refs: [] }
-          : 'keylo' in store
-            ? { app: app.key, kind: 'appStore', refs: [], keylo: store.keylo }
-            : { app: app.key, kind: 'appStore', refs: [store.key, store.keyId, store.issuer] },
-      );
-    }
-  }
-
-  return out;
-}
 
 function loadProject(folder: string | undefined): { file: string; project: Project } | undefined {
   const file = findProjectFile(resolve(folder ?? process.cwd()));
@@ -86,29 +48,7 @@ async function status(folder: string | undefined, json: boolean): Promise<number
 
   const keylo = await findKeylo();
   const items = keylo.ok ? await keyloItems(keylo.path) : new Map<string, string | undefined>();
-  const keys = keysOf(loaded.project).map((key) => {
-    const inKeylo = [
-      ...(key.keylo ? [keyloHas(items, key.kind, key.keylo)] : []),
-      // A part named on its own (`storePassword: keylo:x`), under its key's category.
-      ...key.refs
-        .filter((ref): ref is SecretRef => typeof ref !== 'string' && ref.kind === 'keylo')
-        .map((ref) => ({ missing: items.has(ref.name) ? [] : [ref.name], misfiled: items.has(ref.name) && !sameCategory(items.get(ref.name), KeyCategory[key.kind]) ? [ref.name] : [] })),
-    ];
-    const missing = inKeylo.flatMap((check) => check.missing);
-    const misfiled = inKeylo.flatMap((check) => check.misfiled);
-    const state =
-      key.keylo === undefined && key.refs.length === 0
-        ? 'notSet'
-        : missing.length > 0
-          ? 'missing'
-          : misfiled.length > 0
-            ? 'misfiled'
-            : key.keylo !== undefined
-              ? 'inKeylo'
-              : 'elsewhere';
-
-    return { ...key, state, missing, misfiled, category: KeyCategory[key.kind] };
-  });
+  const keys = keyStatuses(loaded.project, items);
 
   if (json) {
     console.log(JSON.stringify({ file: loaded.file, keylo, keys }, null, 2));
@@ -121,7 +61,7 @@ async function status(folder: string | undefined, json: boolean): Promise<number
   const width = Math.max(...keys.map((key) => key.app.length));
 
   for (const key of keys) {
-    const where = key.keylo ? `keylo:${key.keylo}` : key.refs.map(describeValue).join(', ');
+    const where = whereKept(key);
 
     const values = { app: key.app.padEnd(width), kind: t(`keys.kind.${key.kind}`), where, missing: key.missing.join(', '), misfiled: key.misfiled.join(', '), category: key.category };
 

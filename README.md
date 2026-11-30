@@ -25,7 +25,7 @@ The window has a tab per module, and every module has the same commands in the C
 | **Devices** | Every emulator, phone, simulator and Wear OS watch, addressed by id, never by name. Boot and wait, take a screenshot, tap and type on an Android screen, and record video. Seven tools sit beside the screen: **App** (install, launch, stop, clear, uninstall, crash), **Logs** (Android logcat or iOS `log stream`, in colored columns), **Location** (a single position or a trip along real roads), **Links**, **Conditions** (airplane mode, battery, dark mode, Doze, log buffers), **Push** (simulators) and **Diagnostics** (exit reasons, who is using GPS, which phone a watch is paired to, crash reports). |
 | **Doctor** | Checks each machine: adb, the emulator and its virtual devices on this PC, plus ssh, Xcode, the simulators, the Android SDK and the project's checkout on the Mac. |
 | **GitHub** | The repository's Actions runs (filter, select, delete in bulk) and open pull requests (checks, mergeability, merge). |
-| **Settings** | **This project**: its checkout on the Mac and its GitHub account. **App**: the Android SDK, the Mac, and the defaults for every project. It also checks for Fluxon updates and installs them. |
+| **Settings** | **This project**: its checkout on the Mac and its GitHub account. **Keys**: each signing and store key `fluxon.yaml` uses and whether Keylo has it, with a way to add one or move it in. **App**: the Android SDK, the Mac, and the defaults for every project. It also checks for Fluxon updates and installs them. |
 
 A status bar along the bottom shows whether each machine answers, whether both are on the same commit, how many devices are running, Metro, and what is building.
 
@@ -273,6 +273,8 @@ The Builds tab's iOS tab offers each app's three builds, with the same options. 
 4. **Only then points `fluxon.yaml` at Keylo:** `signing: keylo:orbit/android-signing`.
 
 The originals stay where they were until you delete them. `--dry-run` shows what would move and from where. `fluxon keys` checks every reference by name alone, so it never asks for an identity check. A key filed under another category isn't counted as found. Fluxon finds a new enough Keylo even when an older one is earlier on your PATH; `FLUXON_KEYLO=<path>` names the one to use.
+
+**Settings → Keys** shows the same in the window: each key `fluxon.yaml` uses, the apps sharing it, and whether Keylo has every part. A key Keylo lacks can be added there, which is the way in once Keylo is newly installed: choose its file (keystore, Play `.json`, `.p8`), which Keylo reads itself, and type the rest, which goes to Keylo on stdin and is never shown. A key `fluxon.yaml` doesn't name yet is saved under the project's name and the file is pointed at it. A key kept in an env file or a file has **Move into Keylo**, which is the import above. A part Keylo already has is never replaced; change it in Keylo. Doctor says whether Keylo is installed.
 
 ## Settings
 

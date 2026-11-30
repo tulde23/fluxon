@@ -266,3 +266,55 @@ dialog.settings-dialog::backdrop {
 .settings-result.bad {
   color: var(--danger);
 }
+
+/* Settings → Keys: a key's state, said in words and by colour together. */
+.key-state.good {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  color: var(--ok);
+}
+
+.key-state.warn {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--warn);
+}
+
+.key-state.bad {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.keys-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.key-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+/* The Keylo name a part is saved under, after its label. */
+.key-name {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.key-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.key-file.none {
+  color: var(--muted);
+}

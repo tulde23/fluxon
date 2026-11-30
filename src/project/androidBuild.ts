@@ -29,6 +29,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 
+import { onFinished } from '../engine/exec.ts';
 import { ownScript } from '../modules/builds/ownScript.ts';
 import { type KeyloFound, keyloItems } from './keylo.ts';
 import { localSource } from './keys.ts';
@@ -469,12 +470,12 @@ export function runStep(step: BuildStep, out: (line: string) => void): Promise<n
       out(error.message);
       resolve(-1);
     });
-    child.on('close', (code) => {
+    onFinished(child, (code) => {
       if (rest) {
         out(rest);
       }
 
-      resolve(code ?? -1);
+      resolve(code);
     });
   });
 }

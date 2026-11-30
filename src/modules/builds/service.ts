@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-import { macCheckout, MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
+import { macCheckout, MacPath, macHost, macRepo, onFinished, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild } from '../../project/androidBuild.ts';
 import { type IosPlan, type IosPlanProblem, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
 import { findKeylo } from '../../project/keylo.ts';
@@ -1456,7 +1456,7 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
         push(error.message);
         resolveStep(-1);
       });
-      child.on('close', (code) => resolveStep(code ?? -1));
+      onFinished(child, resolveStep);
     });
 
   // An iOS build is one script, on the Mac or here (`runIosJob`); its end is the same as the steps'.

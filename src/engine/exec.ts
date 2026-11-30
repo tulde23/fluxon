@@ -156,3 +156,34 @@ export function onLines(stream: NodeJS.ReadableStream, onLine: (line: string) =>
     }
   });
 }
+
+/**
+ * Calls `done` once with a process's exit code. Normally that's at 'close', once its
+ * output has drained; but a process can leave a descendant holding its stdout and
+ * stderr after it exits. The Gradle daemon does: `gradlew` hands it the pipes and it
+ * outlives the build, so 'close' never comes and a finished job read as running until
+ * the daemon was killed (2026-11-30). So `drainMs` after 'exit' the streams are let go
+ * and `done` is called anyway.
+ */
+export function onFinished(child: ChildProcess, done: (code: number) => void, drainMs = 1_000): void {
+  let settled = false;
+  let timer: NodeJS.Timeout | undefined;
+  const settle = (code: number | null) => {
+    if (settled) {
+      return;
+    }
+
+    settled = true;
+    clearTimeout(timer);
+    done(code ?? -1);
+  };
+
+  child.on('close', settle);
+  child.on('exit', (code) => {
+    timer = setTimeout(() => {
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      settle(code);
+    }, drainMs);
+  });
+}

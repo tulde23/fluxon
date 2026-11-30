@@ -8,7 +8,7 @@ import { IconButton } from '../../ui/IconButton.tsx';
 import { isOwnJob, windowProject } from '../../ui/project.ts';
 import { common } from '../../ui/text.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
-import type { CodeState, Job, PullReport, TagSuggestion } from './api.ts';
+import type { CodeState, Job, ProjectRun, PullReport, TagSuggestion } from './api.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
 import { isOrbRecipe, PasswordNeeded, shortCommit } from './api.ts';
 import { ProjectRecipesPanel, projectJobTitle, projectPlatforms, useProjectRecipes, type BuildPlatform } from './ProjectRecipes.tsx';
@@ -129,6 +129,9 @@ function Builds() {
   const [suggestion, setSuggestion] = useState<TagSuggestion | 'loading' | { error: string }>('loading');
   // The signing recipe waiting on the password dialog (PasswordDialog.tsx); never the password.
   const [askingPassword, setAskingPassword] = useState<RecipeId | null>(null);
+  // A fluxon.yaml TestFlight build waiting on the same dialog (ProjectRecipes.tsx).
+  const [askingRun, setAskingRun] = useState<ProjectRun | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
   const [raisingVersion, setRaisingVersion] = useState(false);
   const [formError, setFormError] = useState<{ recipe: RecipeId; text: string } | null>(null);
   const [againError, setAgainError] = useState<{ jobId: string; text: string } | null>(null);
@@ -455,7 +458,12 @@ function Builds() {
             setSelectedJob(started.id);
             setFollow(true);
           }}
+          onNeedsPassword={(run) => {
+            setRunError(null);
+            setAskingRun(run);
+          }}
         />
+        {runError && <p className="problem small">{runError}</p>}
         {orb !== false && (['android', 'ios'] as const).filter((group) => group === platform).map((group) => (
           /*
             One line per recipe (2026-10-08): its name and ▶ to run. Clicking the row
@@ -730,6 +738,24 @@ function Builds() {
 
             setAskingPassword(null);
             void start(recipe, password);
+          }}
+        />
+      )}
+      {askingRun && (
+        <PasswordDialog
+          title={t('passwordTitle', { recipe: projectJobTitle(askingRun) })}
+          onCancel={() => setAskingRun(null)}
+          onSubmit={(password) => {
+            const run = askingRun;
+
+            setAskingRun(null);
+            window.fluxon.builds.startProject(run, password).then(
+              (started) => {
+                setSelectedJob(started.id);
+                setFollow(true);
+              },
+              (error: unknown) => setRunError(message(error)),
+            );
           }}
         />
       )}

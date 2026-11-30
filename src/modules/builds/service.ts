@@ -3,11 +3,13 @@
  */
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-import { macCheckout, MacPath, macHost, macRepo, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
+import { macCheckout, MacPath, macHost, macRepo, onFinished, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild } from '../../project/androidBuild.ts';
+import { type IosPlan, type IosPlanProblem, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
 import { findKeylo } from '../../project/keylo.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
 import { currentProject } from '../../engine/projectScope.ts';
@@ -735,7 +737,8 @@ export function detachedRunner(args: string[], log: string): string {
 
 /**
  * Starts a detached job and returns at once. Stdin carries, in order, the password (only
- * when signing, one line, read straight into `security` as in `macScript`) and the
+ * when signing, one line, read straight into `security` as in `macScript`), an App Store
+ * Connect key (only for a fluxon.yaml iOS build that has one, one base64 line), and the
  * runner, which `cat` writes to a file, so no argument is quoted three shells deep and
  * the password never reaches a file.
  *
@@ -745,11 +748,19 @@ export function detachedRunner(args: string[], log: string): string {
  * refuses job control without a terminal. `nohup` keeps it running after this session
  * closes, which is the point.
  */
-export function detachedLaunch(log: string, keychain: boolean, files: MacJobFiles): string {
+export function detachedLaunch(log: string, keychain: boolean, files: MacJobFiles, secretFile?: string): string {
   const { exit, runner } = detachedFiles(log);
 
+  // A fluxon.yaml iOS build's App Store Connect key (2026-11-30): the next stdin line, in
+  // base64, into a file only this user can read, in the job's folder; the job's script
+  // deletes it when it ends. Never an argument, never in the runner, never in the log.
+  const secret = secretFile
+    ? `mkdir -p ${files.dir} && IFS= read -r FLUXON_KEY && (umask 077 && printf %s "$FLUXON_KEY" | base64 -D > ${secretFile}) `
+      + '|| { echo "fluxon: the App Store Connect key could not be put on the Mac." >&2; exit 98; }; unset FLUXON_KEY; '
+    : '';
+
   // /tmp/ios.log follows the newest release, wherever its folder is, as it always named it.
-  return `${MacPath} ${stillRunning(files)}${keychain ? Unlock : ''}mkdir -p ${files.dir} && cat > ${runner} && rm -f ${exit} && : > ${log} && ln -sf ${log} /tmp/ios.log && `
+  return `${MacPath} ${stillRunning(files)}${keychain ? Unlock : ''}${secret}mkdir -p ${files.dir} && cat > ${runner} && rm -f ${exit} && : > ${log} && ln -sf ${log} /tmp/ios.log && `
     + `/bin/sh -c 'set -m; nohup script -q ${log} /bin/sh ${runner} </dev/null >/dev/null 2>&1 & echo $! > ${files.pid}'`;
 }
 
@@ -1118,6 +1129,17 @@ export function projectRecipes(): ProjectRecipes {
               } as const,
             }
           : {}),
+        ...(app.ios
+          ? {
+              ios: {
+                id: app.ios.id,
+                scheme: app.ios.scheme,
+                key: !app.ios.appStore ? 'none' : 'keylo' in app.ios.appStore ? 'keylo' : 'parts',
+                ...(app.ios.appStore && 'keylo' in app.ios.appStore ? { keyName: app.ios.appStore.keylo } : {}),
+                storeNumbers: read.project?.versions.numbers === 'store' && app.ios.appStore !== undefined,
+              } as const,
+            }
+          : {}),
       };
     }),
     recipes: read.project.recipes.map(({ name, run: command, platform }) => ({ name, run: command, platform })),
@@ -1136,13 +1158,18 @@ export interface PlannedJob {
   readonly steps: readonly BuildStep[];
   readonly workspaces: readonly string[];
   readonly android?: AndroidPlan;
+
+  /** An iOS build: one script on the Mac (or here, on a Mac), run by `runIosJob`. */
+  readonly ios?: IosPlan;
 }
 
 /**
  * Works out a `fluxon.yaml` job before anything runs, so the window can be told what
  * stands in its way: a missing app or key comes back as a problem, never a failed job.
  */
-export async function planProjectJob(request: ProjectRun): Promise<PlannedJob | PlanProblem | { readonly problem: 'noProjectFile' | 'projectProblems' | 'noRecipe' | 'noMacCheckout' }> {
+export async function planProjectJob(
+  request: ProjectRun,
+): Promise<PlannedJob | PlanProblem | IosPlanProblem | { readonly problem: 'noProjectFile' | 'projectProblems' | 'noRecipe' | 'noMacCheckout' }> {
   const root = repoRoot();
   const file = join(root, ProjectFileName);
 
@@ -1170,6 +1197,28 @@ export async function planProjectJob(request: ProjectRun): Promise<PlannedJob | 
       steps: plan.steps,
       workspaces: [folderKey(plan.androidRoot)],
       android: plan,
+    };
+  }
+
+  if (request.kind === 'ios') {
+    // On a Mac it builds here, in this checkout; elsewhere in the project's checkout on the Mac.
+    if (process.platform !== 'darwin' && macCheckout() === undefined) {
+      return { problem: 'noMacCheckout' };
+    }
+
+    const plan = await planIosBuild(read.project, dirname(file), request.app, request.variant, { ...request.options, keylo: await findKeylo() });
+
+    if ('problem' in plan) {
+      return plan;
+    }
+
+    return {
+      run: request,
+      machine: process.platform === 'darwin' ? 'local' : 'mac',
+      command: iosCommand(plan.app, plan.variant, request.options),
+      steps: [],
+      workspaces: [process.platform === 'darwin' ? folderKey(join(root, plan.iosRoot)) : `mac:${folderKey(root)}`],
+      ios: plan,
     };
   }
 
@@ -1207,12 +1256,136 @@ export async function planProjectJob(request: ProjectRun): Promise<PlannedJob | 
   };
 }
 
+/** What `runIosJob` reports to, and asks, while it runs: the window's job, or the CLI. */
+export interface IosRunHooks {
+  readonly jobId: string;
+
+  /** The Mac's login password, for a TestFlight build's keychain; never logged. */
+  readonly password?: string;
+  readonly push: (line: string) => void;
+  readonly onChild: (child: ChildProcess) => void;
+  readonly onMacFiles?: (files: MacJobFiles) => void;
+  readonly cancelled: () => boolean;
+}
+
+/**
+ * Runs a fluxon.yaml iOS build (2026-11-30): App Store Connect first, on this PC
+ * (`prepareIos`), then the build's script (`iosScript`). On a Mac it runs here, in this
+ * checkout. Anywhere else it runs on the Mac, in the project's checkout there, detached
+ * under `script` exactly as orb's TestFlight runs are, so it survives the window and the
+ * ssh session: stdin carries the password (TestFlight only, straight into `security`),
+ * the App Store Connect key (one base64 line, into a file the script deletes), then the
+ * script; the log is followed until its exit code appears. Resolves with that code.
+ */
+export async function runIosJob(plan: IosPlan, hooks: IosRunHooks): Promise<number> {
+  const prepared = await prepareIos(plan, await findKeylo(), hooks.push);
+
+  if ('error' in prepared) {
+    hooks.push(`fluxon: ${prepared.error}`);
+
+    return 1;
+  }
+
+  if (hooks.cancelled()) {
+    return 1;
+  }
+
+  const project = projectNow();
+  const name = project ? projectName(project) : 'project';
+  const key = prepared.credentials?.key;
+
+  if (process.platform === 'darwin') {
+    const dir = join(tmpdir(), 'fluxon', macSlug(name), hooks.jobId.toLowerCase().replace(/[^a-z0-9-]/g, ''));
+    const runner = join(dir, 'ios.run.sh');
+
+    mkdirSync(dir, { recursive: true });
+
+    if (key) {
+      writeFileSync(join(dir, 'asc.p8'), key, { mode: 0o600 });
+    }
+
+    writeFileSync(runner, iosScript(plan, prepared, { checkout: repoRoot(), jobDir: dir, exitFile: join(dir, 'ios.exit'), path: MacPath }));
+
+    return new Promise((resolveRun) => {
+      const child = spawn('/bin/sh', [runner], { cwd: repoRoot(), detached: true, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } });
+
+      hooks.onChild(child);
+      onLines(child.stdout!, hooks.push);
+      onLines(child.stderr!, hooks.push);
+      child.on('error', (error) => {
+        hooks.push(error.message);
+        resolveRun(-1);
+      });
+      child.on('close', (code) => resolveRun(code ?? -1));
+    });
+  }
+
+  const checkout = macCheckout();
+
+  if (checkout === undefined) {
+    hooks.push("fluxon: this project has no checkout on the Mac yet; set it in the project's settings");
+
+    return 1;
+  }
+
+  if (plan.keychain && !hooks.password) {
+    hooks.push("fluxon: a TestFlight build signs on the Mac, which needs its login password: save it in Keylo as mac/keychain, or start the build from the window");
+
+    return 1;
+  }
+
+  const files = macJobFiles(name, hooks.jobId);
+  const log = macJobLog(files, '/tmp/ios.log');
+  const script = iosScript(plan, prepared, { checkout, jobDir: files.dir, exitFile: detachedFiles(log).exit, path: MacPath });
+  const input = `${plan.keychain ? `${hooks.password}\n` : ''}${key ? `${Buffer.from(key, 'utf8').toString('base64')}\n` : ''}${script}`;
+
+  hooks.onMacFiles?.(files);
+
+  const launched = await run('ssh', [...SshOptions, macHost(), detachedLaunch(log, plan.keychain, files, key ? `${files.dir}/asc.p8` : undefined)], { input, timeoutMs: 60_000 });
+
+  if (launched.code !== 0) {
+    `${text(launched)}\n${launched.stderr}`.split('\n').filter((line) => line.trim()).forEach(hooks.push);
+
+    return launched.code;
+  }
+
+  hooks.push(`fluxon: running on the Mac under script; the whole log is ${log} there, and it keeps going if this window closes.`);
+
+  return new Promise((resolveRun) => {
+    let reported: number | undefined;
+    const child = spawn('ssh', [...SshOptions, macHost(), detachedFollow(log, files)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+
+    hooks.onChild(child);
+    onLines(child.stdout!, (line) => {
+      const at = line.indexOf(ExitMarker);
+
+      if (at === -1) {
+        hooks.push(line);
+
+        return;
+      }
+
+      if (at > 0) {
+        hooks.push(line.slice(0, at));
+      }
+
+      reported = Number(line.slice(at + ExitMarker.length).trim());
+    });
+    onLines(child.stderr!, hooks.push);
+    child.on('error', (error) => {
+      hooks.push(error.message);
+      resolveRun(-1);
+    });
+    child.on('close', (code) => resolveRun(reported ?? code ?? -1));
+  });
+}
+
 /**
  * Runs a planned `fluxon.yaml` job as a job like any other: its lines into the console in
  * batches, Cancel ending its current step's process tree, and the places it builds in
  * kept from anything else that would build there meanwhile.
  */
-export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: readonly string[] = []): Job {
+export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: readonly string[] = [], password?: string): Job {
   const blocker = blockerFor(planned.workspaces);
 
   if (blocker) {
@@ -1283,8 +1456,37 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
         push(error.message);
         resolveStep(-1);
       });
-      child.on('close', (code) => resolveStep(code ?? -1));
+      onFinished(child, resolveStep);
     });
+
+  // An iOS build is one script, on the Mac or here (`runIosJob`); its end is the same as the steps'.
+  if (planned.ios) {
+    void runIosJob(planned.ios, {
+      jobId: job.id,
+      ...(password ? { password } : {}),
+      push,
+      onChild: (child) => {
+        entry.child = child;
+      },
+      onMacFiles: (files) => {
+        entry.mac = files;
+      },
+      cancelled: () => entry.cancelled,
+    }).then((code) => {
+      clearInterval(flush);
+
+      if (batch.length > 0) {
+        sink.output(job.id, batch);
+        batch = [];
+      }
+
+      entry.job = { ...entry.job, status: entry.cancelled ? 'cancelled' : code === 0 ? 'succeeded' : 'failed', endedAt: new Date().toISOString(), exitCode: code };
+      entry.child = undefined;
+      sink.job(entry.job);
+    });
+
+    return job;
+  }
 
   void (async () => {
     const started = Date.now();
@@ -1343,7 +1545,8 @@ export async function cancelJob(jobId: string): Promise<void> {
   entry.cancelled = true;
 
   // A fluxon.yaml recipe on the Mac has no pid file there: ending its ssh session ends it.
-  if (entry.job.machine === 'mac' && entry.job.recipe === 'fluxon') {
+  // An iOS build does (`runIosJob`, detached), and is ended there by it, below.
+  if (entry.job.machine === 'mac' && entry.job.recipe === 'fluxon' && !entry.mac) {
     entry.child.kill();
 
     return;

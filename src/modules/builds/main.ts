@@ -9,7 +9,7 @@ import { createT } from '../../shared/i18n.ts';
 import { publish } from '../../engine/events.ts';
 import type { MainModule } from '../../shared/module.ts';
 import projectText from '../../../locales/en-US/project.json';
-import { AndroidRunOptionIds, BuildsChannels as C, BuildsEvents, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
+import { AndroidRunOptionIds, BuildsChannels as C, BuildsEvents, IosRunOptionIds, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
 import { keychainFromKeylo } from './keychain.ts';
 import { RecipeIds, type RecipeId, type RecipeOptions, Recipes } from './recipes.ts';
 import {
@@ -46,6 +46,13 @@ function projectRun(raw: unknown): ProjectRun {
     const chosen = Object.fromEntries(AndroidRunOptionIds.filter((id) => raw[id] === true).map((id) => [id, true]));
 
     return { kind: 'android', app: value.app as string, variant: value.variant, ...(Object.keys(chosen).length > 0 ? { options: chosen } : {}) };
+  }
+
+  if (value?.kind === 'ios' && name(value.app) && (value.variant === 'simulator' || value.variant === 'simulator-release' || value.variant === 'testflight')) {
+    const raw = (value.options ?? {}) as Record<string, unknown>;
+    const chosen = Object.fromEntries(IosRunOptionIds.filter((id) => raw[id] === true).map((id) => [id, true]));
+
+    return { kind: 'ios', app: value.app as string, variant: value.variant, ...(Object.keys(chosen).length > 0 ? { options: chosen } : {}) };
   }
 
   if (value?.kind === 'recipe' && name(value.name)) {
@@ -114,7 +121,9 @@ export const buildsMain: MainModule = {
       return startJob(chosen, options(opts), given ?? fromKeylo?.password, sink, fromKeylo ? [t('passwordFromKeylo', { name: fromKeylo.name })] : []);
     });
     ipc.handle(C.projectRecipes, () => projectRecipes());
-    ipc.handle(C.startProject, async (_event, raw: unknown) => {
+    // A TestFlight build signs on the Mac, so it takes the password the way orb's release
+    // does: given by the dialog, else Keylo's, else the window is told to ask.
+    ipc.handle(C.startProject, async (_event, raw: unknown, password: unknown) => {
       const planned = await planProjectJob(projectRun(raw));
 
       if ('problem' in planned) {
@@ -125,11 +134,21 @@ export const buildsMain: MainModule = {
       }
 
       const signer = planned.android?.signer;
-      const notes = signer
-        ? [`fluxon: ${signer.from === 'keylo' ? words('build.signedKeylo', { name: signer.name }) : words(`build.signed.${signer.from}`)}`]
-        : [];
+      const given = typeof password === 'string' && password.length > 0 && password.length <= 256 ? password : undefined;
+      const needsPassword = planned.ios?.keychain === true && process.platform !== 'darwin';
+      const fromKeylo = needsPassword && !given ? await keychainFromKeylo() : undefined;
 
-      return startPlannedJob(planned, { output: (jobId, lines) => emit(BuildsEvents.output, { jobId, lines }), job: (job) => publish('job.changed', job) }, notes);
+      if (needsPassword && !given && !fromKeylo) {
+        throw new Error(PasswordNeeded);
+      }
+
+      const notes = [
+        ...(signer ? [`fluxon: ${signer.from === 'keylo' ? words('build.signedKeylo', { name: signer.name }) : words(`build.signed.${signer.from}`)}`] : []),
+        ...(planned.ios ? [`fluxon: ${words(process.platform === 'darwin' ? 'build.iosHere' : 'build.iosOnMac')}`] : []),
+        ...(fromKeylo ? [t('passwordFromKeylo', { name: fromKeylo.name })] : []),
+      ];
+
+      return startPlannedJob(planned, { output: (jobId, lines) => emit(BuildsEvents.output, { jobId, lines }), job: (job) => publish('job.changed', job) }, notes, given ?? fromKeylo?.password);
     });
     ipc.handle(C.uploadAgain, (_event, jobId: unknown) => {
       if (typeof jobId !== 'string') {

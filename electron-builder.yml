@@ -61,6 +61,21 @@ nsis:
   # Settings and the project list live in the user's fluxon folder under AppData, and stay.
   deleteAppDataOnUninstall: false
   runAfterFinish: true
+# macOS (2026-11-30): a .dmg to install from and a .zip of the app, for Apple Silicon only
+# (no Intel build), built by the release workflow on GitHub's macOS runner. No Developer ID, so
+# electron-builder signs nothing and scripts/adhoc-sign.cjs signs ad hoc, which Apple
+# Silicon needs to run it at all; the first open of a download is right-click → Open.
+# No self-update on a Mac yet: About says a newer release exists, and it is downloaded.
+afterPack: scripts/adhoc-sign.cjs
 mac:
-  target: dir
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
   icon: assets/icon.png
+  category: public.app-category.developer-tools
+  identity: null
+  artifactName: fluxon-${version}-mac-${arch}.${ext}
+dmg:
+  artifactName: fluxon-${version}-mac-${arch}.${ext}

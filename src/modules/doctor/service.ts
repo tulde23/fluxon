@@ -10,6 +10,7 @@ import { adbVersion, listAvds } from '../../engine/android.ts';
 import { macCheckout, run, runOn, runShellOnMac, text } from '../../engine/exec.ts';
 import { listSimulators } from '../../engine/ios.ts';
 import { localEmulator } from '../../engine/sdk.ts';
+import { findKeylo, type KeyloFound } from '../../project/keylo.ts';
 import type { Check } from './api.ts';
 
 export async function runDoctor(): Promise<Check[]> {
@@ -20,10 +21,11 @@ export async function runDoctor(): Promise<Check[]> {
 
 async function localChecks(): Promise<Check[]> {
   const machine: MachineId = 'local';
-  const [adb, emulator, avds] = await Promise.all([
+  const [adb, emulator, avds, keylo] = await Promise.all([
     adbVersion(machine),
     run(localEmulator(), ['-version'], { timeoutMs: 15_000 }),
     listAvds(machine),
+    findKeylo(true),
   ]);
 
   const emulatorVersion = /version\s+([\d.]+)/i.exec(text(emulator))?.[1];
@@ -34,7 +36,23 @@ async function localChecks(): Promise<Check[]> {
       ? { machine, id: 'emulator', status: 'ok', value: emulatorVersion }
       : { machine, id: 'emulator', status: 'missing' },
     { machine, id: 'avds', status: avds.length > 0 ? 'ok' : 'warn', value: String(avds.length) },
+    keyloCheck(keylo),
   ];
+}
+
+/**
+ * Keylo on this PC (2026-11-30): it holds the signing keys and the App Store Connect key
+ * fluxon.yaml names, and every build that needs one reads it here, iOS ones included,
+ * so the Mac needs none. Too old a Keylo counts as missing, its version shown.
+ */
+export function keyloCheck(keylo: KeyloFound): Check {
+  const machine: MachineId = 'local';
+
+  if (keylo.ok) {
+    return { machine, id: 'keylo', status: 'ok', value: keylo.version };
+  }
+
+  return keylo.old ? { machine, id: 'keylo', status: 'missing', value: keylo.old.version } : { machine, id: 'keylo', status: 'missing' };
 }
 
 async function macChecks(): Promise<Check[]> {

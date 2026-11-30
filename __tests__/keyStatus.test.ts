@@ -80,9 +80,30 @@ describe('projectKeys', () => {
     const keys = projectKeys(
       project(['  client:', '    framework: expo', '    root: client', '    ios:', '      scheme: Orbit', '      id: app.stayorbit', '      appStore: { key: env:ASC_KEY_PATH, keyId: env:ASC_KEY_ID, issuer: env:ASC_ISSUER_ID }']),
       new Map(),
-    );
+    ).filter((key) => key.kind !== 'keychain');
 
     expect(keys).toEqual([expect.objectContaining({ kind: 'appStore', state: 'elsewhere', where: 'env:ASC_KEY_PATH, env:ASC_KEY_ID, env:ASC_ISSUER_ID', parts: [] })]);
     expect(keys[0]?.target).toBeUndefined();
+  });
+});
+
+describe('the Mac keychain password', () => {
+  const ios = () =>
+    project(['  client:', '    framework: expo', '    root: client', '    ios:', '      scheme: Orbit', '      id: app.stayorbit', '      appStore: keylo:orbit/app-store']);
+
+  it('is listed for a project with iOS, missing until Keylo has mac/keychain', () => {
+    const row = projectKeys(ios(), new Map()).find((key) => key.kind === 'keychain');
+
+    expect(row).toMatchObject({ state: 'missing', target: 'mac/keychain', category: 'iOS', where: '' });
+    expect(row?.parts).toEqual([{ id: '', name: 'mac/keychain', asFile: false, secret: true, optional: false, present: false }]);
+  });
+
+  it('is in Keylo under iOS, and misfiled under anything else', () => {
+    expect(projectKeys(ios(), new Map([['mac/keychain', 'iOS']])).find((key) => key.kind === 'keychain')?.state).toBe('inKeylo');
+    expect(projectKeys(ios(), new Map([['mac/keychain', 'Android']])).find((key) => key.kind === 'keychain')?.state).toBe('misfiled');
+  });
+
+  it('is not listed for a project without iOS', () => {
+    expect(projectKeys(phoneAndWatch('# none'), new Map()).some((key) => key.kind === 'keychain')).toBe(false);
   });
 });

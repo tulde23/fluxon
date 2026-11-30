@@ -147,7 +147,9 @@ function KeyRow({ entry, keyloReady, onView }: { readonly entry: ProjectKeyView;
         <span className="name grow">{t(`keylo.kind.${entry.kind}`)}</span>
         <span className={`badge key-state ${Tone[entry.state]}`}>{t(`keylo.state.${entry.state}`)}</span>
       </div>
-      <p className="muted small settings-hint">{t('keylo.apps', { apps: entry.apps.join(', '), category: entry.category })}</p>
+      <p className="muted small settings-hint">
+        {entry.kind === 'keychain' ? t('keylo.keychainHint', { category: entry.category }) : t('keylo.apps', { apps: entry.apps.join(', '), category: entry.category })}
+      </p>
 
       <div className="settings-inuse">
         <span className="muted small">{t('keylo.kept')}</span>
@@ -156,7 +158,8 @@ function KeyRow({ entry, keyloReady, onView }: { readonly entry: ProjectKeyView;
         </code>
       </div>
 
-      {entry.state === 'missing' && <p className="settings-note">{t('keylo.missingParts', { names: entry.missing.join(', ') })}</p>}
+      {entry.kind === 'keychain' && entry.state === 'missing' && <p className="settings-note">{t('keylo.keychainMissing', { name: entry.target ?? '' })}</p>}
+      {entry.kind !== 'keychain' && entry.state === 'missing' && <p className="settings-note">{t('keylo.missingParts', { names: entry.missing.join(', ') })}</p>}
       {entry.state === 'misfiled' && <p className="settings-note">{t('keylo.misfiled', { names: entry.misfiled.join(', '), category: entry.category })}</p>}
       {entry.state === 'notSet' && <p className="settings-note">{t('keylo.notSetHint', { name: entry.target ?? '' })}</p>}
 

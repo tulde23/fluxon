@@ -15,8 +15,8 @@ import settingsText from '../../../locales/en-US/settings.json';
 import { macHost, macRepo } from '../../engine/settings.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { findKeylo, keyloItems, keyloSave } from '../../project/keylo.ts';
-import { KeyCategory, type KeyKind, KeyParts, planImport, rewriteForKeylo, runImport } from '../../project/keys.ts';
-import { projectKeys } from '../../project/keyStatus.ts';
+import { KeyParts, planImport, rewriteForKeylo, runImport } from '../../project/keys.ts';
+import { type ListedKind, projectKeys } from '../../project/keyStatus.ts';
 import { type Project, ProjectFileName, readProject } from '../../project/project.ts';
 import { createT } from '../../shared/i18n.ts';
 import type { KeyKindId, KeyPartInput, KeysView } from './api.ts';
@@ -28,7 +28,7 @@ const KeyloName = /^[A-Za-z0-9._/-]+$/;
 /** The longest text a key part may be: a password or an id, never a file's contents. */
 const MaxText = 4096;
 
-export const isKeyKind = (value: unknown): value is KeyKindId => typeof value === 'string' && Object.hasOwn(KeyParts, value);
+export const isKeyKind = (value: unknown): value is KeyKindId => typeof value === 'string' && (value === 'keychain' || Object.hasOwn(KeyParts, value));
 
 function loadProject(): { file: string; project: Project | undefined } | undefined {
   const file = join(repoRoot(), ProjectFileName);
@@ -64,7 +64,7 @@ export async function keysView(): Promise<KeysView> {
 }
 
 /** The window's request, checked against the project: a row it shows, by kind and apps. */
-async function rowFor(kind: KeyKind, apps: readonly string[]) {
+async function rowFor(kind: ListedKind, apps: readonly string[]) {
   const view = await keysView();
   const wanted = [...apps].sort().join('|');
   const row = view.keys.find((key) => key.kind === kind && [...key.apps].sort().join('|') === wanted);
@@ -86,7 +86,7 @@ async function needKeylo(): Promise<string> {
   return keylo.path;
 }
 
-export async function createKey(kind: KeyKind, apps: readonly string[], target: string, inputs: Readonly<Record<string, KeyPartInput>>): Promise<KeysView> {
+export async function createKey(kind: ListedKind, apps: readonly string[], target: string, inputs: Readonly<Record<string, KeyPartInput>>): Promise<KeysView> {
   const { row, file } = await rowFor(kind, apps);
 
   if (row.state !== 'notSet' && row.state !== 'missing') {
@@ -134,21 +134,21 @@ export async function createKey(kind: KeyKind, apps: readonly string[], target: 
   }
 
   const project = loadProject()?.project?.name ?? 'project';
-  const notes = `Fluxon: ${kind} for ${project} (${row.apps.join(', ')}), added in Settings.`;
+  const notes = kind === 'keychain' ? 'Fluxon: the Mac login keychain password, for TestFlight builds; added in Settings.' : `Fluxon: ${kind} for ${project} (${row.apps.join(', ')}), added in Settings.`;
 
   for (const { name, value } of values) {
-    await keyloSave(keylo, name, value, KeyCategory[kind], notes);
+    await keyloSave(keylo, name, value, row.category, notes);
   }
 
   // A key the yaml didn't name yet: point the apps at it, as an import does.
-  if (row.state === 'notSet') {
+  if (row.state === 'notSet' && kind !== 'keychain') {
     writeFileSync(file, rewriteForKeylo(readFileSync(file, 'utf8'), { groups: [{ kind, target: `keylo:${target}`, apps: row.apps, parts: [] }], notFound: [] }), 'utf8');
   }
 
   return keysView();
 }
 
-export async function importKey(kind: KeyKind, apps: readonly string[]): Promise<KeysView> {
+export async function importKey(kind: ListedKind, apps: readonly string[]): Promise<KeysView> {
   const { row, file } = await rowFor(kind, apps);
 
   if (row.state !== 'elsewhere') {
@@ -193,7 +193,7 @@ export async function importKey(kind: KeyKind, apps: readonly string[]): Promise
 }
 
 /** What the file picker offers for a key's file part. */
-export function keyFileFilters(kind: KeyKind, part: string): { name: string; extensions: string[] }[] {
+export function keyFileFilters(kind: ListedKind, part: string): { name: string; extensions: string[] }[] {
   const any = { name: t('keylo.files.any'), extensions: ['*'] };
 
   if (kind === 'signing' && part === 'keystore') {

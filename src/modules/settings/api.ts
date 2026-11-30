@@ -75,7 +75,7 @@ export const SettingsChannels = {
 } as const;
 
 /** What a key is for: Android signing, the Play upload key, the App Store Connect key. */
-export type KeyKindId = 'signing' | 'play' | 'appStore';
+export type KeyKindId = 'signing' | 'play' | 'appStore' | 'keychain';
 
 /** One part of a key: a file Keylo reads itself, or text; whether Keylo has it already. */
 export interface KeyPartView {

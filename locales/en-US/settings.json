@@ -144,7 +144,8 @@
     "kind": {
       "signing": "Android signing",
       "play": "Play upload key",
-      "appStore": "App Store Connect key"
+      "appStore": "App Store Connect key",
+      "keychain": "Mac keychain password"
     },
     "state": {
       "inKeylo": "In Keylo",
@@ -186,6 +187,9 @@
         "key": "App Store Connect API key (.p8)",
         "keyId": "Key ID",
         "issuer": "Issuer ID"
+      },
+      "keychain": {
+        "file": "The Mac's login password, which unlocks its keychain"
       }
     },
     "files": {
@@ -204,6 +208,8 @@
       "notFound": "Fluxon couldn't find this key where fluxon.yaml says it's kept.",
       "checkFailed": "Saved to Keylo, but the values couldn't be read back to check them, so fluxon.yaml wasn't changed. Keylo said: {{error}}",
       "mismatch": "These didn't read back from Keylo as they were saved: {{names}}. fluxon.yaml wasn't changed."
-    }
+    },
+    "keychainHint": "TestFlight builds unlock the Mac's keychain with it, for every project. Kept in Keylo's {{category}} category.",
+    "keychainMissing": "Not in Keylo, so a TestFlight build asks for it each time. Saved as {{name}}, it's read from Keylo instead."
   }
 }

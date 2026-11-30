@@ -112,9 +112,20 @@ export interface KeyPart {
   readonly present: boolean;
 }
 
+/**
+ * The Mac's login keychain password, which a TestFlight build unlocks the keychain with
+ * (src/modules/builds/keychain.ts). Not a project's key and never in fluxon.yaml: one
+ * name for every project, so Settings shows it beside the keys of any project with iOS.
+ */
+export const KeychainSecret = 'mac/keychain';
+export const KeychainCategory = 'iOS';
+
+/** What Settings lists: a project's kind of key, or the Mac's keychain password. */
+export type ListedKind = KeyKind | 'keychain';
+
 /** A key as Settings shows it: one row per key, the apps sharing it together. */
 export interface ProjectKey {
-  readonly kind: KeyKind;
+  readonly kind: ListedKind;
   readonly apps: readonly string[];
   readonly state: KeyState;
   readonly where: string;
@@ -169,7 +180,7 @@ export function projectKeys(project: Project, items: ReadonlyMap<string, string 
   const slug = projectSlug(project.name);
   const used = new Set([...rows.values()].map(({ status }) => status.keylo).filter((name): name is string => name !== undefined));
 
-  return [...rows.values()].map(({ status, apps }) => {
+  const keys: ProjectKey[] = [...rows.values()].map(({ status, apps }) => {
     let target = status.keylo;
 
     if (status.state === 'notSet') {
@@ -191,4 +202,32 @@ export function projectKeys(project: Project, items: ReadonlyMap<string, string 
       parts: target ? keyParts(status.kind, target, items) : [],
     };
   });
+  const ios = project.apps.filter((app) => app.ios).map((app) => app.key);
+
+  if (ios.length > 0) {
+    keys.push(keychainKey(ios, items));
+  }
+
+  return keys;
+}
+
+/**
+ * The keychain password's row. Missing isn't an error: a TestFlight build then asks for
+ * it in a dialog. Kept in Keylo, it's read there instead and nobody is asked.
+ */
+export function keychainKey(apps: readonly string[], items: ReadonlyMap<string, string | undefined>): ProjectKey {
+  const present = items.has(KeychainSecret);
+  const misfiled = present && !sameCategory(items.get(KeychainSecret), KeychainCategory);
+
+  return {
+    kind: 'keychain',
+    apps,
+    state: !present ? 'missing' : misfiled ? 'misfiled' : 'inKeylo',
+    where: present ? `keylo:${KeychainSecret}` : '',
+    category: KeychainCategory,
+    missing: present ? [] : [KeychainSecret],
+    misfiled: misfiled ? [KeychainSecret] : [],
+    target: KeychainSecret,
+    parts: [{ id: '', name: KeychainSecret, asFile: false, secret: true, optional: false, present }],
+  };
 }

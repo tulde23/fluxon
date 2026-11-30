@@ -1,4 +1,5 @@
-# Build the installer and the portable .exe and publish them as a GitHub release of this repository.
+# Build the Windows installer and portable .exe, and the macOS disk images and zips, and
+# publish them as a GitHub release of this repository.
 #
 # Every change that reaches main is released as `fluxon-v<major>.<minor>.<run number>`,
 # with both attached. The window's updater (src/modules/settings/update.ts) reads
@@ -9,13 +10,16 @@
 # the patch is this workflow's run number, so every release is newer than the last
 # without a version-bump commit on main. Raise major.minor in package.json by hand.
 #
-# FOUR JOBS, SO A FAILURE RERUNS ONLY ITSELF (2026-11-25)
+# FIVE JOBS, SO A FAILURE RERUNS ONLY ITSELF (2026-11-25)
 #   test     Linux: typecheck and test. Cheaper and faster than Windows, whose minutes
 #            count double on a private repository, and the same check check.yml runs on
 #            every pull request.
 #   package  Windows: stamp the version, build, electron-builder. Setting a Windows
 #            .exe's icon and version needs Windows (or Wine). The two .exe files go up as
 #            this run's artifact.
+#   package-mac  macOS (2026-11-30): the same, for a .dmg and a .zip for Apple
+#            Silicon (no Intel), signed ad hoc (scripts/adhoc-sign.cjs). Beside Windows,
+#            not after it; both stamp the version test worked out, so they agree.
 #   publish  Linux: the release, from that artifact. A failed publish is rerun alone
 #            ("Re-run failed jobs"), which keeps the run's artifact and run number, so
 #            nothing is built again. It finishes a release a failed attempt left half
@@ -49,6 +53,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,13 +67,20 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+      # Worked out once, here, so the Windows and macOS packages carry the same version.
+      - name: Work out the version
+        id: version
+        run: |
+          base=$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')")
+          echo "version=$base.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
   package:
     name: Package for Windows
     needs: test
     runs-on: windows-latest
     timeout-minutes: 30
-    outputs:
-      version: ${{ steps.version.outputs.version }}
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
     defaults:
       run:
         shell: bash
@@ -83,12 +96,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Stamp the version
-        id: version
-        run: |
-          base=$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')")
-          version="$base.${{ github.run_number }}"
-          npm version "$version" --no-git-tag-version --allow-same-version
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
 
       - name: Package
         run: |
@@ -99,16 +107,56 @@ jobs:
       - name: Keep the installer and the portable .exe
         uses: actions/upload-artifact@v4
         with:
-          name: fluxon-${{ steps.version.outputs.version }}
+          name: fluxon-${{ env.VERSION }}-windows
           path: |
-            dist/fluxon-setup-${{ steps.version.outputs.version }}.exe
-            dist/fluxon-${{ steps.version.outputs.version }}.exe
+            dist/fluxon-setup-${{ env.VERSION }}.exe
+            dist/fluxon-${{ env.VERSION }}.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  package-mac:
+    name: Package for macOS
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Stamp the version
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+
+      # No Developer ID: electron-builder must not go looking for one in the runner's
+      # keychain (identity: null says so too); the afterPack hook signs ad hoc.
+      - name: Package
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npx electron-vite build
+          npx electron-builder --mac --publish never
+
+      - name: Keep the disk images and the zips
+        uses: actions/upload-artifact@v4
+        with:
+          name: fluxon-${{ env.VERSION }}-mac
+          path: |
+            dist/fluxon-${{ env.VERSION }}-mac-arm64.dmg
+            dist/fluxon-${{ env.VERSION }}-mac-arm64.zip
           if-no-files-found: error
           retention-days: 7
 
   publish:
     name: Publish the release
-    needs: package
+    needs: [test, package, package-mac]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -116,11 +164,12 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      VERSION: ${{ needs.package.outputs.version }}
+      VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: fluxon-${{ needs.package.outputs.version }}
+          pattern: fluxon-${{ needs.test.outputs.version }}-*
+          merge-multiple: true
           path: dist
 
       # Draft first, files, then published: the updater ignores drafts (isDraft), so a
@@ -132,7 +181,9 @@ jobs:
       - name: Publish the release
         run: |
           tag="fluxon-v$VERSION"
-          files=("dist/fluxon-setup-$VERSION.exe" "dist/fluxon-$VERSION.exe")
+          files=("dist/fluxon-setup-$VERSION.exe" "dist/fluxon-$VERSION.exe"
+            "dist/fluxon-$VERSION-mac-arm64.dmg"
+            "dist/fluxon-$VERSION-mac-arm64.zip")
 
           retry() {
             for attempt in 1 2 3 4; do
@@ -150,7 +201,7 @@ jobs:
             retry gh release create "$tag" --draft \
               --target "$GITHUB_SHA" \
               --title "Fluxon $VERSION" \
-              --notes "Built from $GITHUB_SHA. fluxon-setup-$VERSION.exe installs Fluxon; fluxon-$VERSION.exe is the portable copy. Either updates itself from Settings → About."
+              --notes "Built from $GITHUB_SHA. Windows: fluxon-setup-$VERSION.exe installs Fluxon; fluxon-$VERSION.exe is the portable copy. Either updates itself from Settings → About. macOS (Apple Silicon): the .dmg or the .zip; unsigned, so open it the first time with right-click → Open."
           else
             echo "$tag exists from an earlier attempt; finishing it."
           fi

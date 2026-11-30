@@ -341,6 +341,21 @@ for people; this file is the rules and the reasons behind them.
   `--push` runs `push-build-number.cjs file <repo> <file> expo|gradle`. **Fluxon's
   helper scripts run under `node`, never `process.execPath`** (in the app that is Fluxon
   itself), found by `ownScript`, and src/project's are packaged too (`extraResources`).
+  **iOS builds from fluxon.yaml** (2026-11-30, `src/project/iosBuild.ts`, `fluxon build
+  [app] ios <simulator|simulator-release|testflight>`): Expo, React Native and native.
+  **App Store Connect is asked on this PC** (`appStore.ts`, `prepareIos`: version open,
+  highest build across every version) and the Mac runs **one generated shell script**
+  (`iosScript`), detached under `script` as orb's releases are (`runIosJob`, Cancel by
+  pid); on a Mac it runs in place. The Mac needs nothing of Fluxon's. **The key reaches
+  the Mac over stdin** (base64 line after the keychain password, `detachedLaunch`'s
+  `secretFile`) into `$J/asc.p8`, which the script's EXIT trap deletes; never an
+  argument, the runner or the log. orb's rules are kept in the script, each a refused
+  upload once: number past the store and never lowered, written as text, Expo prebuild
+  after it (clean when the version moved), pods under UTF-8, every app and extension in
+  the archive checked with PlistBuddy, export with manageAppVersionAndBuildNumber false,
+  xcodebuild's own upload. **A quoted `~` never expands**: Mac folders go through
+  `macFolder`. The script is tested end to end with stand-ins for Xcode, Expo and
+  PlistBuddy against a real bare origin (`iosBuild.test.ts`), push included.
   **The Builds tab reads `fluxon.yaml`** (`builds/ProjectRecipes.tsx`, 2026-11-24): an
   Android card per app and the project's `recipes`, run as `recipe: 'fluxon'` jobs
   (`planProjectJob`, then `startPlannedJob`: problems come back as codes the main process

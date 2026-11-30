@@ -204,6 +204,7 @@
   "yaml": {
     "title": "fluxon.yaml",
     "androidTitle": "{{app}} · Android",
+    "iosTitle": "{{app}} · iOS",
     "recipesTitle": "Recipes",
     "variants": {
       "debug": {
@@ -219,14 +220,34 @@
         "hint": "A signed App Bundle, what Play takes."
       }
     },
+    "iosVariants": {
+      "simulator": {
+        "label": "Simulator build",
+        "hint": "A Debug build for the Simulator, for use with Metro. Built on the Mac."
+      },
+      "simulator-release": {
+        "label": "Simulator build, Release",
+        "hint": "A Release build for the Simulator, its JavaScript bundled in, so it runs without Metro. Built on the Mac."
+      },
+      "testflight": {
+        "label": "TestFlight",
+        "hint": "An archive, checked, exported as an .ipa and, with Upload, sent to App Store Connect for TestFlight. Signed on the Mac."
+      }
+    },
     "signer": {
       "keylo": "Releases are signed with {{key}}, from Keylo.",
       "local": "Releases are signed with the upload key named in fluxon.yaml.",
       "project": "fluxon.yaml names no upload key, so releases are signed as the project's Gradle files say: the debug key, for a fresh Expo app. Play refuses those."
     },
+    "appStore": {
+      "keylo": "Uploads with the App Store Connect key {{key}}, from Keylo.",
+      "parts": "Uploads with the App Store Connect key named in fluxon.yaml.",
+      "none": "fluxon.yaml names no App Store Connect key, so TestFlight builds the .ipa but can't upload it (appStore: keylo:<name> under ios)."
+    },
     "onMac": "on the Mac",
     "onThisPc": "on this PC",
     "jobAndroid": "{{app}} · {{variant}}",
+    "jobIos": "{{app}} · {{variant}}",
     "none": "This project has no fluxon.yaml, so Fluxon doesn't know its apps yet. Run \"fluxon init\" in its folder to describe them, and their builds appear here.",
     "problems": "fluxon.yaml has {{count}} errors, so its builds can't run. \"fluxon project\" shows them.",
     "problems_one": "fluxon.yaml has 1 error, so its builds can't run. \"fluxon project\" shows it.",
@@ -238,6 +259,14 @@
       "upload": "Upload to Play ({{track}}) once built and checked for the upload key",
       "uploadNoKey": "Upload to Play: fluxon.yaml names no Play key for this app yet (play: { key: ... })",
       "push": "Push the new version code to main once it all works"
+    },
+    "iosOptions": {
+      "prebuild": "Prebuild first (expo prebuild), so new native code and settings reach the build",
+      "bump": "Raise the build number by one first (every upload needs a new one)",
+      "bumpStore": "Raise the build number by one first. App Store Connect is always asked for its highest, and the number is set past that",
+      "upload": "Upload to App Store Connect for TestFlight once built and checked",
+      "uploadNoKey": "Upload to App Store Connect: fluxon.yaml names no App Store Connect key for this app yet (appStore: ...)",
+      "push": "Push the new build number to main once it all works"
     }
   }
 }

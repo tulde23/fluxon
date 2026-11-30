@@ -144,8 +144,8 @@
     "whichApp": "Name the app to build: {{apps}}.",
     "noAndroid": "\"{{app}}\" has no Android build in fluxon.yaml.",
     "noGradle": "There's no Gradle project at {{folder}}: no gradlew. Check the app's android root in fluxon.yaml.",
-    "keyNotFound": "The upload key's {{part}} wasn't found. \"fluxon keys\" says where each key should be.",
-    "noKeylo": "The upload key is in Keylo, and Keylo 2.4.32 or later wasn't found. FLUXON_KEYLO=<path> names it.",
+    "keyNotFound": "The key's {{part}} wasn't found. \"fluxon keys\" says where each key should be.",
+    "noKeylo": "The key is in Keylo, and Keylo 2.4.32 or later wasn't found. FLUXON_KEYLO=<path> names it.",
     "variants": {
       "debug": "a debug APK",
       "release": "a signed release APK",
@@ -165,8 +165,13 @@
     "noProjectFile": "This project has no fluxon.yaml. \"fluxon init\" in its folder writes one.",
     "projectProblems": "fluxon.yaml has errors. \"fluxon project\" shows them.",
     "noRecipe": "fluxon.yaml has no recipe by that name any more.",
-    "noMacCheckout": "This recipe runs on the Mac, and this project has no checkout there yet. Set where it is in Settings, under This project.",
+    "noMacCheckout": "This runs on the Mac, and this project has no checkout there yet. Set where it is in Settings, under This project.",
     "noVersionFile": "Fluxon can't find where \"{{app}}\" keeps its version code: an Expo app's app.json, or its Gradle module's build.gradle. An app.config.js isn't edited.",
-    "noPlayKey": "fluxon.yaml names no Play key for \"{{app}}\", so the bundle can't be uploaded. Add play: { key: keylo:<name> } under its android, or \"fluxon keys import\" to save one to Keylo."
+    "noPlayKey": "fluxon.yaml names no Play key for \"{{app}}\", so the bundle can't be uploaded. Add play: { key: keylo:<name> } under its android, or \"fluxon keys import\" to save one to Keylo.",
+    "noIos": "\"{{app}}\" has no iOS build in fluxon.yaml.",
+    "noBuildNumber": "Fluxon can't find where \"{{app}}\" keeps its iOS build number: an Expo app's expo.ios.buildNumber in app.json (add \"buildNumber\": \"1\" under expo.ios), or the Xcode project's CURRENT_PROJECT_VERSION. An app.config.js isn't edited.",
+    "noAppStoreKey": "fluxon.yaml names no App Store Connect key for \"{{app}}\", so the build can't be uploaded. Add appStore: keylo:<name> under its ios, or \"fluxon keys import\" to save one to Keylo.",
+    "iosOnMac": "Built on the Mac, in this project's checkout there.",
+    "iosHere": "Built on this Mac, in this checkout."
   }
 }

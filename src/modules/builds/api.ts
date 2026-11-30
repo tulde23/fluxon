@@ -85,8 +85,21 @@ export interface AndroidRunOptions {
 
 export const AndroidRunOptionIds = ['prebuild', 'bump', 'upload', 'push'] as const;
 
+/** What an iOS build is asked to do beyond Xcode (iosBuild.ts `IosOptions`, 2026-11-30). */
+export interface IosRunOptions {
+  readonly prebuild?: boolean;
+  readonly bump?: boolean;
+  readonly upload?: boolean;
+  readonly push?: boolean;
+}
+
+export const IosRunOptionIds = ['prebuild', 'bump', 'upload', 'push'] as const;
+
+export type IosRunVariant = 'simulator' | 'simulator-release' | 'testflight';
+
 export type ProjectRun =
   | { readonly kind: 'android'; readonly app: string; readonly variant: 'debug' | 'release' | 'bundle'; readonly options?: AndroidRunOptions }
+  | { readonly kind: 'ios'; readonly app: string; readonly variant: IosRunVariant; readonly options?: IosRunOptions }
   | { readonly kind: 'recipe'; readonly name: string };
 
 /** A job's recipe: one of `orb`'s (recipes.ts), or `fluxon` for one run from `fluxon.yaml`. */
@@ -112,6 +125,17 @@ export interface ProjectRecipes {
       readonly track?: string;
 
       /** Whether the version code comes from the store (`versions.numbers: store`). */
+      readonly storeNumbers: boolean;
+    };
+    readonly ios?: {
+      readonly id: string;
+      readonly scheme: string;
+
+      /** Where its App Store Connect key is: a Keylo name, parts named one by one, or none. */
+      readonly key: 'keylo' | 'parts' | 'none';
+      readonly keyName?: string;
+
+      /** Whether the build number comes from App Store Connect (`versions.numbers: store`). */
       readonly storeNumbers: boolean;
     };
   }[];
@@ -238,8 +262,8 @@ export interface BuildsApi {
   /** This project's recipes from its `fluxon.yaml`. */
   projectRecipes(): Promise<ProjectRecipes>;
 
-  /** Starts one of them as a job. */
-  startProject(run: ProjectRun): Promise<Job>;
+  /** Starts one of them as a job. A signing iOS build takes the Mac's password (PasswordDialog), or Keylo's. */
+  startProject(run: ProjectRun, password?: string): Promise<Job>;
   onOutput(listener: (batch: OutputBatch) => void): () => void;
 }
 
@@ -261,7 +285,7 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   suggestTag: () => invoke(C.suggestTag) as Promise<TagSuggestion>,
   setVersion: (version) => invoke(C.setVersion, version) as Promise<VersionChange>,
   projectRecipes: () => invoke(C.projectRecipes) as Promise<ProjectRecipes>,
-  startProject: (run) => invoke(C.startProject, run) as Promise<Job>,
+  startProject: (run, password) => invoke(C.startProject, run, password) as Promise<Job>,
   onOutput: (listener) => on(BuildsEvents.output, (payload) => listener(payload as OutputBatch)),
 });
 

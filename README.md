@@ -21,7 +21,7 @@ The window has a tab per module, and every module has the same commands in the C
 
 | Tab | What it's for |
 |---|---|
-| **Builds** | The project's builds from its `fluxon.yaml`: an Android card per app (Debug APK, Release APK, App Bundle), built by Fluxon itself and signed with the key the file names, plus the project's `recipes`. Output streams into a console with "problems only" filtering, and jobs run side by side unless they build in the same place. Orbit also keeps `orb`'s recipes, which run Android here and Xcode on the Mac, until `fluxon.yaml` covers iOS and the store uploads. TestFlight unlocks the Mac's keychain in the same ssh session, with the password from Keylo (`mac/keychain`, iOS category) or asked for, written to stdin and never stored. |
+| **Builds** | The project's builds from its `fluxon.yaml`: an Android card per app (Debug APK, Release APK, App Bundle) and an iOS card (Simulator Debug and Release, TestFlight), built by Fluxon itself and signed with the keys the file names, plus the project's `recipes`. Output streams into a console with "problems only" filtering, and jobs run side by side unless they build in the same place. Orbit also keeps `orb`'s recipes for now. TestFlight unlocks the Mac's keychain in the same ssh session, with the password from Keylo (`mac/keychain`, iOS category) or asked for, written to stdin and never stored. |
 | **Devices** | Every emulator, phone, simulator and Wear OS watch, addressed by id, never by name. Boot and wait, take a screenshot, tap and type on an Android screen, and record video. Seven tools sit beside the screen: **App** (install, launch, stop, clear, uninstall, crash), **Logs** (Android logcat or iOS `log stream`, in colored columns), **Location** (a single position or a trip along real roads), **Links**, **Conditions** (airplane mode, battery, dark mode, Doze, log buffers), **Push** (simulators) and **Diagnostics** (exit reasons, who is using GPS, which phone a watch is paired to, crash reports). |
 | **Doctor** | Checks each machine: adb, the emulator and its virtual devices on this PC, plus ssh, Xcode, the simulators, the Android SDK and the project's checkout on the Mac. |
 | **GitHub** | The repository's Actions runs (filter, select, delete in bulk) and open pull requests (checks, mergeability, merge). |
@@ -133,7 +133,8 @@ fluxon <command> [--json]
 | `doctor` | Check both machines |
 | `runs [page]` / `prs` | GitHub Actions runs and open pull requests |
 | `settings [set <key> <value> \| unset <key>]` | Show or change a setting |
-| `build [app] android <debug\|release\|bundle> [--clean]` | Build an app as its `fluxon.yaml` describes it |
+| `build [app] android <debug\|release\|bundle> [--clean]` | Build an app's Android side as its `fluxon.yaml` describes it |
+| `build [app] ios <simulator\|simulator-release\|testflight> [--bump] [--upload] [--push]` | Build an app's iOS side on the Mac, or send it to TestFlight |
 | `project [folder]` | Check the project's `fluxon.yaml` and show what it describes |
 | `keys [folder]` | Where each signing and store key is kept, and whether Keylo has it |
 | `keys import [folder] [--dry-run] [--overwrite]` | Move the project's keys into Keylo |
@@ -240,7 +241,23 @@ The Builds tab offers the same options on each Android row: open the row to tick
 
 A release or bundle is signed with the upload key `fluxon.yaml` names, whatever the project's own Gradle files say, the way Android Studio signs (Android's `android.injected.signing.*` properties). A key in Keylo reaches Gradle through `keylo run`: the keystore as a private temp file that's removed afterwards, the alias and passwords in the environment, never as arguments. With no key named, a release is signed as the project's Gradle files say, which for a fresh Expo app is its debug key; Fluxon says so, since Play refuses it.
 
-The iOS build and the TestFlight upload come next.
+### iOS
+
+`fluxon build [app] ios <simulator|simulator-release|testflight> [--prebuild] [--bump] [--upload] [--push]` builds an app's iOS side the same way, on the Mac, in the project's checkout there (set under This project in Settings). Started on a Mac, it builds right there instead. It works for Expo, React Native and native Xcode apps, and needs nothing of Fluxon's on the Mac: Xcode, git, perl, CocoaPods, and Node for an Expo app.
+
+- **`simulator`** is a Debug build for the Simulator, for use with Metro. **`simulator-release`** is a Release build with the JavaScript bundled in, checked for its bundle. An Expo app prebuilds first with `--prebuild` (ticked by default in the window), or when its `ios` folder isn't there.
+- **`testflight`**:
+  1. Fluxon asks App Store Connect, from this PC and with the key `fluxon.yaml` names, whether the version can still take builds. If it can't, it stops before anything runs, because Apple would refuse the upload after the whole archive.
+  2. With `versions: { numbers: store }`, it also asks for the highest build number App Store Connect holds across every version. It sets the app's number one past that (`--bump` adds one first), never lower. The number goes in `app.json`'s `expo.ios.buildNumber` for Expo, or the Xcode project's `CURRENT_PROJECT_VERSION` (and the target's `Info.plist`, when that holds its own). It's edited as text and committed.
+  3. An Expo app prebuilds, cleanly when the marketing version moved, and pods install with a UTF-8 locale.
+  4. Xcode archives it, signing automatically with the App Store Connect key.
+  5. The archive is read back: the phone app, its watch app and every extension must carry the version and build that were meant.
+  6. It's exported as `<app>-<version>-<build>.ipa`, and with `--upload` sent to App Store Connect for TestFlight.
+  7. With `--push`, the new number goes to main: the build's own commit when the Mac is on main with nothing else ahead, otherwise one commit on the latest main. The Mac's main is then moved onto origin's so its next pull doesn't diverge.
+- **On the Mac** a build runs detached under `script`, so it keeps going if the window or the ssh session closes. Its whole log is `/tmp/fluxon/<project>/<job>/ios.log` (and `/tmp/ios.log`). Cancel ends it there.
+- **Signing** a TestFlight build needs the Mac's keychain unlocked in the same ssh session. The login password comes from Keylo (`mac/keychain`, iOS category) or the window asks for it, and it goes to the session's stdin only. The App Store Connect key goes over stdin too, into a private file in the job's folder on the Mac that the build deletes when it ends.
+
+The Builds tab's iOS tab offers each app's three builds, with the same options. TestFlight starts with the build number, the upload and the push ticked when the app has an App Store Connect key.
 
 ### Keys in Keylo
 

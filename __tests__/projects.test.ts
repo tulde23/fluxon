@@ -80,13 +80,18 @@ describe('project records', () => {
   it('say when a folder has gone, and name one without a fluxon.yaml by its folder', () => {
     const gone = join(dir, 'gone');
     const legacy = join(dir, 'Legacy');
+    const fresh = join(dir, 'fresh');
 
     mkdirSync(join(legacy, 'client'), { recursive: true });
     writeFileSync(join(legacy, 'client', 'app.json'), '{}');
+    mkdirSync(join(fresh, 'lib'), { recursive: true });
     recordOpened(gone);
     recordOpened(legacy);
+    recordOpened(fresh);
 
+    // A folder never set up, or left half way through, still opens: into the setup steps.
     expect(listProjects().map(({ name, available, hasProjectFile }) => ({ name, available, hasProjectFile }))).toEqual([
+      { name: 'fresh', available: true, hasProjectFile: false },
       { name: 'Legacy', available: true, hasProjectFile: false },
       { name: 'gone', available: false, hasProjectFile: false },
     ]);

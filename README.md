@@ -15,6 +15,12 @@
 
 Fluxon is a desktop app and a command line for mobile developers who work across more than one machine. It puts the Android emulators and phones on your PC and the iOS simulators on your Mac in one list. From there you can boot them, look at their screens, install builds, read their logs, and run builds and store releases on whichever machine has the toolchain.
 
+> **Fluxon needs [Keylo](https://github.com/tulde23/keylo)** (2.4.32 or later) for your signing keys, store keys and the Mac's keychain password. Fluxon stores none of them itself: `fluxon.yaml` names each key, and Keylo keeps it in a vault that syncs between your PC and your Mac. Install Keylo first. Doctor tells you when it's missing, and Settings → Keys shows which keys Keylo still needs.
+
+![Fluxon's Builds tab: three projects in tabs, and a debug build of Trailhead streaming into the console](docs/media/builds.png)
+
+<sub>The screenshots and animations use made-up projects: Trailhead (native Kotlin and SwiftUI), Pocketbook (Expo) and Larder (Flutter).</sub>
+
 ## What it does
 
 The window has a tab per module, and every module has the same commands in the CLI.
@@ -29,9 +35,31 @@ The window has a tab per module, and every module has the same commands in the C
 
 A status bar along the bottom shows whether each machine answers, whether both are on the same commit, how many devices are running, Metro, and what is building.
 
+### A look around
+
+**Devices.** The emulators on this PC and the simulators on the Mac in one list. Boot one, and its screen shows beside the tools. Here, Conditions switches the phone between light and dark, drops its battery to 15% and turns on airplane mode.
+
+![Devices: a Pixel emulator's live screen switching between light and dark, with a low-battery notification and airplane mode](docs/media/devices.gif)
+
+![The device list: Android emulators on this PC and iOS and watchOS simulators on the MacBook](docs/media/devices-picker.png)
+
+**Settings → Project file.** `fluxon.yaml` in an editor that checks it as you type, beside what Fluxon read from it. It saves only when there are no errors.
+
+![Settings, Project file: Trailhead's fluxon.yaml with line numbers, and a summary of its apps, version, recipes and devices](docs/media/project-file.png)
+
+**Settings → Keys.** Each key the project file names, and whether Keylo has every part. A missing one can be added from here.
+
+![Settings, Keys: Trailhead's Android signing, Play and App Store Connect keys, each missing from Keylo, with Add to Keylo](docs/media/keys.png)
+
+**Doctor.** What each machine has, and what it's missing.
+
+![Doctor: adb, the emulator, virtual devices and Keylo on this PC; ssh, Xcode and simulators on the MacBook, with two things to fix](docs/media/doctor.png)
+
 ### A tab per project
 
 Each project opens in a tab, as a browser opens a page in one. A project is a repository with a `fluxon.yaml`. The tab strip is the window's title bar.
+
+![A debug build streams in Trailhead's tab; switching to Pocketbook, Trailhead's tab shows a turning ring, then a green halo when the build succeeds](docs/media/tabs-and-builds.gif)
 
 - **Each tab says what its project is doing:**
   - a turning ring while one of its builds runs;
@@ -54,6 +82,10 @@ Each project opens in a tab, as a browser opens a page in one. A project is a re
 
 Fluxon shows that it's working with its own progress indicator: the splash's field in miniature, with particles streaming along the mark's lines through the coral point.
 ## Install
+
+### Keylo first
+
+Install [Keylo](https://github.com/tulde23/keylo) (2.4.32 or later) before Fluxon. Release builds, store uploads and TestFlight read their keys from it, and [Keys in Keylo](#keys-in-keylo) explains how to move a project's keys in. Debug builds and everything on the Devices tab work without it.
 
 ### The app
 
@@ -252,6 +284,8 @@ The Mac's checkout is the one in Settings for the repository in Settings; `--mac
 ### Setting up a project
 
 Opening a folder with no `fluxon.yaml` opens the setup steps in its tab: `fluxon init` on screen, writing nothing until the last step.
+
+![A Flutter project from the recent list goes through Apps, The Mac, Keys, Versions, Devices and Review, then fluxon.yaml is written and the project opens on its Builds tab](docs/media/setup.gif)
 
 1. **Apps:** what `init` finds, each with its name, ids, scheme and team to correct, and a box to leave one out.
 2. **The Mac:** this project's checkout there, if you give it, is saved for it. Asking the Mac fills in the scheme, the team and the App Store Connect keys, as `init` does.

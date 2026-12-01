@@ -295,3 +295,27 @@
 .key-file.none {
   color: var(--muted);
 }
+
+/* Settings → Keys' Test: each step a line, a tick or a cross with its words. */
+.key-test {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.key-test li {
+  display: flex;
+  gap: 8px;
+}
+
+.key-test li.good span {
+  color: var(--ok);
+}
+
+.key-test li.bad {
+  color: var(--danger);
+}

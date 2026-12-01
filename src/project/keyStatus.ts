@@ -3,8 +3,7 @@
  * what `fluxon keys` prints and Settings → Keys shows (2026-11-30). Built from Keylo's
  * list of names alone, so nothing here reads a value or asks for an identity check.
  */
-import { KeyCategory, type KeyKind, KeyParts, keyloHas, projectSlug } from './keys.ts';
-import { sameCategory } from './keylo.ts';
+import { type KeyKind, KeyParts, keyloHas, projectSlug } from './keys.ts';
 import type { Project, SecretRef, Value } from './project.ts';
 
 /** One app's key of one kind, as `fluxon.yaml` gives it: a whole-key `keylo:` name, or its parts. */
@@ -17,16 +16,15 @@ export interface KeyEntry {
 
 /**
  * `notSet`: the yaml names no key. `missing`: it names Keylo, which lacks a part.
- * `misfiled`: in Keylo under another category. `inKeylo`: all there. `elsewhere`: an
- * `env:` or `file:` reference, not moved into Keylo yet.
+ * `inKeylo`: all there. `elsewhere`: an `env:` or `file:` reference, not moved into
+ * Keylo yet. (`misfiled`, a key under another Keylo category, went with Keylo 2.5's
+ * folders on 2026-12-01: a secret's folder is its name's path, so the name decides.)
  */
-export type KeyState = 'notSet' | 'missing' | 'misfiled' | 'inKeylo' | 'elsewhere';
+export type KeyState = 'notSet' | 'missing' | 'inKeylo' | 'elsewhere';
 
 export interface KeyStatus extends KeyEntry {
   readonly state: KeyState;
   readonly missing: readonly string[];
-  readonly misfiled: readonly string[];
-  readonly category: string;
 }
 
 /** Every key a project's apps need, with what `fluxon.yaml` says about it. */
@@ -71,25 +69,16 @@ export function keyStatuses(project: Project, items: ReadonlyMap<string, string 
   return keysOf(project).map((key) => {
     const inKeylo = [
       ...(key.keylo ? [keyloHas(items, key.kind, key.keylo)] : []),
-      // A part named on its own (`storePassword: keylo:x`), under its key's category.
+      // A part named on its own (`storePassword: keylo:x`).
       ...key.refs
         .filter((ref): ref is SecretRef => typeof ref !== 'string' && ref.kind === 'keylo')
-        .map((ref) => ({ missing: items.has(ref.name) ? [] : [ref.name], misfiled: items.has(ref.name) && !sameCategory(items.get(ref.name), KeyCategory[key.kind]) ? [ref.name] : [] })),
+        .map((ref) => ({ missing: items.has(ref.name) ? [] : [ref.name] })),
     ];
     const missing = inKeylo.flatMap((check) => check.missing);
-    const misfiled = inKeylo.flatMap((check) => check.misfiled);
     const state: KeyState =
-      key.keylo === undefined && key.refs.length === 0
-        ? 'notSet'
-        : missing.length > 0
-          ? 'missing'
-          : misfiled.length > 0
-            ? 'misfiled'
-            : key.keylo !== undefined
-              ? 'inKeylo'
-              : 'elsewhere';
+      key.keylo === undefined && key.refs.length === 0 ? 'notSet' : missing.length > 0 ? 'missing' : key.keylo !== undefined ? 'inKeylo' : 'elsewhere';
 
-    return { ...key, state, missing, misfiled, category: KeyCategory[key.kind] };
+    return { ...key, state, missing };
   });
 }
 
@@ -118,7 +107,6 @@ export interface KeyPart {
  * name for every project, so Settings shows it beside the keys of any project with iOS.
  */
 export const KeychainSecret = 'mac/keychain';
-export const KeychainCategory = 'iOS';
 
 /** What Settings lists: a project's kind of key, or the Mac's keychain password. */
 export type ListedKind = KeyKind | 'keychain';
@@ -129,9 +117,7 @@ export interface ProjectKey {
   readonly apps: readonly string[];
   readonly state: KeyState;
   readonly where: string;
-  readonly category: string;
   readonly missing: readonly string[];
-  readonly misfiled: readonly string[];
 
   /**
    * The Keylo name it is (or would be) kept under: the yaml's for a `keylo:` key, a new
@@ -195,9 +181,7 @@ export function projectKeys(project: Project, items: ReadonlyMap<string, string 
       apps,
       state: status.state,
       where: whereKept(status),
-      category: status.category,
       missing: status.missing,
-      misfiled: status.misfiled,
       ...(target ? { target } : {}),
       parts: target ? keyParts(status.kind, target, items) : [],
     };
@@ -217,16 +201,13 @@ export function projectKeys(project: Project, items: ReadonlyMap<string, string 
  */
 export function keychainKey(apps: readonly string[], items: ReadonlyMap<string, string | undefined>): ProjectKey {
   const present = items.has(KeychainSecret);
-  const misfiled = present && !sameCategory(items.get(KeychainSecret), KeychainCategory);
 
   return {
     kind: 'keychain',
     apps,
-    state: !present ? 'missing' : misfiled ? 'misfiled' : 'inKeylo',
+    state: present ? 'inKeylo' : 'missing',
     where: present ? `keylo:${KeychainSecret}` : '',
-    category: KeychainCategory,
     missing: present ? [] : [KeychainSecret],
-    misfiled: misfiled ? [KeychainSecret] : [],
     target: KeychainSecret,
     parts: [{ id: '', name: KeychainSecret, asFile: false, secret: true, optional: false, present }],
   };

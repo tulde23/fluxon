@@ -12,14 +12,19 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import settingsText from '../../../locales/en-US/settings.json';
+import { run, runShellOnMac } from '../../engine/exec.ts';
 import { macHost, macRepo } from '../../engine/settings.ts';
 import { repoRoot } from '../../engine/repo.ts';
-import { findKeylo, keyloItems, keyloSave } from '../../project/keylo.ts';
+import { AppStoreClient } from '../../project/appStore.ts';
+import { readKey } from '../../project/iosBuild.ts';
+import { findKeylo, keyloItems, keyloReadText, keyloSave } from '../../project/keylo.ts';
+import { type KeyTestLine, parseKeyTest } from '../../project/keyTest.ts';
 import { KeyParts, planImport, rewriteForKeylo, runImport } from '../../project/keys.ts';
-import { type ListedKind, projectKeys } from '../../project/keyStatus.ts';
+import { KeychainSecret, type ListedKind, projectKeys } from '../../project/keyStatus.ts';
 import { type Project, ProjectFileName, readProject } from '../../project/project.ts';
 import { createT } from '../../shared/i18n.ts';
-import type { KeyKindId, KeyPartInput, KeysView } from './api.ts';
+import { ownScript } from '../builds/ownScript.ts';
+import type { KeyKindId, KeyPartInput, KeysView, KeyTestView } from './api.ts';
 
 const t = createT(settingsText);
 
@@ -137,7 +142,7 @@ export async function createKey(kind: ListedKind, apps: readonly string[], targe
   const notes = kind === 'keychain' ? 'Fluxon: the Mac login keychain password, for TestFlight builds; added in Settings.' : `Fluxon: ${kind} for ${project} (${row.apps.join(', ')}), added in Settings.`;
 
   for (const { name, value } of values) {
-    await keyloSave(keylo, name, value, row.category, notes);
+    await keyloSave(keylo, name, value, notes);
   }
 
   // A key the yaml didn't name yet: point the apps at it, as an import does.
@@ -205,4 +210,109 @@ export function keyFileFilters(kind: ListedKind, part: string): { name: string; 
   }
 
   return kind === 'appStore' && part === 'key' ? [{ name: t('keylo.files.appStore'), extensions: ['p8'] }, any] : [any];
+}
+
+/**
+ * Test, for a key Keylo has (2026-12-01): uses it as a build would and says each step.
+ * Signing and Play run key-check.cjs under `keylo run --file`, so their values reach only
+ * that process. App Store Connect's key is read here and signs a token, as a TestFlight
+ * build's does (iosBuild.ts `readKey`), and the Mac's keychain password goes to ssh's
+ * stdin, as a signing job's does. Nothing returned holds a value. Keylo may ask for the
+ * identity check.
+ */
+export async function testKey(kind: ListedKind, apps: readonly string[]): Promise<KeyTestView> {
+  const { row } = await rowFor(kind, apps);
+  const name = row.target;
+
+  if (row.state !== 'inKeylo' || !name) {
+    throw new Error(t('keylo.errors.changed'));
+  }
+
+  const keylo = await needKeylo();
+  const project = loadProject()?.project;
+  const ofApps = (project?.apps ?? []).filter((app) => row.apps.includes(app.key));
+  let lines: KeyTestLine[];
+
+  if (kind === 'signing' || kind === 'play') {
+    const files =
+      kind === 'play'
+        ? [`FLUXON_PLAY_KEY=${name}`]
+        : [
+            `FLUXON_KS=${name}/keystore`,
+            `FLUXON_ALIAS=${name}/alias`,
+            `FLUXON_STOREPASS=${name}/storePassword`,
+            ...(row.parts.some((part) => part.id === 'keyPassword' && part.present) ? [`FLUXON_KEYPASS=${name}/keyPassword`] : []),
+          ];
+    const packages = kind === 'play' ? ofApps.flatMap((app) => (app.android ? ['--package', app.android.id] : [])) : [];
+    const args = ['run', ...files.flatMap((file) => ['--file', file]), '--', process.execPath, ownScript('key-check.cjs'), kind, ...packages];
+    const result = await run(keylo, args, { timeoutMs: 180_000, env: { ELECTRON_RUN_AS_NODE: '1' } });
+
+    lines = parseKeyTest(result.stdout.toString('utf8'));
+
+    // Keylo itself refusing (a declined identity check) leaves no step at all.
+    if (lines.length === 0) {
+      lines = [{ step: 'read', ok: false, detail: result.stderr.trim().split(/\r?\n/).at(-1) || `keylo run exited with ${result.code}` }];
+    }
+  } else if (kind === 'appStore') {
+    lines = await testAppStore(name, keylo, ofApps.flatMap((app) => (app.ios ? [app.ios.id] : [])));
+  } else {
+    lines = await testKeychain(keylo);
+  }
+
+  return { ok: lines.every((line) => line.ok), lines: lines.map((line) => ({ ok: line.ok, text: testWords(line) })) };
+}
+
+async function testAppStore(name: string, keylo: string, bundleIds: readonly string[]): Promise<KeyTestLine[]> {
+  const found = await findKeylo();
+  const credentials = found.ok ? await readKey({ key: { keylo: `${name}/key` }, keyId: { keylo: `${name}/keyId` }, issuer: { keylo: `${name}/issuer` } }, found) : { missing: keylo };
+
+  if ('missing' in credentials) {
+    return [{ step: 'read', ok: false, detail: credentials.missing }];
+  }
+
+  const lines: KeyTestLine[] = [{ step: 'read', ok: true }];
+  let client: AppStoreClient;
+
+  try {
+    client = new AppStoreClient(credentials);
+  } catch (error) {
+    return [...lines, { step: 'token', ok: false, detail: error instanceof Error ? error.message : String(error) }];
+  }
+
+  for (const bundleId of bundleIds) {
+    try {
+      await client.appId(bundleId);
+      lines.push({ step: 'storeApp', ok: true, detail: bundleId });
+    } catch (error) {
+      lines.push({ step: 'storeApp', ok: false, detail: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  return lines;
+}
+
+async function testKeychain(keylo: string): Promise<KeyTestLine[]> {
+  const password = await keyloReadText(keylo, KeychainSecret);
+
+  if (!password) {
+    return [{ step: 'read', ok: false }];
+  }
+
+  // As a signing job unlocks it (builds/service.ts): the password from stdin, into `security`.
+  const unlock = 'IFS= read -r FLUXON_PW; printf "%s\n" "$FLUXON_PW" | security unlock-keychain ~/Library/Keychains/login.keychain-db >/dev/null 2>&1; code=$?; unset FLUXON_PW; exit $code';
+  const result = await runShellOnMac(unlock, { input: `${password}\n`, timeoutMs: 30_000 });
+  const host = macHost();
+
+  // ssh's own failure is 255: the Mac wasn't reached, which says nothing of the password.
+  if (result.code === 255) {
+    return [{ step: 'read', ok: true }, { step: 'mac', ok: false, detail: result.stderr.trim().split(/\r?\n/).at(-1) || host }];
+  }
+
+  return [{ step: 'read', ok: true }, { step: 'keychain', ok: result.code === 0, detail: host }];
+}
+
+function testWords(line: KeyTestLine): string {
+  const detail = line.detail ?? '';
+
+  return t(`keylo.test.steps.${line.step}.${line.ok ? 'ok' : 'bad'}` as 'keylo.test.steps.read.ok', { detail });
 }

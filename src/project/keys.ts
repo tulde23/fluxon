@@ -25,7 +25,7 @@ import { isDocument, parseDocument } from 'yaml';
 
 import { run, runShellOn, shellQuote } from '../engine/exec.ts';
 import { isSafeMacPath } from '../shared/settings.ts';
-import { type KeyloValue, keyloItems, keyloSave, sameCategory } from './keylo.ts';
+import { type KeyloValue, keyloItems, keyloSave } from './keylo.ts';
 import type { App, Project, SecretRef, Signing, Value } from './project.ts';
 
 /** What a key is for, and the parts it is saved as. */
@@ -38,10 +38,11 @@ export const KeyParts = {
 export type KeyKind = keyof typeof KeyParts;
 
 /**
- * The Keylo category each kind of key is saved in and looked for in: the platform it
- * signs or ships for. A key under another category isn't taken for this one.
+ * The platform each kind of key signs or ships for (`fluxon keys import --only`). It was
+ * also the Keylo category a key had to be in, until Keylo 2.5 made a secret's folder its
+ * name's path (2026-12-01): a key is found by its name alone now.
  */
-export const KeyCategory: Record<KeyKind, string> = { signing: 'Android', play: 'Android', appStore: 'iOS' };
+export const KeyPlatform: Record<KeyKind, string> = { signing: 'Android', play: 'Android', appStore: 'iOS' };
 
 /** Where a part's value comes from: the description says where, and never holds the value. */
 export type Source =
@@ -421,7 +422,7 @@ export async function runImport(
         digests.set(part.name, sha256(bytes));
       }
 
-      await keyloSave(keylo, part.name, value, KeyCategory[group.kind], notes);
+      await keyloSave(keylo, part.name, value, notes);
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -498,19 +499,18 @@ export function rewriteForKeylo(text: string, plan: ImportPlan): string {
 }
 
 /**
- * Whether every name a reference needs is in Keylo under its kind's category: a key's
- * parts, `keyPassword` optional. One with the name but another category is `misfiled`.
+ * Whether every name a reference needs is in Keylo: a key's parts, `keyPassword`
+ * optional. By name alone, whatever folder Keylo shows it in.
  */
 export function keyloHas(
   items: ReadonlyMap<string, string | undefined>,
   kind: KeyKind,
   name: string,
-): { readonly ok: boolean; readonly missing: readonly string[]; readonly misfiled: readonly string[] } {
+): { readonly ok: boolean; readonly missing: readonly string[] } {
   const wanted = KeyParts[kind].length === 0 ? [name] : KeyParts[kind].filter((part) => part !== 'keyPassword').map((part) => `${name}/${part}`);
   const missing = wanted.filter((item) => !items.has(item));
-  const misfiled = wanted.filter((item) => items.has(item) && !sameCategory(items.get(item), KeyCategory[kind]));
 
-  return { ok: missing.length === 0 && misfiled.length === 0, missing, misfiled };
+  return { ok: missing.length === 0, missing };
 }
 
 export { keyloItems };

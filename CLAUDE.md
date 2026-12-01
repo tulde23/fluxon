@@ -420,9 +420,19 @@ for people; this file is the rules and the reasons behind them.
   running Fluxon, which opened a stray window and ran `orb` in InkStat (2026-11-24).
   **Keys live in Keylo 2** (`src/project/keylo.ts`, `keys.ts`, `fluxon keys [import]`),
   whose vault syncs between machines through a shared folder, so a build anywhere reads
-  them with `keylo run`. Names are `<project>/<key>/<part>`; **Android signing and Play go
-  in the `Android` category, App Store Connect in `iOS`**, and a key under another
-  category isn't counted (categories compare without case). Values go to `keylo set` as
+  them with `keylo run`. Names are `<project>/<key>/<part>`, and **a key is found by its
+  name alone**. Until 2026-12-01 Android keys had to be in the `Android` category and App
+  Store Connect in `iOS`; Keylo 2.5's folders made a secret's folder its name's path
+  (`orbit/android-signing/keystore` is in `orbit/android-signing`, and `set --category` is
+  ignored for a name with a `/`), so that check failed every key and went. Never bring a
+  category check back. **Settings → Keys says "Stored in"**: a key of several parts as the
+  Keylo folder holding them, one part as a secret. **Test** (a key in Keylo, `testKey`,
+  `key-check.cjs`) uses it as a build would and says each step, never a value: keytool opens
+  the keystore, finds the alias and opens the key (a PKCS12 key opens with the store
+  password, which keytool won't check, so the two must match); Google's token and an edit
+  opened and deleted per Play app; App Store Connect finds each bundle id; the Mac keychain
+  password unlocks the login keychain over ssh. Signing and Play run under `keylo run
+  --file`, so their values reach only that process. Values go to `keylo set` as
   a file Keylo reads or on stdin, never as an argument; the import reads every value back
   through `keylo run --file` and compares SHA-256s before it changes `fluxon.yaml`, and
   leaves the originals. **Settings → Keys** (`keyStatus.ts`, `keysService.ts`) shares
@@ -435,8 +445,8 @@ for people; this file is the rules and the reasons behind them.
   must solve before they call `keylo run` there. **Unlocking the login keychain over ssh
   isn't enough** (tested 2026-11-24: unlocked, Keylo still answered "User interaction is
   not allowed"), so Mac steps take their keys from the PC's Keylo over the session's
-  stdin, never from the Mac's. **The Mac's keychain password is `mac/keychain` in Keylo's
-  iOS category** (`builds/keychain.ts`): a signing job started without one reads it in
+  stdin, never from the Mac's. **The Mac's keychain password is `mac/keychain` in Keylo**
+  (`builds/keychain.ts`): a signing job started without one reads it in
   the main process (never the window) and logs that it came from Keylo; not there, Keylo
   missing or the identity check declined, `start` throws `PasswordNeeded` and the window
   asks as before. A Keylo command on the Mac must get `</dev/null`: `keylo list` read the

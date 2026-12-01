@@ -16,7 +16,7 @@ import { LocalFolderKeys, type SettingKey } from '../../shared/settings.ts';
 import { publish } from '../../engine/events.ts';
 import { ownerOf } from '../../main/owner.ts';
 import { SettingsChannels as C, type KeyKindId, type KeyPartInput } from './api.ts';
-import { createKey, importKey, isKeyKind, keyFileFilters, keysView } from './keysService.ts';
+import { createKey, importKey, isKeyKind, keyFileFilters, keysView, testKey } from './keysService.ts';
 import { checkProjectText, MaxProjectFileBytes, readProjectFile, saveProjectFile } from './projectFile.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { checkSetting, isSettingKey, resetProjectValue, resetValue, saveProjectValue, saveValue, settingChoices, snapshot } from './service.ts';
@@ -137,6 +137,7 @@ export const settingsMain: MainModule = {
     ipc.handle(C.keys, () => keysView());
     ipc.handle(C.createKey, (_event, k: unknown, a: unknown, target: unknown, p: unknown) => createKey(kind(k), apps(a), typeof target === 'string' ? target : '', parts(p)));
     ipc.handle(C.importKey, (_event, k: unknown, a: unknown) => importKey(kind(k), apps(a)));
+    ipc.handle(C.testKey, (_event, k: unknown, a: unknown) => testKey(kind(k), apps(a)));
     // Settings → Project file (projectFile.ts): read, check, save as typed, and hand to an editor.
     const projectText = (value: unknown): string => {
       if (typeof value !== 'string' || value.length > MaxProjectFileBytes) {

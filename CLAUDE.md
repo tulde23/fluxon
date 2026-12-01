@@ -283,6 +283,14 @@ for people; this file is the rules and the reasons behind them.
   `{{app}}`, filled with the device's app's name by tools/shared.tsx's `t` (`setAppName`
   from the view; one per page). Orbit's own links, notifications and accounts belong in
   Orbit's fluxon.yaml.
+- **Help is a page of the tab too** (`HelpPage.tsx`, 2026-12-01): the **Help** tab at the
+  bar's far end, or F1, opens it on the topic for what is on screen; Esc, F1 again or any
+  module tab leaves it. Topics down the left (what Fluxon does, projects and tabs, each tab,
+  fluxon.yaml, the CLI and MCP, keys). Each module tab's tooltip is its one line from
+  `help.json` `tabs`. **Help is short and written by hand; README.md is the full guide**, not
+  rendered in the window (it is for GitHub: install, source, architecture, relative images).
+  `help.test.ts` fails when a module, a Devices tool or a tab key has no line in Help; a
+  change to the README's "What it does" means a change to `help.json` as well.
 - **Settings is a page of the tab** (`SettingsPage` in settings/view.tsx, 2026-12-01; a
   dialog from 2026-11-20): opened and left by the **Settings** tab right after the modules'
   (icon and word like theirs, underlined while open), by Esc, its close button or any module

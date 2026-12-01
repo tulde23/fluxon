@@ -33,6 +33,8 @@ The window has a tab per module, and every module has the same commands in the C
 | **GitHub** | The repository's Actions runs (filter, select, delete in bulk) and open pull requests (checks, mergeability, merge). |
 | **Settings** | **This project**: its checkout on the Mac and its GitHub account. **Keys**: each signing and store key `fluxon.yaml` uses and whether Keylo has it, with a way to add one or move it in. **App**: the Android SDK, the Mac, and the defaults for every project. It also checks for Fluxon updates and installs them. |
 
+**Help** at the right of the bar (or F1) says what each tab does and lists the keys; hovering a tab gives its one line.
+
 A status bar along the bottom shows whether each machine answers, whether both are on the same commit, how many devices are running, Metro, and what is building.
 
 ### A look around

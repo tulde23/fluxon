@@ -4,6 +4,7 @@ import { type ModuleId, ModuleIds } from '../../shared/module.ts';
 import { ConfirmLayer } from '../../ui/Confirm.tsx';
 import { PopoverLayer } from '../../ui/Popover.tsx';
 import { SettingsPage, type SettingsSection } from '../../modules/settings/view.tsx';
+import { HelpPage, type HelpTopic, HelpTopics } from './HelpPage.tsx';
 import { TabModules, Views } from './modules.ts';
 import { SetupSteps } from './SetupSteps.tsx';
 import { Splash } from './Splash.tsx';
@@ -55,46 +56,88 @@ export function App() {
   }, []);
   const [version, setVersion] = useState<string | undefined>(undefined);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
+  const [help, setHelp] = useState<HelpTopic | null>(null);
 
   useEffect(() => {
     window.fluxon.settings.version().then(setVersion, () => undefined);
   }, []);
 
-  // A module tab leaves Settings, as choosing any other screen would.
+  // A module tab leaves Settings and Help, as choosing any other screen would.
   const choose = (id: ModuleId) => {
     setActive(id);
     setSettings(null);
+    setHelp(null);
     write(ActiveKey, id);
   };
 
   const inSettings = settings !== null;
+  const inHelp = help !== null;
+  const covered = inSettings || inHelp;
 
   // A folder with no fluxon.yaml yet shows the setup steps, and mounts no module: each would
   // ask about a project there isn't yet.
   const ready = project && !project.setup ? project : null;
 
+  // Help opens on what is on screen: the tab's topic, Settings', or how to start.
+  const helpFor = (): HelpTopic => {
+    if (inSettings) {
+      return 'settings';
+    }
+
+    if (!ready) {
+      return project?.setup ? 'projectFile' : 'overview';
+    }
+
+    return HelpTopics.find((topic) => topic === active) ?? 'overview';
+  };
+
+  const toggleHelp = () => {
+    setHelp(inHelp ? null : helpFor());
+    setSettings(null);
+  };
+
+  // F1 opens Help from anywhere in the tab, and closes it again.
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'F1') {
+        event.preventDefault();
+        toggleHelp();
+      }
+    };
+
+    window.addEventListener('keydown', key);
+
+    return () => window.removeEventListener('keydown', key);
+  });
+
   return (
     <div className="shell">
       <TopBar
         project={ready}
-        active={inSettings ? null : active}
+        active={covered ? null : active}
         settingsOpen={inSettings}
+        helpOpen={inHelp}
         onChoose={choose}
-        onOpenSettings={() => setSettings(inSettings ? null : ready ? 'project' : 'about')}
+        onOpenSettings={() => {
+          setSettings(inSettings ? null : ready ? 'project' : 'about');
+          setHelp(null);
+        }}
+        onOpenHelp={toggleHelp}
       />
       {/* Settings is a page in the tab; what it covers stays mounted, so nothing under it is lost. */}
       <SettingsPage section={settings} onSection={setSettings} onClose={() => setSettings(null)} />
+      <HelpPage topic={help} onTopic={setHelp} onClose={() => setHelp(null)} onGo={choose} hasProject={ready !== null} />
       {project === null ? (
-        <div className="page-host" hidden={inSettings}>
+        <div className="page-host" hidden={covered}>
           <Welcome />
         </div>
       ) : null}
       {project?.setup ? (
-        <div className="page-host" hidden={inSettings}>
+        <div className="page-host" hidden={covered}>
           <SetupSteps project={project} />
         </div>
       ) : null}
-      <main className="stage" hidden={!ready || inSettings}>
+      <main className="stage" hidden={!ready || covered}>
         {/* The page's heading, for a screen reader: the active tab already shows it. */}
         <h1 className="visually-hidden">{Views[active].title}</h1>
         {/*
@@ -112,7 +155,10 @@ export function App() {
           );
         })}
       </main>
-      <StatusBar project={ready} onOpenBuilds={() => choose('builds')} onOpenSettings={() => setSettings('about')} />
+      <StatusBar project={ready} onOpenBuilds={() => choose('builds')} onOpenSettings={() => {
+        setSettings('about');
+        setHelp(null);
+      }} />
       <PopoverLayer />
       <ConfirmLayer />
       {withSplash ? <Splash version={version} /> : null}

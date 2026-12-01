@@ -1,0 +1,257 @@
+/*
+ * The tab strip (TabStrip.tsx): the window's title bar. Its own empty space drags the
+ * window; every control in it says no-drag, or it couldn't be clicked. Every button here
+ * sets its own padding: the app's button style (styles.css) pads 12px a side, which left
+ * the close button no room to draw its cross.
+ */
+html:has(.strip),
+html:has(.strip) body,
+html:has(.strip) #root {
+  background: var(--bar);
+  overflow: hidden;
+}
+
+.strip {
+  height: 40px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  background: var(--bar);
+  color: var(--muted);
+  font-size: 13px;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.strip-mark {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  align-self: center;
+}
+
+/* The wordmark beside it, as the top bar had it: Chakra Petch 600, bundled. */
+.strip-brand {
+  align-self: center;
+  margin: 0 14px 0 2px;
+  color: var(--text);
+  font-family: 'Chakra Petch', system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.strip-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.strip-tab {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  min-width: 96px;
+  max-width: 240px;
+  flex: 0 1 auto;
+  border-radius: 8px 8px 0 0;
+  -webkit-app-region: no-drag;
+}
+
+.strip-tab:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.strip-tab.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: inset 0 2px 0 var(--primary);
+}
+
+.strip-tab.dragging {
+  opacity: 0.5;
+}
+
+.strip-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.strip-pick:focus-visible,
+.strip-close:focus-visible,
+.strip-new:focus-visible,
+.strip-running:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.strip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip-branch {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 96px;
+}
+
+.strip-branch.warn {
+  color: var(--warn);
+}
+
+.strip-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.strip-dot.warn {
+  background: var(--warn);
+}
+
+.strip-dot.setup {
+  background: transparent;
+  border: 1.5px dashed var(--muted);
+  box-sizing: border-box;
+}
+
+.strip-dot.succeeded {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 30%, transparent);
+}
+
+.strip-dot.failed {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 30%, transparent);
+}
+
+.strip-ring {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  animation: strip-turn 0.9s linear infinite;
+}
+
+@keyframes strip-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strip-ring {
+    animation: none;
+  }
+}
+
+/* The close button shows on the active tab and on hover, as a browser's. */
+.strip-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  padding: 0;
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  opacity: 0.75;
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.strip-close svg {
+  width: 14px;
+  height: 14px;
+}
+
+.strip-tab.active .strip-close,
+.strip-tab:hover .strip-close,
+.strip-close:focus-visible {
+  visibility: visible;
+}
+
+.strip-close:hover {
+  background: var(--line-strong);
+  opacity: 1;
+}
+
+.strip-new {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 34px;
+  margin: 0 0 0 4px;
+  padding: 0;
+  flex: none;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.strip-new svg {
+  width: 20px;
+  height: 20px;
+}
+
+.strip-new:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.strip-fill {
+  flex: 1;
+  align-self: stretch;
+}
+
+.strip-running {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  align-self: center;
+  margin-right: 10px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.strip-running:hover {
+  color: var(--text);
+}

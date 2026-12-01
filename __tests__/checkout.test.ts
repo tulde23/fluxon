@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { checkoutState, defaultFromOriginHead, parseStatusV2, switchToDefault } from '../src/engine/checkout.ts';
-import { branchLine } from '../src/renderer/src/ProjectSwitcher.tsx';
+import { branchExtras } from '../src/renderer/src/BranchBar.tsx';
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' } }).trim();
@@ -30,13 +30,12 @@ describe('reading a checkout', () => {
     expect(defaultFromOriginHead('nothing')).toBeNull();
   });
 
-  it('says only what needs saying under a project', () => {
+  it('says only what needs saying beside the branch', () => {
     const base = { branch: 'main', upstream: 'origin/main', ahead: 0, behind: 0, changed: 0, untracked: 3, defaultBranch: 'main' };
 
-    expect(branchLine(base)).toBe('On main');
-    expect(branchLine({ ...base, branch: 'fix/x', changed: 1, ahead: 2, behind: 4 })).toBe('On fix/x · 1 changed · 2 to push · 4 to pull');
-    expect(branchLine({ ...base, branch: null })).toBe('Not on a branch');
-    expect(branchLine(null)).toBe('');
+    expect(branchExtras(base)).toBe('');
+    expect(branchExtras({ ...base, branch: 'fix/x', changed: 1, ahead: 2, behind: 4 })).toBe('1 changed · 2 to push · 4 to pull');
+    expect(branchExtras(null)).toBe('');
   });
 });
 

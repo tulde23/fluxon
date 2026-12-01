@@ -7,15 +7,18 @@
  * and no dialog. It only fills the field: saving is still the window's Save, through
  * the same judgement as a typed path.
  */
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, dialog, shell } from 'electron';
 
 import settingsText from '../../../locales/en-US/settings.json';
 import { createT } from '../../shared/i18n.ts';
 import type { MainModule } from '../../shared/module.ts';
 import { LocalFolderKeys, type SettingKey } from '../../shared/settings.ts';
 import { publish } from '../../engine/events.ts';
+import { ownerOf } from '../../main/owner.ts';
 import { SettingsChannels as C, type KeyKindId, type KeyPartInput } from './api.ts';
 import { createKey, importKey, isKeyKind, keyFileFilters, keysView } from './keysService.ts';
+import { checkProjectText, MaxProjectFileBytes, readProjectFile, saveProjectFile } from './projectFile.ts';
+import { repoRoot } from '../../engine/repo.ts';
 import { checkSetting, isSettingKey, resetProjectValue, resetValue, saveProjectValue, saveValue, settingChoices, snapshot } from './service.ts';
 import { applyUpdate, checkForUpdate, lastUpdateState, removeReplacedExe, UpdateCheckMs } from './update.ts';
 import { settled, watchSettings } from './watch.ts';
@@ -134,9 +137,30 @@ export const settingsMain: MainModule = {
     ipc.handle(C.keys, () => keysView());
     ipc.handle(C.createKey, (_event, k: unknown, a: unknown, target: unknown, p: unknown) => createKey(kind(k), apps(a), typeof target === 'string' ? target : '', parts(p)));
     ipc.handle(C.importKey, (_event, k: unknown, a: unknown) => importKey(kind(k), apps(a)));
+    // Settings → Project file (projectFile.ts): read, check, save as typed, and hand to an editor.
+    const projectText = (value: unknown): string => {
+      if (typeof value !== 'string' || value.length > MaxProjectFileBytes) {
+        throw new Error('Not the text of a fluxon.yaml');
+      }
+
+      return value;
+    };
+
+    ipc.handle(C.projectFile, () => readProjectFile());
+    ipc.handle(C.checkProjectText, (_event, text: unknown) => checkProjectText(projectText(text), repoRoot()));
+    ipc.handle(C.saveProjectFile, (_event, text: unknown, stamp: unknown) => saveProjectFile(projectText(text), typeof stamp === 'string' ? stamp : ''));
+    ipc.handle(C.openProjectFile, async () => {
+      const file = readProjectFile().file;
+      const failed = await shell.openPath(file);
+
+      if (failed) {
+        throw new Error(failed);
+      }
+    });
+    ipc.handle(C.revealProjectFile, () => shell.showItemInFolder(readProjectFile().file));
     ipc.handle(C.chooseKeyFile, async (event, k: unknown, part: unknown) => {
       const which = kind(k);
-      const owner = BrowserWindow.fromWebContents(event.sender);
+      const owner = ownerOf(event.sender);
       const options: Electron.OpenDialogOptions = {
         title: t('keylo.files.title'),
         properties: ['openFile'],
@@ -153,7 +177,7 @@ export const settingsMain: MainModule = {
         throw new Error('Only a folder on this PC can be browsed for');
       }
 
-      const owner = BrowserWindow.fromWebContents(event.sender);
+      const owner = ownerOf(event.sender);
       const options: Electron.OpenDialogOptions = {
         title: t(`keys.${which === 'repo' ? 'repo' : 'androidSdk'}.browseTitle`),
         properties: ['openDirectory'],

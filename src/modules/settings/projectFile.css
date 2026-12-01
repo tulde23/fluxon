@@ -1,0 +1,186 @@
+/* Settings → Project file (ProjectFileSection.tsx): the file, its problems, what was read. */
+.pf {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* The settings body scrolls every other section; this one fills it, and its parts scroll. */
+.settings-body:has(> .pf) {
+  overflow: hidden;
+}
+
+.pf-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  gap: 16px;
+}
+
+.pf-left {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pf-side {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pf-bar,
+.pf-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pf-fill {
+  flex: 1;
+}
+
+.pf-path {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 50%;
+}
+
+.pf-state {
+  font-size: 12px;
+}
+
+.pf-state.good {
+  color: var(--ok);
+}
+
+.pf-state.bad {
+  color: var(--danger);
+}
+
+.pf-state.edited {
+  color: var(--warn);
+}
+
+.pf-moved {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--warn);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+/* The editor: a line-number gutter beside a plain textarea, scrolled together. */
+.pf-editor {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  flex: 1;
+  min-height: 160px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--console-bg);
+  overflow: hidden;
+  font: 13px/20px ui-monospace, 'Cascadia Code', Menlo, monospace;
+}
+
+.pf-gutter {
+  overflow: hidden;
+  padding: 10px 0;
+  border-right: 1px solid var(--line);
+  color: var(--code-dim);
+  text-align: right;
+  user-select: none;
+}
+
+.pf-num {
+  height: 20px;
+  padding: 0 10px 0 14px;
+}
+
+.pf-num.error {
+  color: var(--code-bad);
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
+.pf-num.warning {
+  color: var(--code-warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+}
+
+.pf-text {
+  margin: 0;
+  padding: 10px 14px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--console-text);
+  font: inherit;
+  line-height: 20px;
+  white-space: pre;
+  overflow: auto;
+  tab-size: 2;
+}
+
+.pf-problems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.pf-problems .error {
+  color: var(--code-bad-soft);
+}
+
+.pf-problems .warning {
+  color: var(--code-warn);
+}
+
+.pf-notice {
+  margin: 0;
+  color: var(--ok);
+  font-size: 13px;
+}
+
+.pf-read h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.pf-understood {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.pf-understood li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.pf-understood span {
+  color: var(--muted);
+}

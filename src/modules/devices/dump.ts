@@ -20,8 +20,9 @@ import { adbShell } from '../../engine/android.ts';
 import { shellQuote, text } from '../../engine/exec.ts';
 import { type InstalledApp, parsePackageInfo } from '../../engine/parse.ts';
 import type { Device } from '../../shared/types.ts';
-import { Bundles, type DumpResult } from './api.ts';
+import type { DumpResult } from './api.ts';
 import { markSaved } from './capture.ts';
+import { appOn } from './projectApps.ts';
 
 export interface DumpPart {
   /** The file it is saved as, inside the capture's folder. */
@@ -32,10 +33,11 @@ export interface DumpPart {
   readonly timeoutMs: number;
 }
 
-const app = shellQuote(Bundles.android);
+/** What is saved for an app (its package), in the order a reader usually wants it. */
+export const dumpParts = (appId: string): readonly DumpPart[] => {
+  const app = shellQuote(appId);
 
-/** What is saved, in the order a reader usually wants it. */
-export const DumpParts: readonly DumpPart[] = [
+  return [
   { file: 'logcat.txt', line: 'logcat -d -v threadtime -b all', timeoutMs: 120_000 },
   { file: 'logcat-buffers.txt', line: 'logcat -g', timeoutMs: 15_000 },
   { file: 'exit-info.txt', line: `dumpsys activity exit-info ${app}`, timeoutMs: 30_000 },
@@ -54,7 +56,8 @@ export const DumpParts: readonly DumpPart[] = [
 
   // The device's own clock and uptime, because every timestamp above is the device's.
   { file: 'clock.txt', line: 'date; date +%s; cat /proc/uptime', timeoutMs: 15_000 },
-];
+  ];
+};
 
 export const ManifestFile = 'manifest.json';
 
@@ -124,7 +127,7 @@ export async function dumpDevice(root: string, device: Device): Promise<DumpResu
 
   let packageText = '';
   const parts = await Promise.all(
-    DumpParts.map(async (part): Promise<DumpPartResult> => {
+    dumpParts(appOn(device).id).map(async (part): Promise<DumpPartResult> => {
       try {
         const result = await adbShell(device.machine, serial, part.line, { timeoutMs: part.timeoutMs });
 

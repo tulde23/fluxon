@@ -3,6 +3,7 @@
  * Node-only, run with type stripping: no enums, no parameter properties, no JSON
  * imports (see src/cli.ts).
  */
+import { projectApps } from './projectApps.ts';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import type Common from '../../../locales/en-US/common.json';
@@ -25,7 +26,13 @@ import { connect, discover, discoveryAvailable, pair } from '../../engine/androi
 import { bootById, listAll, resolveDevice, screenshotById, shutdownById } from './service.ts';
 import { link, parseCoordinate, pushPayload } from './validate.ts';
 
-const t = loadT<typeof Devices>('devices');
+const baseT = loadT<typeof Devices>('devices');
+
+/** The project's Android app in a terminal: its package, for whose a location request is. */
+const cliAppId = (): string | undefined => projectApps().apps.find((app) => app.android)?.android?.id;
+
+/** The words, with `{{app}}` as the project's first app, "the app" when it has none. */
+const t: typeof baseT = (key, values) => baseT(key, { app: projectApps().apps[0]?.name ?? baseT('theApp'), ...values });
 const common = loadT<typeof Common>('common');
 
 /** A missing argument, which the CLI answers with its usage (exit code 2). */
@@ -261,7 +268,7 @@ const appCommand: CliCommand = {
 
 const exits: CliCommand = {
   name: 'exits',
-  usage: 'exits <id>                       why Orbit last died',
+  usage: 'exits <id>                       why the app last died',
   run: ([id], json) =>
     guarded(async () => {
       const found = await diagnostics(await device(id, 'running'));
@@ -338,14 +345,14 @@ const logbuf: CliCommand = {
 
 const linkCommand: CliCommand = {
   name: 'link',
-  usage: 'link <id> <url> [--orbit]',
+  usage: 'link <id> <url> [--app]',
   run: ([id, url, force]) =>
     guarded(async () => {
       if (!url) {
         throw Usage;
       }
 
-      await openLink(await device(id, 'links'), link(url), force === '--orbit');
+      await openLink(await device(id, 'links'), link(url), force === '--app');
       console.log(t('cli.done'));
 
       return 0;
@@ -421,7 +428,7 @@ const logs: CliCommand = {
 
             resolve(error ? 1 : 0);
           },
-        }, scope === 'device' ? 'device' : 'orbit').catch(reject);
+        }, scope === 'device' ? 'device' : 'app').catch(reject);
       });
     }),
 };
@@ -533,7 +540,7 @@ const locationUsersCommand: CliCommand = {
       const heading = (title: string) => console.log(t('cli.locationHeading', { title }));
       const line = (text: string) => console.log(t('cli.locationLine', { text }));
       const whose = (event: Pick<LocationEvent, 'client' | 'request'>) => {
-        const owner = event.client ? whoseClient(event.client, event.request) : 'other';
+        const owner = event.client ? whoseClient(event.client, event.request, cliAppId()) : 'other';
 
         return owner === 'other' ? '' : `[${t(`locationUsers.whose.${owner}`)}] `;
       };
@@ -599,7 +606,7 @@ const locationUsersCommand: CliCommand = {
 
       const all = scope === 'all';
       const listed = found.events.filter(
-        (event) => all || !event.client || whoseClient(event.client, event.request) !== 'other' || event.request?.priority === 'high',
+        (event) => all || !event.client || whoseClient(event.client, event.request, cliAppId()) !== 'other' || event.request?.priority === 'high',
       );
 
       for (const event of listed) {
@@ -646,7 +653,7 @@ const watchLinkCommand: CliCommand = {
       line(
         local
           ? t(local.isWatch ? 'watchLink.thisWatch' : 'watchLink.thisPhone', { name: local.name, id: local.id }) +
-              (local.orbit ? '' : ` · ${t('watchLink.orbitMissingHere')}`)
+              (local.app ? '' : ` · ${t('watchLink.appMissingHere')}`)
           : t('watchLink.unknown'),
       );
 
@@ -665,8 +672,8 @@ const watchLinkCommand: CliCommand = {
         heading(t('watchLink.peer', { name: peer.name, id: peer.id }));
         line(state);
 
-        if (local?.orbit) {
-          line(peer.orbit ? (peer.orbitSameKey === false ? t('watchLink.differentKeys') : t('watchLink.orbitHere')) : t('watchLink.orbitMissingThere', { name: peer.name }));
+        if (local?.app) {
+          line(peer.app ? (peer.appSameKey === false ? t('watchLink.differentKeys') : t('watchLink.appHere')) : t('watchLink.appMissingThere', { name: peer.name }));
         }
 
         if (peer.isWatch && !local?.isWatch) {

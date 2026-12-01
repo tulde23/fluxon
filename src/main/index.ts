@@ -1,27 +1,29 @@
 /**
- * The Electron main process: one process, a window per project (windows.ts), and each
+ * The Electron main process: one process, a window of tabs with a tab per project
+ * (windows.ts), the setup steps for a folder with no fluxon.yaml (setup.ts), and each
  * module's IPC handlers.
  *
- * Every window runs sandboxed with context isolation and no Node. Everything it can do
+ * Every page (each tab, and the strip) runs sandboxed with context isolation and no Node. Everything it can do
  * is what the modules' bridges expose (src/preload/bridges.ts), and every handler
  * validates what it is given before anything runs: the window can name a device, it
  * cannot name a command.
  */
 import { join } from 'node:path';
 
-import { app, BrowserWindow } from 'electron';
+import { app } from 'electron';
 
-import { projectFlags, recordAppLaunch } from '../engine/appLaunch.ts';
+import { recordAppLaunch } from '../engine/appLaunch.ts';
 import { subscribe } from '../engine/events.ts';
 import { AppEventChannel } from '../shared/events.ts';
 import { ModuleIds } from '../shared/module.ts';
 import { MainModules } from './modules.ts';
-import { createWindow, firstProject, openProject, registerWindowHandlers, scopedIpc } from './windows.ts';
+import { registerSetupHandlers } from './setup.ts';
+import { allPages, registerWindowHandlers, scopedIpc, startWindow, windowCount } from './windows.ts';
 
 /** The mark on its tile, for the Dock (see windows.ts). */
 const Icon = join(__dirname, '..', '..', 'assets', 'icon.png');
 
-// One Fluxon process however many windows: a second launch hands its arguments to this
+// One Fluxon process however many tabs: a second launch hands its arguments to this
 // one ('second-instance' in windows.ts) and quits, so two processes never run builds or
 // own a device at once.
 if (!app.requestSingleInstanceLock()) {
@@ -38,12 +40,12 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     const emit = (channel: string, payload: unknown) => {
-      for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send(channel, payload);
+      for (const page of allPages()) {
+        page.send(channel, payload);
       }
     };
 
-    // Every application event reaches every window, on one channel (src/shared/events.ts).
+    // Every application event reaches every page, strips and tabs, on one channel (src/shared/events.ts).
     subscribe((event) => emit(AppEventChannel, event));
 
     for (const id of ModuleIds) {
@@ -51,6 +53,7 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     registerWindowHandlers();
+    registerSetupHandlers();
 
     // How `fluxon open` starts this app again (engine/appLaunch.ts): the .exe, or for a dev
     // build Electron and this app's folder.
@@ -60,17 +63,13 @@ if (!app.requestSingleInstanceLock()) {
       // `fluxon open` then says to start the app once; nothing here depends on it.
     }
 
-    createWindow(firstProject(process.argv));
-
-    // An update restarts the app with a --project for each window that was open
-    // (update.ts): the first is above, and each other gets its own window again.
-    for (const folder of projectFlags(process.argv).slice(1)) {
-      openProject(folder, 'new');
-    }
+    // The tabs an update restarts with (a --project for each, update.ts), else the ones
+    // kept from the last run, else the last project.
+    startWindow(process.argv);
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        createWindow(firstProject([]));
+      if (windowCount() === 0) {
+        startWindow([]);
       }
     });
   });

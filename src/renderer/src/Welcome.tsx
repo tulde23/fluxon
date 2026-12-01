@@ -4,15 +4,15 @@ import shellText from '../../../locales/en-US/shell.json';
 import type { OpenWhere, RecentProject } from '../../modules/settings/api.ts';
 import { createT } from '../../shared/i18n.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
-import { openProblem } from './ProjectSwitcher.tsx';
+import { openProblem } from './BranchBar.tsx';
 import './project.css';
 
 const t = createT(shellText);
 
 /**
- * A window with no project yet (a new window, or the first one on a PC that has never
- * opened one): the recent projects and Open folder. Choosing one opens it in this window;
- * one already open elsewhere brings that window forward instead.
+ * A New tab (or the first one on a PC that has never opened a project): the recent projects
+ * and Open folder. Choosing one opens it in this tab; one already open in another tab shows
+ * that tab instead. A folder with no fluxon.yaml opens here onto the setup steps.
  */
 export function Welcome() {
   const [recent, setRecent] = useState<readonly RecentProject[]>([]);
@@ -24,6 +24,7 @@ export function Welcome() {
 
   useEffect(load, [load]);
   useAppEvent('windows.changed', load);
+  useAppEvent('tabs.changed', load);
 
   const go = async (root: string | undefined, where: OpenWhere) => {
     const result = root ? await window.fluxon.settings.openProject(root, where) : await window.fluxon.settings.chooseProject(where);

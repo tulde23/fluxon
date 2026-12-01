@@ -6,7 +6,8 @@ import { adbShell } from '../../engine/android.ts';
 import { runOn, shellQuote, text } from '../../engine/exec.ts';
 import { type AppLinkState, defaultLogBufferBytes, parseAppLinks, parseLogBuffers, parseOldestEpoch } from '../../engine/parse.ts';
 import type { Device } from '../../shared/types.ts';
-import { Bundles, type Condition, type Key, type LogBuffers, suggestedLogBufferSize } from './api.ts';
+import { type Condition, type Key, type LogBuffers, suggestedLogBufferSize } from './api.ts';
+import { appOn } from './projectApps.ts';
 
 type Result = { code: number; stdout: Buffer; stderr: string };
 
@@ -22,13 +23,13 @@ const shell = (device: Device, line: string) => adbShell(device.machine, device.
 const simctl = (args: string[], input?: string) => runOn('mac', 'xcrun', ['simctl', ...args], { input });
 
 /**
- * Opens a link as if tapped elsewhere. Without `forceOrbit`, Android decides who
- * handles it, which is the point when testing whether the app-link claim verified
- * (#180): a verified claim opens Orbit, an unverified one opens the browser.
+ * Opens a link as if tapped elsewhere. Without `inApp`, Android decides who handles it,
+ * which is the point when testing whether the app-link claim verified (#180): a verified
+ * claim opens the app, an unverified one the browser. With it, the tab's app gets it.
  */
-export async function openLink(device: Device, url: string, forceOrbit: boolean): Promise<void> {
+export async function openLink(device: Device, url: string, inApp: boolean): Promise<void> {
   if (device.platform === 'android') {
-    const target = forceOrbit ? ` ${shellQuote(Bundles.android)}` : '';
+    const target = inApp ? ` ${shellQuote(appOn(device).id)}` : '';
     const result = check('Open', await shell(device, `am start -W -a android.intent.action.VIEW -d ${shellQuote(url)}${target}`));
 
     if (/Error:/.test(text(result))) {
@@ -42,17 +43,17 @@ export async function openLink(device: Device, url: string, forceOrbit: boolean)
 }
 
 /**
- * Android's verdict on Orbit's app-link claim, after `--re-verify` when asked: the
+ * Android's verdict on the app's app-link claims, after `--re-verify` when asked: the
  * verifier then fetches `assetlinks.json` again, which takes a few seconds, so the
  * answer is read after a short wait rather than straight away.
  */
 export async function appLinks(device: Device, recheck: boolean): Promise<AppLinkState[]> {
   if (recheck) {
-    check('Verify', await shell(device, `pm verify-app-links --re-verify ${shellQuote(Bundles.android)}`));
+    check('Verify', await shell(device, `pm verify-app-links --re-verify ${shellQuote(appOn(device).id)}`));
     await new Promise((resolve) => setTimeout(resolve, ReverifyWaitMs));
   }
 
-  return parseAppLinks(text(check('App links', await shell(device, `pm get-app-links ${shellQuote(Bundles.android)}`))));
+  return parseAppLinks(text(check('App links', await shell(device, `pm get-app-links ${shellQuote(appOn(device).id)}`))));
 }
 
 /** How long Android's verifier is given to fetch and judge the file again. */
@@ -155,11 +156,9 @@ export async function key(device: Device, name: Key): Promise<void> {
 
 /**
  * A push, delivered to the simulator directly (`simctl push`), bypassing APNs. It tests
- * how Orbit presents a notification and where tapping it goes, not delivery, which
+ * how the app presents a notification and where tapping it goes, not delivery, which
  * only a real device against the real service can.
  */
 export async function push(device: Device, payload: string): Promise<void> {
-  const bundle = device.formFactor === 'watch' ? Bundles.iosWatch : Bundles.iosPhone;
-
-  check('Push', await simctl(['push', device.address ?? '', bundle, '-'], payload));
+  check('Push', await simctl(['push', device.address ?? '', appOn(device).id, '-'], payload));
 }

@@ -11,6 +11,10 @@
       "title": "Keys",
       "lead": "The signing and store keys this project's fluxon.yaml uses, and whether Keylo has them. Builds read them from Keylo on this PC."
     },
+    "projectFile": {
+      "title": "Project file",
+      "lead": "This project's fluxon.yaml: what Fluxon read from it, and the file itself, to read or change. It's checked as you type and saved only when it has no errors, exactly as typed."
+    },
     "android": {
       "title": "Android",
       "lead": "Where adb and the emulator come from."
@@ -211,5 +215,43 @@
     },
     "keychainHint": "TestFlight builds unlock the Mac's keychain with it, for every project. Kept in Keylo's {{category}} category.",
     "keychainMissing": "Not in Keylo, so a TestFlight build asks for it each time. Saved as {{name}}, it's read from Keylo instead."
+  },
+  "projectFile": {
+    "none": "This project has no fluxon.yaml. Open its folder in a New tab to set one up.",
+    "clean": "Reads with no errors",
+    "errors": "{{count}} errors",
+    "errors_one": "1 error",
+    "warnings": "{{count}} warnings",
+    "warnings_one": "1 warning",
+    "checking": "Checking…",
+    "edited": "Changed, not saved",
+    "saved": "Saved. Builds and Devices have read it again.",
+    "changedOnDisk": "fluxon.yaml changed on disk.",
+    "reload": "Reload it",
+    "save": "Save",
+    "saving": "Saving…",
+    "revert": "Revert",
+    "revertHint": "Back to the file as it is on disk",
+    "open": "Open in editor",
+    "reveal": "Show the folder",
+    "line": "line {{line}}",
+    "goTo": "Go to line {{line}}",
+    "editor": "fluxon.yaml",
+    "understood": "What Fluxon read",
+    "notRead": "Fix the errors to see what Fluxon reads from it.",
+    "app": "{{key}} · {{framework}} in {{root}}",
+    "android": "Android {{id}}, module {{module}} in {{root}}",
+    "androidBase": "Android {{id}}, module {{module}} in {{root}}, version codes from {{base}}",
+    "ios": "iOS {{id}}, scheme {{scheme}} in {{root}}",
+    "versionFrom": "Version from {{file}}",
+    "noVersion": "No version source",
+    "numbers": {
+      "store": "Build numbers: one past the store's highest",
+      "file": "Build numbers: one past the file's"
+    },
+    "recipes": "{{count}} recipes",
+    "recipes_one": "1 recipe",
+    "devices": "Devices: {{links}} links, {{pushes}} notifications, {{typing}} things to type{{wear}}",
+    "wear": ", Wear capabilities"
   }
 }

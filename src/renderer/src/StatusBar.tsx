@@ -2,12 +2,13 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
 import shellText from '../../../locales/en-US/shell.json';
 import { shortCommit, type CodeState, type GradleDaemon, type Job } from '../../modules/builds/api.ts';
-import type { UpdateState } from '../../modules/settings/api.ts';
+import type { UpdateState, WindowProject } from '../../modules/settings/api.ts';
 import type { DeviceList } from '../../shared/types.ts';
 import { createT } from '../../shared/i18n.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message } from '../../ui/module.ts';
+import { CheckoutPanel } from './BranchBar.tsx';
 import { Drawer } from './Drawer.tsx';
 
 const t = createT(shellText);
@@ -15,7 +16,7 @@ const t = createT(shellText);
 /** How often the machines, the code, the devices and Gradle are read again. Builds push their own. */
 const RefreshMs = 30_000;
 
-type Panel = 'builds' | 'gradle' | null;
+type Panel = 'builds' | 'gradle' | 'checkout' | null;
 
 /**
  * A thin bar along the bottom saying how things stand, whichever module is open
@@ -23,8 +24,9 @@ type Panel = 'builds' | 'gradle' | null;
  * how many devices are running, whether Metro is up, how many Gradle daemons sit
  * idle, and what is building.
  *
- * Two of its items open a panel from the right for a closer look: the builds of this
- * session, and the Gradle daemons, with a way to stop chosen ones. Everything else is
+ * Three of its items open a panel from the right for a closer look: the tab's checkout,
+ * with Pull and Switch (2026-12-01); the builds of this session; and the Gradle daemons,
+ * with a way to stop chosen ones. Everything else is
  * done on its own tab. It reads the calls those tabs make, and it never stops the
  * window opening: a call that fails shows as unknown.
  *
@@ -32,7 +34,15 @@ type Panel = 'builds' | 'gradle' | null;
  * has?" was answered only on Builds, and wrongly for a while (two lengths of the same
  * short commit id, #365); here it is in view while choosing what to run.
  */
-export function StatusBar({ onOpenBuilds, onOpenSettings }: { readonly onOpenBuilds: () => void; readonly onOpenSettings: () => void }) {
+export function StatusBar({
+  project,
+  onOpenBuilds,
+  onOpenSettings,
+}: {
+  readonly project: WindowProject | null;
+  readonly onOpenBuilds: () => void;
+  readonly onOpenSettings: () => void;
+}) {
   const [devices, setDevices] = useState<DeviceList | null>(null);
   const [code, setCode] = useState<readonly CodeState[] | null>(null);
   const [metro, setMetro] = useState<boolean | null>(null);
@@ -118,7 +128,14 @@ export function StatusBar({ onOpenBuilds, onOpenSettings }: { readonly onOpenBui
         <Item tone={tone(machine('mac')?.reachable)} title={machine('mac')?.error}>{t('status.mac')}</Item>
 
         {local?.commit ? (
-          <Item tone={sameCode === false ? 'warn' : 'plain'}>
+          <Item tone={sameCode === false ? 'warn' : 'plain'} title={project ? t('status.checkoutHint') : undefined} onClick={project ? () => setPanel('checkout') : undefined}>
+            {/* The branch glyph says this one opens the checkout: without it nobody found the panel. */}
+            <svg className="status-glyph" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="4" cy="4" r="1.8" fill="none" stroke="currentColor" strokeWidth="1.5" />
+              <circle cx="4" cy="12" r="1.8" fill="none" stroke="currentColor" strokeWidth="1.5" />
+              <circle cx="12" cy="6" r="1.8" fill="none" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M4 6v4M12 8c0 2-3 2-6.5 3" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
             {sameCode === false
               ? t('status.codeDiffers', { pc: shortCommit(local.commit), mac: shortCommit(mac?.commit) })
               : t('status.code', { branch: local.branch ?? '?', commit: shortCommit(local.commit) })}
@@ -168,6 +185,12 @@ export function StatusBar({ onOpenBuilds, onOpenSettings }: { readonly onOpenBui
                     : t('status.last.succeeded')}
         </Item>
       </footer>
+
+      {project ? (
+        <Drawer open={panel === 'checkout'} title={t('status.checkoutTitle')} onClose={() => setPanel(null)}>
+          <CheckoutPanel project={project} />
+        </Drawer>
+      ) : null}
 
       <Drawer open={panel === 'builds'} title={t('builds.title')} onClose={() => setPanel(null)}>
         <BuildList

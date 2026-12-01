@@ -26,22 +26,22 @@
     "done": "Done.",
     "buildLine": "  {{modified}}  {{file}}",
     "installing": "Installing {{file}}…",
-    "appLine": "Orbit {{version}}, build {{build}}, {{source}}",
-    "notInstalled": "Orbit is not installed.",
+    "appLine": "{{app}} {{version}}, build {{build}}, {{source}}",
+    "notInstalled": "{{app}} is not installed.",
     "exitLine": "  {{timestamp}}  {{reason}}{{detail}}",
     "noExits": "No recorded exits.",
     "crashLine": "  {{name}}",
     "noCrashes": "No crash reports.",
     "badCoordinate": "Expected lat,lon, such as 35.2271,-80.8431.",
     "recording": "Recording. Press Enter to stop.",
-    "streaming": "Streaming Orbit's log. Ctrl+C to stop.",
+    "streaming": "Streaming {{app}}'s log. Ctrl+C to stop.",
     "serviceLine": "  {{serial}}  {{kind}}  {{address}}",
     "captured": "Saved to {{folder}}",
     "captureFailedLine": "  Could not read {{part}}",
     "locationHeading": "{{title}}",
     "locationLine": "  {{text}}",
     "locationEvent": "  {{at}}  {{who}}{{what}}",
-    "locationAll": "Only Orbit, watches, high accuracy, the engine and GPS are listed. Add \"all\" for every request."
+    "locationAll": "Only {{app}}, watches, high accuracy, the engine and GPS are listed. Add \"all\" for every request."
   },
   "screen": {
     "empty": "Choose a device to see its screen.",
@@ -82,14 +82,14 @@
   "reasons": {
     "notRunning": "Boot the device first.",
     "androidOnly": "Android only.",
-    "pushAndroid": "iOS simulators only. Android accepts a push only from Google Play services, so nothing on this PC can hand one to Orbit, on an emulator or a phone. A real event raised by another loop member reaches it through FCM.",
+    "pushAndroid": "iOS simulators only. Android accepts a push only from Google Play services, so nothing on this PC can hand one to {{app}}, on an emulator or a phone. A real event raised by another loop member reaches it through FCM.",
     "simulatorOnly": "iOS simulators only.",
-    "batteryVirtualOnly": "Emulators and simulators only: on a real device the level Orbit reports would be faked, and its family would get a real low-battery alert.",
+    "batteryVirtualOnly": "Emulators and simulators only: on a real device the level {{app}} reports would be faked, and anyone it tells would get a real low-battery alert.",
     "virtualOnly": "Emulators and simulators only: a real device's position comes from its own GPS.",
     "localOnly": "Only for devices on this PC, where the Android builds are."
   },
   "app": {
-    "notInstalled": "Orbit is not installed.",
+    "notInstalled": "{{app}} is not installed.",
     "installedHeading": "Installed",
     "version": "Version",
     "buildNumber": "Build number",
@@ -107,10 +107,10 @@
     "controlHeading": "Control",
     "installHeading": "Install a build",
     "buildChoice": "Build to install",
-    "differentKey": "This build is signed with a different key from the Orbit installed here, so Android will refuse to install it over that one. Uninstall first, which signs Orbit out and forgets the installation id.",
-    "installHint": "Replaces the Orbit on this device.",
-    "installHintMetro": "Replaces the Orbit on this device. This build needs Metro, below.",
-    "installHintPhysical": "Replaces the Orbit somebody is carrying around. You will be asked first.",
+    "differentKey": "This build is signed with a different key from {{app}} installed here, so Android will refuse to install it over that one. Uninstall first, which signs {{app}} out and forgets the installation id.",
+    "installHint": "Replaces {{app}} on this device.",
+    "installHintMetro": "Replaces {{app}} on this device. This build needs Metro, below.",
+    "installHintPhysical": "Replaces {{app}} somebody is carrying around. You will be asked first.",
     "checking": "Checking…",
     "install": "Install",
     "installing": "Installing…",
@@ -128,14 +128,14 @@
     "launch": "Launch",
     "stop": "Stop",
     "clear": "Clear data",
-    "clearHint": "Wipes Orbit on this device back to a fresh install, without reinstalling: signs it out and forgets the installation id, so it registers as a new device on next sign-in. The install itself stays.",
+    "clearHint": "Wipes {{app}} on this device back to a fresh install, without reinstalling: signs it out and forgets the installation id, so it registers as a new device on next sign-in. The install itself stays.",
     "uninstall": "Uninstall",
     "crash": "Simulate a memory kill",
     "kill": "Kill",
     "crashHint": "am crash: what Android does before it restarts the location service in a fresh process.",
-    "confirmPhysical": "{{name}} is a real device. Install over the Orbit that is on it?",
-    "confirmClear": "Clear Orbit's data on {{name}}? It signs Orbit out and forgets the installation id.",
-    "confirmUninstall": "Uninstall Orbit from {{name}}?",
+    "confirmPhysical": "{{name}} is a real device. Install over {{app}} that is on it?",
+    "confirmClear": "Clear {{app}}'s data on {{name}}? It signs {{app}} out and forgets the installation id.",
+    "confirmUninstall": "Uninstall {{app}} from {{name}}?",
     "done": "Done: {{action}}.",
     "needsMetro": "needs Metro",
     "noMetro": "no Metro needed",
@@ -157,12 +157,12 @@
     "saved": "Saved to {{file}}",
     "source": "Whose lines",
     "sources": {
-      "orbit": "Orbit only",
-      "device": "Whole device"
+      "device": "Whole device",
+      "app": "{{app}} only"
     },
     "sourceHints": {
-      "orbit": "Orbit's own lines, followed across restarts.",
-      "device": "Everything the device logs: Play services refusing a request, the system killing Orbit, Doze. Much busier."
+      "device": "Everything the device logs: Play services refusing a request, the system killing {{app}}, Doze. Much busier.",
+      "app": "{{app}}'s own lines, followed across restarts."
     },
     "level": "Lowest level shown",
     "floors": {
@@ -178,7 +178,7 @@
     "waiting": "Waiting for lines…",
     "empty": "The stream is paused. Live starts it again.",
     "ended": "The stream ended.",
-    "restarted": "Orbit restarted · pid {{from}} → {{to}} · {{at}}"
+    "restarted": "{{app}} restarted · pid {{from}} → {{to}} · {{at}}"
   },
   "location": {
     "clickSets": "A click on the map sets",
@@ -206,7 +206,7 @@
       "walk": "Walk"
     },
     "cruise": "Cruising speed",
-    "cruiseHint": "Slower for the first and last 300 m, as pulling out and parking are. The speed each fix reports is the speed Orbit records and alerts on.",
+    "cruiseHint": "Slower for the first and last 300 m, as pulling out and parking are. The speed each fix reports is the speed {{app}} records and alerts on.",
     "mph": "{{mph}} mph",
     "return": "Coming back",
     "returnHint": "One way, or wait at the destination this long and drive back.",
@@ -216,7 +216,7 @@
     "planned": "{{miles}} mi · {{time}} in real time, settling and arriving included",
     "needPoints": "Pick a start and a destination.",
     "start": "Start trip",
-    "startHint": "Stands at the start for {{settle}} s so the departure is clean, travels the roads in real time, then stays {{arrive}} min after arriving, so Orbit closes the drive as a parked phone would.",
+    "startHint": "Stands at the start for {{settle}} s so the departure is clean, travels the roads in real time, then stays {{arrive}} min after arriving, so {{app}} closes the drive as a parked phone would.",
     "stop": "Stop trip",
     "stopped": "Stopped. The device stays where it was.",
     "stages": {
@@ -231,51 +231,29 @@
     "invalid": "Not a coordinate. Use lat,lon, such as 35.2271,-80.8431."
   },
   "links": {
-    "invite": "Invite",
-    "code": "Invite code",
-    "kinds": {
-      "app": "App link",
-      "web": "Web link"
-    },
-    "kindHints": {
-      "app": "Orbit's own scheme: opens Orbit if it is installed, and nothing otherwise.",
-      "web": "The address an invite is sent as. Opens Orbit when Android verified the claim below, otherwise the website."
-    },
     "open": "Open",
     "openWith": "Open with",
     "withAndroid": "Let Android choose",
-    "withAndroidHint": "As a tap in Messages would: a verified claim opens Orbit, an unverified one the browser.",
-    "withOrbit": "Orbit",
-    "withOrbitHint": "Hands the link to Orbit directly, whatever the claim says.",
+    "withAndroidHint": "As a tap in Messages would: a verified claim opens {{app}}, an unverified one the browser.",
     "claim": "App-link claim",
     "checking": "Asking Android…",
-    "noClaim": "Android holds no claim for Orbit.",
+    "noClaim": "Android holds no claim for {{app}}.",
     "verified": "Verified",
-    "verifiedHint": "Android checked the site's assetlinks.json against this copy's key, so a tapped invite opens Orbit.",
+    "verifiedHint": "Android checked the site's assetlinks.json against this copy's key, so a tapped link opens {{app}}.",
     "unverified": "Not verified ({{state}})",
-    "unverifiedHint": "A tapped invite opens the website. Usually the site's assetlinks.json does not list the key this copy is signed with: a Play install needs Play's app-signing key there.",
+    "unverifiedHint": "A tapped link opens the website. Usually the site's assetlinks.json does not list the key this copy is signed with: a Play install needs Play's app-signing key there.",
     "recheck": "Check again",
     "recheckHint": "Asks Android to fetch assetlinks.json and verify again, then reads the result. Takes a few seconds.",
-    "screens": "Open a screen",
-    "screenNames": {
-      "map": "Map",
-      "timeline": "Timeline",
-      "places": "Places",
-      "newPlace": "New place",
-      "loop": "Loop",
-      "invite": "Invite someone",
-      "checkIn": "Check in",
-      "settings": "Settings",
-      "alerts": "Notifications",
-      "devices": "Devices",
-      "report": "Report a problem",
-      "subscribe": "Subscribe",
-      "help": "Help"
-    },
     "custom": "Any link",
-    "customPlaceholder": "orbit://… or https://…",
+    "customPlaceholder": "https://… or the app's own scheme, myapp://…",
     "recent": "Recent",
-    "opened": "Opened {{url}}"
+    "opened": "Opened {{url}}",
+    "project": "This project's links",
+    "noProjectLinks": "fluxon.yaml names no links of this project's; list them under devices: links:, a name and a link each.",
+    "android": "On Android",
+    "withApp": "{{app}}",
+    "withAppHint": "Hands the link to {{app}} directly, whatever the claim says.",
+    "customPlaceholderScheme": "https://… or {{scheme}}://…"
   },
   "conditions": {
     "airplane": "Airplane mode",
@@ -309,89 +287,23 @@
   },
   "push": {
     "what": "What happened",
-    "who": "Who",
-    "name": "Their name",
-    "place": "The place",
     "preview": "Preview",
-    "appName": "Orbit",
+    "appName": "{{app}}",
     "now": "now",
-    "tiers": {
-      "alert": "Alarm",
-      "checkIn": "Check-in",
-      "activity": "Activity"
-    },
-    "tierHints": {
-      "alert": "The alarm channel: loudest, and Get help is exempt from every mute.",
-      "checkIn": "Something a person chose to say: audible, but never overriding Do Not Disturb.",
-      "activity": "Routine comings and goings: the channel somebody may mute without losing the alarms."
-    },
-    "kinds": {
-      "help": {
-        "label": "Get help",
-        "title": "{{name}} needs help",
-        "body": "{{name}} asked for help. Open Orbit to see where they are."
-      },
-      "lowBattery": {
-        "label": "Low battery",
-        "title": "{{name}} — Low battery",
-        "body": "{{name}}: Battery at 12%"
-      },
-      "checkIn": {
-        "label": "Check-in",
-        "title": "{{name}} — Check-in",
-        "body": "{{name}} checked in"
-      },
-      "speed": {
-        "label": "Speed",
-        "title": "{{name}} — Speed",
-        "body": "{{name}} drove over their speed alert"
-      },
-      "signedOut": {
-        "label": "Signed out",
-        "title": "{{name}} — Signed out",
-        "body": "{{name}} signed out of Orbit, so their location is not being shared"
-      },
-      "childPhone": {
-        "label": "Sign-in attempt",
-        "title": "{{name}}'s phone",
-        "body": "Somebody tried to sign in to Orbit on {{name}}'s phone with a different account."
-      },
-      "arrive": {
-        "label": "Arrived",
-        "title": "{{name}} Arrived",
-        "body": "{{name}} arrived at {{place}}"
-      },
-      "leave": {
-        "label": "Left",
-        "title": "{{name}} Left",
-        "body": "{{name}} left {{place}}"
-      },
-      "offline": {
-        "label": "Not updating",
-        "title": "{{name}} — Not updating",
-        "body": "{{name}}'s phone is not updating"
-      },
-      "appClosed": {
-        "label": "Orbit closed",
-        "title": "{{name}} — Orbit closed",
-        "body": "{{name}} closed Orbit"
-      }
-    },
     "send": "Send to the simulator",
-    "sendHint": "simctl push: straight to the simulator, not through APNs. It tests how Orbit draws the notification and where a tap goes, not delivery.",
+    "sendHint": "simctl push: straight to the simulator, not through APNs. It tests how {{app}} draws the notification and where a tap goes, not delivery.",
     "sent": "Sent: {{title}}",
-    "editJson": "Edit the JSON",
-    "useFields": "Use the fields",
-    "editJsonHint": "The payload as sent, to change what the fields do not: the type, the ids, the sound.",
     "payload": "Payload",
-    "sampleNote": "The event and loop ids are made up, so a tap opens a screen that finds nothing."
+    "sample": "A plain notification",
+    "noPresets": "fluxon.yaml names no notifications of this project's. Each is a payload file in the repository, listed under devices: pushes:.",
+    "badJson": "The payload is not JSON, so nothing can be sent."
   },
   "diagnostics": {
     "title": "Diagnostics",
     "refresh": "Refresh",
     "reading": "Reading…",
     "cards": {
-      "process": "Orbit's process",
+      "process": "{{app}}'s process",
       "location": "Location",
       "wear": "Wear link",
       "crashes": "Crashes"
@@ -401,12 +313,10 @@
     "memory": "rss {{rss}}",
     "gpsOn": "GPS is on now",
     "gpsOff": "GPS is off",
-    "orbitAsking": "Orbit is asking: {{request}}",
-    "orbitNotAsking": "Orbit is not asking for location.",
     "pairedConnected": "{{name}}, connected",
     "pairedAway": "{{name}}, not connected",
     "morePaired": "and {{count}} more",
-    "keysDiffer": "The two Orbits are signed with different keys, so they cannot talk.",
+    "keysDiffer": "The two copies of {{app}} are signed with different keys, so they cannot talk.",
     "nothingPaired": "Nothing paired",
     "crashCount": "Reports for this simulator: {{count}}",
     "newestCrash": "Newest: {{what}}, {{time}}",
@@ -419,14 +329,16 @@
     },
     "capture": "Capture",
     "capturing": "Capturing…",
-    "captureHint": "Saves the full log, why Orbit last ended, its services, Doze, and who has been asking for location, into one dated folder on this PC. The phone's logs wrap in minutes, so capture soon after whatever happened. The files hold the device's recent positions.",
+    "captureHint": "Saves the full log, why {{app}} last ended, its services, Doze, and who has been asking for location, into one dated folder on this PC. The phone's logs wrap in minutes, so capture soon after whatever happened. The files hold the device's recent positions.",
     "captured": "Saved to {{folder}}.",
     "captureFailed": "Could not read: {{parts}}.",
     "saveCrash": "Save the report to this PC",
     "unknownCrash": "Crashed",
     "crashBuild": "{{app}} {{version}} ({{build}})",
     "thrownAt": "Exception thrown at",
-    "crashedIn": "Crashed thread"
+    "crashedIn": "Crashed thread",
+    "appAsking": "{{app}} is asking: {{request}}",
+    "appNotAsking": "{{app}} is not asking for location."
   },
   "locationUsers": {
     "title": "Who is using location",
@@ -455,8 +367,8 @@
     "ongoing": "still on",
     "span": "{{from}} – {{to}} ({{duration}})",
     "whose": {
-      "orbit": "Orbit",
-      "watch": "Watch"
+      "watch": "Watch",
+      "app": "{{app}}"
     },
     "priority": {
       "high": "high accuracy",
@@ -507,12 +419,12 @@
     "viaHops": "through {{hops}} hops",
     "here": "connected here too",
     "choose": "Choose",
-    "orbitHere": "Orbit on both",
-    "orbitMissingThere": "No Orbit on {{name}}",
-    "orbitMissingHere": "No Orbit on this device",
-    "differentKeys": "Orbit is signed with different keys on the two, so they cannot hear each other over Wear. Usually one came from Play and the other was sideloaded.",
+    "differentKeys": "{{app}} is signed with different keys on the two, so they cannot hear each other over Wear. Usually one came from Play and the other was sideloaded.",
     "asking": "Running its location request now: {{request}}",
-    "notAsking": "Asking this phone for nothing"
+    "notAsking": "Asking this phone for nothing",
+    "appHere": "{{app}} on both",
+    "appMissingThere": "No {{app}} on {{name}}",
+    "appMissingHere": "No {{app}} on this device"
   },
   "panel": {
     "resize": "Drag to resize. Double-click to reset."
@@ -555,14 +467,14 @@
   },
   "noBuilds": {
     "android": {
-      "phone": "No phone build is on this PC. orb build phone makes one; a Wear OS build cannot go on a phone.",
-      "watch": "No Wear OS build is on this PC. orb build watch makes one; a phone build cannot go on a watch."
+      "phone": "No phone build of {{app}} is on this PC. Build one on the Builds tab; a Wear OS build cannot go on a phone.",
+      "watch": "No Wear OS build of {{app}} is on this PC. Build one on the Builds tab; a phone build cannot go on a watch."
     },
     "ios": {
-      "phone": "No iPhone simulator build is on the Mac. orb ios build makes one; a watch build cannot go on an iPhone.",
-      "watch": "No Apple Watch simulator build is on the Mac. orb ios watch --build makes one; an iPhone build cannot go on a watch."
+      "phone": "No iPhone simulator build of {{app}} is on the Mac. Build one on the Builds tab; a watch build cannot go on an iPhone.",
+      "watch": "No Apple Watch simulator build of {{app}} is on the Mac. Build one with its iPhone app; an iPhone build cannot go on a watch."
     },
-    "none": "Orbit has no build for {{os}}."
+    "none": "{{app}} has no build for {{os}}."
   },
   "metro": {
     "title": "Debug build",
@@ -572,13 +484,16 @@
     "stopped": "Metro is not running.",
     "run": "Run debug build",
     "runningDebug": "Running…",
-    "runHint": "Starts Metro on this PC if it is not running, then opens Orbit's debug build on it. Edits then appear by hot reload.",
-    "runHintInstall": "Installs the chosen debug build first, because what is on this device is not one, then starts Metro if it is not running and opens Orbit on it.",
+    "runHint": "Starts Metro on this PC if it is not running, then opens {{app}}'s debug build on it. Edits then appear by hot reload.",
+    "runHintInstall": "Installs the chosen debug build first, because what is on this device is not one, then starts Metro if it is not running and opens {{app}} on it.",
     "installing": "Installing the debug build…",
     "starting": "Starting Metro; the first bundle takes a minute…",
-    "opening": "Opening Orbit on Metro…",
+    "opening": "Opening {{app}} on Metro…",
     "notReady": "Metro did not answer within {{seconds}} seconds. Its output below says why.",
     "stop": "Stop Metro",
     "connected": "Connected: the app is opening on Metro. Edits now appear by hot reload."
-  }
+  },
+  "noApp": "This tab's project names no app for this device in its fluxon.yaml.",
+  "theApp": "the app",
+  "typeNone": "fluxon.yaml names nothing to type for this project; list it under devices: typing:."
 }

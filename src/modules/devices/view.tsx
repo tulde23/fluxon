@@ -6,7 +6,7 @@ import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
-import { capabilities, type Key } from './api.ts';
+import { capabilities, type Key, type DevicesConfig } from './api.ts';
 import { AppTool } from './tools/AppTool.tsx';
 import { ConditionsTool } from './tools/ConditionsTool.tsx';
 import { DiagnosticsTool } from './tools/DiagnosticsTool.tsx';
@@ -14,28 +14,14 @@ import { LinksTool } from './tools/LinksTool.tsx';
 import { LocationTool } from './tools/LocationTool.tsx';
 import { LogsTool } from './tools/LogsTool.tsx';
 import { PushTool } from './tools/PushTool.tsx';
-import { t, type ToolProps } from './tools/shared.tsx';
+import { setAppName, t, type ToolProps } from './tools/shared.tsx';
+import { appForDevice } from './deviceApps.ts';
+import { useAppEvent } from '../../ui/useAppEvent.ts';
 import { WirelessPanel } from './WirelessPanel.tsx';
 import './devices.css';
 
 /** How often "keep refreshing" asks for a new screenshot. adb takes about a second. */
 const RefreshMs = 2_000;
-
-/**
- * What the type box offers, as a list under it (2026-10-14): things typed into Orbit
- * while testing it. Values, not sentences, so they stay in code: the seeded test
- * accounts (`scripts/seed-demo.mjs`, `@orbit.test`, which can never reach a person) and
- * map searches for a name, a category and an address. Never a password.
- */
-const TypeSamples = [
-  'dana@orbit.test',
-  'miles@orbit.test',
-  'priya@orbit.test',
-  'Starbucks',
-  'BBQ',
-  'parks',
-  '1600 Amphitheatre Parkway',
-] as const;
 
 /** How often the device list refreshes itself. One list is adb here and simctl over ssh. */
 const ListRefreshMs = 10_000;
@@ -184,6 +170,22 @@ function Devices() {
 
   const chosen = list?.devices.find((device) => device.id === chosenId);
   const caps = chosen ? capabilities(chosen) : null;
+
+  // The tab's apps and what its fluxon.yaml offers (app.ts readConfig): read once a mount,
+  // and again when the project file may have changed (the setup steps write it, a pull moves it).
+  const [config, setConfig] = useState<DevicesConfig | null>(null);
+  const readConfig = useCallback(() => {
+    void window.fluxon.devices.config().then(setConfig, () => setConfig(null));
+  }, []);
+
+  useEffect(readConfig, [readConfig]);
+  useAppEvent('checkout.changed', readConfig);
+  useAppEvent('project.changed', readConfig);
+
+  // The app this device is about, and its name in every sentence the tools say.
+  const chosenApp = chosen && config ? appForDevice(config.apps, chosen) : undefined;
+
+  setAppName(chosenApp?.name);
   const running = chosen?.state === 'running';
 
   const refresh = useCallback(async () => {
@@ -569,9 +571,9 @@ function Devices() {
                 Chips, always in view: a <datalist> offered the same values and gave no
                 sign it was there, so the box read as a bare text field.
               */}
-              <div className="type-samples" role="group" aria-label={t('input.samples')}>
+              <div className="type-samples" role="group" aria-label={t('input.samples')} hidden={(config?.typing ?? []).length === 0}>
                 <span className="muted small">{t('input.samples')}</span>
-                {TypeSamples.map((sample) => (
+                {(config?.typing ?? []).map((sample) => (
                   <button
                     key={sample}
                     type="button"
@@ -627,7 +629,7 @@ function Devices() {
               ))}
             </nav>
             <div className="tool-body">
-              <Tool key={chosen.id} device={chosen} caps={caps} tick={tick} />
+              <Tool key={chosen.id} device={chosen} caps={caps} tick={tick} app={chosenApp} config={config ?? undefined} />
             </div>
           </aside>
         )}

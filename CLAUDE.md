@@ -51,17 +51,30 @@ for people; this file is the rules and the reasons behind them.
     need, and that was the first of four columns on Devices. The chosen module is a
     per-viewer convenience in `localStorage`. Every module stays mounted and the others
     are hidden, so leaving Devices mid-boot or mid-refresh loses nothing.
-  - **Each project's branch in the switcher** (`engine/checkout.ts`, 2026-11-25): read
+  - **Each tab's branch in its project bar** (`BranchBar.tsx`, `engine/checkout.ts`, 2026-11-25; the switcher's dropdown went 2026-12-01, the tabs took its other job): read
     from local state only (`git status --porcelain=v2 --branch`, no fetch), with Pull
     (builds/pull.ts, fast-forward only) and Switch to the default branch (`origin/HEAD`,
     else main/master). **Switch refuses with tracked changes or a build running in that
     checkout, never discards, never merges or resets**; a local default branch with
     commits of its own is left and said so. The handlers act only on a folder on the
     recent list (`recentRoot`), and announce `checkout.changed`, which the code bar hears.
-  - **A window per project** (`src/main/windows.ts`, 2026-11-24), as VS Code's per folder,
-    in one process (`requestSingleInstanceLock`; a second launch, or `fluxon open`, becomes
-    a window there). **Every module registers on `scopedIpc`**, which runs each request in
-    its window's project scope (`engine/projectScope.ts`, AsyncLocalStorage), so
+  - **A tab per project** (`src/main/windows.ts`, 2026-12-01; a window per project from
+    2026-11-24 until then): one `BaseWindow` holds the strip (a `WebContentsView` of the
+    renderer with `?view=strip`, `TabStrip.tsx`, which is the title bar: `titleBarStyle:
+    hidden`, Windows' buttons drawn over its right end, `-webkit-app-region` drag with
+    no-drag on every control) and **one `WebContentsView` per tab, each a whole page**, so
+    everything below is per tab exactly as it was per window, and a hidden tab stays
+    loaded. Tab keys are caught in main (`before-input-event`, `tabsModel.ts`); a tab with
+    a build running asks before closing and the build goes on; the last tab closing leaves
+    a New tab. The first window's tabs are kept in `tabs.json` beside the settings file
+    for the next start; an update restarts with a `--project` per tab. Only a run's first
+    tab shows the splash (`?splash=1`). Events go to every strip and tab (`allPages`); a
+    dialog's owner is `ownerOf` (`main/owner.ts`), since `BrowserWindow.fromWebContents`
+    knows no view. **`[hidden]` is `display: none !important`** (styles.css): `.stage`
+    and `.tabs` set display and beat the attribute, which left an empty stage taking
+    half a New tab. One process (`requestSingleInstanceLock`; a second launch, or `fluxon
+    open`, becomes a tab there). **Every module registers on `scopedIpc`**, which runs each
+    request in its tab's project scope (`engine/projectScope.ts`, AsyncLocalStorage), so
     `repoRoot()`, `macRepo()` and the GitHub account answer for that window, through every
     await and child process the request starts; never thread a project through by hand.
     Settings source `project` comes first. Records are `projects.json` beside the
@@ -77,7 +90,12 @@ for people; this file is the rules and the reasons behind them.
     scope `project`, into the record) and **App** (the settings file); `snapshot` reads
     the app's values `outsideProject` and the project's from its record as it is now.
     `fluxon open` starts the app the way it last recorded starting (`engine/appLaunch.ts`,
-    `app.json`). A window with no project mounts no module and shows `Welcome`.
+    `app.json`). A New tab mounts no module and shows `Welcome`. **A folder with no
+    fluxon.yaml opens onto the setup steps** (`SetupSteps.tsx`, `main/setup.ts`,
+    `project/setupPlan.ts`): `init`'s detection, Mac probe and text, with the person's
+    edits and chosen Keylo keys (names only, `keyCandidates`); the plan is checked field
+    by field (`cleanPlan`) and written only with no error, never over a file (`wx`). Such
+    a tab has no project scope, so no module mounts.
   - **Progress is `FluxSpinner`** (`src/ui/FluxSpinner.tsx`, 2026-11-24): the splash's
     field in miniature, SVG `animateMotion` along the mark's paths so it is right at any
     size, always the splash's cyan (dark on a cyan button), still under reduced motion.
@@ -251,12 +269,28 @@ for people; this file is the rules and the reasons behind them.
   fast-forward, which discards **only those files**, and only if they are still exactly
   the ones shown (main recomputes; the window cannot name others). Refused per machine
   while a build uses that checkout. Before this the button only re-read the state.
-- **Settings is a dialog, not a tab** (2026-11-20, `SettingsDialog` in settings/view.tsx):
-  the top bar's cog opens it; sections down the left (Repository, Android, Mac, GitHub,
-  About), the chosen one on the right. About holds the version, Check for updates and
-  Update and restart, and the settings file. The footer's version and update items open
-  it at About. `settings` stays a module for its bridge and registries; `TabModules`
-  leaves it off the tabs. A page-drawn `<dialog>`, like the confirm.
+- **Devices works with the tab's project's apps, never Orbit's by constant** (2026-12-01,
+  `modules/devices/deviceApps.ts` pure, `projectApps.ts` reads fluxon.yaml and app.json).
+  `appOn(device)` is the app and the id it goes by there: a phone's app on a phone, a watch
+  app (a Wear version-code range, or a folder named wear/watch) on a watch, an iPhone app's
+  `<id>.watchkitapp` on an Apple Watch. Builds are the APKs in each app's Gradle or Flutter
+  output folder and `dist/`; simulator builds `<scheme>.app` / `<scheme>Watch.app`; crash
+  reports are listed, then the app's own read (no pattern built from a scheme reaches a
+  shell; `SafeName`). Metro's link is the Expo app's `exp+<slug>`. A link may be https or
+  any scheme but those that drive the device. **What was Orbit's own is the project's
+  `devices:` block** (project.ts `DevicesExtras`): `links`, `pushes` (payload files),
+  `typing`, `wear` (its capabilities, which `parseWearLink` takes). The words say
+  `{{app}}`, filled with the device's app's name by tools/shared.tsx's `t` (`setAppName`
+  from the view; one per page). Orbit's own links, notifications and accounts belong in
+  Orbit's fluxon.yaml.
+- **Settings is a page of the tab** (`SettingsPage` in settings/view.tsx, 2026-12-01; a
+  dialog from 2026-11-20): opened and left by the **Settings** tab right after the modules'
+  (icon and word like theirs, underlined while open), by Esc, its close button or any module
+  tab; sections down the left (This project, Keys, Android, Mac, GitHub, About), the chosen
+  one on the right. What it covers stays mounted (`page-host`, a hidden stage), so leaving
+  loses nothing. About holds the version, Check for updates and Update and restart, and the
+  settings file. The footer's version and update items open it at About. `settings` stays
+  a module for its bridge and registries; `TabModules` leaves it off the module tabs.
 - **The splash** (`Splash.tsx`, `splash.css`, redrawn 2026-11-24): faint field lines
   sweep in across the window and converge on the mark; its three lines draw in level and
   the outer two pinch (CSS `d` animation, so the level and curved paths are written with

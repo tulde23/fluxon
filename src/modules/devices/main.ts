@@ -25,7 +25,7 @@ import {
   LogBufferSizes,
   type LogSource,
 } from './api.ts';
-import { appAction, appInfo, compareSigning, diagnostics, install, listBuilds, locationUsers, readConfig, saveCrash } from './app.ts';
+import { appAction, appInfo, compareSigning, diagnostics, install, listBuilds, locationUsers, readConfig, saveCrash, pushPreset } from './app.ts';
 import { dumpDevice } from './dump.ts';
 import { watchLink } from './watchLink.ts';
 import { connectToMetro, metroStatus, startMetro, stopMetro } from './metro.ts';
@@ -167,7 +167,7 @@ export const devicesMain: MainModule = {
           lines: (from, lines) => emit(DevicesEvents.logLines, { deviceId: from, lines }),
           end: (from, error) => emit(DevicesEvents.logEnd, { deviceId: from, error }),
         },
-        oneOf<LogSource>(source ?? 'orbit', ['orbit', 'device']),
+        oneOf<LogSource>(source ?? 'app', ['app', 'device']),
       ),
     );
     ipc.handle(C.logsStop, () => stopLogs());
@@ -221,9 +221,14 @@ export const devicesMain: MainModule = {
     ipc.handle(C.tripStop, async (_event, id: unknown) => stopTrip(await able(id, 'location')));
 
     ipc.handle(C.appLinks, async (_event, id: unknown, recheck: unknown) => appLinks(await able(id, 'appLinks'), recheck === true));
-    ipc.handle(C.link, async (_event, id: unknown, url: unknown, forceOrbit: unknown) =>
-      openLink(await able(id, 'links'), link(url), forceOrbit === true),
-    );
+    ipc.handle(C.link, async (_event, id: unknown, url: unknown, inApp: unknown) => openLink(await able(id, 'links'), link(url), inApp === true));
+    ipc.handle(C.pushPreset, (_event, name: unknown) => {
+      if (typeof name !== 'string' || name.length > 200) {
+        throw new Error('Not a notification name');
+      }
+
+      return pushPreset(name);
+    });
     ipc.handle(C.condition, async (_event, id: unknown, value: unknown) => {
       const chosen = condition(value);
       const need = chosen.kind === 'logBuffersReset' ? 'logBuffers' : chosen.kind;

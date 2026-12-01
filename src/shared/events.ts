@@ -33,14 +33,20 @@ export interface AppEvents {
   /** Fluxon looked for a newer release of itself, and what it found. */
   'update.checked': UpdateState;
 
-  /** A window opened, closed or changed project: every project with a window now. */
+  /** A tab opened, closed or changed project: every project with a tab open now, in tab order. */
   'windows.changed': { readonly open: readonly OpenProject[] };
+
+  /** A window's tabs changed: one opened, closed, moved or was chosen. Its strip asks for them again. */
+  'tabs.changed': { readonly window: number };
 
   /** A project's checkout moved: a pull, or a switch of branch, from the project switcher. */
   'checkout.changed': { readonly root: string };
+
+  /** A project's fluxon.yaml was written here: from Settings, or by the setup steps. Its readers read it again. */
+  'project.changed': { readonly root: string };
 }
 
-/** A project with a window open on it. */
+/** A project with a tab open on it. */
 export interface OpenProject {
   readonly root: string;
   readonly name: string;
@@ -49,7 +55,7 @@ export interface OpenProject {
 export type AppEventName = keyof AppEvents;
 
 /** Every name, for checking what crosses the bridge. Kept in step with `AppEvents`. */
-export const AppEventNames = ['settings.changed', 'job.changed', 'devices.changed', 'update.checked', 'windows.changed', 'checkout.changed'] as const satisfies readonly AppEventName[];
+export const AppEventNames = ['settings.changed', 'job.changed', 'devices.changed', 'update.checked', 'windows.changed', 'tabs.changed', 'checkout.changed', 'project.changed'] as const satisfies readonly AppEventName[];
 
 export interface AppEvent<K extends AppEventName = AppEventName> {
   readonly name: K;

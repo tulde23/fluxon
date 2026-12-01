@@ -5,9 +5,9 @@ import type { LocationUsers } from '../api.ts';
 import { eventWords, requestWords, shortStamp, spanWords } from '../locationWords.ts';
 import { t } from './shared.tsx';
 
-/** Orbit's own or a watch's, marked; another app's, not. */
-function Whose({ client, request }: { client: LocationClient; request?: LocationRequest }) {
-  const owner = whoseClient(client, request);
+/** The app's own or a watch's, marked; another app's, not. */
+function Whose({ client, request, appId }: { client: LocationClient; request?: LocationRequest; appId?: string }) {
+  const owner = whoseClient(client, request, appId);
 
   return owner === 'other' ? null : <span className={`badge ${owner}`}>{t(`locationUsers.whose.${owner}`)}</span>;
 }
@@ -18,18 +18,18 @@ function Whose({ client, request }: { client: LocationClient; request?: Location
  * Written after 2026-10-14, when six minutes of GPS at 05:23 on a phone sitting still
  * turned out, three dumps later, to be the watch's request run on the phone. The GPS
  * spans come first because "when did GPS run, and for whom" is the question; the
- * request log is beneath them, limited to Orbit, watches, high accuracy and the
+ * request log is beneath them, limited to the app, watches, high accuracy and the
  * engine unless every app is asked for. No position is ever read (see
  * `engine/fusedLocation.ts`).
  */
-export function LocationUsersSection({ found }: { found: LocationUsers | null }) {
+export function LocationUsersSection({ found, appId }: { found: LocationUsers | null; appId?: string }) {
   const [everyApp, setEveryApp] = useState(false);
 
   const since = found?.since;
   const now = found?.now;
   const handedOver = found?.events.filter((event) => event.kind === 'delegated').length ?? 0;
   const listed = (found?.events ?? [])
-    .filter((event) => everyApp || !event.client || whoseClient(event.client, event.request) !== 'other' || event.request?.priority === 'high')
+    .filter((event) => everyApp || !event.client || whoseClient(event.client, event.request, appId) !== 'other' || event.request?.priority === 'high')
     .slice()
     .reverse();
 
@@ -69,7 +69,7 @@ export function LocationUsersSection({ found }: { found: LocationUsers | null })
               .filter((entry) => entry.request.priority !== 'passive')
               .map((entry) => (
                 <div key={entry.client.key} className="location-user">
-                  <Whose client={entry.client} request={entry.request} />
+                  <Whose client={entry.client} request={entry.request} appId={appId} />
                   <span className="mono small">{clientLabel(entry.client)}</span>
                   <span className="muted small">
                     {requestWords(t, entry.request, entry.client.packageName)}
@@ -85,7 +85,7 @@ export function LocationUsersSection({ found }: { found: LocationUsers | null })
               .reverse()
               .map((span) => (
                 <div key={`${span.client.key}-${span.from ?? ''}`} className="location-user">
-                  <Whose client={span.client} />
+                  <Whose client={span.client} appId={appId} />
                   <span className="mono small">{clientLabel(span.client)}</span>
                   <span className="muted small">{spanWords(t, span, since, now)}</span>
                 </div>
@@ -120,7 +120,7 @@ export function LocationUsersSection({ found }: { found: LocationUsers | null })
               {listed.map((event, index) => (
                 <div key={`${event.at}-${index}`} className={`location-event ${event.kind}`}>
                   <span className="mono small muted">{shortStamp(event.at)}</span>
-                  {event.client && <Whose client={event.client} request={event.request} />}
+                  {event.client && <Whose client={event.client} request={event.request} appId={appId} />}
                   {event.client && <span className="mono small">{clientLabel(event.client)}</span>}
                   <span className="small">{eventWords(t, event)}</span>
                 </div>

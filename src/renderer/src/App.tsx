@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import { type ModuleId, ModuleIds } from '../../shared/module.ts';
 import { ConfirmLayer } from '../../ui/Confirm.tsx';
 import { PopoverLayer } from '../../ui/Popover.tsx';
-import { SettingsDialog, type SettingsSection } from '../../modules/settings/view.tsx';
+import { SettingsPage, type SettingsSection } from '../../modules/settings/view.tsx';
 import { TabModules, Views } from './modules.ts';
+import { SetupSteps } from './SetupSteps.tsx';
 import { Splash } from './Splash.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { TopBar } from './TopBar.tsx';
@@ -34,6 +35,9 @@ function write(key: string, value: string): void {
   }
 }
 
+/** Only a run's first tab shows the splash (src/main/windows.ts); every later tab opens straight onto its project. */
+const withSplash = new URLSearchParams(window.location.search).get('splash') === '1';
+
 function initialModule(): ModuleId {
   const stored = read(ActiveKey);
 
@@ -43,7 +47,7 @@ function initialModule(): ModuleId {
 export function App() {
   const [active, setActive] = useState<ModuleId>(initialModule);
 
-  // This window's project (src/main/windows.ts): undefined while asking, null for none.
+  // This tab's project (src/main/windows.ts): undefined while asking, null for a New tab.
   const [project, setProject] = useState<WindowProject | null | undefined>(undefined);
 
   useEffect(() => {
@@ -56,16 +60,41 @@ export function App() {
     window.fluxon.settings.version().then(setVersion, () => undefined);
   }, []);
 
+  // A module tab leaves Settings, as choosing any other screen would.
   const choose = (id: ModuleId) => {
     setActive(id);
+    setSettings(null);
     write(ActiveKey, id);
   };
 
+  const inSettings = settings !== null;
+
+  // A folder with no fluxon.yaml yet shows the setup steps, and mounts no module: each would
+  // ask about a project there isn't yet.
+  const ready = project && !project.setup ? project : null;
+
   return (
     <div className="shell">
-      <TopBar project={project ?? null} active={active} onChoose={choose} onOpenSettings={() => setSettings('project')} />
-      {project === null ? <Welcome /> : null}
-      <main className="stage" hidden={!project}>
+      <TopBar
+        project={ready}
+        active={inSettings ? null : active}
+        settingsOpen={inSettings}
+        onChoose={choose}
+        onOpenSettings={() => setSettings(inSettings ? null : ready ? 'project' : 'about')}
+      />
+      {/* Settings is a page in the tab; what it covers stays mounted, so nothing under it is lost. */}
+      <SettingsPage section={settings} onSection={setSettings} onClose={() => setSettings(null)} />
+      {project === null ? (
+        <div className="page-host" hidden={inSettings}>
+          <Welcome />
+        </div>
+      ) : null}
+      {project?.setup ? (
+        <div className="page-host" hidden={inSettings}>
+          <SetupSteps project={project} />
+        </div>
+      ) : null}
+      <main className="stage" hidden={!ready || inSettings}>
         {/* The page's heading, for a screen reader: the active tab already shows it. */}
         <h1 className="visually-hidden">{Views[active].title}</h1>
         {/*
@@ -73,7 +102,7 @@ export function App() {
           Devices mid-boot, or with a screenshot refreshing, does not lose it.
         */}
         {/* A window with no project mounts no module: each would ask about a project it hasn't got. */}
-        {(project ? TabModules : []).map((id) => {
+        {(ready ? TabModules : []).map((id) => {
           const { View } = Views[id];
 
           return (
@@ -83,11 +112,10 @@ export function App() {
           );
         })}
       </main>
-      <StatusBar onOpenBuilds={() => choose('builds')} onOpenSettings={() => setSettings('about')} />
+      <StatusBar project={ready} onOpenBuilds={() => choose('builds')} onOpenSettings={() => setSettings('about')} />
       <PopoverLayer />
-      <SettingsDialog section={settings} onSection={setSettings} onClose={() => setSettings(null)} />
       <ConfirmLayer />
-      <Splash version={version} />
+      {withSplash ? <Splash version={version} /> : null}
     </div>
   );
 }

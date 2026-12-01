@@ -1,6 +1,7 @@
 /**
  * Which build can go on which device, decided from what each is for and never from
- * which list it happened to be found in.
+ * which list it happened to be found in. Whose app a build is, is deviceApps.ts's
+ * (2026-12-01); this file is the device's side.
  *
  * Pure, with no Node or React, so the window can word an empty list from the same
  * answer main filtered by, and the tests can hold every case without a device.
@@ -9,70 +10,6 @@ import type Devices from '../../../locales/en-US/devices.json';
 import type { Translate } from '../../shared/i18n.ts';
 import type { Device, DevicePlatform, FormFactor } from '../../shared/types.ts';
 import type { Build } from './api.ts';
-
-/**
- * Where the Wear app's versionCodes start: phone and watch share one Play listing, so
- * the watch's are kept apart by range. The same number as `WearVersionCodeFloor` in
- * `tools/orbit-cli/lib/storenumbers.mjs`, which `orb build bundle watch` relies on;
- * they are different toolchains and cannot share it.
- */
-export const WearVersionCodeFloor = 100_000;
-
-/**
- * What an Android build is for, from the path under the repository (never the
- * absolute one, where a worktree called `orbit-watch-…` would make every build a watch's) and,
- * when Gradle's `output-metadata.json` beside it says, its versionCode.
- *
- * The versionCode wins where it is known, because it is what Play itself goes by.
- * Otherwise the name `orb build` gives what it copies to `dist/`, then the Gradle
- * project it came out of. Null is a build nothing here can place, which is offered
- * to nobody rather than guessed onto somebody's phone.
- */
-export function androidBuildForm(relativePath: string, versionCode?: number): FormFactor | null {
-  if (versionCode !== undefined && Number.isSafeInteger(versionCode) && versionCode > 0) {
-    return versionCode >= WearVersionCodeFloor ? 'watch' : 'phone';
-  }
-
-  const path = relativePath.replace(/\\/g, '/');
-
-  if (/^dist\/orbit-watch-[^/]*\.apk$/.test(path) || path.startsWith('watch/wear/')) {
-    return 'watch';
-  }
-
-  if (/^dist\/orbit-phone-[^/]*\.apk$/.test(path) || path.startsWith('client/android/')) {
-    return 'phone';
-  }
-
-  return null;
-}
-
-/**
- * What a simulator build is for, from the SDK directory Xcode put it under and the
- * product's name, which have to agree.
- *
- * An app inside another app is the watch app embedded in `Orbit.app/Watch/` for
- * shipping: the same binary as its own product beside it, so it is not offered twice.
- */
-export function iosBuildForm(path: string): FormFactor | null {
-  const parts = path.replace(/\\/g, '/').split('/');
-  const name = parts.at(-1);
-
-  if (parts.slice(0, -1).some((part) => part.endsWith('.app'))) {
-    return null;
-  }
-
-  const sdk = parts.slice(0, -1).findLast((part) => /-(iphone|watch)simulator$/.test(part));
-
-  if (name === 'Orbit.app' && sdk?.endsWith('-iphonesimulator')) {
-    return 'phone';
-  }
-
-  if (name === 'OrbitWatch.app' && sdk?.endsWith('-watchsimulator')) {
-    return 'watch';
-  }
-
-  return null;
-}
 
 /** What a running or stopped Android device says about itself, and its names. */
 export interface AndroidFacts {
@@ -96,7 +33,7 @@ export function androidFormFactor(facts: AndroidFacts): FormFactor {
 }
 
 /**
- * The build a device takes, or null for one Orbit has none for: a simulator whose
+ * The build a device takes, or null for one no app has a build for: a simulator whose
  * runtime is tvOS or visionOS is listed beside the iPhones, and an iPhone build would
  * install there and mean nothing.
  */
@@ -124,8 +61,9 @@ export function buildFits(build: Pick<Build, 'machine' | 'platform' | 'formFacto
  * Why the list is empty, for the window and the CLI alike: which kind of build this
  * device would take and what makes one, so an empty list never reads as a fault.
  */
-export function noBuildWords(t: Translate<typeof Devices>, device: Pick<Device, 'platform' | 'formFactor' | 'os'>): string {
+export function noBuildWords(t: Translate<typeof Devices>, device: Pick<Device, 'platform' | 'formFactor' | 'os'>, app?: string): string {
   const takes = deviceTakes(device);
+  const named: Record<string, string> = app ? { app } : {};
 
-  return takes ? t(`noBuilds.${takes.platform}.${takes.form}`) : t('noBuilds.none', { os: device.os ?? '' });
+  return takes ? t(`noBuilds.${takes.platform}.${takes.form}`, named) : t('noBuilds.none', { os: device.os ?? '', ...named });
 }

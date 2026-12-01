@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { capabilities } from '../src/modules/devices/api.ts';
-import { DumpParts, dumpFolderName, dumpManifest } from '../src/modules/devices/dump.ts';
+import { dumpFolderName, dumpManifest, dumpParts } from '../src/modules/devices/dump.ts';
+
+const DumpParts = dumpParts('com.example.app');
 import type { Device } from '../src/shared/types.ts';
 
 const phone: Device = {

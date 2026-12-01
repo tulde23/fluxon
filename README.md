@@ -29,18 +29,24 @@ The window has a tab per module, and every module has the same commands in the C
 
 A status bar along the bottom shows whether each machine answers, whether both are on the same commit, how many devices are running, Metro, and what is building.
 
-### A window per project
+### A tab per project
 
-Fluxon opens a window per project, as VS Code opens a window per folder. A project is a repository with a `fluxon.yaml`.
+Each project opens in a tab, as a browser opens a page in one. A project is a repository with a `fluxon.yaml`. The tab strip is the window's title bar.
 
-- **The project button** at the top of each window (or Ctrl+R) lists the open windows and the recent projects, with **Open folder** and **New window**. Enter or a click opens a project in its own window; with Ctrl, in this one. A project that already has a window is brought forward instead of opened twice.
-- **Each project's branch** shows beside its name and in the list, in amber when it isn't the default branch or has uncommitted changes, with what there is to push or pull. Two actions sit under each project:
+- **Each tab says what its project is doing:**
+  - a turning ring while one of its builds runs;
+  - a green or red halo when a build ended while you were in another tab (until you open it);
+  - its branch, in amber when it isn't the default one.
+- **Tab controls:** **+** (Ctrl+T) opens a New tab: Open folder and the recent projects. A project that already has a tab is shown, never opened twice. Middle-click or Ctrl+W closes a tab; one with a build running asks first, and the build carries on either way. Tabs drag to reorder.
+- **Shortcuts:** Ctrl+Tab and Ctrl+Shift+Tab move between tabs, Ctrl+1 to 8 jumps to one, Ctrl+9 to the last, and Ctrl+Shift+T reopens the last closed. A Mac uses ⌘ instead of Ctrl.
+- **The tabs come back** after a restart or an update.
+- **Each tab's branch** shows at the left of its project bar, with what there is to push or pull, in amber when it isn't the default branch or has uncommitted changes. Beside it:
   - **Pull** fast-forwards it, never merging or rebasing.
   - **Switch to main** asks first. It then fetches, switches the checkout to the repository's default branch and brings it up to date. The branch you leave keeps its commits. It's refused, saying why, when there are uncommitted changes, when a build is running in that checkout, or when git won't switch (for example, `main` is checked out in another worktree).
-- **From a terminal**, `fluxon open [folder]` opens a project in Fluxon, or brings its window forward.
-- **What each window owns:** its project's builds, its checkout here and on the Mac, and its GitHub account.
-- **What every window shares,** since it belongs to no one project:
-  - **Devices:** a phone or simulator shows in every window.
+- **From a terminal**, `fluxon open [folder]` opens a project in a tab, or shows its tab.
+- **What each tab owns:** its project's builds, its checkout here and on the Mac, and its GitHub account.
+- **What every tab shares,** since it belongs to no one project (the strip's far end shows the builds running):
+  - **Devices:** a phone or simulator shows in every tab.
   - **Machines:** this PC, the Mac, and any Linux box.
   - **The build queue:** two builds never run in one checkout, while different projects build side by side, on the Mac too. Each Mac job keeps its files in `/tmp/fluxon/<project>/<job>/` there, and `/tmp/ios.log` still points at the newest TestFlight run.
   - **Keylo and updates.**
@@ -138,7 +144,7 @@ fluxon <command> [--json]
 | `project [folder]` | Check the project's `fluxon.yaml` and show what it describes |
 | `keys [folder]` | Where each signing and store key is kept, and whether Keylo has it |
 | `keys import [folder] [--dry-run] [--overwrite]` | Move the project's keys into Keylo |
-| `open [folder]` | Open a project in a Fluxon window, or bring its window forward |
+| `open [folder]` | Open a project in a Fluxon tab, or show its tab |
 | `init [folder] [--mac-repo <path>] [--no-mac]` | Write a first `fluxon.yaml` from the apps found, asking the Mac about the iOS side |
 
 Device ids look like `local:serial:emulator-5554`, `local:avd:Pixel_10_Pro` or `mac:sim:<udid>`.
@@ -198,6 +204,15 @@ versions:
 
 recipes:
   seed: node scripts/seed-demo.mjs
+
+devices:                           # optional: what the Devices tab offers beyond any app
+  links:
+    Invite: "orbit://join/ABC123"
+  pushes:
+    Check-in: tools/pushes/check-in.json
+  typing:
+    - dana@orbit.test
+  wear: { phone: orbit_phone_app, watch: orbit_watch_app }
 ```
 
 - **Paths** are relative to `fluxon.yaml` and stay inside the repository. An Expo, React Native or Flutter app's native folders default to `android` and `ios` under its root.
@@ -211,6 +226,16 @@ recipes:
   - **Files:** for a keystore or key file, `env:` names a variable that holds its path.
 - **Hooks** (`beforeBuild`, `afterBuild`, `beforeUpload`, `afterUpload`) run a command at that point in a platform's build, for the odd step Fluxon's own don't cover.
 - **Recipes** are any other commands worth a button. `name: command` runs on this PC. The long form, `{ run, platform, cwd }`, with `platform: ios`, runs wherever Xcode is.
+- **The Devices tab works with the project's own apps.** It picks the app by the device: the phone app on a phone, the watch app on a watch, when a project has both on one package. From `fluxon.yaml` it takes:
+  - the app's package and bundle ids;
+  - its process names (the iOS scheme, and `<scheme>Watch` for a watch app);
+  - where its builds land: Gradle's or Flutter's output folders, plus `dist/`.
+
+  From an Expo app's `app.json` it takes the app's name, URL scheme and dev client link. The optional `devices:` block adds the project's own extras:
+  - **`links`:** links to open on a device, by name. Each is https or the app's own scheme.
+  - **`pushes`:** notifications for an iOS simulator, each a payload file in the repository.
+  - **`typing`:** things worth typing into the app, never a password.
+  - **`wear`:** the Wear OS capability each app declares in its `wear.xml`, by which the watch link knows the app is on both ends.
 
 `fluxon init` writes a first file by reading the project's `app.json`, `pubspec.yaml`, Gradle files and Xcode projects, and leaves a commented line for anything it can't find.
 
@@ -220,7 +245,20 @@ For an app with an iOS side, it also asks the Mac over ssh, because an Expo app'
 - **App Store Connect keys:** those in Apple's usual folders.
 - **Env files:** the names of the variables set in the app's env files, never their values.
 
+**Settings → Project file** shows the file, what Fluxon read from it, and its problems on their lines, checked as you type. You can change it there: it's saved exactly as typed, comments and all, only when it has no errors, and never over a version that changed on disk since you opened it. Builds and Devices reread it at once.
+
 The Mac's checkout is the one in Settings for the repository in Settings; `--mac-repo <path>` names it for any other. `--no-mac` skips asking. A Mac that doesn't answer leaves those lines as comments. `fluxon project` checks the file. A key it doesn't know is an error that names the key you probably meant, so a misspelled `signing` can't be silently ignored. Every problem comes with its line and column.
+
+### Setting up a project
+
+Opening a folder with no `fluxon.yaml` opens the setup steps in its tab: `fluxon init` on screen, writing nothing until the last step.
+
+1. **Apps:** what `init` finds, each with its name, ids, scheme and team to correct, and a box to leave one out.
+2. **The Mac:** this project's checkout there, if you give it, is saved for it. Asking the Mac fills in the scheme, the team and the App Store Connect keys, as `init` does.
+3. **Keys:** each app's upload key, Play key and App Store Connect key can name one already in Keylo, chosen from the names alone. One named for the project is chosen for you. Anything left for later stays a commented line, for Settings → Keys to add afterwards.
+4. **Versions:** where the version is kept, and whether the next build number comes from the store or the file.
+5. **Devices:** the `devices:` block. The Wear capabilities are read from the apps' own `wear.xml`; links, notification files and things to type are added by hand. All of it is optional.
+6. **Review and write:** the file exactly as it will be written, with what `fluxon project` would say of it. It's written only when it has no errors and never over an existing file. Nothing is committed. The tab then opens the project.
 
 ### Building from it
 
@@ -337,7 +375,7 @@ Every change merged to `main` is built on GitHub's Windows runner and published 
 
 ## Roadmap
 
-- **A window per project.** In (see [A window per project](#a-window-per-project)).
+- **A tab per project.** In (see [A tab per project](#a-tab-per-project)), with setup steps that write a first `fluxon.yaml` (see [Setting up a project](#setting-up-a-project)).
 - **Any project, through `fluxon.yaml`.** The file and its checks are in (see [The project file](#the-project-file)), and so is Android's build (see [Building from it](#building-from-it)). The Builds tab runs it too. Next: the signing check and Play uploads, then iOS (prebuild, pods, archive, export, TestFlight), then store-aware build numbers, then the Builds tab. Orbit becomes the first project rather than the only one, and its `orb` build commands retire.
 - **Any machines.** A list of machines, each local or reached over ssh, on Windows, macOS or Linux, with what each one can build. That replaces the fixed pairing of this PC and the Mac.
 - **Passwords from Keylo.** The Mac's keychain password for signing comes from [Keylo](https://github.com/tulde23/keylo) behind a Windows Hello prompt, with the dialog as the fallback.

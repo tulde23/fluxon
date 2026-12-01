@@ -4,7 +4,7 @@
  *
  * Written on 2026-10-14. The watch's six minutes of GPS at 05:23 ran on the phone it
  * was connected to, and nothing on either screen says which phone that is, or whether
- * Orbit on the two ends can hear each other: that morning the phone's Orbit came from
+ * the app on the two ends can hear each other: that morning the phone's Orbit came from
  * Play and the watch's was sideloaded, signed with different keys, so the DataLayer
  * between them carried nothing.
  */
@@ -12,6 +12,7 @@ import { adbShell } from '../../engine/android.ts';
 import { shellQuote, text } from '../../engine/exec.ts';
 import { parseLocationUsers } from '../../engine/fusedLocation.ts';
 import { parseLocalNodeId, parseWearLink } from '../../engine/wearLink.ts';
+import { projectApps } from './projectApps.ts';
 import type { Device } from '../../shared/types.ts';
 import { capabilities, type WatchLink } from './api.ts';
 import { listAll } from './service.ts';
@@ -70,7 +71,7 @@ async function nodeIdOf(device: Device): Promise<string | undefined> {
  * the last positions, and none of it is returned.
  */
 export async function watchLink(device: Device): Promise<WatchLink> {
-  const link = parseWearLink(await shell(device, `dumpsys activity service ${shellQuote(WearableService)}`));
+  const link = parseWearLink(await shell(device, `dumpsys activity service ${shellQuote(WearableService)}`), projectApps().extras.wear);
 
   if (link.local) {
     nodeIds.set(device.hardwareSerial ?? device.id, link.local.id);

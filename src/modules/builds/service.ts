@@ -12,6 +12,7 @@ import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planA
 import { type IosPlan, type IosPlanProblem, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
 import { findKeylo } from '../../project/keylo.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
+import { currentVersion, type VersionEdit, versionEdits, versionIn } from '../../project/versionFiles.ts';
 import { currentProject } from '../../engine/projectScope.ts';
 import { projectName } from '../../engine/projects.ts';
 import { repoRoot, repoSetting } from '../../engine/repo.ts';
@@ -62,28 +63,41 @@ export async function localCode(): Promise<CodeState> {
   };
 }
 
-/** `expo.version` in this checkout, or undefined when it cannot be read. */
-function localVersion(): string | undefined {
-  try {
-    return (JSON.parse(readFileSync(join(repoRoot(), 'client', 'app.json'), 'utf8')) as { expo?: { version?: string } }).expo?.version;
-  } catch {
-    return undefined;
-  }
+/**
+ * Where this project writes its version (versionFiles.ts): from its fluxon.yaml, or
+ * Orbit's places for a project without one (or with errors in it).
+ */
+function projectVersionEdits(): VersionEdit[] {
+  const root = repoRoot();
+  const file = join(root, ProjectFileName);
+
+  return versionEdits(existsSync(file) ? readProject(file).project : undefined, root);
 }
 
+/** The project's version in this checkout, or undefined when it cannot be read. */
+function localVersion(): string | undefined {
+  return currentVersion(projectVersionEdits(), repoRoot());
+}
+
+/** What the Mac prints before the version file's text, which follows it whole. */
+const VersionMark = '--fluxon-version-file--';
+
 export async function macCode(): Promise<CodeState> {
+  const edit = projectVersionEdits()[0];
   const result = await runShellOnMac(
     `cd ${macRepo()} && git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git log -1 --format=%s `
-      + `&& git status --porcelain | wc -l && { grep -m 1 '"version"' client/app.json | sed 's/.*: *"\\([^"]*\\)".*/\\1/'; true; }`,
+      + `&& git status --porcelain | wc -l${edit ? ` && echo ${VersionMark} && { cat ${shellQuote(edit.file)} 2>/dev/null; true; }` : ''}`,
     { timeoutMs: 20_000 },
   );
-  const [branch, commit, subject, dirty, version] = text(result).trim().split('\n');
+  const [head = '', file = ''] = text(result).split(`${VersionMark}\n`);
+  const [branch, commit, subject, dirty] = head.trim().split('\n');
+  const version = edit ? versionIn(file, edit) : undefined;
 
   if (result.code !== 0 || !branch) {
     return { machine: 'mac', reachable: false, error: result.stderr.trim() || 'Could not read the repository on the Mac' };
   }
 
-  return { machine: 'mac', reachable: true, branch, commit, subject, dirty: Number(dirty?.trim() ?? 0), version: version?.trim() || undefined };
+  return { machine: 'mac', reachable: true, branch, commit, subject, dirty: Number(dirty?.trim() ?? 0), version };
 }
 
 /** Each machine's code: this PC's, and the Mac's when this project has a checkout there. */
@@ -202,12 +216,21 @@ export async function setVersion(version: string): Promise<VersionChange> {
     throw new Error(`Waiting for ${building.job.command}, which is using a checkout`);
   }
 
+  const edits = projectVersionEdits();
+
+  if (edits.length === 0) {
+    throw new Error("Fluxon can't find where this project writes its version: set versions.marketing in fluxon.yaml");
+  }
+
+  // Where the version is written goes to the script as JSON, on the Mac too, where it
+  // runs from stdin with nothing of Fluxon's beside it.
   const script = ownScript('set-version.cjs');
+  const where = ['--edits', JSON.stringify(edits)];
   const lines: string[] = [];
   const keep = (result: Awaited<ReturnType<typeof run>>) =>
     lines.push(...[text(result), result.stderr].join('\n').split('\n').map((part) => part.trim()).filter(Boolean));
 
-  const pushed = await run('node', [script, 'push', version, repoRoot()], { timeoutMs: 120_000 });
+  const pushed = await run('node', [script, 'push', version, repoRoot(), ...where], { timeoutMs: 120_000 });
 
   keep(pushed);
 
@@ -216,7 +239,7 @@ export async function setVersion(version: string): Promise<VersionChange> {
     return { ok: false, lines };
   }
 
-  const followed = await runShellOnMac(`cd ${macRepo()} && node - follow ${shellQuote(version)}`, {
+  const followed = await runShellOnMac(`cd ${macRepo()} && node - follow ${shellQuote(version)} ${where.map(shellQuote).join(' ')}`, {
     input: readFileSync(script, 'utf8'),
     timeoutMs: 120_000,
   });

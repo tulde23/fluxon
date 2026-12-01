@@ -81,8 +81,9 @@ const Modes = {
 
 /*
  * Any project's version code, for a fluxon.yaml build (2026-11-25):
- * `node push-build-number.cjs file <repo> <file relative to it> expo|gradle`. An Expo
- * app.json holds it as "versionCode", a Gradle file as `versionCode 5` or `= 5`.
+ * `node push-build-number.cjs file <repo> <file relative to it> expo|gradle|pubspec`. An
+ * Expo app.json holds it as "versionCode", a Gradle file as `versionCode 5` or `= 5`, a
+ * Flutter app's pubspec.yaml as the `+5` of `version: 1.2.3+5`.
  */
 function fileMode(file, kind) {
   // The same reading and writing as the build's version-code step (play-release.cjs), so
@@ -100,13 +101,13 @@ function fileMode(file, kind) {
     throw new Error("Fluxon's play-release.cjs is missing beside push-build-number.cjs");
   }
 
-  const which = kind === 'gradle' ? 'gradle' : 'expo';
+  const which = kind === 'gradle' || kind === 'pubspec' ? kind : 'expo';
 
   return {
     file,
     read: (text) => release.readCode(text, which) ?? 1,
     write: (text, value) => release.writeCode(text, which, value),
-    pattern: which === 'gradle' ? /(versionCode\s*=?\s*)\d+()/ : /("versionCode"\s*:\s*)\d+()/,
+    pattern: which === 'gradle' ? /(versionCode\s*=?\s*)\d+()/ : which === 'pubspec' ? /^(version:[ \t]*["']?[0-9][^\s+"'#]*\+)\d+()/m : /("versionCode"\s*:\s*)\d+()/,
     label: 'the Android version code',
     machine: 'this checkout',
   };

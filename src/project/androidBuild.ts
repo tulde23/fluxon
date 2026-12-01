@@ -4,7 +4,8 @@
  *
  * For an app and a variant (a debug APK, a signed release APK, or a signed App Bundle
  * for Play), the steps are: the app's `beforeBuild` hook, an Expo prebuild when the
- * generated `android` folder is missing (or `clean` asks for one), Gradle, then the
+ * generated `android` folder is missing (or `clean` asks for one) or Flutter's
+ * `--config-only` for a Flutter app (always: it carries the pubspec's number), Gradle, then the
  * `afterBuild` hook. The result is the APK or bundle Gradle wrote, newest first.
  *
  * Signing is Android Studio's: the upload key goes to Android's Gradle plugin as its
@@ -115,8 +116,11 @@ const windows = process.platform === 'win32';
 
 export const gradleSigningScript = (): string => ownScript('gradle-signing.cjs');
 
-/** Where an app's version code is written, and how: Expo's app.json, or the module's Gradle file. */
-export function versionCodeFile(app: App, dir: string): { readonly file: string; readonly kind: 'expo' | 'gradle' } | undefined {
+/** How a file holds the version code: Expo's app.json, a Gradle file, or Flutter's pubspec.yaml (`version: 1.2.3+45`). */
+export type VersionCodeKind = 'expo' | 'gradle' | 'pubspec';
+
+/** Where an app's version code is written, and how: Expo's app.json, Flutter's pubspec.yaml, or the module's Gradle file. */
+export function versionCodeFile(app: App, dir: string): { readonly file: string; readonly kind: VersionCodeKind } | undefined {
   const android = app.android;
 
   if (!android) {
@@ -127,6 +131,14 @@ export function versionCodeFile(app: App, dir: string): { readonly file: string;
     const file = join(dir, app.root, 'app.json');
 
     return existsSync(file) ? { file, kind: 'expo' } : undefined;
+  }
+
+  // Flutter's Gradle file says `versionCode = flutter.versionCode`, which Flutter's tool
+  // copies from the pubspec into local.properties: the pubspec is where it is kept.
+  if (app.framework === 'flutter') {
+    const file = join(dir, app.root, 'pubspec.yaml');
+
+    return existsSync(file) ? { file, kind: 'pubspec' } : undefined;
   }
 
   const module = join(dir, android.root, android.module);
@@ -356,7 +368,23 @@ export async function planAndroidBuild(
     steps.push(step);
   }
 
-  if (generated && (options.clean || options.prebuild || !existsSync(gradlew))) {
+  if (chosen.framework === 'flutter') {
+    // Flutter's own tool writes what Gradle reads from it, every build: local.properties
+    // (the SDK, and the version name and code from the pubspec, just raised above), the
+    // plugins' registrant, and the Gradle wrapper, which a Flutter app doesn't commit.
+    if (options.clean) {
+      steps.push({ label: 'flutter clean', command: 'flutter', args: ['clean'], cwd: appDir, shell: windows });
+    }
+
+    steps.push({
+      label: 'flutter config',
+      command: 'flutter',
+      // `apk` for a bundle too: the configuration is the same, and `apk` is where Flutter has `--config-only`.
+      args: ['build', 'apk', variant === 'debug' ? '--debug' : '--release', '--config-only'],
+      cwd: appDir,
+      shell: windows,
+    });
+  } else if (generated && (options.clean || options.prebuild || !existsSync(gradlew))) {
     steps.push({
       label: 'prebuild',
       command: 'npx',
@@ -393,10 +421,13 @@ export async function planAndroidBuild(
     steps.push({ label: 'gradle', command: gradlew, args: [task], cwd: androidRoot, shell: windows });
   }
 
+  // A Flutter app's Gradle files move every module's build folder to `build/<module>`
+  // beside the pubspec, out of the Gradle project.
+  const moduleBuild = chosen.framework === 'flutter' ? join(androidRoot, '..', 'build', android.module) : join(androidRoot, android.module, 'build');
   const outputDir =
     variant === 'bundle'
-      ? join(androidRoot, android.module, 'build', 'outputs', 'bundle', 'release')
-      : join(androidRoot, android.module, 'build', 'outputs', 'apk', variant === 'debug' ? 'debug' : 'release');
+      ? join(moduleBuild, 'outputs', 'bundle', 'release')
+      : join(moduleBuild, 'outputs', 'apk', variant === 'debug' ? 'debug' : 'release');
 
   // Who signed the bundle: a debug-signed one builds and Play refuses it afterwards, so
   // before an upload that stops the build; otherwise it is said.

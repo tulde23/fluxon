@@ -129,7 +129,7 @@ fluxon <command> [--json]
 | `watch-link <id>` | Which phone a watch is paired to, or a phone's watches |
 | `wifi [scan \| pair … \| connect …]` | Connect a Wear OS watch over Wi-Fi |
 | `code` / `match-mac` | Which commit each machine holds, and putting the Mac on this branch |
-| `set-version <x.y.z>` | Raise the app's version on main, then move both machines onto it |
+| `set-version <x.y.z>` | Raise the app's version on main, in every place `fluxon.yaml`'s apps write it, then move both machines onto it |
 | `doctor` | Check both machines |
 | `runs [page]` / `prs` | GitHub Actions runs and open pull requests |
 | `settings [set <key> <value> \| unset <key>]` | Show or change a setting |
@@ -169,7 +169,7 @@ name: Orbit
 
 apps:
   client:
-    framework: expo                # expo, react-native, android or ios
+    framework: expo                # expo, react-native, flutter, android or ios
     root: client
     android:
       id: app.stayorbit
@@ -200,7 +200,8 @@ recipes:
   seed: node scripts/seed-demo.mjs
 ```
 
-- **Paths** are relative to `fluxon.yaml` and stay inside the repository. An Expo or React Native app's native folders default to `android` and `ios` under its root.
+- **Paths** are relative to `fluxon.yaml` and stay inside the repository. An Expo, React Native or Flutter app's native folders default to `android` and `ios` under its root.
+- **Flutter apps** keep their version and build number in `pubspec.yaml` (`version: 1.2.3+45`), so `versions: { marketing: pubspec.yaml }`, and the `+45` is the number Fluxon raises for both stores. Before Gradle or Xcode, each build runs Flutter's own `flutter build apk|ios --config-only`, which copies that number into what they read, writes the Gradle wrapper a Flutter app doesn't commit, and runs pod install. A Flutter app has no `simulator-release` build: Flutter compiles Release only for devices. The Mac needs Flutter on its PATH, or in `~/development/flutter` or `~/flutter`.
 - **Secrets are never written here.** Each part says where it's kept: `keylo:<name>`, `env:<VARIABLE>`, or `file:` with an absolute path.
   - **Signing** is `keystore`, `alias`, `storePassword` and `keyPassword`, which defaults to the store's.
   - **App Store Connect** is `key` (the .p8), `keyId` and `issuer`.
@@ -211,7 +212,7 @@ recipes:
 - **Hooks** (`beforeBuild`, `afterBuild`, `beforeUpload`, `afterUpload`) run a command at that point in a platform's build, for the odd step Fluxon's own don't cover.
 - **Recipes** are any other commands worth a button. `name: command` runs on this PC. The long form, `{ run, platform, cwd }`, with `platform: ios`, runs wherever Xcode is.
 
-`fluxon init` writes a first file by reading the project's `app.json`, Gradle files and Xcode projects, and leaves a commented line for anything it can't find.
+`fluxon init` writes a first file by reading the project's `app.json`, `pubspec.yaml`, Gradle files and Xcode projects, and leaves a commented line for anything it can't find.
 
 For an app with an iOS side, it also asks the Mac over ssh, because an Expo app's Xcode project only exists after a prebuild there. It runs one read-only script, and only names come back:
 - **The project:** the generated project's scheme and bundle ids.
@@ -227,7 +228,7 @@ The Mac's checkout is the one in Settings for the repository in Settings; `--mac
 
 1. The app's `beforeBuild` hook, if it has one.
 2. For a bundle, its version code (see below).
-3. For an Expo app, `expo prebuild` when its `android` folder isn't there yet, with `--prebuild`, or with `--clean`.
+3. For an Expo app, `expo prebuild` when its `android` folder isn't there yet, with `--prebuild`, or with `--clean`. For a Flutter app, `flutter build apk --config-only` every time, after `flutter clean` with `--clean`.
 4. Gradle: `assembleDebug`, `assembleRelease` or `bundleRelease`.
 5. For a bundle, a check that it isn't signed with the debug key, then with `--upload`, the upload to the Play track `fluxon.yaml` names.
 6. The `afterBuild` hook. Fluxon then names the APK or App Bundle it made.
@@ -235,7 +236,7 @@ The Mac's checkout is the one in Settings for the repository in Settings; `--mac
 
 The Builds tab offers the same options on each Android row: open the row to tick them, and it shows the `fluxon build` line it will run.
 
-**The version code.** Play refuses a code it has ever been given, and says so only after the upload. So with `versions: { numbers: store }` (the default) and a Play key named, Fluxon asks Play for the highest code it holds for this app before Gradle runs, and sets the app's code one past that when Play has caught up. It never lowers it. Codes are counted from the app's `versionCodeBase` up to the next app's on the same listing, so a Wear app at 100000 is told apart from its phone. `--bump` adds one first. The code is in an Expo app's `app.json` (added to `expo.android` if it isn't there; Expo's default is 1) or the module's Gradle file, edited as text so nothing else in the file changes.
+**The version code.** Play refuses a code it has ever been given, and says so only after the upload. So with `versions: { numbers: store }` (the default) and a Play key named, Fluxon asks Play for the highest code it holds for this app before Gradle runs, and sets the app's code one past that when Play has caught up. It never lowers it. Codes are counted from the app's `versionCodeBase` up to the next app's on the same listing, so a Wear app at 100000 is told apart from its phone. `--bump` adds one first. The code is in an Expo app's `app.json` (added to `expo.android` if it isn't there; Expo's default is 1), a Flutter app's `pubspec.yaml` (the `+N` of its version, added if it isn't there), or the module's Gradle file, edited as text so nothing else in the file changes.
 
 **Uploading** needs a Google Cloud service account invited to the Play Console with "Release apps to testing tracks", its JSON key named under the app's `android` as `play: { key: keylo:<name>, track: internal }`. The key reaches Fluxon's helper as a file, through `keylo run --file` or the project's own path, and is never printed. An app Play doesn't know yet must be created in the Play Console, with its first bundle uploaded there by hand. Until its first production release, Play takes only draft releases by API, so Fluxon uploads a draft and says to roll it out once in the Console.
 
@@ -243,13 +244,13 @@ A release or bundle is signed with the upload key `fluxon.yaml` names, whatever 
 
 ### iOS
 
-`fluxon build [app] ios <simulator|simulator-release|testflight> [--prebuild] [--bump] [--upload] [--push]` builds an app's iOS side the same way, on the Mac, in the project's checkout there (set under This project in Settings). Started on a Mac, it builds right there instead. It works for Expo, React Native and native Xcode apps, and needs nothing of Fluxon's on the Mac: Xcode, git, perl, CocoaPods, and Node for an Expo app.
+`fluxon build [app] ios <simulator|simulator-release|testflight> [--prebuild] [--bump] [--upload] [--push]` builds an app's iOS side the same way, on the Mac, in the project's checkout there (set under This project in Settings). Started on a Mac, it builds right there instead. It works for Expo, React Native, Flutter and native Xcode apps, and needs nothing of Fluxon's on the Mac: Xcode, git, perl, CocoaPods, Node for an Expo app and Flutter for a Flutter app.
 
 - **`simulator`** is a Debug build for the Simulator, for use with Metro. **`simulator-release`** is a Release build with the JavaScript bundled in, checked for its bundle. An Expo app prebuilds first with `--prebuild` (ticked by default in the window), or when its `ios` folder isn't there.
 - **`testflight`**:
   1. Fluxon asks App Store Connect, from this PC and with the key `fluxon.yaml` names, whether the version can still take builds. If it can't, it stops before anything runs, because Apple would refuse the upload after the whole archive.
-  2. With `versions: { numbers: store }`, it also asks for the highest build number App Store Connect holds across every version. It sets the app's number one past that (`--bump` adds one first), never lower. The number goes in `app.json`'s `expo.ios.buildNumber` for Expo, or the Xcode project's `CURRENT_PROJECT_VERSION` (and the target's `Info.plist`, when that holds its own). It's edited as text and committed.
-  3. An Expo app prebuilds, cleanly when the marketing version moved, and pods install with a UTF-8 locale.
+  2. With `versions: { numbers: store }`, it also asks for the highest build number App Store Connect holds across every version. It sets the app's number one past that (`--bump` adds one first), never lower. The number goes in `app.json`'s `expo.ios.buildNumber` for Expo, the `+N` of `pubspec.yaml`'s version for Flutter, or the Xcode project's `CURRENT_PROJECT_VERSION` (and the target's `Info.plist`, when that holds its own). It's edited as text and committed.
+  3. An Expo app prebuilds, cleanly when the marketing version moved; a Flutter app runs `flutter build ios --config-only`. Pods install with a UTF-8 locale.
   4. Xcode archives it, signing automatically with the App Store Connect key.
   5. The archive is read back: the phone app, its watch app and every extension must carry the version and build that were meant.
   6. It's exported as `<app>-<version>-<build>.ipa`, and with `--upload` sent to App Store Connect for TestFlight.

@@ -1,41 +1,18 @@
-/* The dialog (SettingsDialog): sections on the left, the chosen one on the right. */
-dialog.settings-dialog {
-  width: min(880px, 92vw);
-  height: min(600px, 86vh);
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+/*
+ * Settings as a page of the tab (SettingsPage, 2026-12-01), between the project bar and the
+ * status bar like every other screen; it was a dialog over the tab. Sections on the left,
+ * the chosen one on the right, as the dialog had them.
+ */
+.settings-page {
+  flex: 1;
+  min-height: 0;
   background: var(--bg);
   color: var(--text);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-  overflow: hidden;
-}
-
-dialog.settings-dialog[open] {
-  animation: settings-in 160ms ease-out;
-}
-
-dialog.settings-dialog::backdrop {
-  background: var(--scrim);
-  backdrop-filter: blur(2px);
-}
-
-@keyframes settings-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  dialog.settings-dialog[open] {
-    animation: none;
-  }
 }
 
 .settings-frame {
   display: grid;
-  grid-template-columns: 200px 1fr;
+  grid-template-columns: 240px minmax(0, 1fr);
   height: 100%;
 }
 

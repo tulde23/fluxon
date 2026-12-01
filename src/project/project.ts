@@ -18,7 +18,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
 
-import { isMap, isScalar, LineCounter, parseDocument, type Pair, YAMLMap } from 'yaml';
+import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Pair, YAMLMap } from 'yaml';
 
 export const ProjectFileName = 'fluxon.yaml';
 
@@ -144,11 +144,26 @@ export interface Recipe {
   readonly cwd: string;
 }
 
+/**
+ * What the Devices tab offers for this project beyond what any app gets (2026-12-01): its
+ * own links to open, notifications to send a simulator (each a payload file in the
+ * repository), things worth typing into it, and the Wear OS capabilities its phone and
+ * watch apps advertise, by which the watch link knows the app is on both ends. All of it
+ * was Orbit's, written into Fluxon; now each project says its own, or nothing.
+ */
+export interface DevicesExtras {
+  readonly links: readonly { readonly name: string; readonly url: string }[];
+  readonly pushes: readonly { readonly name: string; readonly file: string }[];
+  readonly typing: readonly string[];
+  readonly wear?: { readonly phone?: string; readonly watch?: string };
+}
+
 export interface Project {
   readonly name: string;
   readonly apps: readonly App[];
   readonly versions: { readonly marketing?: VersionSource; readonly numbers: NumberSource };
   readonly recipes: readonly Recipe[];
+  readonly devices: DevicesExtras;
 }
 
 export const ProblemCodes = [
@@ -178,6 +193,9 @@ export const ProblemCodes = [
   'versionKeyNotFound',
   'noVersionName',
   'badChoice',
+  'badLink',
+  'notList',
+  'badCapability',
 ] as const;
 
 export type ProblemCode = (typeof ProblemCodes)[number];
@@ -780,6 +798,92 @@ function recipesOf(ctx: Context, entry: Entry | undefined): Recipe[] {
   return recipes;
 }
 
+/** A link to open on a device: https, or an app's own scheme. Never a file, script or intent. */
+const LinkPattern = /^(?!(?:javascript|file|content|intent|data|about|blob):)[a-z][a-z0-9+.-]{0,30}:\S{1,500}$/i;
+
+/** A Wear OS capability's name, as an app declares it in its wear.xml. */
+const CapabilityPattern = /^[A-Za-z0-9_.-]{1,80}$/;
+
+function devicesOf(ctx: Context, entry: Entry | undefined): DevicesExtras {
+  const none: DevicesExtras = { links: [], pushes: [], typing: [] };
+  const map = mapOf(ctx, entry);
+
+  if (!map) {
+    return none;
+  }
+
+  const fields = entries(ctx, map, ['links', 'pushes', 'typing', 'wear']);
+  const links: { name: string; url: string }[] = [];
+  const pushes: { name: string; file: string }[] = [];
+  const typing: string[] = [];
+  let wear: DevicesExtras['wear'];
+
+  const named = mapOf(ctx, fields.get('links'));
+
+  if (named) {
+    for (const [name, link] of entries(ctx, named, 'any')) {
+      const url = stringOf(ctx, link);
+
+      if (url !== undefined && !LinkPattern.test(url)) {
+        report(ctx, nodeOf(link), 'badLink', { found: url });
+      } else if (url !== undefined) {
+        links.push({ name, url });
+      }
+    }
+  }
+
+  const files = mapOf(ctx, fields.get('pushes'));
+
+  if (files) {
+    for (const [name, push] of entries(ctx, files, 'any')) {
+      const file = pathOf(ctx, push, '.', true);
+
+      if (file !== undefined) {
+        pushes.push({ name, file });
+      }
+    }
+  }
+
+  const list = fields.get('typing');
+
+  if (list) {
+    if (!isSeq(list.value)) {
+      report(ctx, nodeOf(list), 'notList', { key: 'typing' });
+    } else {
+      for (const item of list.value.items) {
+        if (isScalar(item) && typeof item.value === 'string' && item.value.trim() !== '' && item.value.length <= 200) {
+          typing.push(item.value.trim());
+        } else {
+          report(ctx, item, 'notString', { key: 'typing' });
+        }
+      }
+    }
+  }
+
+  const wearMap = mapOf(ctx, fields.get('wear'));
+
+  if (wearMap) {
+    const sides = entries(ctx, wearMap, ['phone', 'watch']);
+    const side = (key: 'phone' | 'watch') => {
+      const value = sides.has(key) ? stringOf(ctx, sides.get(key)) : undefined;
+
+      if (value !== undefined && !CapabilityPattern.test(value)) {
+        report(ctx, nodeOf(sides.get(key) as Entry), 'badCapability', { found: value });
+
+        return undefined;
+      }
+
+      return value;
+    };
+    const phone = side('phone');
+    const watch = side('watch');
+
+    wear = { ...(phone ? { phone } : {}), ...(watch ? { watch } : {}) };
+  }
+
+  return { links, pushes, typing, ...(wear ? { wear } : {}) };
+}
+
 /**
  * Reads `fluxon.yaml`'s text. `dir` is the folder holding it, which every path in the
  * file is relative to and which the checks for files on disk look in.
@@ -807,7 +911,7 @@ export function parseProject(text: string, dir: string): ProjectRead {
     return { problems: ctx.problems };
   }
 
-  const top = entries(ctx, doc.contents, ['fluxon', 'name', 'apps', 'versions', 'recipes']);
+  const top = entries(ctx, doc.contents, ['fluxon', 'name', 'apps', 'versions', 'recipes', 'devices']);
   const schema = top.get('fluxon');
 
   if (!schema) {
@@ -847,13 +951,14 @@ export function parseProject(text: string, dir: string): ProjectRead {
   }
 
   const recipes = recipesOf(ctx, top.get('recipes'));
+  const devices = devicesOf(ctx, top.get('devices'));
   const problems = [...ctx.problems].sort((a, b) => a.line - b.line || a.column - b.column);
 
   if (problems.some((problem) => problem.severity === 'error') || name === undefined) {
     return { problems };
   }
 
-  return { project: { name, apps, versions, recipes }, problems };
+  return { project: { name, apps, versions, recipes, devices }, problems };
 }
 
 /** Reads the file itself; the paths in it are taken from the folder it is in. */

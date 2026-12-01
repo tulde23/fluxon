@@ -25,7 +25,10 @@
     "badVersionFile": "\"{{found}}\" isn't a place Fluxon can read a version from. Use a JSON file and a key path (app.json#expo.version), a Gradle file, which holds it as versionName, or a Flutter app's pubspec.yaml.",
     "versionKeyNotFound": "{{file}} has no text at \"{{key}}\".",
     "noVersionName": "{{file}} has no versionName.",
-    "badChoice": "\"{{found}}\" isn't a choice for \"{{key}}\". The choices are: {{choices}}."
+    "badChoice": "\"{{found}}\" isn't a choice for \"{{key}}\". The choices are: {{choices}}.",
+    "badLink": "\"{{found}}\" isn't a link Fluxon opens on a device. Use https://, or the app's own scheme, such as myapp://screen.",
+    "notList": "\"{{key}}\" should be a list, one item to a line, each starting with \"- \".",
+    "badCapability": "\"{{found}}\" isn't a Wear OS capability name: letters, digits, dots, dashes and underscores, as in the app's wear.xml."
   },
   "severity": {
     "error": "error",
@@ -104,6 +107,7 @@
     "appStore": "the App Store Connect API key (key, keyId, issuer), for uploads",
     "noVersion": "where the app's version (1.2.3) is written",
     "numbers": "the next build number is one more than the store's highest",
+    "numbersFile": "the next build number is one more than the file's",
     "teamFound": "found on the Mac",
     "teamChoices": "the Mac has certificates or projects for these teams: {{teams}}",
     "appStoreFound": "this key file is on the Mac.",

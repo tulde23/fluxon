@@ -37,7 +37,7 @@ function Card({ title, value, detail, tone }: { title: string; value: string; de
  * the device's small buffers wrap. On a simulator: its crash reports on the Mac, read
  * into what killed it and where, and each can be saved to this PC.
  */
-export function DiagnosticsTool({ device, caps }: ToolProps) {
+export function DiagnosticsTool({ device, caps, app }: ToolProps) {
   const android = device.platform === 'android';
   const need = android ? 'exits' : 'crashReports';
   const [found, setFound] = useState<Diagnostics | null>(null);
@@ -130,7 +130,7 @@ export function DiagnosticsTool({ device, caps }: ToolProps) {
           {android ? (
             <>
               <ExitCard found={found} />
-              <LocationCard users={users} />
+              <LocationCard users={users} appId={app?.android?.id} />
               <WearCard link={link} />
             </>
           ) : (
@@ -149,7 +149,7 @@ export function DiagnosticsTool({ device, caps }: ToolProps) {
         )}
 
         {part === 'exits' && <Exits found={found} />}
-        {part === 'location' && <LocationUsersSection found={users} />}
+        {part === 'location' && <LocationUsersSection found={users} appId={app?.android?.id} />}
         {part === 'wear' && <WatchLinkSection found={link} />}
         {part === 'crashes' && (
           <Crashes
@@ -184,19 +184,19 @@ function ExitCard({ found }: { found: Diagnostics | null }) {
   );
 }
 
-function LocationCard({ users }: { users: LocationUsers | null }) {
+function LocationCard({ users, appId }: { users: LocationUsers | null; appId?: string }) {
   if (!users) {
     return <Card title={t('diagnostics.cards.location')} value={t('diagnostics.reading')} />;
   }
 
   const gpsNow = users.gps.some((span) => span.to === undefined);
-  const orbit = users.active.find((entry) => whoseClient(entry.client, entry.request) === 'orbit' && entry.request.priority !== 'passive');
+  const own = users.active.find((entry) => whoseClient(entry.client, entry.request, appId) === 'app' && entry.request.priority !== 'passive');
 
   return (
     <Card
       title={t('diagnostics.cards.location')}
       value={gpsNow ? t('diagnostics.gpsOn') : t('diagnostics.gpsOff')}
-      detail={orbit ? t('diagnostics.orbitAsking', { request: requestWords(t, orbit.request, orbit.client.packageName) }) : t('diagnostics.orbitNotAsking')}
+      detail={own ? t('diagnostics.appAsking', { request: requestWords(t, own.request, own.client.packageName) }) : t('diagnostics.appNotAsking')}
       tone={gpsNow ? 'warn' : undefined}
     />
   );
@@ -209,7 +209,7 @@ function WearCard({ link }: { link: WatchLink | null }) {
 
   const peers = link.peers.filter((peer) => peer.isWatch !== link.local?.isWatch);
   const first = peers[0];
-  const mismatched = peers.some((peer) => peer.orbitSameKey === false);
+  const mismatched = peers.some((peer) => peer.appSameKey === false);
 
   return first ? (
     <Card

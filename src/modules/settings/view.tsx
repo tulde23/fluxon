@@ -1,5 +1,5 @@
 import mark from '../../../assets/mark.svg';
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 
 import settingsText from '../../../locales/en-US/settings.json';
 import { createT } from '../../shared/i18n.ts';
@@ -13,6 +13,7 @@ import { FluxSpinner } from '../../ui/FluxSpinner.tsx';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import type { SettingsSnapshot, UpdateState } from './api.ts';
 import { KeysSection } from './KeysSection.tsx';
+import { ProjectFileSection } from './ProjectFileSection.tsx';
 import { checkWords, savedWords, sourceWords } from './words.ts';
 import './settings.css';
 
@@ -199,18 +200,18 @@ function SettingRow({
  * repository has no section: a window's project is the folder it opened. Keys (2026-11-30)
  * is the project's too: the keys its fluxon.yaml uses, against Keylo (KeysSection.tsx).
  */
-export const SettingsSections = ['project', 'keys', 'android', 'mac', 'github', 'about'] as const;
+export const SettingsSections = ['project', 'keys', 'projectFile', 'android', 'mac', 'github', 'about'] as const;
 
 export type SettingsSection = (typeof SettingsSections)[number];
 
-const AppKeys: Record<Exclude<SettingsSection, 'about' | 'project' | 'keys'>, readonly SettingKey[]> = {
+const AppKeys: Record<Exclude<SettingsSection, 'about' | 'project' | 'keys' | 'projectFile'>, readonly SettingKey[]> = {
   android: ['androidSdk'],
   mac: ['macHost', 'macRepo'],
   github: ['githubAccount'],
 };
 
 /** Which group of the nav a section sits in. */
-const GroupOf: Record<SettingsSection, 'project' | 'app'> = { project: 'project', keys: 'project', android: 'app', mac: 'app', github: 'app', about: 'app' };
+const GroupOf: Record<SettingsSection, 'project' | 'app'> = { project: 'project', keys: 'project', projectFile: 'project', android: 'app', mac: 'app', github: 'app', about: 'app' };
 
 /**
  * About: which Fluxon this is, whether a newer one is released, and where the
@@ -312,6 +313,7 @@ const Icon = (
 const SectionIcons: Record<SettingsSection, string> = {
   project: Glyphs.folder,
   keys: 'M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4',
+  projectFile: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4',
   android: 'M7 18V9a5 5 0 0 1 10 0v9a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1zM7 11h10M9.5 4.5 8 2.5M14.5 4.5 16 2.5',
   mac: 'M4 5h16v10H4zM2 19h20M10 15l-1 4M14 15l1 4',
   github: Glyphs.branch,
@@ -319,19 +321,19 @@ const SectionIcons: Record<SettingsSection, string> = {
 };
 
 /**
- * The settings, as a dialog over whatever tab is open (2026-11-20): the sections down the
- * left, the chosen one on the right. It replaced a tab that was one long column of cards,
- * the update panel among them.
+ * The settings, as a page of the tab (2026-12-01), between the project bar and the status
+ * bar like every other screen: the sections down the left, the chosen one on the right. It
+ * was a dialog over the tab from 2026-11-20, and before that a tab of one long column of
+ * cards, the update panel among them.
  *
  * Each setting row says what is in use and why: the environment wins over a saved value,
  * which wins over the default, and a saved value the environment overrides is still shown,
  * marked as not in effect, so a variable left set in some profile is not a mystery.
  *
- * A `<dialog>` drawn by the page (shown with showModal), like the confirm, for the same
- * reason: Electron's own windows take focus away and do not always give it back.
- * Escape, the close button or a click on the backdrop closes it.
+ * The gear opens and leaves it; so do Escape, the close button and any module tab. What it
+ * covers stays mounted underneath (src/renderer/src/App.tsx), so leaving loses nothing.
  */
-export function SettingsDialog({
+export function SettingsPage({
   section,
   onSection,
   onClose,
@@ -340,7 +342,6 @@ export function SettingsDialog({
   readonly onSection: (section: SettingsSection) => void;
   readonly onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const open = section !== null;
@@ -360,42 +361,37 @@ export function SettingsDialog({
     }
   });
 
+  // Read afresh each time it opens: a terminal or another tab may have changed something.
   useEffect(() => {
-    const element = dialog.current;
-
-    if (!element) {
-      return;
-    }
-
-    if (open && !element.open) {
-      element.showModal();
+    if (open) {
       void load();
-    } else if (!open && element.open) {
-      element.close();
     }
   }, [open, load]);
 
+  // Esc goes back to the screen it was opened from, as the dialog's Esc closed it.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const back = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        onClose();
+      }
+    };
+
+    window.addEventListener('keydown', back);
+
+    return () => window.removeEventListener('keydown', back);
+  }, [open, onClose]);
+
   // A window with no project has no This project; it opens on the first of the app's.
-  const sections = SettingsSections.filter((id) => (id !== 'project' && id !== 'keys') || snapshot?.project);
-  const shown: SettingsSection | null = (section === 'project' || section === 'keys') && snapshot && !snapshot.project ? 'android' : section;
-  const appKeys = shown && shown !== 'about' && shown !== 'project' && shown !== 'keys' ? AppKeys[shown] : [];
+  const sections = SettingsSections.filter((id) => (id !== 'project' && id !== 'keys' && id !== 'projectFile') || snapshot?.project);
+  const shown: SettingsSection | null = (section === 'project' || section === 'keys' || section === 'projectFile') && snapshot && !snapshot.project ? 'android' : section;
+  const appKeys = shown && shown !== 'about' && shown !== 'project' && shown !== 'keys' && shown !== 'projectFile' ? AppKeys[shown] : [];
 
   return (
-    <dialog
-      ref={dialog}
-      className="settings-dialog"
-      aria-label={t('title')}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      // A click on the backdrop lands on the dialog element itself, never on its content.
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
-    >
+    <section className="settings-page" aria-label={t('title')} hidden={!open}>
       {shown && (
         <div className="settings-frame">
           <nav className="settings-nav" aria-label={t('nav')}>
@@ -434,6 +430,8 @@ export function SettingsDialog({
                 <About file={snapshot?.file} />
               ) : shown === 'keys' ? (
                 snapshot?.project && <KeysSection key={snapshot.project.root} />
+              ) : shown === 'projectFile' ? (
+                snapshot?.project && <ProjectFileSection key={snapshot.project.root} />
               ) : shown === 'project' && snapshot?.project ? (
                 <>
                   <div className="settings-inuse">
@@ -454,7 +452,7 @@ export function SettingsDialog({
           </div>
         </div>
       )}
-    </dialog>
+    </section>
   );
 }
 

@@ -5,6 +5,8 @@
  * Main validates both before anything is saved or run (main.ts, service.ts).
  */
 import type { CheckoutState, SwitchReport } from '../../engine/checkout.ts';
+import type { DetectedApp, DetectedDevices } from '../../project/detect.ts';
+import type { Project } from '../../project/project.ts';
 import type { PullOutcome } from '../builds/pull.ts';
 import type { Transport } from '../../shared/module.ts';
 import type { SettingCheck, SettingKey, SettingState, SettingScope } from '../../shared/settings.ts';
@@ -67,7 +69,22 @@ export const SettingsChannels = {
   projectBranches: 'settings:project-branches',
   pullProject: 'settings:pull-project',
   switchToDefault: 'settings:switch-to-default',
-  newWindow: 'settings:new-window',
+  newTab: 'settings:new-tab',
+  tabs: 'settings:tabs',
+  selectTab: 'settings:select-tab',
+  closeTab: 'settings:close-tab',
+  moveTab: 'settings:move-tab',
+  tabMenu: 'settings:tab-menu',
+  setupDetect: 'settings:setup-detect',
+  setupMac: 'settings:setup-mac',
+  setupKeys: 'settings:setup-keys',
+  setupPreview: 'settings:setup-preview',
+  setupWrite: 'settings:setup-write',
+  projectFile: 'settings:project-file',
+  checkProjectText: 'settings:check-project-text',
+  saveProjectFile: 'settings:save-project-file',
+  openProjectFile: 'settings:open-project-file',
+  revealProjectFile: 'settings:reveal-project-file',
   keys: 'settings:keys',
   createKey: 'settings:create-key',
   importKey: 'settings:import-key',
@@ -117,13 +134,106 @@ export interface KeysView {
 /** A value typed into Settings, or a file Keylo reads itself. Never shown back. */
 export type KeyPartInput = { readonly file: string } | { readonly text: string };
 
-/** This window's project, or null for a window that has none yet. */
+/** This tab's project, or null for a tab that has none yet. */
 export interface WindowProject {
   readonly root: string;
   readonly name: string;
+
+  /** A folder with no fluxon.yaml yet: the tab shows the setup steps instead of the modules. */
+  readonly setup?: boolean;
 }
 
-/** A project on the recent list, and whether a window has it open. */
+/** One tab in a window's strip (src/main/windows.ts). */
+export interface TabView {
+  readonly id: number;
+
+  /** The project's folder; none for a New tab. */
+  readonly root?: string;
+  readonly name: string;
+  readonly setup: boolean;
+}
+
+/** A window's tabs, in order, and which one is showing. */
+export interface TabsView {
+  readonly window: number;
+  readonly tabs: readonly TabView[];
+  readonly active: number;
+
+  /** Room the strip leaves for the system's window buttons, in px: the Mac's at the left, Windows' at the right. */
+  readonly insetLeft: number;
+  readonly insetRight: number;
+}
+
+/** A Keylo key the setup steps can name, by what it is for (src/main/setup.ts). */
+export interface SetupKeys {
+  readonly keylo: boolean;
+  readonly signing: readonly string[];
+  readonly play: readonly string[];
+  readonly appStore: readonly string[];
+}
+
+/** What the setup steps found in a folder: its apps, as `fluxon init` reads them. */
+export interface SetupFound {
+  readonly folder: string;
+  readonly name: string;
+  readonly apps: readonly DetectedApp[];
+
+  /** Where the project's checkout is on the Mac, when Fluxon knows; and the Mac's host. */
+  readonly macRepo?: string;
+  readonly macHost: string;
+
+  /** The Wear capabilities the apps' wear.xml declare, for the Devices step. */
+  readonly wear: { readonly phone?: string; readonly watch?: string };
+}
+
+/** What asking the Mac came to: the apps with what it saw added, or why not. */
+export type SetupMac =
+  | { readonly ok: true; readonly apps: readonly DetectedApp[]; readonly checkout: boolean; readonly teams: readonly string[]; readonly appStoreKeys: number }
+  | { readonly ok: false; readonly reason: string };
+
+/** What the person settled on, from which the file is written. */
+export interface SetupPlan {
+  readonly name: string;
+  readonly apps: readonly DetectedApp[];
+
+  /** Where the version is kept, in `versions.marketing`'s form; none leaves it commented. */
+  readonly marketing?: string;
+  readonly numbers: 'store' | 'file';
+
+  /** fluxon.yaml's `devices:` block: the project's links, notifications, things to type, Wear capabilities. */
+  readonly devices?: DetectedDevices;
+}
+
+/** One thing `fluxon project` says of a fluxon.yaml, at its line and column. */
+export interface ProjectFileProblem {
+  readonly severity: 'error' | 'warning';
+  readonly line: number;
+  readonly column: number;
+  readonly code: string;
+  readonly values: Readonly<Record<string, string | number>>;
+}
+
+/** Text checked as fluxon.yaml: its problems, and what was read from it when it has no error. */
+export interface ProjectFileCheck {
+  readonly problems: readonly ProjectFileProblem[];
+  readonly project?: Project;
+}
+
+/** The tab's fluxon.yaml as it is on disk, checked; `stamp` names this text, for a save over it. */
+export interface ProjectFileView extends ProjectFileCheck {
+  readonly file: string;
+  readonly exists: boolean;
+  readonly text: string;
+  readonly stamp: string;
+}
+
+/** The file the plan writes, and what `fluxon project` would say of it. */
+export interface SetupPreview {
+  readonly text: string;
+  readonly problems: readonly { readonly severity: 'error' | 'warning'; readonly line: number; readonly code: string; readonly values: Readonly<Record<string, string | number>> }[];
+}
+
+/** A project on the recent list, and whether a tab has it open. */
 export interface RecentProject {
   readonly root: string;
   readonly name: string;
@@ -146,7 +256,7 @@ export interface ProjectPullResult {
   readonly blockers?: readonly string[];
 }
 
-/** Where a project opens: a window of its own, or this one. */
+/** Where a project opens: a tab of its own, or this one. */
 export type OpenWhere = 'new' | 'here';
 
 /**
@@ -198,8 +308,51 @@ export interface SettingsApi {
   /** Takes one off the recent list; its folder is untouched. */
   forgetProject(root: string): Promise<void>;
 
-  /** A window with no project, which offers the recent list. */
-  newWindow(): Promise<void>;
+  /** A New tab, which offers the recent list. */
+  newTab(): Promise<void>;
+
+  /** This window's tabs, for its strip. */
+  tabs(): Promise<TabsView>;
+  selectTab(id: number): Promise<void>;
+
+  /** Closes a tab; one with a build running asks first, and the build goes on either way. */
+  closeTab(id: number): Promise<void>;
+
+  /** Moves a tab to another place in the strip. */
+  moveTab(id: number, to: number): Promise<void>;
+
+  /** A tab's menu, at the pointer: Pull, Switch to the default branch, Show the folder, Close, Close others. */
+  tabMenu(id: number): Promise<void>;
+
+  /** The apps in this tab's folder, read as `fluxon init` reads them. */
+  setupDetect(): Promise<SetupFound>;
+
+  /** Asks the Mac about the iOS apps; `macRepo` is the project's checkout there, saved for it. */
+  setupMac(apps: readonly DetectedApp[], macRepo?: string): Promise<SetupMac>;
+
+  /** The keys in Keylo the file could name, by what each is for. Names only. */
+  setupKeys(): Promise<SetupKeys>;
+
+  /** The file a plan writes, and its problems. Nothing is written. */
+  setupPreview(plan: SetupPlan): Promise<SetupPreview>;
+
+  /** Writes fluxon.yaml (never over one), then opens the project in this tab. */
+  setupWrite(plan: SetupPlan): Promise<SetupPreview>;
+
+  /** This tab's fluxon.yaml as it is on disk, checked. */
+  projectFile(): Promise<ProjectFileView>;
+
+  /** Checks text as fluxon.yaml without saving it. */
+  checkProjectText(text: string): Promise<ProjectFileCheck>;
+
+  /** Saves the text over the file read as `stamp`, when it has no error; refused otherwise. */
+  saveProjectFile(text: string, stamp: string): Promise<ProjectFileView>;
+
+  /** Opens fluxon.yaml in the editor the system opens .yaml files with. */
+  openProjectFile(): Promise<void>;
+
+  /** Shows fluxon.yaml in its folder. */
+  revealProjectFile(): Promise<void>;
 
   /** Each recent project's branch and what's uncommitted, from local git state. */
   projectBranches(): Promise<Readonly<Record<string, ProjectBranch>>>;
@@ -244,7 +397,22 @@ export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
   projectBranches: () => invoke(SettingsChannels.projectBranches) as Promise<Readonly<Record<string, ProjectBranch>>>,
   pullProject: (root) => invoke(SettingsChannels.pullProject, root) as Promise<ProjectPullResult>,
   switchToDefault: (root) => invoke(SettingsChannels.switchToDefault, root) as Promise<SwitchReport>,
-  newWindow: () => invoke(SettingsChannels.newWindow) as Promise<void>,
+  newTab: () => invoke(SettingsChannels.newTab) as Promise<void>,
+  tabs: () => invoke(SettingsChannels.tabs) as Promise<TabsView>,
+  selectTab: (id) => invoke(SettingsChannels.selectTab, id) as Promise<void>,
+  closeTab: (id) => invoke(SettingsChannels.closeTab, id) as Promise<void>,
+  moveTab: (id, to) => invoke(SettingsChannels.moveTab, id, to) as Promise<void>,
+  tabMenu: (id) => invoke(SettingsChannels.tabMenu, id) as Promise<void>,
+  setupDetect: () => invoke(SettingsChannels.setupDetect) as Promise<SetupFound>,
+  setupMac: (apps, macRepo) => invoke(SettingsChannels.setupMac, apps, macRepo) as Promise<SetupMac>,
+  setupKeys: () => invoke(SettingsChannels.setupKeys) as Promise<SetupKeys>,
+  setupPreview: (plan) => invoke(SettingsChannels.setupPreview, plan) as Promise<SetupPreview>,
+  setupWrite: (plan) => invoke(SettingsChannels.setupWrite, plan) as Promise<SetupPreview>,
+  projectFile: () => invoke(SettingsChannels.projectFile) as Promise<ProjectFileView>,
+  checkProjectText: (text) => invoke(SettingsChannels.checkProjectText, text) as Promise<ProjectFileCheck>,
+  saveProjectFile: (text, stamp) => invoke(SettingsChannels.saveProjectFile, text, stamp) as Promise<ProjectFileView>,
+  openProjectFile: () => invoke(SettingsChannels.openProjectFile) as Promise<void>,
+  revealProjectFile: () => invoke(SettingsChannels.revealProjectFile) as Promise<void>,
   keys: () => invoke(SettingsChannels.keys) as Promise<KeysView>,
   createKey: (kind, apps, target, parts) => invoke(SettingsChannels.createKey, kind, apps, target, parts) as Promise<KeysView>,
   importKey: (kind, apps) => invoke(SettingsChannels.importKey, kind, apps) as Promise<KeysView>,

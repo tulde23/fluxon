@@ -39,12 +39,16 @@ export function parseCoordinate(text: string): Coordinate | undefined {
 }
 
 /**
- * A link to open on a device: Orbit's own scheme or https, nothing else.
+ * A link to open on a device: https, or an app's own scheme (`myapp://screen`).
  *
- * Other schemes (`tel:`, `intent:`, `file:`) would make this a way to drive the device
- * rather than a way to test Orbit's links. No whitespace or quotes, since it crosses a
- * shell on the device even after quoting, and a length a real invite link never nears.
+ * Never one that drives the device rather than tests an app's links (`tel:`, `intent:`,
+ * `file:`, `content:`, `javascript:`, `data:`). No whitespace or quotes, since it crosses
+ * a shell on the device even after quoting, and a length a real link never nears. It was
+ * Orbit's own scheme or https until 2026-12-01.
  */
+/** Schemes that drive the device, never an app's link. */
+const Refused = ['tel:', 'sms:', 'mailto:', 'intent:', 'file:', 'content:', 'javascript:', 'data:', 'about:', 'blob:', 'market:', 'android-app:'];
+
 export function link(value: unknown): string {
   if (typeof value !== 'string' || value.length > 500 || /[\s"'`\\]/.test(value)) {
     throw new Error('Not a link this will open');
@@ -58,8 +62,8 @@ export function link(value: unknown): string {
     throw new Error('Not a link this will open');
   }
 
-  if (url.protocol !== 'orbit:' && url.protocol !== 'https:') {
-    throw new Error('Only orbit:// and https:// links');
+  if (!/^[a-z][a-z0-9+.-]{0,30}:$/.test(url.protocol) || Refused.includes(url.protocol) || url.protocol === 'http:') {
+    throw new Error("Only https:// links and an app's own scheme");
   }
 
   return value;

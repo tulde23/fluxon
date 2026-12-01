@@ -1,6 +1,7 @@
 /**
- * Orbit itself on a device: which builds exist, installing one, starting and stopping
- * it, what version is on there, and why it last died.
+ * The tab's app on a device: which builds exist, installing one, starting and stopping
+ * it, what version is on there, and why it last died. Which app, and every id it goes by,
+ * is the tab's fluxon.yaml's (projectApps.ts, 2026-12-01); it was Orbit's, by constants.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -12,13 +13,12 @@ import { macRepo, runOn, runShellOnMac, shellQuote, text } from '../../engine/ex
 import { type LocationUsers, parseLocationUsers } from '../../engine/fusedLocation.ts';
 import { parseIps } from '../../engine/ipsReport.ts';
 import { type InstalledApp, parseExitInfo, parsePackageInfo } from '../../engine/parse.ts';
-import { repoRoot } from '../../engine/repo.ts';
 import type { Device } from '../../shared/types.ts';
-import { type AppAction, type Build, Bundles, type CrashReport, type Diagnostics, type DevicesConfig } from './api.ts';
+import { type AppAction, type Build, type CrashReport, type Diagnostics, type DevicesConfig } from './api.ts';
 import { markSaved } from './capture.ts';
-import { androidBuildForm, buildFits, iosBuildForm } from './fit.ts';
-
-const iosBundle = (device: Device) => (device.formFactor === 'watch' ? Bundles.iosWatch : Bundles.iosPhone);
+import { androidBuildApp, crashFileMatches, iosBuildApp } from './deviceApps.ts';
+import { buildFits } from './fit.ts';
+import { appOn, projectApps, SafeName, WatchCodeFloor } from './projectApps.ts';
 
 const fail = (what: string, result: { code: number; stdout: Buffer; stderr: string }) => {
   if (result.code !== 0) {
@@ -26,39 +26,49 @@ const fail = (what: string, result: { code: number; stdout: Buffer; stderr: stri
   }
 };
 
-/** Android builds on this PC: what `orb build` publishes into dist/, then Gradle's outputs. */
+/** Every .apk under a folder, a few levels down: Gradle's `outputs/apk/<variant>/` and Flutter's `flutter-apk/`. */
+function apksUnder(dir: string, depth = 3): string[] {
+  if (!existsSync(dir)) {
+    return [];
+  }
+
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+
+    return entry.isDirectory() ? (depth > 0 ? apksUnder(path, depth - 1) : []) : entry.name.endsWith('.apk') ? [path] : [];
+  });
+}
+
+/**
+ * Android builds on this PC: every APK in each of the project's apps' Gradle output
+ * folders, and in `dist/`, where a project's own scripts may copy builds (Orbit's `orb`
+ * does). Each is the app's whose folder holds it, and a watch's when that app is one.
+ */
 export function androidBuilds(): Build[] {
-  const root = repoRoot();
-  const dist = join(root, 'dist');
-  const found = existsSync(dist)
-    ? readdirSync(dist)
-        .filter((name) => /^orbit-(phone|watch)-.*\.apk$/.test(name))
-        .map((name) => join(dist, name))
-    : [];
+  const { apps, dir } = projectApps();
 
-  const gradle = [
-    join(root, 'client', 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk'),
-    join(root, 'client', 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'),
-    join(root, 'watch', 'wear', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'),
-    join(root, 'watch', 'wear', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk'),
-  ].filter((file) => existsSync(file));
+  if (!dir) {
+    return [];
+  }
 
-  return [...found, ...gradle].flatMap((file): Build[] => {
-    const relative = file.slice(root.length + 1);
-    const formFactor = androidBuildForm(relative, gradleVersionCode(file));
+  const files = [...new Set([...apps.flatMap((app) => app.android?.outputs.flatMap((out) => apksUnder(join(dir, out))) ?? []), ...apksUnder(join(dir, 'dist'), 0)])];
 
-    return formFactor
+  return files.flatMap((file): Build[] => {
+    const relative = file.slice(dir.length + 1);
+    const app = androidBuildApp(apps, relative, gradleVersionCode(file), WatchCodeFloor);
+
+    return app?.android
       ? [
           {
             id: file,
             machine: 'local',
             platform: 'android',
-            formFactor,
+            formFactor: app.watch ? 'watch' : 'phone',
             file: relative,
             modified: statSync(file).mtime.toISOString(),
 
-            // Only the phone's debug APK asks for Metro; the Wear app is Kotlin with no bundle.
-            needsMetro: formFactor === 'phone' && /^client[\\/].*[\\/]debug[\\/]/.test(relative),
+            // A debug APK of an app whose JavaScript Metro serves; a Kotlin app has none.
+            needsMetro: app.android.metro && /[\\/]debug[\\/]|-debug\.apk$/.test(relative),
           },
         ]
       : [];
@@ -86,10 +96,19 @@ function gradleVersionCode(apk: string): number | undefined {
  * but never `Index.noindex`, which holds the indexer's copies and not a runnable app.
  */
 async function simulatorBuilds(): Promise<Build[]> {
+  const { apps } = projectApps();
+  const names = apps.flatMap((app) => (app.ios ? [app.ios.executable, app.ios.watchExecutable] : [])).filter((name) => SafeName.test(name));
+  const roots = [...new Set(apps.flatMap((app) => (app.ios ? [app.ios.root] : [])))].filter((root) => /^[A-Za-z0-9._/-]+$/.test(root) && !root.includes('..'));
+
+  if (names.length === 0) {
+    return [];
+  }
+
   const result = await runShellOnMac(
-    // The Mac repository path is safe unquoted (isSafeMacPath), which `~` needs to expand.
-    `find ~/Library/Developer/Xcode/DerivedData ${macRepo()}/client/ios/build -maxdepth 6 `
-      + String.raw`\( -name Orbit.app -o -name OrbitWatch.app \) -path '*simulator*' -not -path '*Index.noindex*' `
+    // The Mac repository path is safe unquoted (isSafeMacPath), which `~` needs to expand;
+    // each app's own builds are under its Xcode folder's build/ (Fluxon's, and orb's).
+    `find ~/Library/Developer/Xcode/DerivedData ${roots.map((root) => `${macRepo()}/${root}/build`).join(' ')} -maxdepth 7 `
+      + `\\( ${names.map((name) => `-name ${shellQuote(`${name}.app`)}`).join(' -o ')} \\) -path '*simulator*' -not -path '*Index.noindex*' `
       + String.raw`-exec stat -f '%m %N' {} + 2>/dev/null`,
     { timeoutMs: 30_000 },
   );
@@ -100,20 +119,20 @@ async function simulatorBuilds(): Promise<Build[]> {
     .filter((match): match is RegExpExecArray => match !== null)
     .flatMap((match): Build[] => {
       const path = match[2] as string;
-      const formFactor = iosBuildForm(path);
+      const found = iosBuildApp(apps, path);
 
-      return formFactor
+      return found
         ? [
             {
               id: path,
               machine: 'mac',
               platform: 'ios',
-              formFactor,
-              file: path.replace(/^.*\/(DerivedData|client\/ios\/build)\//, '$1/'),
+              formFactor: found.form,
+              file: path.replace(/^.*\/(DerivedData)\//, '$1/').replace(`${macRepo()}/`, ''),
               modified: new Date(Number(match[1]) * 1000).toISOString(),
 
               // Debug-* products load their JavaScript from Metro; Release-* carry main.jsbundle.
-              needsMetro: formFactor === 'phone' && /\/Debug-iphonesimulator\//.test(path),
+              needsMetro: found.form === 'phone' && (found.app.ios?.metro ?? false) && /\/Debug-iphonesimulator\//.test(path),
             },
           ]
         : [];
@@ -164,14 +183,14 @@ export async function install(
 }
 
 /**
- * The key that signed the Orbit installed on an Android device, read from the tail of
+ * The key that signed the app installed on an Android device, read from the tail of
  * its APK (apkSigning.ts): the path from `pm path`, the size from `stat`, then two
  * spans by `tail | head` through `exec-out`, which passes bytes untouched. A few hundred
  * kilobytes rather than the whole APK, which over a watch's Wi-Fi would take minutes.
  */
 async function installedSigner(device: Device): Promise<string | null> {
   const serial = device.address ?? '';
-  const where = text(await adbShell(device.machine, serial, `pm path ${shellQuote(Bundles.android)}`));
+  const where = text(await adbShell(device.machine, serial, `pm path ${shellQuote(appOn(device).id)}`));
   const path = /^package:(\S*base\.apk)\s*$/m.exec(where)?.[1];
 
   if (!path) {
@@ -196,7 +215,7 @@ async function installedSigner(device: Device): Promise<string | null> {
 }
 
 /**
- * Whether a build is signed with the same key as the installed Orbit: true, false, or
+ * Whether a build is signed with the same key as the installed app: true, false, or
  * null when either cannot be read (nothing installed, an APK without a v2/v3 block).
  * Only the answer leaves, never a digest. The build must be one `listBuilds` offers.
  */
@@ -214,12 +233,13 @@ export async function compareSigning(device: Device, buildId: string): Promise<b
 
 export async function appAction(device: Device, action: AppAction): Promise<void> {
   const serial = device.address ?? '';
-  const pkg = shellQuote(Bundles.android);
+  const { id } = appOn(device);
+  const pkg = shellQuote(id);
 
   if (device.platform === 'android') {
     const result =
       action === 'uninstall'
-        ? await runAdb(device.machine, serial, ['uninstall', Bundles.android], { timeoutMs: 60_000 })
+        ? await runAdb(device.machine, serial, ['uninstall', id], { timeoutMs: 60_000 })
         : await adbShell(
             device.machine,
             serial,
@@ -245,7 +265,7 @@ export async function appAction(device: Device, action: AppAction): Promise<void
     throw new Error(`${action} is Android only`);
   }
 
-  const result = await runOn('mac', 'xcrun', ['simctl', verb, serial, iosBundle(device)], { timeoutMs: 60_000 });
+  const result = await runOn('mac', 'xcrun', ['simctl', verb, serial, id], { timeoutMs: 60_000 });
 
   // Stopping what is not running has already happened. Android's force-stop says
   // nothing in that case; simctl calls it an error, and it is not one.
@@ -258,12 +278,12 @@ export async function appAction(device: Device, action: AppAction): Promise<void
 
 export async function appInfo(device: Device): Promise<InstalledApp | null> {
   if (device.platform === 'android') {
-    const result = await adbShell(device.machine, device.address ?? '', `dumpsys package ${shellQuote(Bundles.android)}`);
+    const result = await adbShell(device.machine, device.address ?? '', `dumpsys package ${shellQuote(appOn(device).id)}`);
 
     return parsePackageInfo(text(result)) ?? null;
   }
 
-  const container = `$(xcrun simctl get_app_container ${shellQuote(device.address ?? '')} ${shellQuote(iosBundle(device))} 2>/dev/null)`;
+  const container = `$(xcrun simctl get_app_container ${shellQuote(device.address ?? '')} ${shellQuote(appOn(device).id)} 2>/dev/null)`;
   const result = await runShellOnMac(
     `P=${container} && [ -n "$P" ] && /usr/bin/plutil -extract CFBundleShortVersionString raw "$P/Info.plist" `
       + `&& /usr/bin/plutil -extract CFBundleVersion raw "$P/Info.plist"`,
@@ -276,7 +296,7 @@ export async function appInfo(device: Device): Promise<InstalledApp | null> {
 
 export async function diagnostics(device: Device): Promise<Diagnostics> {
   if (device.platform === 'android') {
-    const result = await adbShell(device.machine, device.address ?? '', `dumpsys activity exit-info ${shellQuote(Bundles.android)}`);
+    const result = await adbShell(device.machine, device.address ?? '', `dumpsys activity exit-info ${shellQuote(appOn(device).id)}`);
 
     return { exits: parseExitInfo(text(result)) };
   }
@@ -284,8 +304,11 @@ export async function diagnostics(device: Device): Promise<Diagnostics> {
   return { crashes: await simulatorCrashes(device) };
 }
 
-/** Orbit's and the watch app's report names, as the Mac writes them. */
-const CrashFile = /^Orbit(Watch)?-[0-9-]+(\.ips)?$/;
+/** A report's name, as the Mac writes it: the process, then the time. Safe to quote into a shell line. */
+const CrashFile = /^[A-Za-z0-9._-]+-[0-9-]+(\.ips)?$/;
+
+/** Whether a report is one of the tab's apps' (its phone or watch process). */
+const isOwnCrash = (file: string): boolean => CrashFile.test(file) && crashFileMatches(projectApps().apps, file);
 
 /** How many of the newest reports are read: each is a few hundred kilobytes over ssh. */
 const CrashesRead = 12;
@@ -300,8 +323,21 @@ const Marker = '@@orb-crash@@';
  * so only this device's are kept. One ssh call reads them all, divided by a marker.
  */
 async function simulatorCrashes(device: Device): Promise<CrashReport[]> {
+  // The newest names first, then only the app's own read: the names are chosen here, each
+  // checked against CrashFile and quoted, never matched by a pattern built from a scheme.
+  const listed = await runShellOnMac('cd ~/Library/Logs/DiagnosticReports 2>/dev/null && ls -t | head -400', { timeoutMs: 30_000 });
+  const own = text(listed)
+    .split('\n')
+    .map((name) => name.trim())
+    .filter(isOwnCrash)
+    .slice(0, CrashesRead);
+
+  if (own.length === 0) {
+    return [];
+  }
+
   const result = await runShellOnMac(
-    `cd ~/Library/Logs/DiagnosticReports 2>/dev/null && for f in $(ls -t | grep -E '^Orbit(Watch)?-[0-9-]+(\\.ips)?$' | head -${CrashesRead}); do echo '${Marker}' "$f"; cat "$f"; echo; done`,
+    `cd ~/Library/Logs/DiagnosticReports && for f in ${own.map(shellQuote).join(' ')}; do echo '${Marker}' "$f"; cat "$f"; echo; done`,
     { timeoutMs: 60_000 },
   );
   const udid = (device.address ?? '').toUpperCase();
@@ -312,7 +348,7 @@ async function simulatorCrashes(device: Device): Promise<CrashReport[]> {
     .flatMap((chunk): CrashReport[] => {
       const split = chunk.indexOf('\n');
       const file = chunk.slice(0, split).trim();
-      const summary = CrashFile.test(file) ? parseIps(chunk.slice(split + 1)) : null;
+      const summary = isOwnCrash(file) ? parseIps(chunk.slice(split + 1)) : null;
 
       // A report from another simulator, or one that names none, is not this device's.
       return summary && summary.simulator === udid ? [{ file, summary }] : [];
@@ -324,7 +360,7 @@ async function simulatorCrashes(device: Device): Promise<CrashReport[]> {
  * device's list holds now, so nothing else on the Mac can be asked for.
  */
 export async function saveCrash(dir: string, device: Device, file: string): Promise<string> {
-  if (!CrashFile.test(file) || !(await simulatorCrashes(device)).some((crash) => crash.file === file)) {
+  if (!isOwnCrash(file) || !(await simulatorCrashes(device)).some((crash) => crash.file === file)) {
     throw new Error("Not one of this device's crash reports");
   }
 
@@ -365,15 +401,28 @@ export async function locationUsers(device: Device): Promise<LocationUsers> {
 }
 
 /**
- * Where invite links point: `ORBIT_WEB_URL` in `client/.env.local` if set, else the
- * production default in `client/app.config.ts`, read rather than restated so the two
- * cannot drift.
+ * What the Devices tab offers for this tab's project: its apps, as fluxon.yaml names them,
+ * and the project's own links, notifications and things to type (`devices:` there). It
+ * read Orbit's web address from Orbit's files until 2026-12-01.
  */
 export function readConfig(): DevicesConfig {
-  const root = repoRoot();
-  const env = join(root, 'client', '.env.local');
-  const fromEnv = existsSync(env) ? /^ORBIT_WEB_URL=(.+)$/m.exec(readFileSync(env, 'utf8'))?.[1]?.trim() : undefined;
-  const fromConfig = /PRODUCTION_WEB = '([^']+)'/.exec(readFileSync(join(root, 'client', 'app.config.ts'), 'utf8'))?.[1];
+  const { apps, extras } = projectApps();
 
-  return { webUrl: fromEnv || fromConfig };
+  return { apps, links: extras.links, pushes: extras.pushes.map((push) => push.name), typing: extras.typing };
+}
+
+/** One of the project's notifications for a simulator, read from its file: must be JSON. */
+export function pushPreset(name: string): string {
+  const { extras, dir } = projectApps();
+  const preset = extras.pushes.find((push) => push.name === name);
+
+  if (!preset || !dir) {
+    throw new Error('fluxon.yaml names no notification by that name');
+  }
+
+  const payload = readFileSync(join(dir, preset.file), 'utf8');
+
+  JSON.parse(payload);
+
+  return payload;
 }

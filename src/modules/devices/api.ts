@@ -6,6 +6,7 @@
  * preload, so the two ends cannot disagree about a spelling. This file must stay free
  * of Node and of React, because the preload and the window both import it.
  */
+import type { DeviceApp } from './deviceApps.ts';
 import type { InstallStep } from '../../engine/androidInstall.ts';
 import type { LocationRequest, LocationUsers } from '../../engine/fusedLocation.ts';
 import type { CrashSummary } from '../../engine/ipsReport.ts';
@@ -58,6 +59,7 @@ export const DevicesChannels = {
   type: 'devices:type',
   key: 'devices:key',
   push: 'devices:push',
+  pushPreset: 'devices:push-preset',
   wirelessScan: 'devices:wireless-scan',
   wirelessPair: 'devices:wireless-pair',
   wirelessConnect: 'devices:wireless-connect',
@@ -90,13 +92,6 @@ export interface InstallProgress {
   readonly step: InstallStep | { readonly kind: 'simulator' };
 }
 
-/** Orbit's identifiers on each platform. Identifiers, not text: they stay in code. */
-export const Bundles = {
-  android: 'app.stayorbit',
-  iosPhone: 'app.stayorbit',
-  iosWatch: 'app.stayorbit.watchkitapp',
-} as const;
-
 export interface Build {
   /** Its path on the machine that holds it. Only ever one this module listed. */
   readonly id: string;
@@ -113,8 +108,8 @@ export interface Build {
   readonly needsMetro: boolean;
 }
 
-/** Whose lines the Logs tab streams: Orbit's, or everything the device logs. */
-export type LogSource = 'orbit' | 'device';
+/** Whose lines the Logs tab streams: the app's, or everything the device logs. */
+export type LogSource = 'app' | 'device';
 
 export type AppAction = 'launch' | 'stop' | 'clear' | 'uninstall' | 'crash';
 
@@ -243,9 +238,16 @@ export interface TripProgress {
   readonly done: boolean;
 }
 
+/**
+ * What the Devices tab offers for the tab's project (app.ts `readConfig`): its apps, as
+ * fluxon.yaml names them, and its own links, notifications (by name; the payload is read
+ * when sent) and things to type, from its `devices:` block.
+ */
 export interface DevicesConfig {
-  /** Where invite links point, read from the app's own configuration. */
-  readonly webUrl?: string;
+  readonly apps: readonly DeviceApp[];
+  readonly links: readonly { readonly name: string; readonly url: string }[];
+  readonly pushes: readonly string[];
+  readonly typing: readonly string[];
 }
 
 export interface Coords {
@@ -338,7 +340,7 @@ export interface DevicesApi {
   app(deviceId: string, action: AppAction): Promise<void>;
   appInfo(deviceId: string): Promise<InstalledApp | null>;
 
-  /** Whether a build is signed with the installed Orbit's key; null when unknown. */
+  /** Whether a build is signed with the installed app's key; null when unknown. */
   signing(deviceId: string, buildId: string): Promise<boolean | null>;
   diagnostics(deviceId: string): Promise<Diagnostics>;
 
@@ -369,9 +371,10 @@ export interface DevicesApi {
   tripStart(deviceId: string): Promise<void>;
   tripStop(deviceId: string): Promise<void>;
   onTrip(listener: (progress: TripProgress) => void): () => void;
-  link(deviceId: string, url: string, forceOrbit: boolean): Promise<void>;
+  /** Opens a link as if tapped elsewhere; `inApp` hands it to the tab's app whatever Android's claims say. */
+  link(deviceId: string, url: string, inApp: boolean): Promise<void>;
 
-  /** Whether Android verified Orbit's app-link claim, after asking again when `recheck`. */
+  /** Whether Android verified the app's app-link claims, after asking again when `recheck`. */
   appLinks(deviceId: string, recheck: boolean): Promise<readonly AppLinkState[]>;
   condition(deviceId: string, condition: Condition): Promise<void>;
   logBuffers(deviceId: string): Promise<LogBuffers>;
@@ -387,6 +390,9 @@ export interface DevicesApi {
   type(deviceId: string, text: string): Promise<void>;
   key(deviceId: string, key: Key): Promise<void>;
   push(deviceId: string, payload: string): Promise<void>;
+
+  /** One of the project's notifications (fluxon.yaml `devices.pushes`), its payload read from its file. */
+  pushPreset(name: string): Promise<string>;
   wirelessScan(): Promise<WirelessScan>;
   wirelessPair(address: string, code: string): Promise<void>;
 
@@ -442,7 +448,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   tripStop: (id) => invoke(C.tripStop, id) as Promise<void>,
   onTrip: (listener) => on(DevicesEvents.trip, (payload) => listener(payload as TripProgress)),
   onRoute: (listener) => on(DevicesEvents.route, (payload) => listener(payload as RouteProgress)),
-  link: (id, url, forceOrbit) => invoke(C.link, id, url, forceOrbit) as Promise<void>,
+  link: (id, url, inApp) => invoke(C.link, id, url, inApp) as Promise<void>,
   appLinks: (id, recheck) => invoke(C.appLinks, id, recheck) as Promise<readonly AppLinkState[]>,
   condition: (id, condition) => invoke(C.condition, id, condition) as Promise<void>,
   logBuffers: (id) => invoke(C.logBuffers, id) as Promise<LogBuffers>,
@@ -454,6 +460,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   type: (id, text) => invoke(C.type, id, text) as Promise<void>,
   key: (id, key) => invoke(C.key, id, key) as Promise<void>,
   push: (id, payload) => invoke(C.push, id, payload) as Promise<void>,
+  pushPreset: (name) => invoke(C.pushPreset, name) as Promise<string>,
   wirelessScan: () => invoke(C.wirelessScan) as Promise<WirelessScan>,
   wirelessPair: (address, code) => invoke(C.wirelessPair, address, code) as Promise<void>,
   wirelessConnect: (address) => invoke(C.wirelessConnect, address) as Promise<{ deviceId: string | null }>,

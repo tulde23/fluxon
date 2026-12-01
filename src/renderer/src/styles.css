@@ -96,6 +96,14 @@ h2 {
 
 /* The frame: a bar across the top, the stage below it. */
 
+/*
+ * `hidden` hides, whatever a class says: `.stage` and `.tabs` set display: flex, which
+ * beat the attribute, so a New tab's hidden stage still took half its height (2026-12-01).
+ */
+[hidden] {
+  display: none !important;
+}
+
 .shell {
   display: flex;
   flex-direction: column;
@@ -107,9 +115,9 @@ h2 {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 52px;
-  padding: 0 16px 0 18px;
-  background: var(--bar);
+  height: 46px;
+  padding: 0 16px 0 12px;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
 
   /* Raised over the module, so the content reads as sitting beneath the bar. */
@@ -118,37 +126,14 @@ h2 {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
-.mark {
-  width: 26px;
-  height: 26px;
-  flex: none;
-}
-
-.brand {
-  font-family: 'Chakra Petch', system-ui, sans-serif;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  margin-right: 18px;
-}
-
 /* The cog at the bar's far end: Settings, a dialog rather than a tab. */
+/*
+ * Settings, right after the modules: a tab like theirs (.tab), which opens its page. The
+ * bar spaces its parts 10px apart and the tabs 4px, so it steps back the difference.
+ */
 .topbar-settings {
-  margin-left: auto;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted);
-}
-
-.topbar-settings:hover {
-  background: var(--surface);
-  color: var(--text);
+  margin-left: -6px;
+  align-self: stretch;
 }
 
 .tabs {
@@ -237,6 +222,10 @@ h2 {
   gap: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.status-glyph {
+  flex: none;
 }
 
 .status-dot {
@@ -580,3 +569,12 @@ select {
   color: var(--muted);
   white-space: nowrap;
 }
+
+/* A screen of the tab's own that Settings can cover: Welcome, or the setup steps. */
+.page-host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+

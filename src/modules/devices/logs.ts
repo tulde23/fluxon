@@ -14,7 +14,8 @@ import { adbPath, adbShell } from '../../engine/android.ts';
 import { onLines, spawnOn, shellQuote, text } from '../../engine/exec.ts';
 import { parsePackageUid } from '../../engine/parse.ts';
 import type { Device } from '../../shared/types.ts';
-import { Bundles, type LogSource } from './api.ts';
+import type { LogSource } from './api.ts';
+import { appOn, safeExecutable } from './projectApps.ts';
 
 /** Lines are sent in batches, so a chatty log is a few messages a second, not hundreds. */
 const BatchMs = 150;
@@ -52,7 +53,7 @@ export function stopLogs(): void {
  * killing the process, Doze. Lines are `-v threadtime`, which carries the process id,
  * so the window can mark the moment Orbit restarted.
  */
-export async function startLogs(device: Device, sink: LogSink, source: LogSource = 'orbit'): Promise<void> {
+export async function startLogs(device: Device, sink: LogSink, source: LogSource = 'app'): Promise<void> {
   stopLogs();
 
   const mine = generation;
@@ -63,11 +64,12 @@ export async function startLogs(device: Device, sink: LogSink, source: LogSource
   if (device.platform === 'android' && source === 'device') {
     child = spawnOn(device.machine, adbPath(device.machine), ['-s', serial, 'logcat', '-v', 'threadtime']);
   } else if (device.platform === 'android') {
-    const listed = await adbShell(device.machine, serial, `pm list packages -U ${shellQuote(Bundles.android)}`);
-    const uid = parsePackageUid(text(listed), Bundles.android);
+    const { app, id } = appOn(device);
+    const listed = await adbShell(device.machine, serial, `pm list packages -U ${shellQuote(id)}`);
+    const uid = parsePackageUid(text(listed), id);
 
     if (uid === undefined) {
-      throw new Error('Orbit is not installed on this device');
+      throw new Error(`${app.name} is not installed on this device`);
     }
 
     if (mine !== generation) {
@@ -75,12 +77,12 @@ export async function startLogs(device: Device, sink: LogSink, source: LogSource
     }
 
     // No `-T`: it counts lines *before* the uid filter, so `-T 300` means "of the last
-    // 300 lines of everything, Orbit's", which for an idle app is none, and the log
+    // 300 lines of everything, the app's", which for an idle app is none, and the log
     // opened blank. Without it logcat replays all it still holds for the uid (a few
     // hundred KB at most) and then follows, and the window keeps only the newest.
     child = spawnOn(device.machine, adbPath(device.machine), ['-s', serial, 'logcat', '-v', 'threadtime', `--uid=${uid}`]);
   } else {
-    const executable = device.formFactor === 'watch' ? 'OrbitWatch' : 'Orbit';
+    const executable = source === 'device' ? '' : safeExecutable(appOn(device).app, device);
 
     child = spawnOn('mac', 'xcrun', [
       'simctl',

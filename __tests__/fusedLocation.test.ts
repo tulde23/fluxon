@@ -131,12 +131,13 @@ describe('parseLocationClient', () => {
     const shim = parseLocationClient('10195/com.google.android.gms[wearable_flp_shim]/e8124460');
     const geofencer = parseLocationClient('10111/com.google.android.gms[geofencer_provider]/e01ef35d');
 
-    expect(orbit && whoseClient(orbit)).toBe('orbit');
+    expect(orbit && whoseClient(orbit, undefined, 'app.stayorbit')).toBe('app');
+    expect(orbit && whoseClient(orbit)).toBe('other');
     expect(shim && whoseClient(shim)).toBe('watch');
     expect(geofencer && whoseClient(geofencer)).toBe('other');
 
     // Play services' geofencer working for Orbit is charged to it, and is Orbit's.
-    expect(geofencer && whoseClient(geofencer, { priority: 'balanced', workSource: ['app.stayorbit'] })).toBe('orbit');
+    expect(geofencer && whoseClient(geofencer, { priority: 'balanced', workSource: ['app.stayorbit'] }, 'app.stayorbit')).toBe('app');
   });
 });
 

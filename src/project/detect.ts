@@ -11,7 +11,7 @@
  * It never reads a secret, and never looks inside `node_modules`, build output or a
  * generated native folder it has already claimed for an Expo or React Native app.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { parse } from 'yaml';
@@ -27,6 +27,10 @@ export interface DetectedAndroid {
   readonly module?: string;
   readonly id?: string;
   readonly versionCodeBase?: number;
+
+  /** Keylo items the setup steps chose (2026-12-01): the upload key, and the Play key with its track. */
+  readonly signingKeylo?: string;
+  readonly playKeylo?: string;
 }
 
 export interface DetectedIos {
@@ -46,6 +50,9 @@ export interface DetectedIos {
    * the file: `client/.env.local`, `ASC_KEY_PATH`. Each part is there only if found.
    */
   readonly appStoreEnv?: { readonly file: string; readonly key?: string; readonly keyId?: string; readonly issuer?: string };
+
+  /** The Keylo item holding the App Store Connect key, chosen in the setup steps: beats what the Mac found. */
+  readonly appStoreKeylo?: string;
 }
 
 export interface DetectedApp {
@@ -323,6 +330,91 @@ export function detectApps(dir: string): DetectedApp[] {
   return apps;
 }
 
+/** What the setup steps offer for fluxon.yaml's `devices:` block, and what `init` writes there. */
+export interface DetectedDevices {
+  readonly links?: readonly { readonly name: string; readonly url: string }[];
+  readonly pushes?: readonly { readonly name: string; readonly file: string }[];
+  readonly typing?: readonly string[];
+  readonly wear?: { readonly phone?: string; readonly watch?: string };
+}
+
+/** Every `wear.xml` under a folder, a few levels down (Gradle's `src/main/res/values/`). */
+function wearXmlUnder(folder: string, depth = 6): string[] {
+  return readdirSafe(folder).flatMap((name) => {
+    const path = join(folder, name);
+
+    if (Skipped.has(name) || name.startsWith('.')) {
+      return [];
+    }
+
+    if (name === 'wear.xml' && folder.replace(/\\/g, '/').endsWith('/values')) {
+      return [path];
+    }
+
+    try {
+      return depth > 0 && statSync(path).isDirectory() ? wearXmlUnder(path, depth - 1) : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/**
+ * The Wear OS capabilities the apps declare (`android_wear_capabilities` in a wear.xml),
+ * which the Devices tab's watch link goes by: a watch app's as the watch's, another's as
+ * the phone's. A watch app is a Wear version-code range or a folder named like one.
+ */
+export function detectWear(dir: string, apps: readonly DetectedApp[]): { readonly phone?: string; readonly watch?: string } {
+  const found: { phone?: string; watch?: string } = {};
+
+  for (const app of apps) {
+    if (!app.android) {
+      continue;
+    }
+
+    const watch = (app.android.versionCodeBase ?? 0) >= 100_000 || /(^|[/-])(wear|watch)($|[/-])/i.test(`${app.key}/${app.root}`);
+    const androidRoot = join(dir, app.root, app.framework === 'android' ? '.' : 'android');
+
+    for (const file of wearXmlUnder(androidRoot)) {
+      const xml = readText(file) ?? '';
+      const block = /<string-array\s+name="android_wear_capabilities"[^>]*>([\s\S]*?)<\/string-array>/.exec(xml)?.[1] ?? '';
+      const first = /<item>\s*([A-Za-z0-9_.-]+)\s*<\/item>/.exec(block)?.[1];
+
+      if (first) {
+        found[watch ? 'watch' : 'phone'] ??= first;
+      }
+    }
+  }
+
+  return found;
+}
+
+/** A name or a value as YAML writes it, quoted when it must be (a URL's colon, a space). */
+const yamlText = (value: string): string => (/^[A-Za-z0-9._/#-]+$/.test(value) ? value : JSON.stringify(value));
+
+/** The `devices:` block's lines, or none when there is nothing in it. */
+function devicesLines(devices: DetectedDevices): string[] {
+  const lines: string[] = [];
+
+  if (devices.links?.length) {
+    lines.push('  links:', ...devices.links.map((link) => `    ${yamlText(link.name)}: ${yamlText(link.url)}`));
+  }
+
+  if (devices.pushes?.length) {
+    lines.push('  pushes:', ...devices.pushes.map((push) => `    ${yamlText(push.name)}: ${yamlText(push.file)}`));
+  }
+
+  if (devices.typing?.length) {
+    lines.push('  typing:', ...devices.typing.map((item) => `    - ${yamlText(item)}`));
+  }
+
+  if (devices.wear?.phone || devices.wear?.watch) {
+    lines.push(`  wear: { ${[devices.wear.phone ? `phone: ${devices.wear.phone}` : '', devices.wear.watch ? `watch: ${devices.wear.watch}` : ''].filter(Boolean).join(', ')} }`);
+  }
+
+  return lines.length > 0 ? ['', 'devices:', ...lines] : [];
+}
+
 /** The usual names of App Store Connect's three parts in an env file: `ASC_KEY_PATH`, `APP_STORE_CONNECT_ISSUER_ID`. */
 const AppStoreEnv = {
   key: /^(ASC|APP_STORE_CONNECT|APPSTORE)_.*(KEY_PATH|KEY_FILE|P8)/,
@@ -411,7 +503,12 @@ const scalar = (value: string | number): string => (typeof value === 'number' ||
  * The file `fluxon init` writes, with a comment beside whatever it could not find. The
  * comments are the only prose in it, and come from `locales/en-US/project.json`.
  */
-export function initText(name: string, apps: readonly DetectedApp[], t: Translate<typeof ProjectText>): string {
+export function initText(
+  name: string,
+  apps: readonly DetectedApp[],
+  t: Translate<typeof ProjectText>,
+  versions: { readonly marketing?: string; readonly numbers?: 'store' | 'file'; readonly devices?: DetectedDevices } = {},
+): string {
   const lines: string[] = [`# ${t('init.header', { file: ProjectFileName })}`, `fluxon: ${SchemaVersion}`, `name: ${scalar(name)}`, '', 'apps:'];
   const todo = (indent: string, line: string, note: string) => lines.push(`${indent}# ${line}   # ${note}`);
 
@@ -439,8 +536,17 @@ export function initText(name: string, apps: readonly DetectedApp[], t: Translat
         lines.push(`      versionCodeBase: ${app.android.versionCodeBase}   # ${t('init.versionCodeBase')}`);
       }
 
-      todo('      ', 'signing: { keystore: file:<path>, alias: <alias>, storePassword: env:<VARIABLE> }', t('init.signing'));
-      todo('      ', 'play: { key: keylo:<name>, track: internal }', t('init.play'));
+      if (app.android.signingKeylo) {
+        lines.push(`      signing: keylo:${app.android.signingKeylo}`);
+      } else {
+        todo('      ', 'signing: { keystore: file:<path>, alias: <alias>, storePassword: env:<VARIABLE> }', t('init.signing'));
+      }
+
+      if (app.android.playKeylo) {
+        lines.push(`      play: { key: keylo:${app.android.playKeylo}, track: internal }`);
+      } else {
+        todo('      ', 'play: { key: keylo:<name>, track: internal }', t('init.play'));
+      }
     }
 
     if (app.ios) {
@@ -470,11 +576,11 @@ export function initText(name: string, apps: readonly DetectedApp[], t: Translat
         todo('      ', 'team: ABCDE12345', t('init.team'));
       }
 
-      lines.push(...appStoreLines(app.ios, t));
+      lines.push(...(app.ios.appStoreKeylo ? [`      appStore: keylo:${app.ios.appStoreKeylo}`] : appStoreLines(app.ios, t)));
     }
   }
 
-  const version = apps.find((app) => app.version)?.version;
+  const version = versions.marketing ?? apps.find((app) => app.version)?.version;
 
   lines.push('', 'versions:');
 
@@ -484,7 +590,8 @@ export function initText(name: string, apps: readonly DetectedApp[], t: Translat
     todo('  ', 'marketing: app.json#expo.version', t('init.noVersion'));
   }
 
-  lines.push(`  numbers: store   # ${t('init.numbers')}`, '');
+  lines.push(`  numbers: ${versions.numbers ?? 'store'}   # ${t(versions.numbers === 'file' ? 'init.numbersFile' : 'init.numbers')}`);
+  lines.push(...devicesLines(versions.devices ?? {}), '');
 
   return lines.join('\n');
 }

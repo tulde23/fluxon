@@ -1,33 +1,54 @@
 /**
- * A window per project (2026-11-24), as VS Code has a window per folder.
+ * A tab per project (2026-12-01), as a browser has a tab per page. It was a window per
+ * project (2026-11-24, as VS Code has one per folder) until a project turned out to be
+ * something to flip between, not to arrange on the screen.
  *
- * Main keeps which project each window holds. Every IPC request runs inside its
- * window's project scope (`scopedIpc`, engine/projectScope.ts), so the settings the
- * modules read (the checkout here and on the Mac, the GitHub account) answer for that
- * window, and work a request starts, a build's later steps included, keeps that answer.
- * What is not any project's stays shared by every window: devices, machines, the build
- * queue, Keylo and updates.
+ * A window is a `BaseWindow` holding two kinds of `WebContentsView`: the strip across the
+ * top (the renderer with `?view=strip`, src/renderer/src/TabStrip.tsx), which is also the
+ * title bar, and one page per tab under it. Each tab is still a whole page of its own, so
+ * every module sees one project exactly as it did in a window of its own: main keeps which
+ * project each page holds, by its web contents' id, and every IPC request runs inside that
+ * project's scope (`scopedIpc`, engine/projectScope.ts), so the settings the modules read
+ * (the checkout here and on the Mac, the GitHub account) answer for that tab, through every
+ * await and child process the request starts. A tab that isn't showing stays loaded, so a
+ * log, a boot or a scroll position is where it was. What is not any project's stays shared
+ * by every tab: devices, machines, the build queue, Keylo and updates.
  *
- * Opening a project that already has a window brings that window forward. A window can
- * also have no project: it shows the recent list until one is chosen.
+ * Opening a project that already has a tab shows that tab. A tab can have no project (a
+ * New tab: the recent list), or a folder with no fluxon.yaml yet, which shows the setup
+ * steps (src/main/setup.ts). The tabs are kept for the next start (`tabs.json`).
  */
-import { join } from 'node:path';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
-import { app, BrowserWindow, dialog, ipcMain, type IpcMain, shell, type WebContents } from 'electron';
+import { app, BaseWindow, dialog, ipcMain, type IpcMain, Menu, type MenuItemConstructorOptions, shell, type WebContents, WebContentsView } from 'electron';
 
 import shellText from '../../locales/en-US/shell.json';
+import { projectFlags } from '../engine/appLaunch.ts';
 import { checkoutState, switchToDefault } from '../engine/checkout.ts';
 import { publish } from '../engine/events.ts';
 import { run, text } from '../engine/exec.ts';
 import { inProject, type ProjectScope } from '../engine/projectScope.ts';
 import { forgetProject, listProjects, projectName, projectRecord, readProjects, recordOpened, sameFolder, scopeOf } from '../engine/projects.ts';
 import { isRepoFolder } from '../engine/repo.ts';
-import { tidyFolder } from '../engine/settings.ts';
+import { settingsFile, tidyFolder } from '../engine/settings.ts';
 import { pull } from '../modules/builds/pull.ts';
 import { listJobs } from '../modules/builds/service.ts';
-import { type OpenResult, type OpenWhere, type ProjectBranch, type ProjectPullResult, type RecentProject, SettingsChannels as C, type WindowProject } from '../modules/settings/api.ts';
+import {
+  type OpenResult,
+  type OpenWhere,
+  type ProjectBranch,
+  type ProjectPullResult,
+  type RecentProject,
+  SettingsChannels as C,
+  type TabsView,
+  type TabView,
+  type WindowProject,
+} from '../modules/settings/api.ts';
 import type { OpenProject } from '../shared/events.ts';
 import { createT } from '../shared/i18n.ts';
+import { ownerOf } from './owner.ts';
+import { afterClose, moved, parseSession, ReopenDepth, type Session, shortcutFor, type TabShortcut, targetIndex } from './tabsModel.ts';
 
 const t = createT(shellText);
 
@@ -37,34 +58,148 @@ const t = createT(shellText);
  */
 const Icon = join(__dirname, '..', '..', 'assets', 'icon.png');
 
-/** Each window's project folder, by its web contents' id; absent for a window with none. */
+/** The strip's height: the title bar's, so Windows draws its buttons at this height too. */
+export const StripHeight = 40;
+
+/** --bar and --bg in styles.css: what shows before each page has drawn anything. */
+const BarColour = '#051116';
+const PageColour = '#07161C';
+
+const mac = process.platform === 'darwin';
+
+/** Room for the system's window buttons: the Mac's three at the left, Windows' three at the right. */
+const InsetLeft = mac ? 78 : 0;
+const InsetRight = mac ? 0 : 140;
+
+interface Tab {
+  readonly id: number;
+  readonly view: WebContentsView;
+}
+
+interface Shell {
+  readonly window: BaseWindow;
+  readonly strip: WebContentsView;
+  tabs: Tab[];
+  active: number;
+
+  /** Folders of the tabs closed here, newest last, for Ctrl+Shift+T. */
+  closed: string[];
+}
+
+const shells: Shell[] = [];
+
+/** Each tab's project folder, by its page's web contents id; absent for a New tab. */
 const projectOf = new Map<number, string>();
 
-const windowOf = (root: string): BrowserWindow | undefined =>
-  BrowserWindow.getAllWindows().find((window) => {
-    const held = projectOf.get(window.webContents.id);
+/** The first tab of a run shows the splash; every later one opens straight onto its project. */
+let splashShown = false;
 
-    return held !== undefined && sameFolder(held, root);
-  });
+const webPreferences = {
+  preload: join(__dirname, '../preload/index.js'),
+  contextIsolation: true,
+  nodeIntegration: false,
+  sandbox: true,
+} as const;
+
+const isFolder = (path: string): boolean => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+/** Whether a tab's folder still lacks fluxon.yaml, and so shows the setup steps. */
+const needsSetup = (root: string): boolean => !isRepoFolder(root);
+
+const tabRoot = (tab: Tab): string | undefined => projectOf.get(tab.view.webContents.id);
+
+const activeTab = (owner: Shell): Tab | undefined => owner.tabs.find((tab) => tab.id === owner.active);
+
+/** The window a page belongs to, strip or tab. */
+const shellOf = (contents: WebContents): Shell | undefined =>
+  shells.find((owner) => owner.strip.webContents === contents || owner.tabs.some((tab) => tab.view.webContents === contents));
+
+const tabOf = (contents: WebContents): { readonly owner: Shell; readonly tab: Tab } | undefined => {
+  for (const owner of shells) {
+    const tab = owner.tabs.find((candidate) => candidate.view.webContents === contents);
+
+    if (tab) {
+      return { owner, tab };
+    }
+  }
+
+  return undefined;
+};
+
+/** Every page that hears application events: each window's strip and every tab. */
+export function allPages(): WebContents[] {
+  return shells.flatMap((owner) => [owner.strip.webContents, ...owner.tabs.map((tab) => tab.view.webContents)]).filter((contents) => !contents.isDestroyed());
+}
+
+/** The folder a tab holds, for the setup steps; undefined for a New tab or the strip. */
+export const tabFolder = (contents: WebContents): string | undefined => projectOf.get(contents.id);
 
 function openProjects(): OpenProject[] {
-  return BrowserWindow.getAllWindows()
-    .map((window) => projectOf.get(window.webContents.id))
+  return shells
+    .flatMap((owner) => owner.tabs.map(tabRoot))
     .filter((root): root is string => root !== undefined)
     .map((root) => ({ root, name: projectName(root) }));
 }
 
-const announce = () => publish('windows.changed', { open: openProjects() });
+const sessionFile = (): string => join(dirname(settingsFile()), 'tabs.json');
+
+/** The first window's tabs, for the next start. Losing it costs the tabs, never the app. */
+function saveSession(): void {
+  const owner = shells[0];
+
+  if (!owner) {
+    return;
+  }
+
+  const roots = owner.tabs.map((tab) => tabRoot(tab));
+  const tabs = roots.filter((root): root is string => root !== undefined);
+  const showing = tabRoot(activeTab(owner) ?? owner.tabs[0] ?? ({} as Tab));
+  const session: Session = { tabs, active: Math.max(0, showing ? tabs.findIndex((root) => sameFolder(root, showing)) : 0) };
+
+  try {
+    writeFileSync(sessionFile(), `${JSON.stringify(session, null, 2)}\n`);
+  } catch {
+    // The next start opens the last project instead.
+  }
+}
+
+function readSession(): Session | undefined {
+  try {
+    return parseSession(readFileSync(sessionFile(), 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Tells everyone: the projects open (`windows.changed`), and this window's strip (`tabs.changed`). */
+function announce(owner?: Shell): void {
+  publish('windows.changed', { open: openProjects() });
+
+  for (const each of owner ? [owner] : shells) {
+    publish('tabs.changed', { window: each.window.id });
+  }
+
+  saveSession();
+}
 
 function titleFor(root: string | undefined): string {
   return root ? t('windowTitle', { project: projectName(root) }) : t('brand');
 }
 
-/** The scope a window's requests run in: its project's record, or nothing. */
+/**
+ * The scope a tab's requests run in: its project's record, or nothing for a New tab and
+ * for a folder still being set up, which has no project for a module to read yet.
+ */
 function scopeFor(contents: WebContents): ProjectScope | undefined {
   const root = projectOf.get(contents.id);
 
-  if (root === undefined) {
+  if (root === undefined || needsSetup(root)) {
     return undefined;
   }
 
@@ -73,105 +208,350 @@ function scopeFor(contents: WebContents): ProjectScope | undefined {
 
 /**
  * What the modules register their handlers on: `ipcMain`, with every request run in its
- * window's project. The modules themselves never see a window or a project.
+ * tab's project. The modules themselves never see a window, a tab or a project.
  */
 export const scopedIpc: Pick<IpcMain, 'handle'> = {
   handle: (channel, listener) => ipcMain.handle(channel, (event, ...args) => inProject(scopeFor(event.sender), () => listener(event, ...args))),
 };
 
-export function createWindow(root?: string): BrowserWindow {
-  const window = new BrowserWindow({
-    width: 1280,
-    height: 860,
-    minWidth: 900,
-    minHeight: 600,
-    // --bg in styles.css: what shows before the page has drawn anything.
-    backgroundColor: '#07161C',
-    title: titleFor(root),
-    icon: Icon,
-    autoHideMenuBar: true,
-    // Shown at ready-to-show, so the splash is the first thing drawn, not a blank frame.
-    show: false,
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  });
-  const id = window.webContents.id;
+/** The renderer, from the dev server or the built files, with a query naming what it shows. */
+function load(contents: WebContents, query: Record<string, string>): void {
+  const devServer = process.env['ELECTRON_RENDERER_URL'];
+  const search = new URLSearchParams(query).toString();
 
-  if (root) {
-    projectOf.set(id, root);
-    recordOpened(root);
+  if (devServer) {
+    void contents.loadURL(search ? `${devServer}?${search}` : devServer);
+  } else {
+    void contents.loadFile(join(__dirname, '../renderer/index.html'), { query });
   }
+}
 
-  // The window says which project it holds; the page's own <title> never replaces that.
-  window.on('page-title-updated', (event) => event.preventDefault());
-
-  // Nothing in the window navigates anywhere; a link that tries opens in the browser.
-  window.webContents.setWindowOpenHandler(({ url }) => {
+/** Nothing in a page navigates anywhere; a link that tries opens in the browser. */
+function guard(contents: WebContents): void {
+  contents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) {
       void shell.openExternal(url);
     }
 
     return { action: 'deny' };
   });
-  window.webContents.on('will-navigate', (event) => event.preventDefault());
-  window.once('ready-to-show', () => window.show());
+  contents.on('will-navigate', (event) => event.preventDefault());
+}
+
+/** Lays the strip across the top and every tab under it; only the active tab is visible. */
+function layout(owner: Shell): void {
+  const { width, height } = owner.window.getContentBounds();
+
+  owner.strip.setBounds({ x: 0, y: 0, width, height: StripHeight });
+
+  for (const tab of owner.tabs) {
+    tab.view.setBounds({ x: 0, y: StripHeight, width, height: Math.max(0, height - StripHeight) });
+    tab.view.setVisible(tab.id === owner.active);
+  }
+}
+
+function select(owner: Shell, id: number): void {
+  const tab = owner.tabs.find((candidate) => candidate.id === id);
+
+  if (!tab) {
+    return;
+  }
+
+  owner.active = id;
+  layout(owner);
+  owner.window.setTitle(titleFor(tabRoot(tab)));
+
+  if (!owner.window.isFocused()) {
+    owner.window.focus();
+  }
+
+  tab.view.webContents.focus();
+  announce(owner);
+}
+
+/** A key press in the strip or any tab, before the page sees it: the tab keys only. */
+function onKeys(owner: Shell, contents: WebContents): void {
+  contents.on('before-input-event', (event, input) => {
+    const shortcut = shortcutFor(input, mac);
+
+    if (shortcut) {
+      event.preventDefault();
+      void runShortcut(owner, shortcut);
+    }
+  });
+}
+
+async function runShortcut(owner: Shell, shortcut: TabShortcut): Promise<void> {
+  if (shortcut.kind === 'new') {
+    addTab(owner);
+
+    return;
+  }
+
+  if (shortcut.kind === 'close') {
+    await closeTab(owner, owner.active);
+
+    return;
+  }
+
+  if (shortcut.kind === 'reopen') {
+    const root = owner.closed.pop();
+
+    if (root && isFolder(root)) {
+      openProject(root, 'new', owner.strip.webContents);
+    }
+
+    return;
+  }
+
+  const current = owner.tabs.findIndex((tab) => tab.id === owner.active);
+  const index = targetIndex(shortcut, Math.max(0, current), owner.tabs.length);
+  const target = index === undefined ? undefined : owner.tabs[index];
+
+  if (target) {
+    select(owner, target.id);
+  }
+}
+
+/** A new tab in `owner`: a project, a folder to set up, or a New tab. Shown unless `background`. */
+function addTab(owner: Shell, root?: string, background = false): Tab {
+  const view = new WebContentsView({ webPreferences });
+  const tab: Tab = { id: view.webContents.id, view };
+
+  view.setBackgroundColor(PageColour);
+  owner.window.contentView.addChildView(view);
+  guard(view.webContents);
+  onKeys(owner, view.webContents);
+
+  if (root) {
+    projectOf.set(tab.id, root);
+    recordOpened(root);
+  }
+
+  // A tab that crashes says so in its strip by closing; nothing else depends on it.
+  view.webContents.on('render-process-gone', () => undefined);
+
+  load(view.webContents, splashShown ? {} : { splash: '1' });
+  splashShown = true;
+  owner.tabs.push(tab);
+
+  if (background) {
+    layout(owner);
+    announce(owner);
+  } else {
+    select(owner, tab.id);
+  }
+
+  return tab;
+}
+
+/** Removes a tab's page for good. */
+function dropTab(owner: Shell, tab: Tab): void {
+  const root = tabRoot(tab);
+
+  if (root) {
+    owner.closed = [...owner.closed.filter((folder) => !sameFolder(folder, root)), root].slice(-ReopenDepth);
+  }
+
+  projectOf.delete(tab.id);
+  owner.window.contentView.removeChildView(tab.view);
+
+  if (!tab.view.webContents.isDestroyed()) {
+    tab.view.webContents.close();
+  }
+}
+
+/** A build running in this project's checkout, which a pull or a switch would move under it. */
+function buildIn(root: string): string | undefined {
+  return listJobs().find((job) => job.status === 'running' && job.project !== undefined && sameFolder(job.project, root))?.command;
+}
+
+/**
+ * Closes a tab. One whose project has a build running asks first; the build goes on either
+ * way, since the queue isn't any tab's. The last tab closing leaves a New tab, as the strip
+ * always has one; the window's own close button closes the window.
+ */
+async function closeTab(owner: Shell, id: number): Promise<void> {
+  const tab = owner.tabs.find((candidate) => candidate.id === id);
+
+  if (!tab) {
+    return;
+  }
+
+  const root = tabRoot(tab);
+  const busy = root ? buildIn(root) : undefined;
+
+  if (busy && root) {
+    const answer = await dialog.showMessageBox(owner.window, {
+      type: 'question',
+      buttons: [t('tabs.closeAnyway'), t('tabs.keepOpen')],
+      defaultId: 1,
+      cancelId: 1,
+      message: t('tabs.closeBusy', { name: projectName(root) }),
+      detail: t('tabs.closeBusyDetail', { command: busy }),
+    });
+
+    if (answer.response !== 0) {
+      return;
+    }
+  }
+
+  const next = afterClose(
+    owner.tabs.map((each) => each.id),
+    id,
+    owner.active,
+  );
+
+  owner.tabs = owner.tabs.filter((each) => each.id !== id);
+  dropTab(owner, tab);
+
+  if (next === undefined) {
+    addTab(owner);
+  } else {
+    select(owner, next);
+  }
+}
+
+function moveTab(owner: Shell, id: number, to: number): void {
+  const from = owner.tabs.findIndex((tab) => tab.id === id);
+
+  if (from < 0) {
+    return;
+  }
+
+  owner.tabs = moved(owner.tabs, from, to);
+  announce(owner);
+}
+
+/** A window with its strip, and a tab for each folder given (a New tab if none). */
+export function createWindow(roots: readonly string[] = [], showing = 0): BaseWindow {
+  const window = new BaseWindow({
+    width: 1280,
+    height: 860,
+    minWidth: 900,
+    minHeight: 600,
+    backgroundColor: BarColour,
+    title: t('brand'),
+    icon: Icon,
+    // The strip is the title bar: Windows draws its three buttons over the strip's right
+    // end, and a Mac its three at the left, which the strip leaves room for.
+    titleBarStyle: 'hidden',
+    ...(mac ? { trafficLightPosition: { x: 14, y: 13 } } : { titleBarOverlay: { color: BarColour, symbolColor: '#8db0bb', height: StripHeight } }),
+    show: false,
+  });
+  const strip = new WebContentsView({ webPreferences });
+  const owner: Shell = { window, strip, tabs: [], active: -1, closed: [] };
+
+  strip.setBackgroundColor(BarColour);
+  window.contentView.addChildView(strip);
+  guard(strip.webContents);
+  onKeys(owner, strip.webContents);
+  load(strip.webContents, { view: 'strip' });
+  shells.push(owner);
+
+  // Shown once the strip has drawn, so the first thing seen is the strip, not a blank frame.
+  strip.webContents.once('did-finish-load', () => window.show());
+  setTimeout(() => {
+    if (!window.isDestroyed() && !window.isVisible()) {
+      window.show();
+    }
+  }, 3_000);
+
+  window.on('resize', () => layout(owner));
   window.on('closed', () => {
-    projectOf.delete(id);
+    for (const tab of owner.tabs) {
+      projectOf.delete(tab.id);
+
+      if (!tab.view.webContents.isDestroyed()) {
+        tab.view.webContents.close();
+      }
+    }
+
+    if (!strip.webContents.isDestroyed()) {
+      strip.webContents.close();
+    }
+
+    shells.splice(shells.indexOf(owner), 1);
     announce();
   });
 
-  const devServer = process.env['ELECTRON_RENDERER_URL'];
+  const folders = roots.filter(isFolder);
 
-  if (devServer) {
-    void window.loadURL(devServer);
+  if (folders.length === 0) {
+    addTab(owner);
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'));
-  }
+    folders.forEach((root) => addTab(owner, root, true));
 
-  announce();
+    const first = owner.tabs[Math.min(Math.max(0, showing), owner.tabs.length - 1)];
+
+    if (first) {
+      select(owner, first.id);
+    }
+  }
 
   return window;
 }
 
 /**
- * Opens a project: forward if a window has it already, into `from` when asked for
- * `here`, otherwise in a window of its own. Only a folder that is a project opens.
+ * Opens a folder: its tab shown if one has it already, into the asking tab when asked for
+ * `here`, otherwise in a new tab of the asking window. A folder with no fluxon.yaml opens
+ * too, onto the setup steps; only something that isn't a folder is refused.
  */
-export function openProject(folder: string, where: OpenWhere, from?: BrowserWindow): OpenResult {
+export function openProject(folder: string, where: OpenWhere, from?: WebContents): OpenResult {
   const root = tidyFolder(folder);
 
-  if (!isRepoFolder(root)) {
+  if (!isFolder(root)) {
     return { outcome: 'notProject', folder: root };
   }
 
-  const existing = windowOf(root);
+  for (const owner of shells) {
+    const existing = owner.tabs.find((tab) => {
+      const held = tabRoot(tab);
 
-  if (existing) {
-    if (existing.isMinimized()) {
-      existing.restore();
+      return held !== undefined && sameFolder(held, root);
+    });
+
+    if (existing) {
+      if (owner.window.isMinimized()) {
+        owner.window.restore();
+      }
+
+      select(owner, existing.id);
+
+      return { outcome: 'focused' };
     }
-
-    existing.focus();
-
-    return { outcome: 'focused' };
   }
 
-  if (where === 'here' && from) {
-    projectOf.set(from.webContents.id, root);
+  const asking = from ? tabOf(from) : undefined;
+  const owner = asking?.owner ?? (from ? shellOf(from) : undefined) ?? shells[0];
+
+  if (!owner) {
+    createWindow([root]);
+
+    return { outcome: 'opened' };
+  }
+
+  if (where === 'here' && asking) {
+    projectOf.set(asking.tab.id, root);
     recordOpened(root);
-    from.setTitle(titleFor(root));
-    // Every module mounts afresh in the new project, as a new window's would.
-    from.webContents.reload();
-    announce();
+    // Every module mounts afresh in the new project, as a new tab's would.
+    asking.tab.view.webContents.reload();
+    select(owner, asking.tab.id);
   } else {
-    createWindow(root);
+    addTab(owner, root);
   }
 
   return { outcome: 'opened' };
+}
+
+/** Reloads a tab onto its own folder: after the setup steps write its fluxon.yaml. */
+export function reopenTab(contents: WebContents): void {
+  const found = tabOf(contents);
+
+  if (found) {
+    contents.reload();
+    select(found.owner, found.tab.id);
+  }
 }
 
 /** The project a launch names: `--project=<folder>`, or a folder as the last argument. */
@@ -200,11 +580,57 @@ export function firstProject(argv: readonly string[]): string | undefined {
     .find((record) => isRepoFolder(record.root))?.root;
 }
 
+/**
+ * The first window at launch: every `--project` the launch names, in order (an update
+ * restarts with one for each tab that was open, update.ts), else the tabs kept from the
+ * last run, else the last project opened.
+ */
+export function startWindow(argv: readonly string[]): void {
+  const flagged = projectFlags(argv).map(tidyFolder);
+
+  if (flagged.length > 0) {
+    createWindow(flagged);
+
+    return;
+  }
+
+  const named = projectArgument(argv);
+
+  if (named) {
+    createWindow([tidyFolder(named)]);
+
+    return;
+  }
+
+  const session = readSession();
+  const kept = session?.tabs.filter((root) => existsSync(root)) ?? [];
+
+  if (session && kept.length > 0) {
+    createWindow(kept, Math.min(session.active, kept.length - 1));
+
+    return;
+  }
+
+  const last = firstProject([]);
+
+  createWindow(last ? [last] : []);
+}
+
+export const windowCount = (): number => shells.length;
+
 const where = (value: unknown): OpenWhere => (value === 'here' ? 'here' : 'new');
 
+const tabId = (value: unknown): number => {
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    throw new Error('Not a tab');
+  }
+
+  return value;
+};
+
 /**
- * A folder a window may run git in: one on the recent list, never any path a window
- * names. The switcher only offers these, so anything else is refused.
+ * A folder a page may run git in: one on the recent list, never any path a page names.
+ * The switcher only offers these, so anything else is refused.
  */
 function recentRoot(raw: unknown): string {
   const root = typeof raw === 'string' ? listProjects().find((project) => sameFolder(project.root, raw))?.root : undefined;
@@ -216,17 +642,148 @@ function recentRoot(raw: unknown): string {
   return root;
 }
 
-/** A build running in this project's checkout, which a pull or a switch would move under it. */
-function buildIn(root: string): string | undefined {
-  return listJobs().find((job) => job.status === 'running' && job.project !== undefined && sameFolder(job.project, root))?.command;
+/** Fast-forwards a checkout, unless a build is running in it (builds/pull.ts). */
+async function pullRoot(root: string): Promise<ProjectPullResult> {
+  const busy = buildIn(root);
+
+  if (busy) {
+    return { outcome: 'failed', detail: t('projects.busy', { command: busy }) };
+  }
+
+  const report = await pull('local', async (args) => {
+    const result = await run('git', ['-C', root, ...args], { timeoutMs: 120_000 });
+
+    return { code: result.code, out: text(result), err: result.stderr };
+  });
+
+  publish('checkout.changed', { root });
+
+  return {
+    outcome: report.outcome,
+    ...(report.branch ? { branch: report.branch } : {}),
+    ...(report.detail ? { detail: report.detail } : {}),
+    ...(report.blockers ? { blockers: report.blockers } : {}),
+  };
 }
 
-/** The calls a window makes about projects and windows, on the Settings bridge's channels. */
+/** Puts a checkout on its default branch, up to date, unless a build is running in it (engine/checkout.ts). */
+async function switchRoot(root: string) {
+  const busy = buildIn(root);
+  const report = await switchToDefault(root, busy ? t('projects.busy', { command: busy }) : undefined);
+
+  if (report.outcome === 'switched' || report.outcome === 'pulled') {
+    publish('checkout.changed', { root });
+  }
+
+  return report;
+}
+
+/** Says what a menu's Pull or Switch came to when it didn't simply work: success shows on the tab itself. */
+async function tell(owner: Shell, line: string): Promise<void> {
+  await dialog.showMessageBox(owner.window, { type: 'warning', message: line });
+}
+
+/**
+ * A tab's own menu, right-clicked in the strip (2026-12-01): native, since the strip is
+ * 40 px tall and a page's menu would be cut off at its foot. Pull and Switch act on the
+ * tab's checkout as the status bar's do; Switch asks first, as it always has.
+ */
+async function tabMenu(owner: Shell, id: number): Promise<void> {
+  const tab = owner.tabs.find((each) => each.id === id);
+
+  if (!tab) {
+    return;
+  }
+
+  const root = tabRoot(tab);
+  const state = root && !needsSetup(root) ? await checkoutState(root).catch(() => null) : null;
+  const name = root ? projectName(root) : t('tabs.newTab');
+  const template: MenuItemConstructorOptions[] = [];
+
+  if (root && state) {
+    if (state.branch && state.upstream) {
+      const branch = state.branch;
+
+      template.push({
+        label: t('tabs.menu.pull', { branch }),
+        click: () =>
+          void pullRoot(root).then((result) =>
+            result.outcome === 'fastForwarded' || result.outcome === 'upToDate'
+              ? undefined
+              : tell(owner, t(`projects.pullOutcome.${result.outcome}`, { name, detail: result.detail ?? '', files: (result.blockers ?? []).join(', ') })),
+          ),
+      });
+    }
+
+    if (state.branch !== state.defaultBranch) {
+      const from = state.branch ?? t('projects.detached');
+
+      template.push({
+        label: t('projects.switch', { branch: state.defaultBranch }),
+        click: () =>
+          void (async () => {
+            const answer = await dialog.showMessageBox(owner.window, {
+              type: 'question',
+              buttons: [t('projects.switchYes'), t('projects.switchNo', { from })],
+              defaultId: 0,
+              cancelId: 1,
+              message: t('projects.switchAsk', { name, from, branch: state.defaultBranch }),
+              detail: t('projects.switchHint', { branch: state.defaultBranch, from }),
+            });
+
+            if (answer.response === 0) {
+              const report = await switchRoot(root);
+
+              if (report.outcome !== 'switched' && report.outcome !== 'pulled' && report.outcome !== 'upToDate') {
+                await tell(owner, t(`projects.outcome.${report.outcome}`, { name, to: report.to, detail: report.detail ?? '' }));
+              }
+            }
+          })(),
+      });
+    }
+
+    if (template.length > 0) {
+      template.push({ type: 'separator' });
+    }
+  }
+
+  if (root) {
+    template.push({ label: t('tabs.menu.reveal'), click: () => void shell.openPath(root) }, { type: 'separator' });
+  }
+
+  template.push(
+    { label: t('tabs.menu.close'), accelerator: mac ? 'Cmd+W' : 'Ctrl+W', click: () => void closeTab(owner, id) },
+    {
+      label: t('tabs.menu.closeOthers'),
+      enabled: owner.tabs.length > 1,
+      click: () =>
+        void (async () => {
+          for (const other of owner.tabs.filter((each) => each.id !== id)) {
+            await closeTab(owner, other.id);
+          }
+        })(),
+    },
+  );
+
+  Menu.buildFromTemplate(template).popup({ window: owner.window });
+}
+
+function tabsView(owner: Shell): TabsView {
+  const tabs: TabView[] = owner.tabs.map((tab) => {
+    const root = tabRoot(tab);
+
+    return root ? { id: tab.id, root, name: projectName(root), setup: needsSetup(root) } : { id: tab.id, name: t('tabs.newTab'), setup: false };
+  });
+
+  return { window: owner.window.id, tabs, active: owner.active, insetLeft: InsetLeft, insetRight: InsetRight };
+}
+
+/** The calls a page makes about projects and tabs, on the Settings bridge's channels. */
 export function registerWindowHandlers(): void {
   ipcMain.handle(C.project, (event): WindowProject | null => {
     const root = projectOf.get(event.sender.id);
 
-    return root ? { root, name: projectName(root) } : null;
+    return root ? { root, name: projectName(root), ...(needsSetup(root) ? { setup: true } : {}) } : null;
   });
 
   ipcMain.handle(C.projects, (): RecentProject[] => {
@@ -247,16 +804,16 @@ export function registerWindowHandlers(): void {
       throw new Error('Not a folder');
     }
 
-    return openProject(root, where(to), BrowserWindow.fromWebContents(event.sender) ?? undefined);
+    return openProject(root, where(to), event.sender);
   });
 
   ipcMain.handle(C.chooseProject, async (event, to: unknown): Promise<OpenResult> => {
-    const owner = BrowserWindow.fromWebContents(event.sender);
+    const owner = ownerOf(event.sender);
     const options: Electron.OpenDialogOptions = { title: t('projects.chooseTitle'), properties: ['openDirectory'] };
     const chosen = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
     const folder = chosen.canceled ? undefined : chosen.filePaths[0];
 
-    return folder ? openProject(folder, where(to), owner ?? undefined) : { outcome: 'cancelled' };
+    return folder ? openProject(folder, where(to), event.sender) : { outcome: 'cancelled' };
   });
 
   ipcMain.handle(C.projectBranches, async (): Promise<Record<string, ProjectBranch>> => {
@@ -268,40 +825,16 @@ export function registerWindowHandlers(): void {
     return Object.fromEntries(roots.map((root, index) => [root, states[index] ?? null]));
   });
 
-  ipcMain.handle(C.pullProject, async (_event, raw: unknown): Promise<ProjectPullResult> => {
-    const root = recentRoot(raw);
-    const busy = buildIn(root);
+  ipcMain.handle(C.pullProject, (_event, raw: unknown): Promise<ProjectPullResult> => pullRoot(recentRoot(raw)));
 
-    if (busy) {
-      return { outcome: 'failed', detail: t('projects.busy', { command: busy }) };
+  ipcMain.handle(C.switchToDefault, (_event, raw: unknown) => switchRoot(recentRoot(raw)));
+
+  ipcMain.handle(C.tabMenu, async (event, id: unknown) => {
+    const owner = shellOf(event.sender);
+
+    if (owner) {
+      await tabMenu(owner, tabId(id));
     }
-
-    const report = await pull('local', async (args) => {
-      const result = await run('git', ['-C', root, ...args], { timeoutMs: 120_000 });
-
-      return { code: result.code, out: text(result), err: result.stderr };
-    });
-
-    publish('checkout.changed', { root });
-
-    return {
-      outcome: report.outcome,
-      ...(report.branch ? { branch: report.branch } : {}),
-      ...(report.detail ? { detail: report.detail } : {}),
-      ...(report.blockers ? { blockers: report.blockers } : {}),
-    };
-  });
-
-  ipcMain.handle(C.switchToDefault, async (_event, raw: unknown) => {
-    const root = recentRoot(raw);
-    const busy = buildIn(root);
-    const report = await switchToDefault(root, busy ? t('projects.busy', { command: busy }) : undefined);
-
-    if (report.outcome === 'switched' || report.outcome === 'pulled') {
-      publish('checkout.changed', { root });
-    }
-
-    return report;
   });
 
   ipcMain.handle(C.forgetProject, (_event, root: unknown) => {
@@ -311,19 +844,66 @@ export function registerWindowHandlers(): void {
     }
   });
 
-  ipcMain.handle(C.newWindow, () => {
-    createWindow();
+  ipcMain.handle(C.newTab, (event) => {
+    const owner = shellOf(event.sender);
+
+    if (owner) {
+      addTab(owner);
+    }
   });
 
-  // A second launch (the .exe again, or a shortcut) opens a window here, in this one
-  // process, so every window shares the devices, the build queue and the updater.
+  ipcMain.handle(C.tabs, (event): TabsView | null => {
+    const owner = shellOf(event.sender);
+
+    return owner ? tabsView(owner) : null;
+  });
+
+  ipcMain.handle(C.selectTab, (event, id: unknown) => {
+    const owner = shellOf(event.sender);
+
+    if (owner) {
+      select(owner, tabId(id));
+    }
+  });
+
+  ipcMain.handle(C.closeTab, async (event, id: unknown) => {
+    const owner = shellOf(event.sender);
+
+    if (owner) {
+      await closeTab(owner, tabId(id));
+    }
+  });
+
+  ipcMain.handle(C.moveTab, (event, id: unknown, to: unknown) => {
+    const owner = shellOf(event.sender);
+
+    if (owner) {
+      moveTab(owner, tabId(id), tabId(to));
+    }
+  });
+
+  // A second launch (the .exe again, a shortcut, `fluxon open`) opens a tab here, in this
+  // one process, so every tab shares the devices, the build queue and the updater.
   app.on('second-instance', (_event, argv) => {
     const named = projectArgument(argv);
+    const owner = shells[0];
+
+    if (!owner) {
+      createWindow(named ? [tidyFolder(named)] : []);
+
+      return;
+    }
+
+    if (owner.window.isMinimized()) {
+      owner.window.restore();
+    }
 
     if (named) {
-      openProject(named, 'new');
+      openProject(named, 'new', owner.strip.webContents);
     } else {
-      createWindow();
+      addTab(owner);
     }
+
+    owner.window.focus();
   });
 }

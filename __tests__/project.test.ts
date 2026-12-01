@@ -109,6 +109,7 @@ describe('parseProject', () => {
         { name: 'seed', run: 'node scripts/seed-demo.mjs', platform: 'android', cwd: '.' },
         { name: 'pods', run: 'pod install', platform: 'ios', cwd: 'client' },
       ],
+      devices: { links: [], pushes: [], typing: [] },
     });
   });
 
@@ -125,7 +126,7 @@ describe('parseProject', () => {
     const read = parseProject(yaml('fluxon: 1', 'name: x', 'apps: {}', 'colour: blue'), dir);
 
     expect(codes(read.problems)).toContain('unknownKey');
-    expect(read.problems.find((problem) => problem.code === 'unknownKey')?.values.keys).toBe('fluxon, name, apps, versions, recipes');
+    expect(read.problems.find((problem) => problem.code === 'unknownKey')?.values.keys).toBe('fluxon, name, apps, versions, recipes, devices');
   });
 
   it('places a syntax error and a duplicate key', () => {

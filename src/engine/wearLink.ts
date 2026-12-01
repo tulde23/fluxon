@@ -4,7 +4,7 @@
  *
  * Added on 2026-10-14, after "whose GPS ran at 05:23" turned out to be the watch's
  * request carried out on the phone it was connected to. That link is invisible from
- * either device's own screen, and so is whether Orbit on each end can hear the other.
+ * either device's own screen, and so is whether the app on each end can hear the other.
  *
  * Pure and Node-free, like `fusedLocation.ts` beside it, so the window, the CLI and
  * tests share it.
@@ -16,13 +16,18 @@
  * only the answer leaves, "same key" or not.
  */
 
-/** Orbit's Wear capabilities, declared by each app (see the root CLAUDE.md, *Wear pairing*). */
-export const OrbitCapabilities = {
-  phone: 'orbit_phone_app',
-  watch: 'orbit_watch_app',
-} as const;
+/**
+ * The Wear capabilities a project's phone and watch apps declare (their wear.xml), by
+ * which the app is known on a node: the project's fluxon.yaml `devices.wear` (2026-12-01;
+ * they were Orbit's, `orbit_phone_app` and `orbit_watch_app`, by constant). Without them
+ * a node's app isn't known, and only the pairing itself is read.
+ */
+export interface AppCapabilities {
+  readonly phone?: string;
+  readonly watch?: string;
+}
 
-export type OrbitRole = keyof typeof OrbitCapabilities;
+export type AppRole = 'phone' | 'watch';
 
 /** A Wear node: this device, or one it can reach. */
 export interface LinkNode {
@@ -31,8 +36,8 @@ export interface LinkNode {
   readonly name: string;
   readonly isWatch: boolean;
 
-  /** Which Orbit app the node has, from the capability it declares; absent for none. */
-  readonly orbit?: OrbitRole;
+  /** Which of the project's apps the node has, from the capability it declares; absent for none. */
+  readonly app?: AppRole;
 }
 
 export interface LinkPeer extends LinkNode {
@@ -46,12 +51,11 @@ export interface LinkPeer extends LinkNode {
   readonly connected: boolean;
 
   /**
-   * Whether Orbit on this node is signed with the same key as Orbit here. The DataLayer
-   * delivers only between apps sharing an applicationId *and* a signature, and fails
-   * silently otherwise (root CLAUDE.md, *Both apps must be signed with the same key*).
-   * Absent when either end has no Orbit.
+   * Whether the app on this node is signed with the same key as the app here. The
+   * DataLayer delivers only between apps sharing an applicationId *and* a signature, and
+   * fails silently otherwise. Absent when either end has no app known.
    */
-  readonly orbitSameKey?: boolean;
+  readonly appSameKey?: boolean;
 }
 
 export interface WearLink {
@@ -92,14 +96,14 @@ function parseNodeInfo(line: string): { id: string; name?: string; isWatch: bool
  * the capability list. Anything absent is left out rather than guessed: an unpaired
  * phone has a local node and no peers, and that is an answer.
  */
-export function parseWearLink(dump: string): WearLink {
+export function parseWearLink(dump: string, capabilities: AppCapabilities = {}): WearLink {
   const lines = dump.split(/\r?\n/);
   const names = new Map<string, string>();
   const watches = new Map<string, boolean>();
   const hops = new Map<string, number>();
   const nearby = new Map<string, boolean>();
   const connected = new Map<string, boolean>();
-  const orbit = new Map<string, { role: OrbitRole; key: string }>();
+  const apps = new Map<string, { role: AppRole; key: string }>();
 
   let local: { id: string; name: string } | undefined;
   let inTable = false;
@@ -167,7 +171,7 @@ export function parseWearLink(dump: string): WearLink {
 
     if (inCapabilities) {
       // The package can print as `<hidden#…>` on a watch, which is why the capability
-      // names Orbit rather than the package does. The digest after the comma is the
+      // names the app rather than the package does. The digest after the comma is the
       // signing key's, kept only to be compared.
       const app = /^\s*App <.*, ([0-9a-f]+)>:\s*$/i.exec(line);
       const nodeLine = /^\s*Node ([0-9a-f]+) "([^"]*)" \((?:local|\d+ hops), isWatch: (true|false)\):/i.exec(line);
@@ -181,10 +185,10 @@ export function parseWearLink(dump: string): WearLink {
         names.set(node, names.get(node) || (nodeLine[2] ?? ''));
         watches.set(node, nodeLine[3] === 'true');
       } else if (capability && node && appKey) {
-        const role = (Object.keys(OrbitCapabilities) as OrbitRole[]).find((key) => OrbitCapabilities[key] === capability);
+        const role = (['phone', 'watch'] as const).find((key) => capabilities[key] === capability);
 
         if (role) {
-          orbit.set(node, { role, key: appKey });
+          apps.set(node, { role, key: appKey });
         }
       } else if (/^\s*#{5,}/.test(line)) {
         inCapabilities = false;
@@ -192,23 +196,23 @@ export function parseWearLink(dump: string): WearLink {
     }
   }
 
-  const localOrbit = local ? orbit.get(local.id) : undefined;
+  const localApp = local ? apps.get(local.id) : undefined;
   const ids = new Set([...names.keys(), ...watches.keys(), ...connected.keys()]);
 
   const peers: LinkPeer[] = [...ids]
     .filter((id) => id !== Cloud && id !== local?.id)
     .map((id) => {
-      const theirs = orbit.get(id);
+      const theirs = apps.get(id);
 
       return {
         id,
         name: names.get(id) ?? '',
         isWatch: watches.get(id) ?? false,
-        orbit: theirs?.role,
+        app: theirs?.role,
         hops: hops.get(id),
         nearby: nearby.get(id) ?? false,
         connected: connected.get(id) ?? false,
-        orbitSameKey: theirs && localOrbit ? theirs.key === localOrbit.key : undefined,
+        appSameKey: theirs && localApp ? theirs.key === localApp.key : undefined,
       };
     });
 
@@ -218,7 +222,7 @@ export function parseWearLink(dump: string): WearLink {
           id: local.id,
           name: local.name,
           isWatch: watches.get(local.id) ?? false,
-          orbit: localOrbit?.role,
+          app: localApp?.role,
         }
       : undefined,
     peers,

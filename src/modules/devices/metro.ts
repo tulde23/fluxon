@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { adbShell, runAdb } from '../../engine/android.ts';
 import { onLines, run, shellQuote, text } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
+import { appOn } from './projectApps.ts';
 import type { Device } from '../../shared/types.ts';
 
 export const MetroPort = 8081;
@@ -142,8 +143,11 @@ export async function stopMetro(): Promise<void> {
   }
 }
 
-/** The dev client's link to this PC's Metro, which skips its server picker. */
-export const DevClientUrl = `exp+orbit://expo-development-client/?url=${encodeURIComponent(`http://127.0.0.1:${MetroPort}`)}`;
+/**
+ * The dev client's link to this PC's Metro, which skips its server picker: on the Expo
+ * app's own dev client scheme, `exp+<slug>` (app.json), which was Orbit's until 2026-12-01.
+ */
+export const devClientUrl = (scheme: string): string => `${scheme}://expo-development-client/?url=${encodeURIComponent(`http://127.0.0.1:${MetroPort}`)}`;
 
 /**
  * Points an Android device at this PC's Metro: `adb reverse` by serial, then opens the
@@ -159,7 +163,13 @@ export async function connectToMetro(device: Device, open: boolean): Promise<voi
   }
 
   if (open) {
-    const started = await adbShell(device.machine, serial, `am start -a android.intent.action.VIEW -d ${shellQuote(DevClientUrl)}`);
+    const { app } = appOn(device);
+
+    if (!app.devClientScheme) {
+      throw new Error(`${app.name} isn't an Expo app with a slug in app.json, so there is no dev client link to open it on Metro`);
+    }
+
+    const started = await adbShell(device.machine, serial, `am start -a android.intent.action.VIEW -d ${shellQuote(devClientUrl(app.devClientScheme))}`);
 
     if (started.code !== 0 || /Error:/.test(text(started))) {
       throw new Error(openFailure(text(started), started.stderr));
@@ -180,7 +190,7 @@ export function openFailure(stdout: string, stderr: string): string {
   const all = `${stdout}\n${stderr}`;
 
   if (/unable to resolve Intent/i.test(all)) {
-    return 'Orbit is not installed on this device as a debug build, so nothing opens the dev client link. Install the debug APK first.';
+    return 'The app is not installed on this device as a debug build, so nothing opens the dev client link. Install the debug APK first.';
   }
 
   const error = all

@@ -147,19 +147,20 @@ export interface LocationUsers {
   readonly since?: string;
 }
 
-/** Orbit's package on every Android device, phone and watch alike. */
-export const OrbitPackage = 'app.stayorbit';
-
 /** The client a connected watch's requests arrive through, on its phone. */
 export const WearShimTag = 'wearable_flp_shim';
 
-/** Whose a client is, for highlighting: Orbit's own, a watch's through its phone, or another app's. */
-export function whoseClient(client: LocationClient, request?: LocationRequest): 'orbit' | 'watch' | 'other' {
+/**
+ * Whose a client is, for highlighting: the tab's app's own (`appId`, its package), a
+ * watch's through its phone, or another app's. A request Play services makes on the
+ * app's behalf (its work source) is the app's.
+ */
+export function whoseClient(client: LocationClient, request?: LocationRequest, appId?: string): 'app' | 'watch' | 'other' {
   if (client.tag === WearShimTag) {
     return 'watch';
   }
 
-  return client.packageName === OrbitPackage || request?.workSource.includes(OrbitPackage) ? 'orbit' : 'other';
+  return appId !== undefined && (client.packageName === appId || request?.workSource.includes(appId)) ? 'app' : 'other';
 }
 
 /** A client as people read it: `app.stayorbit`, `com.google.android.gms[wearable_flp_shim]`. */

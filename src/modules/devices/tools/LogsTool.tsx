@@ -30,7 +30,7 @@ const Floors = ['V', 'I', 'W', 'E'] as const satisfies readonly Level[];
 export function LogsTool({ device, caps }: ToolProps) {
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [running, setRunning] = useState(false);
-  const [source, setSource] = useState<LogSource>('orbit');
+  const [source, setSource] = useState<LogSource>('app');
   const [follow, setFollow] = useState(true);
   const [floor, setFloor] = useState<Level>('V');
   const [tags, setTags] = useState<ReadonlySet<string>>(new Set());
@@ -149,8 +149,8 @@ export function LogsTool({ device, caps }: ToolProps) {
     }
   };
 
-  // Restarts are Orbit's own: across the whole device every app has its own pid.
-  const marksRestarts = source === 'orbit';
+  // Restarts are the app's own: across the whole device every app has its own pid.
+  const marksRestarts = source === 'app';
   let lastPid: number | undefined;
 
   return (
@@ -172,7 +172,7 @@ export function LogsTool({ device, caps }: ToolProps) {
             <IconButton showLabel label={t('logs.save')} hint={t('logs.saveHint')} path={Glyphs.save} disabled={shown.length === 0} onClick={() => void save()} />
           </div>
           <div className="segmented" role="radiogroup" aria-label={t('logs.source')}>
-            {(['orbit', 'device'] as const).map((from) => (
+            {(['app', 'device'] as const).map((from) => (
               <button
                 key={from}
                 type="button"

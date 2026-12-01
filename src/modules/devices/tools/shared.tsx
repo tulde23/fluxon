@@ -5,9 +5,23 @@ import { createT } from '../../../shared/i18n.ts';
 import type { Device } from '../../../shared/types.ts';
 import { message } from '../../../ui/module.ts';
 import { common } from '../../../ui/text.ts';
-import type { Capabilities } from '../api.ts';
+import type { Capabilities, DevicesConfig } from '../api.ts';
+import type { DeviceApp } from '../deviceApps.ts';
 
-export const t = createT(devicesText);
+const base = createT(devicesText);
+
+/**
+ * The name the words call the app by (`{{app}}`): the one the Devices tab is showing,
+ * set by its view as the device changes (setAppName), "the app" before it knows. One per
+ * page, as each project's tab is a page of its own.
+ */
+let appName = base('theApp');
+
+export const setAppName = (name: string | undefined): void => {
+  appName = name ?? base('theApp');
+};
+
+export const t: typeof base = (key, values) => base(key, { app: appName, ...values });
 
 export interface ToolProps {
   readonly device: Device;
@@ -19,6 +33,10 @@ export interface ToolProps {
    * props without it.
    */
   readonly tick?: number;
+
+  /** The tab's app on this device (deviceApps.ts), and what the project offers for it. */
+  readonly app?: DeviceApp;
+  readonly config?: DevicesConfig;
 }
 
 /** Why a device cannot do something, in the words the panel shows beside the control. */

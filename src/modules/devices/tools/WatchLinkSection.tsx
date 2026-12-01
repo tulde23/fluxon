@@ -2,7 +2,7 @@ import type { WatchLink, WatchLinkPeer } from '../api.ts';
 import { requestWords } from '../locationWords.ts';
 import { t } from './shared.tsx';
 
-/** One paired device: whether it is up, whether Orbit on both ends can talk, and what it asks for. */
+/** One paired device: whether it is up, whether the app on both ends can talk, and what it asks for. */
 function Peer({ peer, local }: { peer: WatchLinkPeer; local: WatchLink['local'] }) {
   const state = [
     t(`watchLink.kind.${peer.isWatch ? 'watch' : 'phone'}`),
@@ -12,13 +12,13 @@ function Peer({ peer, local }: { peer: WatchLinkPeer; local: WatchLink['local'] 
     ...(peer.deviceId ? [t('watchLink.here')] : []),
   ].join(', ');
 
-  // Orbit's own pairing is only worth a word when this device has Orbit at all.
-  const orbit = local?.orbit
-    ? peer.orbit
-      ? peer.orbitSameKey === false
+  // The app's own pairing is only worth a word when this device has the app at all.
+  const own = local?.app
+    ? peer.app
+      ? peer.appSameKey === false
         ? null
-        : t('watchLink.orbitHere')
-      : t('watchLink.orbitMissingThere', { name: peer.name })
+        : t('watchLink.appHere')
+      : t('watchLink.appMissingThere', { name: peer.name })
     : null;
 
   return (
@@ -26,9 +26,9 @@ function Peer({ peer, local }: { peer: WatchLinkPeer; local: WatchLink['local'] 
       <strong>{t('watchLink.peer', { name: peer.name, id: peer.id })}</strong>
       <p className="muted small">
         {state}
-        {orbit && ` · ${orbit}`}
+        {own && ` · ${own}`}
       </p>
-      {peer.orbitSameKey === false && <p className="warning small">{t('watchLink.differentKeys')}</p>}
+      {peer.appSameKey === false && <p className="warning small">{t('watchLink.differentKeys')}</p>}
       {peer.isWatch && !local?.isWatch && (
         <p className={peer.asking ? 'small' : 'muted small'}>
           {peer.asking ? (
@@ -68,7 +68,7 @@ export function WatchLinkSection({ found }: { found: WatchLink | null }) {
               {local
                 ? t(local.isWatch ? 'watchLink.thisWatch' : 'watchLink.thisPhone', { name: local.name, id: local.id })
                 : t('watchLink.unknown')}
-              {local && !local.orbit && ` · ${t('watchLink.orbitMissingHere')}`}
+              {local && !local.app && ` · ${t('watchLink.appMissingHere')}`}
             </p>
             {peers.length === 0 && <p className="muted small">{t('watchLink.none')}</p>}
             {peers.map((peer) => (

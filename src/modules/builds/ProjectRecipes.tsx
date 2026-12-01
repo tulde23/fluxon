@@ -152,6 +152,9 @@ export function useProjectRecipes() {
     }
   });
 
+  // Saved in Settings, or written by the setup steps.
+  useAppEvent('project.changed', () => void load());
+
   // `orb`'s own recipes belong only where `orb` is; unreadable, they are offered as before.
   const orb = recipes ? recipes.orb : error ? true : null;
 

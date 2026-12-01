@@ -14,14 +14,13 @@
  * Node built-ins and `yaml` only: the CLI reads it too.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 import { isMap, isScalar, parseDocument } from 'yaml';
 
 import { isSafeMacPath } from '../shared/settings.ts';
 import { isGitHubLogin } from './ghAccounts.ts';
 import type { ProjectScope } from './projectScope.ts';
-import { isRepoFolder } from './repo.ts';
 import { readSettings, settingsFile, tidyFolder } from './settings.ts';
 
 export interface ProjectRecord {
@@ -149,7 +148,8 @@ export function listProjects(): ProjectSummary[] {
     .map((record) => ({
       ...record,
       name: projectName(record.root),
-      available: isRepoFolder(record.root),
+      // Any folder that is still there: one with no fluxon.yaml opens the setup steps.
+      available: isAbsolute(record.root) && existsSync(record.root),
       hasProjectFile: existsSync(join(record.root, 'fluxon.yaml')),
     }));
 }

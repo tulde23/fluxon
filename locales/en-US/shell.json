@@ -217,7 +217,7 @@
     },
     "versions": {
       "title": "Versions",
-      "marketing": "Where the version (1.0.5) is kept",
+      "marketing": "Where the version people see is kept",
       "marketingHint": "Set version raises it there, and in every other place an app keeps one.",
       "noMarketing": "Nowhere yet",
       "numbers": "The next build number",

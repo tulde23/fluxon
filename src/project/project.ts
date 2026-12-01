@@ -25,7 +25,7 @@ export const ProjectFileName = 'fluxon.yaml';
 /** The `fluxon:` line at the top. A new schema is a new number, read alongside the old. */
 export const SchemaVersion = 1;
 
-export const Frameworks = ['expo', 'react-native', 'android', 'ios'] as const;
+export const Frameworks = ['expo', 'react-native', 'flutter', 'android', 'ios'] as const;
 export type Framework = (typeof Frameworks)[number];
 
 export const Platforms = ['android', 'ios'] as const;
@@ -126,7 +126,10 @@ export interface App {
   readonly ios?: IosTarget;
 }
 
-/** Where the marketing version (`1.0.5`) is written: a JSON file and a key in it, or a Gradle file. */
+/**
+ * Where the marketing version (`1.0.5`) is written: a JSON file and a key in it, a Gradle
+ * file, or a Flutter app's `pubspec.yaml` (its `version:`, before the `+`).
+ */
 export interface VersionSource {
   readonly file: string;
   readonly key?: string;
@@ -585,6 +588,7 @@ function iosOf(ctx: Context, entry: Entry, app: { root: string; framework: Frame
 const PlatformsOf: Record<Framework, readonly Platform[]> = {
   expo: ['android', 'ios'],
   'react-native': ['android', 'ios'],
+  flutter: ['android', 'ios'],
   android: ['android'],
   ios: ['ios'],
 };
@@ -650,6 +654,23 @@ function appOf(ctx: Context, key: string, keyNode: unknown, value: unknown): App
   return { key, framework, root, ...(android ? { android } : {}), ...(ios ? { ios } : {}) };
 }
 
+/**
+ * A Flutter app's `version: 1.2.3+45` in its pubspec.yaml, split: the marketing version and,
+ * when there is one, the build number after the `+`. Read as a line, as Flutter's own tool
+ * does, so the file is never re-serialized.
+ */
+export const PubspecVersion = /^version:[ \t]*(["']?)([0-9][^\s+"'#]*)(?:\+(\d+))?\1[ \t]*(?:#.*)?$/m;
+
+export function pubspecVersion(text: string): { readonly name: string; readonly build?: number } | undefined {
+  const found = PubspecVersion.exec(text);
+
+  if (!found?.[2]) {
+    return undefined;
+  }
+
+  return { name: found[2], ...(found[3] ? { build: Number(found[3]) } : {}) };
+}
+
 /** The `x.y.z` in the named file: `file.json#a.b` is a key path into JSON, a Gradle file its `versionName`. */
 function versionSourceOf(ctx: Context, entry: Entry | undefined): VersionSource | undefined {
   const value = stringOf(ctx, entry);
@@ -667,8 +688,9 @@ function versionSourceOf(ctx: Context, entry: Entry | undefined): VersionSource 
 
   const isJson = file.endsWith('.json');
   const isGradle = /\.gradle(\.kts)?$/.test(file);
+  const isPubspec = file === 'pubspec.yaml' || file.endsWith('/pubspec.yaml');
 
-  if ((isJson && !key) || (!isJson && !isGradle) || (isGradle && key)) {
+  if ((isJson && !key) || (!isJson && !isGradle && !isPubspec) || ((isGradle || isPubspec) && key)) {
     report(ctx, nodeOf(entry), 'badVersionFile', { found: value });
 
     return undefined;
@@ -698,6 +720,14 @@ function versionSourceOf(ctx: Context, entry: Entry | undefined): VersionSource 
     }
 
     return { file, key };
+  }
+
+  if (isPubspec) {
+    if (pubspecVersion(text) === undefined) {
+      report(ctx, nodeOf(entry), 'versionKeyNotFound', { key: 'version', file });
+    }
+
+    return { file };
   }
 
   if (!/versionName\s*=?\s*["']/.test(text)) {

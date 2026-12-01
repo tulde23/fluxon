@@ -2,7 +2,7 @@
  * The Android release steps around Gradle, for a project's `fluxon.yaml`
  * (androidBuild.ts): the version code before, the signer check and the Play upload after.
  *
- *   node play-release.cjs number --file <app.json|build.gradle> --kind expo|gradle
+ *   node play-release.cjs number --file <app.json|build.gradle|pubspec.yaml> --kind expo|gradle|pubspec
  *        [--also <generated build.gradle>] --package <id> --base <n> [--ceiling <n>]
  *        [--bump] [--store]
  *   node play-release.cjs check --aab-dir <dir> --android-root <dir> [--strict]
@@ -104,9 +104,17 @@ const JsonCode = /("versionCode"\s*:\s*)(\d+)/g;
 /** `versionCode 5` (Groovy) or `versionCode = 5` (Kotlin). */
 const GradleCode = /(\bversionCode\s*=?\s*)(\d+)/g;
 
+/** The `45` of `version: 1.2.3+45` in a Flutter app's pubspec.yaml, at the start of a line. */
+const PubspecCode = /^(version:[ \t]*["']?[0-9][^\s+"'#]*\+)(\d+)/gm;
+
+/** A pubspec's `version: 1.2.3` with no build number yet (Flutter's default is 1). */
+const PubspecName = /^(version:[ \t]*["']?[0-9][^\s+"'#]*)(?=["']?[ \t]*(?:#.*)?$)/m;
+
+const patternOf = (kind) => (kind === 'expo' ? JsonCode : kind === 'pubspec' ? PubspecCode : GradleCode);
+
 /** The version code a file holds, or null when it names none. Throws on more than one. */
 function readCode(text, kind) {
-  const matches = [...text.matchAll(kind === 'expo' ? JsonCode : GradleCode)];
+  const matches = [...text.matchAll(patternOf(kind))];
 
   if (matches.length > 1) {
     throw new Error(`more than one versionCode in the file; Fluxon won't guess which`);
@@ -118,13 +126,21 @@ function readCode(text, kind) {
 /**
  * The file's text with its version code set to `value`, and nothing else changed. An
  * Expo app.json without one gets one as the first entry of its "android" block, indented
- * as the entry after it.
+ * as the entry after it; a pubspec's version without one gets `+<value>`.
  */
 function writeCode(text, kind, value) {
-  const pattern = kind === 'expo' ? JsonCode : GradleCode;
+  const pattern = patternOf(kind);
 
   if ([...text.matchAll(pattern)].length === 1) {
     return text.replace(pattern, (_match, before) => `${before}${value}`);
+  }
+
+  if (kind === 'pubspec') {
+    if (!PubspecName.test(text)) {
+      throw new Error('no version: line in pubspec.yaml');
+    }
+
+    return text.replace(PubspecName, (_match, name) => `${name}+${value}`);
   }
 
   if (kind !== 'expo') {
@@ -363,7 +379,7 @@ async function playHighest(key, pkg, base, ceiling) {
 
 async function number(args) {
   const file = args.file;
-  const kind = args.kind === 'gradle' ? 'gradle' : 'expo';
+  const kind = args.kind === 'gradle' || args.kind === 'pubspec' ? args.kind : 'expo';
   const text = fs.readFileSync(file, 'utf8');
   const current = readCode(text, kind) ?? 1;
   const base = Number(args.base) || 0;

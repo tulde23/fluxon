@@ -22,7 +22,7 @@
     "badSecret": "\"{{key}}\" must say where the secret is kept: keylo:<name>, env:<VARIABLE> or file:<absolute path>. The secret itself never goes in fluxon.yaml.",
     "needsParts": "\"{{key}}\" has several parts, so it's either a block naming each one ({{parts}}) or one keylo:<name> item that holds them all.",
     "secretFileRelative": "\"{{key}}\" needs an absolute path, or one starting with ~/. A relative path would point at a different file depending on where Fluxon runs, and a key inside the repository is one commit away from being published.",
-    "badVersionFile": "\"{{found}}\" isn't a place Fluxon can read a version from. Use a JSON file and a key path (app.json#expo.version), or a Gradle file, which holds it as versionName.",
+    "badVersionFile": "\"{{found}}\" isn't a place Fluxon can read a version from. Use a JSON file and a key path (app.json#expo.version), a Gradle file, which holds it as versionName, or a Flutter app's pubspec.yaml.",
     "versionKeyNotFound": "{{file}} has no text at \"{{key}}\".",
     "noVersionName": "{{file}} has no versionName.",
     "badChoice": "\"{{found}}\" isn't a choice for \"{{key}}\". The choices are: {{choices}}."
@@ -34,6 +34,7 @@
   "framework": {
     "expo": "Expo",
     "react-native": "React Native",
+    "flutter": "Flutter",
     "android": "Android",
     "ios": "iOS"
   },
@@ -68,7 +69,7 @@
     "warnings": "{{count}} warnings",
     "warnings_one": "1 warning",
     "exists": "{{file}} already exists. \"fluxon project\" checks it.",
-    "nothingFound": "No Android or iOS app was found in {{folder}}. Fluxon looks for Expo and React Native apps, Gradle projects and Xcode projects, up to four folders deep.",
+    "nothingFound": "No Android or iOS app was found in {{folder}}. Fluxon looks for Expo, React Native and Flutter apps, Gradle projects and Xcode projects, up to four folders deep.",
     "wrote": "Wrote {{file}}, with {{count}} apps:",
     "wrote_one": "Wrote {{file}}, with 1 app:",
     "found": "  {{key}}  {{framework}}, in {{root}}",
@@ -166,10 +167,11 @@
     "projectProblems": "fluxon.yaml has errors. \"fluxon project\" shows them.",
     "noRecipe": "fluxon.yaml has no recipe by that name any more.",
     "noMacCheckout": "This runs on the Mac, and this project has no checkout there yet. Set where it is in Settings, under This project.",
-    "noVersionFile": "Fluxon can't find where \"{{app}}\" keeps its version code: an Expo app's app.json, or its Gradle module's build.gradle. An app.config.js isn't edited.",
+    "noVersionFile": "Fluxon can't find where \"{{app}}\" keeps its version code: an Expo app's app.json, a Flutter app's pubspec.yaml, or its Gradle module's build.gradle. An app.config.js isn't edited.",
     "noPlayKey": "fluxon.yaml names no Play key for \"{{app}}\", so the bundle can't be uploaded. Add play: { key: keylo:<name> } under its android, or \"fluxon keys import\" to save one to Keylo.",
     "noIos": "\"{{app}}\" has no iOS build in fluxon.yaml.",
-    "noBuildNumber": "Fluxon can't find where \"{{app}}\" keeps its iOS build number: an Expo app's expo.ios.buildNumber in app.json (add \"buildNumber\": \"1\" under expo.ios), or the Xcode project's CURRENT_PROJECT_VERSION. An app.config.js isn't edited.",
+    "noBuildNumber": "Fluxon can't find where \"{{app}}\" keeps its iOS build number: an Expo app's expo.ios.buildNumber in app.json (add \"buildNumber\": \"1\" under expo.ios), a Flutter app's version in pubspec.yaml (write it as 1.0.0+1), or the Xcode project's CURRENT_PROJECT_VERSION. An app.config.js isn't edited.",
+    "noReleaseSimulator": "Flutter can't build \"{{app}}\" in Release for the Simulator: it compiles Release ahead of time for devices only. Build for the Simulator in Debug, or for TestFlight.",
     "noAppStoreKey": "fluxon.yaml names no App Store Connect key for \"{{app}}\", so the build can't be uploaded. Add appStore: keylo:<name> under its ios, or \"fluxon keys import\" to save one to Keylo.",
     "iosOnMac": "Built on the Mac, in this project's checkout there.",
     "iosHere": "Built on this Mac, in this checkout."

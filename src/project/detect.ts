@@ -2,6 +2,7 @@
  * `fluxon init`: a first `fluxon.yaml`, from the apps found in a repository.
  *
  * It reads what the project already says about itself (an Expo app's `app.json`, a
+ * Flutter app's `pubspec.yaml`, a
  * Gradle module's `applicationId`, an Xcode project's bundle id) and writes it down, so
  * the file starts out right rather than as a form to fill in. What it cannot find, such
  * as where the signing keys are kept, it leaves as commented lines, and `fluxon project`
@@ -12,6 +13,8 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+
+import { parse } from 'yaml';
 
 import type ProjectText from '../../locales/en-US/project.json';
 import type { Translate } from '../shared/i18n.ts';
@@ -91,6 +94,26 @@ const text = (value: unknown): string | undefined => (typeof value === 'string' 
 
 function dependsOn(pkg: Record<string, unknown> | undefined, name: string): boolean {
   return ['dependencies', 'devDependencies'].some((key) => typeof field(pkg, key, name) === 'string');
+}
+
+/**
+ * A Flutter app's pubspec.yaml, read: one whose dependencies include the Flutter SDK
+ * (`flutter: { sdk: flutter }`). Undefined for any other folder.
+ */
+function flutterPubspec(folder: string): { readonly name?: unknown; readonly version?: unknown } | undefined {
+  const source = readText(join(folder, 'pubspec.yaml'));
+
+  if (source === undefined) {
+    return undefined;
+  }
+
+  try {
+    const pubspec = parse(source) as unknown;
+
+    return field(pubspec, 'dependencies', 'flutter', 'sdk') === 'flutter' ? (pubspec as { name?: unknown; version?: unknown }) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function subfolders(dir: string): string[] {
@@ -205,7 +228,31 @@ export function detectApps(dir: string): DetectedApp[] {
     const at = (name: string) => (relative === '.' ? name : `${relative}/${name}`);
     const claimed = new Set<string>();
 
-    if (dependsOn(pkg, 'expo') && (existsSync(join(folder, 'app.json')) || ['app.config.js', 'app.config.ts'].some((name) => existsSync(join(folder, name))))) {
+    const pubspec = flutterPubspec(folder);
+
+    if (pubspec) {
+      const own = text(pubspec.name);
+      const android = existsSync(join(folder, 'android')) ? androidAt(join(folder, 'android')) : undefined;
+      const ios = existsSync(join(folder, 'ios')) ? iosAt(join(folder, 'ios')) : undefined;
+
+      // A plugin or package has the same pubspec, but no app module or Xcode project of its own.
+      if (android?.id || ios?.scheme) {
+        apps.push({
+          key: keyFor(relative, taken, project, own),
+          ...(own ? { name: own } : {}),
+          framework: 'flutter',
+          root: relative,
+          ...(android?.id ? { android } : {}),
+          ...(ios?.scheme ? { ios } : {}),
+          ...(pubspec.version ? { version: at('pubspec.yaml') } : {}),
+        });
+
+        // Its android, ios, macos and other platform folders are its own, never separate apps.
+        return;
+      }
+    }
+
+    if (dependsOn(pkg, 'expo') &&(existsSync(join(folder, 'app.json')) || ['app.config.js', 'app.config.ts'].some((name) => existsSync(join(folder, name))))) {
       const expo = field(readJson(join(folder, 'app.json')), 'expo');
       const androidId = text(field(expo, 'android', 'package'));
       const iosId = text(field(expo, 'ios', 'bundleIdentifier'));

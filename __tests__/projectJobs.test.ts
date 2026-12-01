@@ -100,7 +100,7 @@ describe('a project\'s recipes from fluxon.yaml', () => {
       expect(await planProjectJob({ kind: 'android', app: 'inkstat', variant: 'debug' })).toEqual({ problem: 'noProjectFile' });
     });
 
-    writeFileSync(join(dir, 'project', 'fluxon.yaml'), 'fluxon: 1\nname: X\napps: { a: { framework: flutter, root: ., android: { id: a.b } } }\n');
+    writeFileSync(join(dir, 'project', 'fluxon.yaml'), 'fluxon: 1\nname: X\napps: { a: { framework: cordova, root: ., android: { id: a.b } } }\n');
 
     await inProject(scope(join(dir, 'project')), async () => {
       expect(await planProjectJob({ kind: 'android', app: 'a', variant: 'debug' })).toEqual({ problem: 'projectProblems' });

@@ -28,6 +28,9 @@ type IosOptionId = keyof IosRunOptions;
 /** An app's iOS builds (2026-11-30): Debug and Release for the Simulator, and TestFlight. */
 const IosVariants: readonly IosRunVariant[] = ['simulator', 'simulator-release', 'testflight'];
 
+/** The iOS variants an app offers: Flutter builds Release only for a device, so no Release Simulator build. */
+export const iosVariantsFor = (framework: string): readonly IosRunVariant[] => (framework === 'flutter' ? IosVariants.filter((variant) => variant !== 'simulator-release') : IosVariants);
+
 /** orb's iOS marks: a laptop for the Simulator, with a bolt for Release, a paper plane for TestFlight. */
 const IosGlyphs: Record<IosRunVariant, string> = {
   simulator: 'M4 5h16v10H4zM2 19h20',
@@ -289,7 +292,7 @@ export function ProjectRecipesPanel({
       {ios.map((app) => (
         <section key={app.key} className="card recipes project-recipes">
           <h3>{t('yaml.iosTitle', { app: app.key })}</h3>
-          {IosVariants.map((variant) => {
+          {iosVariantsFor(app.framework).map((variant) => {
             const target = app.ios as IosApp;
             const id = `ios:${app.key}/${variant}`;
             const offered = iosVariantOptions(variant, app.framework);

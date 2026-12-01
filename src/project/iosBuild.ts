@@ -1,6 +1,6 @@
 /**
  * Builds a project's iOS app from its `fluxon.yaml` (2026-11-30): Fluxon's own iOS step,
- * as androidBuild.ts is its Android one, for Expo, React Native and native Xcode apps.
+ * as androidBuild.ts is its Android one, for Expo, React Native, Flutter and native Xcode apps.
  *
  * THREE VARIANTS
  *   simulator          a Debug build for the Simulator, for use with Metro.
@@ -12,8 +12,8 @@
  *   On the Mac, in the project's checkout there, as one shell script Fluxon writes per
  *   job (`iosScript`) and runs detached under `script`, as orb's releases always ran, so
  *   it outlives the window and the ssh session (service.ts). On a Mac, the same script
- *   runs in place. Nothing of Fluxon's is needed there: Xcode, git, perl, CocoaPods, and
- *   Node for an Expo app.
+ *   runs in place. Nothing of Fluxon's is needed there: Xcode, git, perl, CocoaPods,
+ *   Node for an Expo app, and Flutter for a Flutter app.
  *
  * WHAT HAPPENS BEFORE, ON THIS PC (`prepareIos`)
  *   App Store Connect is asked, with the key fluxon.yaml names, for the highest build
@@ -45,7 +45,7 @@ import { join } from 'node:path';
 import { type AppStoreCredentials, AppStoreClient, type Fetch } from './appStore.ts';
 import { type KeyloFound, keyloItems, keyloReadText } from './keylo.ts';
 import { localSource } from './keys.ts';
-import type { App, AppStoreKey, Hooks, IosTarget, Project, SecretRef, Value } from './project.ts';
+import { type App, type AppStoreKey, type Hooks, type IosTarget, type Project, pubspecVersion, type SecretRef, type Value } from './project.ts';
 
 export const IosVariants = ['simulator', 'simulator-release', 'testflight'] as const;
 export type IosVariant = (typeof IosVariants)[number];
@@ -67,7 +67,7 @@ export interface IosOptions {
   readonly push?: boolean;
 }
 
-export type NumberKind = 'expo' | 'pbxproj' | 'plist';
+export type NumberKind = 'expo' | 'pbxproj' | 'plist' | 'pubspec';
 
 /** A file holding the build number, relative to the project, with forward slashes. */
 export interface NumberFile {
@@ -127,6 +127,7 @@ export type IosPlanProblem =
   | { readonly problem: 'whichApp'; readonly apps: readonly string[] }
   | { readonly problem: 'noIos'; readonly app: string }
   | { readonly problem: 'noBuildNumber'; readonly app: string }
+  | { readonly problem: 'noReleaseSimulator'; readonly app: string }
   | { readonly problem: 'noAppStoreKey'; readonly app: string }
   | { readonly problem: 'keyNotFound'; readonly part: string }
   | { readonly problem: 'noKeylo' };
@@ -185,6 +186,15 @@ export function findPbxproj(dir: string, iosRoot: string): string | undefined {
  * too when it holds a number of its own rather than `$(CURRENT_PROJECT_VERSION)`.
  */
 export function numberFiles(app: App & { readonly ios: IosTarget }, dir: string): NumberFile[] {
+  // Flutter: the `+45` of the pubspec's `version: 1.2.3+45`, which Flutter's tool writes
+  // into Generated.xcconfig as FLUTTER_BUILD_NUMBER, and the Info.plist reads from there.
+  if (app.framework === 'flutter') {
+    const file = `${app.root === '.' ? '' : `${app.root}/`}pubspec.yaml`;
+    const text = readIfThere(join(dir, file));
+
+    return text && pubspecVersion(text)?.build !== undefined ? [{ file, kind: 'pubspec' }] : [];
+  }
+
   if (app.framework === 'expo') {
     const file = `${app.root === '.' ? '' : `${app.root}/`}app.json`;
     const text = readIfThere(join(dir, file));
@@ -211,8 +221,12 @@ export function numberFiles(app: App & { readonly ios: IosTarget }, dir: string)
   return found;
 }
 
-/** The marketing version in this PC's checkout: app.json's for Expo, else the Xcode project's. */
+/** The marketing version in this PC's checkout: app.json's for Expo, the pubspec's for Flutter, else the Xcode project's. */
 export function marketingVersion(app: App & { readonly ios: IosTarget }, dir: string): string | undefined {
+  if (app.framework === 'flutter') {
+    return pubspecVersion(readIfThere(join(dir, app.root, 'pubspec.yaml')) ?? '')?.name;
+  }
+
   if (app.framework === 'expo') {
     try {
       const json = JSON.parse(readIfThere(join(dir, app.root, 'app.json')) ?? '') as { expo?: { version?: unknown } };
@@ -287,6 +301,12 @@ export async function planIosBuild(
 
   const ios = chosen.ios;
   const release = variant === 'testflight';
+
+  // Flutter builds Release only for a device: its ahead-of-time compiler has no Simulator target.
+  if (chosen.framework === 'flutter' && variant === 'simulator-release') {
+    return { problem: 'noReleaseSimulator', app: chosen.key };
+  }
+
   const store = release && project.versions.numbers === 'store' && ios.appStore !== undefined;
   const numbered = release && (options.bump === true || store || options.push === true);
   const numbers = numbered ? numberFiles(chosen, dir) : [];
@@ -454,6 +474,7 @@ const under = (root: string, path: string): string => (path === '.' || path === 
 export function iosScript(plan: IosPlan, prepared: Prepared, where: { readonly checkout: string; readonly jobDir: string; readonly exitFile: string; readonly path: string }): string {
   const release = plan.variant === 'testflight';
   const expo = plan.framework === 'expo';
+  const flutter = plan.framework === 'flutter';
   const bundled = plan.framework === 'expo' || plan.framework === 'react-native';
   const configuration = plan.variant === 'simulator' ? 'Debug' : 'Release';
   const hasKey = prepared.credentials !== undefined;
@@ -498,11 +519,13 @@ export function iosScript(plan: IosPlan, prepared: Prepared, where: { readonly c
       `  expo) perl -0ne '@m = /"buildNumber"\\s*:\\s*"(\\d+)"/g; print $m[0] if @m == 1' "$2" ;;`,
       `  pbxproj) perl -0ne '@m = /CURRENT_PROJECT_VERSION = (\\d+);/g; print((sort { $b <=> $a } @m)[0]) if @m' "$2" ;;`,
       `  plist) perl -0ne '@m = /<key>CFBundleVersion<\\/key>\\s*<string>(\\d+)<\\/string>/g; print $m[0] if @m == 1' "$2" ;;`,
+      `  pubspec) perl -0ne '@m = /^version:[ \\t]*["\\x27]?[0-9][^\\s+"\\x27#]*\\+(\\d+)/mg; print $m[0] if @m == 1' "$2" ;;`,
       `esac; }`,
       `num_write() { case $1 in`,
       `  expo) N=$3 perl -0pi -e 's/("buildNumber"\\s*:\\s*")\\d+(")/$1$ENV{N}$2/' "$2" ;;`,
       `  pbxproj) N=$3 perl -0pi -e 's/(CURRENT_PROJECT_VERSION = )\\d+;/$1$ENV{N};/g' "$2" ;;`,
       `  plist) N=$3 perl -0pi -e 's/(<key>CFBundleVersion<\\/key>\\s*<string>)\\d+(<\\/string>)/$1$ENV{N}$2/' "$2" ;;`,
+      `  pubspec) N=$3 perl -0pi -e 's/^(version:[ \\t]*["\\x27]?[0-9][^\\s+"\\x27#]*\\+)\\d+/$1$ENV{N}/m' "$2" ;;`,
       `esac; }`,
       `write_all() { ${plan.numbers.map((entry) => `num_write ${entry.kind} "$1"/${quote(entry.file)} "$2" || return 1;`).join(' ')} }`,
       'say "build number"',
@@ -527,9 +550,11 @@ export function iosScript(plan: IosPlan, prepared: Prepared, where: { readonly c
     add(
       expo
         ? `MV=$(cd "$A" && node -p "require('./app.json').expo.version" 2>/dev/null)`
-        : plan.pbxproj
-          ? `MV=$(perl -0ne '@m = /MARKETING_VERSION = ([0-9][0-9.]*);/g; print $m[0] if @m' "$P"/${quote(plan.pbxproj)})`
-          : 'MV=',
+        : flutter
+          ? `MV=$(perl -0ne '@m = /^version:[ \\t]*["\\x27]?([0-9][^\\s+"\\x27#]*)/mg; print $m[0] if @m == 1' "$A/pubspec.yaml")`
+          : plan.pbxproj
+            ? `MV=$(perl -0ne '@m = /MARKETING_VERSION = ([0-9][0-9.]*);/g; print $m[0] if @m' "$P"/${quote(plan.pbxproj)})`
+            : 'MV=',
     );
 
     if (prepared.checked) {
@@ -562,6 +587,21 @@ export function iosScript(plan: IosPlan, prepared: Prepared, where: { readonly c
         'fi',
       );
     }
+  }
+
+  // Flutter's own tool, every build: it writes Generated.xcconfig (the SDK's path, and the
+  // version and build number from the pubspec, written just above), which the Xcode
+  // project reads, and the plugins' registrant and Podfile entries. Flutter is often
+  // installed outside Homebrew, so its usual places are added to the PATH.
+  if (flutter) {
+    add(
+      'for d in "$HOME/development/flutter/bin" "$HOME/flutter/bin" "$HOME/fvm/default/bin"; do [ -d "$d" ] && PATH="$PATH:$d"; done; export PATH',
+      'command -v flutter >/dev/null 2>&1 || fail "Flutter is not on this Mac\'s PATH (looked in Homebrew, ~/development/flutter and ~/flutter)"',
+      ...(plan.clean ? ['say "flutter clean"', '(cd "$A" && flutter clean) || fail "flutter clean failed"'] : []),
+      'say "flutter config"',
+      `(cd "$A" && flutter build ios --config-only ${plan.variant === 'simulator' ? '--debug --simulator' : '--release'}) || fail "flutter build ios --config-only failed"`,
+      'PREBUILT=1',
+    );
   }
 
   // Pods: after a prebuild always, otherwise when the lock and what is installed differ.

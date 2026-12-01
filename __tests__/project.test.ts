@@ -164,7 +164,7 @@ describe('parseProject', () => {
       'wrongPlatform',
     ]);
     expect(codes(parseProject(yaml(...Header, '  a:', '    framework: expo', '    root: a'), dir).problems)).toEqual(['noPlatform']);
-    expect(codes(parseProject(yaml(...Header, '  a:', '    framework: flutter', '    root: a', '    android: { id: a.b }'), dir).problems)).toEqual([
+    expect(codes(parseProject(yaml(...Header, '  a:', '    framework: cordova', '    root: a', '    android: { id: a.b }'), dir).problems)).toEqual([
       'badFramework',
     ]);
   });

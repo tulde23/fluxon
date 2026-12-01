@@ -338,7 +338,7 @@ for people; this file is the rules and the reasons behind them.
   ported from orb's `play upload` (draft-app retry, changesNotSentForReview, one retry
   when Play never answered). **The Play key reaches the script as a file** (`keylo run
   --file FLUXON_PLAY_KEY=<name>` or the project's own path); Fluxon never holds it.
-  `--push` runs `push-build-number.cjs file <repo> <file> expo|gradle`. **Fluxon's
+  `--push` runs `push-build-number.cjs file <repo> <file> expo|gradle|pubspec`. **Fluxon's
   helper scripts run under `node`, never `process.execPath`** (in the app that is Fluxon
   itself), found by `ownScript`, and src/project's are packaged too (`extraResources`).
   **iOS builds from fluxon.yaml** (2026-11-30, `src/project/iosBuild.ts`, `fluxon build
@@ -356,6 +356,16 @@ for people; this file is the rules and the reasons behind them.
   xcodebuild's own upload. **A quoted `~` never expands**: Mac folders go through
   `macFolder`. The script is tested end to end with stand-ins for Xcode, Expo and
   PlistBuddy against a real bare origin (`iosBuild.test.ts`), push included.
+  **Flutter is a framework** (2026-12-01, `flutter.test.ts`): found by a pubspec.yaml whose
+  dependencies hold the Flutter SDK, and never descended into (its `macos/Runner.xcodeproj`
+  is not an app; a plugin, with no app module or Xcode project, is skipped). **Its number is
+  the pubspec's `+N`**, for both stores (kind `pubspec` in play-release.cjs, the push and
+  the Mac script), and **`flutter build apk|ios --config-only` runs before every Gradle or
+  Xcode step**: it copies the number into local.properties and Generated.xcconfig, which is
+  why the number is written first, and makes the Gradle wrapper Flutter doesn't commit.
+  Flutter moves Gradle's output to `build/<module>` beside the pubspec. No
+  `simulator-release` (Flutter has no Release for the Simulator). Not yet run against a
+  real Flutter SDK; `set-version.cjs` is still Orbit's own and knows no pubspec.
   **The Builds tab reads `fluxon.yaml`** (`builds/ProjectRecipes.tsx`, 2026-11-24): an
   Android card per app and the project's `recipes`, run as `recipe: 'fluxon'` jobs
   (`planProjectJob`, then `startPlannedJob`: problems come back as codes the main process

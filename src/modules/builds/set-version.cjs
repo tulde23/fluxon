@@ -1,11 +1,23 @@
 /**
  * Raises the app's version on main, then brings a checkout onto it.
  *
- * `node set-version.cjs push <version> <repo>` on this PC: one commit on top of the
- * latest origin/main, made in a temporary worktree, changing `expo.version` in
- * client/app.json, the version in client/package.json and its lock (what #640 did by
- * hand for 1.0.1) and the Wear OS app's `versionName`, pushed to main. Then this checkout follows. `node - follow
- * <version>` on the Mac, from stdin, in its repository: the Mac follows.
+ * `node set-version.cjs push <version> <repo> [--edits <json>]` on this PC: one commit on
+ * top of the latest origin/main, made in a temporary worktree, changing the version in
+ * every place the project writes it, pushed to main. Then this checkout follows. `node -
+ * follow <version> [--edits <json>]` on the Mac, from stdin, in its repository: the Mac
+ * follows.
+ *
+ * WHERE THE VERSION IS (`--edits`, 2026-12-01)
+ *   A JSON list of { file, kind, key? }, from fluxon.yaml (src/project/versionFiles.ts):
+ *   `versions.marketing` first, which is read as main's current version, then each app's
+ *   own place. Kinds: `json` (a key path, `expo.version`), `lock` (an npm lock, which holds
+ *   it twice: at its top and on the root package under `packages[""]`), `gradle`
+ *   (versionName), `pubspec` (a Flutter app's `version: 1.2.3+45`, before the `+`, so the
+ *   build number stays) and `pbxproj` (every MARKETING_VERSION). Each is a textual edit of
+ *   the value, so the file's formatting (and a Windows checkout's CRLF) is kept exactly.
+ *   Without `--edits`, Orbit's four places, as before: client/app.json, its package.json
+ *   and lock (what #640 did by hand for 1.0.1), and the Wear OS app's Gradle file, whose
+ *   name sat at 1.0.0 until 1.0.3.
  *
  * WHY
  *   Apple closes a version to new builds once it is approved. On 2026-10-31 build 89
@@ -18,7 +30,7 @@
  *   Only a checkout on main moves. A main that origin's already contains fast-forwards.
  *   A main whose own commits change nothing but build numbers (a release that never
  *   reached Apple leaves exactly that) is moved onto origin's with `reset --keep`,
- *   which refuses rather than touch a change of its own; `orb ios release` asks App
+ *   which refuses rather than touch a change of its own; a TestFlight build asks App
  *   Store Connect for the number again either way. An uncommitted file is discarded
  *   only when it is what origin's main holds (an Android bump already pushed); any
  *   other work is left alone and named.
@@ -46,27 +58,150 @@ const succeeds = (...args) => {
 const reason = (error) => (error.stderr || error.message || String(error)).trim();
 const normal = (text) => text.replace(/\r\n/g, '\n').trimEnd();
 
-const AppJson = 'client/app.json';
-
-/*
- * The four places the version is written, each a textual edit of one value so the
- * file's formatting (and a Windows checkout's CRLF) is kept exactly. The lock holds it
- * twice: at its top, and on the root package under `packages[""]`. The iPhone, the
- * Apple Watch and the Android phone all take `expo.version` at prebuild; the Wear OS
- * app is its own Gradle project, and its name sat at 1.0.0 until 1.0.3.
- */
-const Edits = [
-  { file: AppJson, patterns: [/("version"\s*:\s*")[^"]*(")/] },
-  { file: 'client/package.json', patterns: [/("version"\s*:\s*")[^"]*(")/] },
-  {
-    file: 'client/package-lock.json',
-    patterns: [/("version"\s*:\s*")[^"]*(")/, /("packages"\s*:\s*\{\s*""\s*:\s*\{[^{}]*?"version"\s*:\s*")[^"]*(")/],
-  },
-  { file: 'watch/wear/app/build.gradle.kts', patterns: [/(versionName\s*=\s*")[^"]*(")/] },
+/** Orbit's places, for a project with no fluxon.yaml (versionFiles.ts `LegacyEdits`). */
+const LegacyEdits = [
+  { file: 'client/app.json', kind: 'json', key: 'expo.version' },
+  { file: 'client/package.json', kind: 'json', key: 'version' },
+  { file: 'client/package-lock.json', kind: 'lock' },
+  { file: 'watch/wear/app/build.gradle.kts', kind: 'gradle' },
 ];
 
-/** The lines a release changes on its own: build numbers, never the version. */
-const NumberLine = /^\s*("buildNumber"|"versionCode"|versionCode\s*=)/;
+/** Gradle's `versionName "1.0"` or `versionName = "1.0"`. */
+const GradleName = /(\bversionName\s*=?\s*["'])([^"']+)(["'])/;
+
+/** A pubspec's `version: 1.2.3+45`: the name only, so the `+45` stays. */
+const PubspecName = /^(version:[ \t]*["']?)([0-9][^\s+"'#]*)/m;
+
+/** Every MARKETING_VERSION in an Xcode project, one per target and configuration. */
+const PbxName = /(MARKETING_VERSION = "?)([0-9][0-9.]*)("?;)/g;
+
+/**
+ * Where the string value at a key path is in JSON text, as [start, end) of its contents,
+ * or null. A scan rather than a parse, so the text is edited in place: strings and escapes
+ * are skipped, and only a value under exactly these keys matches, never a same-named key
+ * deeper in (an Expo plugin's settings can hold a "version" of their own).
+ */
+function jsonStringAt(text, keys) {
+  const stack = []; // the key each open container is the value of; undefined for none
+  const kinds = [];
+  let key; // the key whose value comes next, in an object
+  let wantKey = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+
+    if (c === '"') {
+      let j = i + 1;
+
+      while (j < text.length && text[j] !== '"') {
+        j += text[j] === '\\' ? 2 : 1;
+      }
+
+      let k = j + 1;
+
+      while (/\s/.test(text[k] ?? '')) {
+        k += 1;
+      }
+
+      if (wantKey && kinds.at(-1) === '{' && text[k] === ':') {
+        key = JSON.parse(text.slice(i, j + 1));
+        wantKey = false;
+        i = k;
+        continue;
+      }
+
+      const at = [...stack.slice(1), key];
+
+      if (key !== undefined && at.length === keys.length && at.every((part, index) => part === keys[index])) {
+        return [i + 1, j];
+      }
+
+      key = undefined;
+      i = j;
+      continue;
+    }
+
+    if (c === '{' || c === '[') {
+      stack.push(key);
+      kinds.push(c);
+      key = undefined;
+      wantKey = c === '{';
+    } else if (c === '}' || c === ']') {
+      stack.pop();
+      kinds.pop();
+      key = undefined;
+    } else if (c === ',') {
+      key = undefined;
+      wantKey = kinds.at(-1) === '{';
+    }
+  }
+
+  return null;
+}
+
+/** The version a file's text holds, as `edit` says it is kept, or undefined. */
+function readVersion(text, edit) {
+  if (edit.kind === 'json' || edit.kind === 'lock') {
+    const at = jsonStringAt(text, (edit.key || 'version').split('.'));
+
+    return at ? text.slice(at[0], at[1]) : undefined;
+  }
+
+  const pattern = edit.kind === 'gradle' ? GradleName : edit.kind === 'pubspec' ? PubspecName : new RegExp(PbxName.source);
+
+  return pattern.exec(text)?.[2];
+}
+
+/** The text with its version set to `version`; throws when the file holds none where `edit` says. */
+function writeVersion(text, edit, version) {
+  const setJson = (from, keys, required) => {
+    const at = jsonStringAt(from, keys);
+
+    if (!at) {
+      if (required) {
+        throw new Error(`no "${keys.join('.')}" in ${edit.file}`);
+      }
+
+      return from;
+    }
+
+    return `${from.slice(0, at[0])}${version}${from.slice(at[1])}`;
+  };
+
+  switch (edit.kind) {
+    case 'json':
+      return setJson(text, (edit.key || 'version').split('.'), true);
+    case 'lock':
+      return setJson(setJson(text, ['version'], true), ['packages', '', 'version'], false);
+    case 'gradle':
+    case 'pubspec': {
+      const pattern = edit.kind === 'gradle' ? GradleName : PubspecName;
+
+      if (!pattern.test(text)) {
+        throw new Error(`no version in ${edit.file}`);
+      }
+
+      // The pubspec's pattern has no group after the version (its `+N` is left outside the
+      // match), so the closing quote is the Gradle pattern's third group only.
+      return text.replace(pattern, (...groups) => `${groups[1]}${version}${edit.kind === 'gradle' ? groups[3] : ''}`);
+    }
+    case 'pbxproj':
+      if (!new RegExp(PbxName.source).test(text)) {
+        throw new Error(`no MARKETING_VERSION in ${edit.file}`);
+      }
+
+      return text.replace(PbxName, (_match, before, _old, after) => `${before}${version}${after}`);
+    default:
+      throw new Error(`Fluxon doesn't know how ${edit.file} holds its version (${edit.kind})`);
+  }
+}
+
+/**
+ * The lines a release changes on its own: build numbers, never the version. A pubspec
+ * holds both on one line, so its line counts only in a pair whose names agree (below).
+ */
+const NumberLine = /^\s*("buildNumber"|"versionCode"|versionCode\s*=|CURRENT_PROJECT_VERSION = )/;
+const PubspecLine = /^version:[ \t]*["']?([0-9][^\s+"'#]*)\+\d+/;
 
 const isVersion = (value) => /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(value ?? '');
 
@@ -84,28 +219,28 @@ function compareVersions(a, b) {
   return 0;
 }
 
-const versionIn = (text) => JSON.parse(text).expo.version;
-const mainVersion = () => versionIn(git('show', `origin/main:${AppJson}`));
+let Edits = LegacyEdits;
+
+const mainVersion = () => {
+  const first = Edits[0];
+
+  return first ? readVersion(git('show', `origin/main:${first.file}`), first) : undefined;
+};
 
 function pushVersion(version) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orb-version-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fluxon-version-'));
 
   git('worktree', 'add', '--quiet', '--detach', dir, 'origin/main');
 
   try {
-    for (const { file, patterns } of Edits) {
-      const full = path.join(dir, ...file.split('/'));
-      let text = fs.readFileSync(full, 'utf8');
+    for (const edit of Edits) {
+      const full = path.join(dir, ...edit.file.split('/'));
 
-      for (const pattern of patterns) {
-        if (!pattern.test(text)) {
-          throw new Error(`could not find the version in main's ${file}`);
-        }
-
-        text = text.replace(pattern, `$1${version}$2`);
+      if (!fs.existsSync(full)) {
+        throw new Error(`main has no ${edit.file}`);
       }
 
-      fs.writeFileSync(full, text);
+      fs.writeFileSync(full, writeVersion(fs.readFileSync(full, 'utf8'), edit, version));
     }
 
     git('-C', dir, 'commit', '--quiet', '-am', `Raise the app version to ${version}`);
@@ -118,11 +253,20 @@ function pushVersion(version) {
 /** Whether every change between two commits is a build-number line. */
 function onlyNumbers(from, to) {
   const diff = git('diff', '--unified=0', from, to);
+  const changed = diff.split('\n').filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---) /.test(line));
+  const rest = changed.filter((line) => !NumberLine.test(line.slice(1)));
 
-  return diff
-    .split('\n')
-    .filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---) /.test(line))
-    .every((line) => NumberLine.test(line.slice(1)));
+  // What's left must be pubspec lines whose build number alone moved: as many removed as
+  // added, carrying the same names.
+  const names = (sign) =>
+    rest
+      .filter((line) => line[0] === sign)
+      .map((line) => PubspecLine.exec(line.slice(1))?.[1])
+      .sort();
+  const removed = names('-');
+  const added = names('+');
+
+  return removed.every(Boolean) && added.every(Boolean) && removed.length === added.length && removed.every((name, index) => name === added[index]);
 }
 
 function follow(machine) {
@@ -190,34 +334,70 @@ function follow(machine) {
   return false;
 }
 
-const [mode, version, repo] = process.argv.slice(2);
+/** The positional arguments, and `--edits <json>` wherever it is. */
+function parseArgs(argv) {
+  const positional = [];
+  let edits;
 
-if (repo) {
-  process.chdir(repo);
-}
-
-try {
-  if (mode === 'push') {
-    if (!isVersion(version)) {
-      throw new Error(`"${version}" is not a version like 1.0.2`);
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--edits') {
+      edits = JSON.parse(argv[i + 1] ?? '[]');
+      i += 1;
+    } else {
+      positional.push(argv[i]);
     }
-
-    git('fetch', '--quiet', 'origin', 'main');
-
-    const current = mainVersion();
-
-    if (compareVersions(version, current) <= 0) {
-      throw new Error(`main is already at ${current}; a version only goes up`);
-    }
-
-    pushVersion(version);
-    console.log(`pushed ${version} to main (was ${current}).`);
   }
 
-  if (!follow(mode === 'push' ? 'this PC' : 'the Mac')) {
-    process.exitCode = 2;
-  }
-} catch (error) {
-  console.error(`could not set the version: ${reason(error)}`);
-  process.exitCode = 1;
+  return { positional, edits };
 }
+
+function main() {
+  const { positional, edits } = parseArgs(process.argv.slice(2));
+  const [mode, version, repo] = positional;
+
+  if (Array.isArray(edits) && edits.length > 0) {
+    Edits = edits;
+  }
+
+  if (repo) {
+    process.chdir(repo);
+  }
+
+  try {
+    if (mode === 'push') {
+      if (!isVersion(version)) {
+        throw new Error(`"${version}" is not a version like 1.0.2`);
+      }
+
+      git('fetch', '--quiet', 'origin', 'main');
+
+      const current = mainVersion();
+
+      if (!current) {
+        throw new Error(`main's ${Edits[0]?.file ?? 'project'} holds no version Fluxon can read`);
+      }
+
+      if (isVersion(current) && compareVersions(version, current) <= 0) {
+        throw new Error(`main is already at ${current}; a version only goes up`);
+      }
+
+      pushVersion(version);
+      console.log(`pushed ${version} to main (was ${current}): ${Edits.map((edit) => edit.file).join(', ')}.`);
+    }
+
+    if (!follow(mode === 'push' ? 'this PC' : 'the Mac')) {
+      process.exitCode = 2;
+    }
+  } catch (error) {
+    console.error(`could not set the version: ${reason(error)}`);
+    process.exitCode = 1;
+  }
+}
+
+// Run as a script (`node set-version.cjs`, or `node -` with it on stdin); required by the
+// tests for its readers and writers.
+if (require.main === module || module.id === '[stdin]') {
+  main();
+}
+
+module.exports = { jsonStringAt, readVersion, writeVersion, onlyNumbers, parseArgs };

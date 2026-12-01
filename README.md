@@ -129,7 +129,7 @@ fluxon <command> [--json]
 | `watch-link <id>` | Which phone a watch is paired to, or a phone's watches |
 | `wifi [scan \| pair … \| connect …]` | Connect a Wear OS watch over Wi-Fi |
 | `code` / `match-mac` | Which commit each machine holds, and putting the Mac on this branch |
-| `set-version <x.y.z>` | Raise the app's version on main, then move both machines onto it |
+| `set-version <x.y.z>` | Raise the app's version on main, in every place `fluxon.yaml`'s apps write it, then move both machines onto it |
 | `doctor` | Check both machines |
 | `runs [page]` / `prs` | GitHub Actions runs and open pull requests |
 | `settings [set <key> <value> \| unset <key>]` | Show or change a setting |

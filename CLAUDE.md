@@ -365,7 +365,7 @@ for people; this file is the rules and the reasons behind them.
   why the number is written first, and makes the Gradle wrapper Flutter doesn't commit.
   Flutter moves Gradle's output to `build/<module>` beside the pubspec. No
   `simulator-release` (Flutter has no Release for the Simulator). Not yet run against a
-  real Flutter SDK; `set-version.cjs` is still Orbit's own and knows no pubspec.
+  real Flutter SDK.
   **The Builds tab reads `fluxon.yaml`** (`builds/ProjectRecipes.tsx`, 2026-11-24): an
   Android card per app and the project's `recipes`, run as `recipe: 'fluxon'` jobs
   (`planProjectJob`, then `startPlannedJob`: problems come back as codes the main process
@@ -645,11 +645,18 @@ for people; this file is the rules and the reasons behind them.
     approved, and said so only at upload: build 89 was archived twice at 1.0.1 a week
     after 1.0.1 was approved (90062, 90186). Each chip shows the version that checkout
     would build; the dialog offers the next patch and refuses anything not higher. One
-    commit on top of origin/main (app.json, package.json, both lock entries, and the Wear
-    app's `versionName`, which nothing else moves and sat at 1.0.0 until 1.0.3), pushed,
-    never forced; then this PC and the Mac follow. Only a checkout on main moves: it
+    commit on top of origin/main, pushed, never forced, changing **every place the project
+    writes its version** (`src/project/versionFiles.ts`, 2026-12-01, handed to the script as
+    `--edits <json>`, on the Mac too): `versions.marketing` first (read as the current
+    version, and for each checkout's chip), then each app's own (Expo's app.json,
+    package.json and both lock entries; Flutter's pubspec, its `+N` kept; a Gradle
+    module's literal `versionName`; every `MARKETING_VERSION`), so nothing is missed the
+    way the Wear app's `versionName` was (it sat at 1.0.0 until 1.0.3). Orbit's file gives
+    exactly the four places it always had; a project with no fluxon.yaml keeps those. JSON
+    is edited by key path, never a same-named key nested elsewhere; then this PC and the Mac follow. Only a checkout on main moves: it
     fast-forwards, or, when its own commits change nothing but build numbers (the
-    unpushed 89), is moved with `reset --keep`; an uncommitted file is discarded only
+    unpushed 89; a pubspec line counts only when its version name is unchanged), is moved
+    with `reset --keep`; an uncommitted file is discarded only
     when it is what main holds. Other work is left alone and named. Refused while any
     build runs. `orb ios release` now asks App Store Connect first and stops before the
     archive for an approved version.

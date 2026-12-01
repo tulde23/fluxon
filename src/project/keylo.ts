@@ -97,8 +97,10 @@ export function findKeylo(fresh = false): Promise<KeyloFound> {
 }
 
 /**
- * Every secret's name, with its category. Listing never decrypts a value, so it asks
- * for no identity check.
+ * Every secret's name, with its folder. Listing never decrypts a value, so it asks for no
+ * identity check. Only the name matters to Fluxon: since Keylo 2.5 (folders, 2026-12-01) a
+ * secret's folder is its name's path, `orbit/android-signing` for
+ * `orbit/android-signing/keystore`, so the name fluxon.yaml gives says where it is.
  */
 export async function keyloItems(path: string): Promise<Map<string, string | undefined>> {
   const result = await run(path, ['list', '--json'], { timeoutMs: 60_000 });
@@ -113,9 +115,6 @@ export async function keyloItems(path: string): Promise<Map<string, string | und
     items.filter((item): item is { name: string; category?: unknown } => typeof item.name === 'string').map((item) => [item.name, typeof item.category === 'string' ? item.category : undefined]),
   );
 }
-
-/** Keylo compares categories without case, so `iOS` and `IOS` are one. */
-export const sameCategory = (a: string | undefined, b: string): boolean => a !== undefined && a.toLowerCase() === b.toLowerCase();
 
 /**
  * One secret's value as text, for the rare value Fluxon itself must hand on (the Mac's
@@ -138,10 +137,11 @@ export type KeyloValue = { readonly file: string } | { readonly text: string };
 
 /**
  * Saves one secret. A file is read by Keylo itself, so its bytes never pass through
- * Fluxon; text goes on stdin. Either way the value is never an argument.
+ * Fluxon; text goes on stdin. Either way the value is never an argument. No `--category`:
+ * the name's path is its folder, and Keylo 2.5 ignores the flag for a name with a `/`.
  */
-export async function keyloSave(path: string, name: string, value: KeyloValue, category: string, notes: string): Promise<void> {
-  const args = ['set', name, '--category', category, '--notes', notes, ...('file' in value ? ['--file', value.file] : [])];
+export async function keyloSave(path: string, name: string, value: KeyloValue, notes: string): Promise<void> {
+  const args = ['set', name, '--notes', notes, ...('file' in value ? ['--file', value.file] : [])];
   const result = await run(path, args, { timeoutMs: 120_000, ...('text' in value ? { input: value.text } : {}) });
 
   if (result.code !== 0) {

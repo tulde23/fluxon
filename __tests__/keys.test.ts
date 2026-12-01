@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import project from '../locales/en-US/project.json';
-import { keyloCandidates, keyloNewEnough, keyloVersionOf, sameCategory } from '../src/project/keylo.ts';
-import { gradleSigning, KeyCategory, keyloHas, macReadScript, parseMacRead, planImport, projectSlug, readProperties, rewriteForKeylo } from '../src/project/keys.ts';
+import { keyloCandidates, keyloNewEnough, keyloVersionOf } from '../src/project/keylo.ts';
+import { gradleSigning, keyloHas, KeyPlatform, macReadScript, parseMacRead, planImport, projectSlug, readProperties, rewriteForKeylo } from '../src/project/keys.ts';
 import { parseProject } from '../src/project/project.ts';
 import { createT } from '../src/shared/i18n.ts';
 
@@ -91,7 +91,7 @@ describe('planImport', () => {
     ]);
     expect(plan.groups[1]?.parts).toMatchObject([{ name: 'orbit/play', source: { kind: 'localFile', path: join(home, 'keys', 'play.json') } }]);
     expect(plan.groups[2]?.parts.map((part) => part.source.kind)).toEqual(['macFile', 'macText', 'macText']);
-    expect(KeyCategory).toEqual({ signing: 'Android', play: 'Android', appStore: 'iOS' });
+    expect(KeyPlatform).toEqual({ signing: 'Android', play: 'Android', appStore: 'iOS' });
   });
 
   it('never puts a value where it is described', () => {
@@ -148,12 +148,24 @@ describe('keyloHas', () => {
     ['orbit/play', 'Android'],
   ]);
 
-  it('needs every part under its kind\'s category, without case, and not the key password', () => {
-    expect(keyloHas(items, 'signing', 'orbit/android-signing')).toEqual({ ok: true, missing: [], misfiled: [] });
+  it('needs every part by name, in whatever folder, and not the key password', () => {
+    expect(keyloHas(items, 'signing', 'orbit/android-signing')).toEqual({ ok: true, missing: [] });
     expect(keyloHas(items, 'play', 'orbit/play').ok).toBe(true);
-    expect(keyloHas(items, 'appStore', 'orbit/app-store')).toEqual({ ok: false, missing: [], misfiled: ['orbit/app-store/issuer'] });
-    expect(keyloHas(items, 'play', 'orbit/other')).toEqual({ ok: false, missing: ['orbit/other'], misfiled: [] });
-    expect(sameCategory('IOS', 'iOS')).toBe(true);
+    expect(keyloHas(items, 'appStore', 'orbit/app-store')).toEqual({ ok: true, missing: [] });
+    expect(keyloHas(items, 'play', 'orbit/other')).toEqual({ ok: false, missing: ['orbit/other'] });
+  });
+
+  it('finds keys as Keylo 2.5 lists them, each in the folder its name makes', () => {
+    // keylo list --json after the folders update: the category is the name's path.
+    const folders = new Map([
+      ['orbit/android-signing/keystore', 'orbit/android-signing'],
+      ['orbit/android-signing/alias', 'orbit/android-signing'],
+      ['orbit/android-signing/storePassword', 'orbit/android-signing'],
+      ['orbit/play', 'orbit'],
+    ]);
+
+    expect(keyloHas(folders, 'signing', 'orbit/android-signing').ok).toBe(true);
+    expect(keyloHas(folders, 'play', 'orbit/play').ok).toBe(true);
   });
 });
 
@@ -206,8 +218,8 @@ describe('Keylo itself', () => {
       expect(t(`keys.kind.${kind}`).length).toBeGreaterThan(0);
     }
 
-    for (const state of ['notSet', 'missing', 'misfiled', 'inKeylo', 'elsewhere'] as const) {
-      expect(t(`keys.line.${state}`, { app: 'a', kind: 'k', where: 'w', missing: 'm', misfiled: 'f', category: 'Android' })).not.toContain('{{');
+    for (const state of ['notSet', 'missing', 'inKeylo', 'elsewhere'] as const) {
+      expect(t(`keys.line.${state}`, { app: 'a', kind: 'k', where: 'w', missing: 'm' })).not.toContain('{{');
     }
   });
 

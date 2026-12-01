@@ -154,16 +154,20 @@
     "state": {
       "inKeylo": "In Keylo",
       "elsewhere": "Not in Keylo",
-      "misfiled": "Wrong category",
       "missing": "Missing",
       "notSet": "Not set"
     },
-    "apps": "Used by {{apps}}. Kept in Keylo's {{category}} category.",
-    "kept": "Kept",
-    "wouldBe": "nothing yet (would be keylo:{{name}})",
-    "nothing": "nothing yet",
+    "apps": "Used by {{apps}}.",
+    "storedIn": "Stored in",
+    "storedInHint": "Where builds read this key from, as fluxon.yaml names it: {{where}}",
+    "storedInNone": "Where builds would read this key from, once it's added.",
+    "inFolder": "Keylo folder {{folder}}: {{parts}}",
+    "inSecret": "Keylo secret {{name}}",
+    "outside": "Outside Keylo: {{where}}",
+    "wouldBeFolder": "Nowhere yet. Adding it makes Keylo folder {{name}}",
+    "wouldBeSecret": "Nowhere yet. Adding it makes Keylo secret {{name}}",
+    "nothing": "Nowhere yet",
     "missingParts": "fluxon.yaml names Keylo, but Keylo has no {{names}}.",
-    "misfiled": "{{names}} is in Keylo under another category. Fluxon looks under {{category}}: \"keylo edit <name> --category {{category}}\" moves it.",
     "notSetHint": "fluxon.yaml names no key. Adding one saves it to Keylo as {{name}} and points fluxon.yaml at it.",
     "add": "Add to Keylo",
     "move": "Move into Keylo",
@@ -176,6 +180,61 @@
     "save": "Save to Keylo",
     "cancel": "Cancel",
     "saving": "Saving to Keylo…",
+    "test": {
+      "test": "Test",
+      "testHint": "Uses the key as a build would, without building. Keylo may ask for your identity check.",
+      "testing": "Testing… Keylo may ask for your identity check.",
+      "steps": {
+        "read": {
+          "ok": "Keylo handed over every part.",
+          "bad": "Keylo didn't hand the key over. {{detail}}"
+        },
+        "keytool": {
+          "ok": "keytool is here.",
+          "bad": "keytool wasn't found. It comes with a JDK: install one, or set JAVA_HOME."
+        },
+        "keystore": {
+          "ok": "The keystore opens with its store password.",
+          "bad": "The keystore didn't open with its store password: {{detail}}"
+        },
+        "alias": {
+          "ok": "It holds the key named by alias, valid until {{detail}}.",
+          "bad": "The keystore has no key named {{detail}}, the alias Keylo holds."
+        },
+        "keyPassword": {
+          "ok": "The key opens with its key password.",
+          "bad": "The key didn't open with its key password: {{detail}}"
+        },
+        "keyPasswordMatch": {
+          "ok": "The key opens with the store password, as a PKCS12 keystore's does.",
+          "bad": "This PKCS12 keystore's key opens with the store password, but the key password in Keylo is different, so Gradle couldn't sign. Make them the same in Keylo."
+        },
+        "serviceAccount": {
+          "ok": "It's the service account {{detail}}.",
+          "bad": "It isn't a service account's JSON key. {{detail}}"
+        },
+        "token": {
+          "ok": "Google accepted it.",
+          "bad": "It was refused: {{detail}}"
+        },
+        "playApp": {
+          "ok": "Play lets it release {{detail}}.",
+          "bad": "Play refused it for {{detail}}"
+        },
+        "storeApp": {
+          "ok": "App Store Connect accepted it and has {{detail}}.",
+          "bad": "App Store Connect: {{detail}}"
+        },
+        "mac": {
+          "ok": "The Mac answered.",
+          "bad": "The Mac couldn't be reached, so the password wasn't tried: {{detail}}"
+        },
+        "keychain": {
+          "ok": "It unlocks the login keychain on {{detail}}.",
+          "bad": "It didn't unlock the login keychain on {{detail}}. Change it in Keylo to the Mac's login password."
+        }
+      }
+    },
     "saved": "Saved to Keylo as {{name}}.",
     "parts": {
       "signing": {
@@ -213,7 +272,7 @@
       "checkFailed": "Saved to Keylo, but the values couldn't be read back to check them, so fluxon.yaml wasn't changed. Keylo said: {{error}}",
       "mismatch": "These didn't read back from Keylo as they were saved: {{names}}. fluxon.yaml wasn't changed."
     },
-    "keychainHint": "TestFlight builds unlock the Mac's keychain with it, for every project. Kept in Keylo's {{category}} category.",
+    "keychainHint": "TestFlight builds unlock the Mac's keychain with it, for every project.",
     "keychainMissing": "Not in Keylo, so a TestFlight build asks for it each time. Saved as {{name}}, it's read from Keylo instead."
   },
   "projectFile": {

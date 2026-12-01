@@ -94,13 +94,13 @@ describe('the Mac keychain password', () => {
   it('is listed for a project with iOS, missing until Keylo has mac/keychain', () => {
     const row = projectKeys(ios(), new Map()).find((key) => key.kind === 'keychain');
 
-    expect(row).toMatchObject({ state: 'missing', target: 'mac/keychain', category: 'iOS', where: '' });
+    expect(row).toMatchObject({ state: 'missing', target: 'mac/keychain', where: '' });
     expect(row?.parts).toEqual([{ id: '', name: 'mac/keychain', asFile: false, secret: true, optional: false, present: false }]);
   });
 
-  it('is in Keylo under iOS, and misfiled under anything else', () => {
+  it('is in Keylo by its name, in whatever folder', () => {
     expect(projectKeys(ios(), new Map([['mac/keychain', 'iOS']])).find((key) => key.kind === 'keychain')?.state).toBe('inKeylo');
-    expect(projectKeys(ios(), new Map([['mac/keychain', 'Android']])).find((key) => key.kind === 'keychain')?.state).toBe('misfiled');
+    expect(projectKeys(ios(), new Map([['mac/keychain', 'mac']])).find((key) => key.kind === 'keychain')?.state).toBe('inKeylo');
   });
 
   it('is not listed for a project without iOS', () => {

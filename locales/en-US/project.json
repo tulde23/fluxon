@@ -128,11 +128,10 @@
     "line": {
       "notSet": "  {{app}}  {{kind}}: not set",
       "missing": "  {{app}}  {{kind}}: {{where}}, but Keylo has no {{missing}}",
-      "inKeylo": "  {{app}}  {{kind}}: {{where}}, in Keylo under {{category}}",
-      "elsewhere": "  {{app}}  {{kind}}: {{where}}, not in Keylo yet. \"fluxon keys import\" moves it.",
-      "misfiled": "  {{app}}  {{kind}}: {{where}}, but {{misfiled}} is in Keylo under another category, not {{category}}. Fluxon looks for it under {{category}}: \"keylo edit <name> --category {{category}}\" moves it."
+      "inKeylo": "  {{app}}  {{kind}}: {{where}}, in Keylo",
+      "elsewhere": "  {{app}}  {{kind}}: {{where}}, not in Keylo yet. \"fluxon keys import\" moves it."
     },
-    "planGroup": "{{kind}} for {{apps}}, as {{target}}, in Keylo's {{category}} category:",
+    "planGroup": "{{kind}} for {{apps}}, as {{target}} in Keylo:",
     "planPart": "    {{name}}  from {{where}}",
     "planNotFound": "{{kind}} for {{app}} wasn't found, so it's left as it is.",
     "nothingToImport": "There's nothing to move into Keylo.",

@@ -12,7 +12,7 @@ import type ProjectText from '../../../locales/en-US/project.json';
 import { macHost, macRepo } from '../../engine/settings.ts';
 import { findKeylo, keyloItems } from '../../project/keylo.ts';
 import { keyStatuses, whereKept } from '../../project/keyStatus.ts';
-import { type ImportPlan, KeyCategory, type KeyKind, KeyParts, planImport, rewriteForKeylo, runImport } from '../../project/keys.ts';
+import { type ImportPlan, type KeyKind, KeyParts, KeyPlatform, planImport, rewriteForKeylo, runImport } from '../../project/keys.ts';
 import { findProjectFile, type Project, readProject } from '../../project/project.ts';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
@@ -63,7 +63,7 @@ async function status(folder: string | undefined, json: boolean): Promise<number
   for (const key of keys) {
     const where = whereKept(key);
 
-    const values = { app: key.app.padEnd(width), kind: t(`keys.kind.${key.kind}`), where, missing: key.missing.join(', '), misfiled: key.misfiled.join(', '), category: key.category };
+    const values = { app: key.app.padEnd(width), kind: t(`keys.kind.${key.kind}`), where, missing: key.missing.join(', ') };
 
     console.log(t(`keys.line.${key.state as 'notSet'}`, values));
   }
@@ -73,7 +73,7 @@ async function status(folder: string | undefined, json: boolean): Promise<number
 
 function printPlan(plan: ImportPlan): void {
   for (const group of plan.groups) {
-    console.log(t('keys.planGroup', { kind: t(`keys.kind.${group.kind}`), target: group.target, apps: group.apps.join(', '), category: KeyCategory[group.kind] }));
+    console.log(t('keys.planGroup', { kind: t(`keys.kind.${group.kind}`), target: group.target, apps: group.apps.join(', ') }));
 
     for (const part of group.parts) {
       console.log(t('keys.planPart', { name: part.name, where: part.source.where }));
@@ -102,9 +102,9 @@ async function importKeys(args: readonly string[]): Promise<number> {
     return 1;
   }
 
-  // `--only android|ios`: the keys of one platform, by the category each is kept in.
+  // `--only android|ios`: the keys of one platform.
   const full = planImport(loaded.project, dirname(loaded.file));
-  const ofPlatform = (kind: KeyKind) => only === undefined || KeyCategory[kind].toLowerCase() === only;
+  const ofPlatform = (kind: KeyKind) => only === undefined || KeyPlatform[kind].toLowerCase() === only;
   const plan = { groups: full.groups.filter((group) => ofPlatform(group.kind)), notFound: full.notFound.filter((gap) => ofPlatform(gap.kind)) };
 
   if (plan.groups.length === 0) {

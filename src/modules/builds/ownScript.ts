@@ -26,12 +26,14 @@ export function ownScript(name: string): string {
   const here = bundled ?? import.meta.dirname ?? process.cwd();
 
   // src/project's (gradle-signing.cjs, play-release.cjs) beside src/modules/builds' own.
-  candidates.push(
-    join(here, name),
-    join(here, '..', '..', 'project', name),
-    join(here, '..', '..', 'src', 'modules', 'builds', name),
-    join(here, '..', '..', 'src', 'project', name),
-  );
+  candidates.push(join(here, name), join(here, '..', '..', 'project', name));
+
+  // From the bundle, the checkout's src/ is two folders up from out/main, and three from
+  // out/main/chunks, where a module's code lands once it is split out (Settings → Keys'
+  // key-check.cjs was missed there, 2026-12-01), so each level up is tried.
+  for (const up of [['..', '..'], ['..', '..', '..']]) {
+    candidates.push(join(here, ...up, 'src', 'modules', 'builds', name), join(here, ...up, 'src', 'project', name));
+  }
 
   const found = candidates.find((candidate) => existsSync(candidate));
 

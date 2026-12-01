@@ -88,8 +88,15 @@ export const SettingsChannels = {
   keys: 'settings:keys',
   createKey: 'settings:create-key',
   importKey: 'settings:import-key',
+  testKey: 'settings:test-key',
   chooseKeyFile: 'settings:choose-key-file',
 } as const;
+
+/** What Test found for a key (keysService.ts `testKey`): each step in words, never a value. */
+export interface KeyTestView {
+  readonly ok: boolean;
+  readonly lines: readonly { readonly ok: boolean; readonly text: string }[];
+}
 
 /** What a key is for: Android signing, the Play upload key, the App Store Connect key. */
 export type KeyKindId = 'signing' | 'play' | 'appStore' | 'keychain';
@@ -108,11 +115,9 @@ export interface KeyPartView {
 export interface ProjectKeyView {
   readonly kind: KeyKindId;
   readonly apps: readonly string[];
-  readonly state: 'notSet' | 'missing' | 'misfiled' | 'inKeylo' | 'elsewhere';
+  readonly state: 'notSet' | 'missing' | 'inKeylo' | 'elsewhere';
   readonly where: string;
-  readonly category: string;
   readonly missing: readonly string[];
-  readonly misfiled: readonly string[];
   readonly target?: string;
   readonly parts: readonly KeyPartView[];
 }
@@ -375,6 +380,9 @@ export interface SettingsApi {
   /** Moves a key kept in an env file or a file into Keylo, as `fluxon keys import` does. */
   importKey(kind: KeyKindId, apps: readonly string[]): Promise<KeysView>;
 
+  /** Uses a key Keylo has the way a build would: opens the keystore, asks Google or Apple, unlocks the Mac's keychain. */
+  testKey(kind: KeyKindId, apps: readonly string[]): Promise<KeyTestView>;
+
   /** A file picker for a key's file part. Null when cancelled. */
   chooseKeyFile(kind: KeyKindId, part: string): Promise<string | null>;
 }
@@ -416,5 +424,6 @@ export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
   keys: () => invoke(SettingsChannels.keys) as Promise<KeysView>,
   createKey: (kind, apps, target, parts) => invoke(SettingsChannels.createKey, kind, apps, target, parts) as Promise<KeysView>,
   importKey: (kind, apps) => invoke(SettingsChannels.importKey, kind, apps) as Promise<KeysView>,
+  testKey: (kind, apps) => invoke(SettingsChannels.testKey, kind, apps) as Promise<KeyTestView>,
   chooseKeyFile: (kind, part) => invoke(SettingsChannels.chooseKeyFile, kind, part) as Promise<string | null>,
 });

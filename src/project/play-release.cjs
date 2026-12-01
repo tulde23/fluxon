@@ -629,4 +629,4 @@ if (require.main === module) {
     );
 }
 
-module.exports = { highestInRange, decideCode, readCode, writeCode, options };
+module.exports = { highestInRange, decideCode, readCode, writeCode, options, accessToken, call, describe, keytool, playKey, Api };

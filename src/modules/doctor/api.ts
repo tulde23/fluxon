@@ -12,22 +12,10 @@ import type { InstallView } from './install.ts';
  */
 export type CheckStatus = 'ok' | 'missing' | 'warn' | 'optional';
 
-export type CheckId =
-  | 'adb'
-  | 'emulator'
-  | 'avds'
-  | 'keylo'
-  | 'git'
-  | 'node'
-  | 'gh'
-  | 'flutter'
-  | 'ssh'
-  | 'xcode'
-  | 'simulators'
-  | 'macAdb'
-  | 'macRepo'
-  | 'macFlutter'
-  | 'macPods';
+/** Every check, in one place: the window's Install sends an id, and main accepts only these. */
+export const CheckIds = ['adb', 'emulator', 'avds', 'keylo', 'git', 'node', 'gh', 'flutter', 'ssh', 'xcode', 'simulators', 'macAdb', 'macRepo', 'macFlutter', 'macPods', 'macJava', 'macAndroidSdk'] as const;
+
+export type CheckId = (typeof CheckIds)[number];
 
 /**
  * One doctor line. `id` selects the wording in doctor.json; `value` is a fact to show
@@ -38,6 +26,12 @@ export interface Check {
   readonly id: CheckId;
   readonly status: CheckStatus;
   readonly value?: string;
+
+  /**
+   * The Flutter version the open project pins (flutterSdk.ts), on the Flutter checks: what
+   * was looked for is that version, not whichever Flutter is on the PATH.
+   */
+  readonly pinned?: string;
 
   /** How to install it, when it isn't OK and something can (install.ts). */
   readonly install?: InstallView;

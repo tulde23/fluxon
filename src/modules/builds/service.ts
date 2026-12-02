@@ -3,13 +3,15 @@
  */
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpus, freemem, tmpdir, totalmem } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import { macCheckout, MacPath, macHost, macRepo, onFinished, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
+import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
 import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild } from '../../project/androidBuild.ts';
 import { type IosPlan, type IosPlanProblem, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
+import { type BusyReason, busyReason, cpuBusy, macAndroidScript, MacAndroidTools, macOutput, missesEmulator, OutputMarker, AbiMarker, type PcLoad, SigningFiles } from '../../project/macAndroid.ts';
 import { findKeylo } from '../../project/keylo.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
 import { currentVersion, type VersionEdit, versionEdits, versionIn } from '../../project/versionFiles.ts';
@@ -20,7 +22,7 @@ import { isToolTag } from '../../shared/release.ts';
 import type { MachineId } from '../../shared/types.ts';
 import { discardAndPull, type GitRunner, pull as pullCheckout, type PullReport } from './pull.ts';
 import { androidBuilds } from '../devices/app.ts';
-import { AndroidRunOptionIds, type AndroidRunOptions, type Artifacts, type CodeState, type GradleDaemon, isOrbRecipe, type Job, type JobWithLines, type ProjectRecipes, type ProjectRun, type TagSuggestion, type VersionChange } from './api.ts';
+import { AndroidRunOptionIds, type AndroidRunOptions, type Artifacts, type BuildOn, type CodeState, type GradleDaemon, isOrbRecipe, type Job, type JobWithLines, type ProjectRecipes, type ProjectRun, type TagSuggestion, type VersionChange } from './api.ts';
 import {
   type BuiltBundle,
   builtBundleIn,
@@ -154,14 +156,15 @@ export async function discardAndPullOn(machine: MachineId, files: readonly strin
  * (the Mac can only reach what was pushed; `orb sync` is for the rest). Fast-forward
  * only, so a Mac branch that has moved on its own is reported rather than overwritten.
  */
-export async function matchMac(): Promise<CodeState> {
+export async function matchMac(except?: string): Promise<CodeState> {
   if (macCheckout() === undefined) {
     throw new Error('This project has no checkout on the Mac. Set one in Settings, This project.');
   }
 
   // Moving the Mac's checkout under a build that is reading it is the collision
-  // `Workspace` exists to prevent, whichever button asked for it.
-  const building = [...jobs.values()].find((entry) => entry.job.status === 'running' && usesMac(entry.job));
+  // `Workspace` exists to prevent, whichever button asked for it. `except` is the Android
+  // build on the Mac that asks first, which hasn't read anything yet.
+  const building = [...jobs.values()].find((entry) => entry.job.status === 'running' && entry.job.id !== except && usesMac(entry.job));
 
   if (building) {
     throw new Error(`Waiting for ${building.job.command}, which is using the Mac's checkout`);
@@ -771,8 +774,19 @@ export function detachedRunner(args: string[], log: string): string {
  * refuses job control without a terminal. `nohup` keeps it running after this session
  * closes, which is the point.
  */
-export function detachedLaunch(log: string, keychain: boolean, files: MacJobFiles, secretFile?: string): string {
+export function detachedLaunch(log: string, keychain: boolean, files: MacJobFiles, secretFile?: string, more: { readonly secrets?: readonly string[]; readonly alias?: string } = {}): string {
   const { exit, runner } = detachedFiles(log);
+
+  // An Android build's upload key on the Mac (2026-12-02): one base64 line per file, the
+  // same way, into a folder only this user can read; its script deletes the folder.
+  const secrets = (more.secrets ?? [])
+    .map(
+      (file) =>
+        `IFS= read -r FLUXON_KEY && (umask 077 && mkdir -p "$(dirname ${file})" && printf %s "$FLUXON_KEY" | base64 -D > ${file}) `
+        + '|| { echo "fluxon: the upload key could not be put on the Mac." >&2; exit 98; }; ',
+    )
+    .join('');
+  const signing = secrets ? `mkdir -p ${files.dir} && ${secrets}unset FLUXON_KEY; ` : '';
 
   // A fluxon.yaml iOS build's App Store Connect key (2026-11-30): the next stdin line, in
   // base64, into a file only this user can read, in the job's folder; the job's script
@@ -783,7 +797,7 @@ export function detachedLaunch(log: string, keychain: boolean, files: MacJobFile
     : '';
 
   // /tmp/ios.log follows the newest release, wherever its folder is, as it always named it.
-  return `${MacPath} ${stillRunning(files)}${keychain ? Unlock : ''}${secret}mkdir -p ${files.dir} && cat > ${runner} && rm -f ${exit} && : > ${log} && ln -sf ${log} /tmp/ios.log && `
+  return `${MacPath} ${stillRunning(files)}${keychain ? Unlock : ''}${secret}${signing}mkdir -p ${files.dir} && cat > ${runner} && rm -f ${exit} && : > ${log} && ln -sf ${log} ${more.alias ?? '/tmp/ios.log'} && `
     + `/bin/sh -c 'set -m; nohup script -q ${log} /bin/sh ${runner} </dev/null >/dev/null 2>&1 & echo $! > ${files.pid}'`;
 }
 
@@ -1120,20 +1134,22 @@ export function projectRecipes(): ProjectRecipes {
   const orb = existsSync(join(root, 'tools', 'orbit-cli', 'orb.mjs'));
 
   if (!existsSync(file)) {
-    return { file: null, problems: 0, apps: [], recipes: [], orb };
+    return { file: null, problems: 0, apps: [], recipes: [], orb, mac: false };
   }
 
   const read = readProject(file);
   const problems = read.problems.filter((problem) => problem.severity === 'error').length;
+  const mac = macCheckout() !== undefined;
 
   if (!read.project) {
-    return { file, problems, apps: [], recipes: [], orb };
+    return { file, problems, apps: [], recipes: [], orb, mac };
   }
 
   return {
     file,
     problems,
     orb,
+    mac,
     apps: read.project.apps.map((app) => {
       const signing = app.android?.signing;
       const signer = !signing ? 'project' : 'keylo' in signing ? 'keylo' : 'local';
@@ -1170,8 +1186,8 @@ export function projectRecipes(): ProjectRecipes {
 }
 
 /** The `fluxon build` line a job is the same as, flags and all. */
-export const androidCommand = (app: string, variant: string, options: AndroidRunOptions = {}): string =>
-  [`fluxon build ${app} android ${variant}`, ...AndroidRunOptionIds.filter((id) => options[id]).map((id) => `--${id}`)].join(' ');
+export const androidCommand = (app: string, variant: string, options: AndroidRunOptions = {}, on: BuildOn = 'local'): string =>
+  [`fluxon build ${app} android ${variant}`, ...AndroidRunOptionIds.filter((id) => options[id]).map((id) => `--${id}`), ...(on === 'local' ? [] : [`--on ${on}`])].join(' ');
 
 /** A `fluxon.yaml` job, planned: what it runs, where, and in which places. */
 export interface PlannedJob {
@@ -1184,6 +1200,9 @@ export interface PlannedJob {
 
   /** An iOS build: one script on the Mac (or here, on a Mac), run by `runIosJob`. */
   readonly ios?: IosPlan;
+
+  /** Where an Android build was placed, and for Auto why (`placementNote` words it). */
+  readonly placement?: Placement;
 }
 
 /**
@@ -1192,7 +1211,7 @@ export interface PlannedJob {
  */
 export async function planProjectJob(
   request: ProjectRun,
-): Promise<PlannedJob | PlanProblem | IosPlanProblem | { readonly problem: 'noProjectFile' | 'projectProblems' | 'noRecipe' | 'noMacCheckout' }> {
+): Promise<PlannedJob | PlanProblem | IosPlanProblem | MacAndroidProblem | { readonly problem: 'noProjectFile' | 'projectProblems' | 'noRecipe' | 'noMacCheckout' }> {
   const root = repoRoot();
   const file = join(root, ProjectFileName);
 
@@ -1207,7 +1226,16 @@ export async function planProjectJob(
   }
 
   if (request.kind === 'android') {
-    const plan = await planAndroidBuild(read.project, dirname(file), request.app, request.variant, { ...request.options, keylo: await findKeylo() });
+    // A Flutter or tool installed since Fluxon started is found without a restart.
+    await refreshWindowsEnv();
+
+    const placement = await placeAndroid(request.on ?? 'local', root);
+
+    if ('problem' in placement) {
+      return placement;
+    }
+
+    const plan = await planAndroidBuild(read.project, dirname(file), request.app, request.variant, { ...request.options, on: placement.on, keylo: await findKeylo() });
 
     if ('problem' in plan) {
       return plan;
@@ -1215,11 +1243,13 @@ export async function planProjectJob(
 
     return {
       run: request,
-      machine: 'local',
-      command: androidCommand(plan.app, plan.variant, request.options),
+      machine: placement.on,
+      command: androidCommand(plan.app, plan.variant, request.options, request.on),
       steps: plan.steps,
-      workspaces: [folderKey(plan.androidRoot)],
+      // On the Mac it holds the Mac's checkout, as an iOS build does, and this one's version file.
+      workspaces: placement.on === 'mac' ? [folderKey(plan.androidRoot), `mac:${folderKey(root)}`] : [folderKey(plan.androidRoot)],
       android: plan,
+      placement,
     };
   }
 
@@ -1374,6 +1404,11 @@ export async function runIosJob(plan: IosPlan, hooks: IosRunHooks): Promise<numb
 
   hooks.push(`fluxon: running on the Mac under script; the whole log is ${log} there, and it keeps going if this window closes.`);
 
+  return followOnMac(log, files, hooks);
+}
+
+/** Follows a detached job on the Mac until its exit code, its lines to `hooks.push`. */
+function followOnMac(log: string, files: MacJobFiles, hooks: Pick<IosRunHooks, 'push' | 'onChild'>): Promise<number> {
   return new Promise((resolveRun) => {
     let reported: number | undefined;
     const child = spawn('ssh', [...SshOptions, macHost(), detachedFollow(log, files)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -1511,6 +1546,43 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
     return job;
   }
 
+  // An Android build on the Mac: this PC's steps, the Mac's script, the copy, then this PC's again.
+  if (planned.android?.mac) {
+    const android = planned.android;
+
+    void runAndroidOnMac(android, {
+      jobId: job.id,
+      push,
+      onChild: (child) => {
+        entry.child = child;
+      },
+      onMacFiles: (files) => {
+        entry.mac = files;
+      },
+      cancelled: () => entry.cancelled,
+      runHere: (current) => {
+        // Cancel ends a step here by its process tree, not the Mac's job.
+        entry.mac = undefined;
+        push(`fluxon: ${current.label}`);
+
+        return step(current);
+      },
+    }).then((code) => {
+      clearInterval(flush);
+
+      if (batch.length > 0) {
+        sink.output(job.id, batch);
+        batch = [];
+      }
+
+      entry.job = { ...entry.job, status: entry.cancelled ? 'cancelled' : code === 0 ? 'succeeded' : 'failed', endedAt: new Date().toISOString(), exitCode: code };
+      entry.child = undefined;
+      sink.job(entry.job);
+    });
+
+    return job;
+  }
+
   void (async () => {
     const started = Date.now();
     let code = 0;
@@ -1595,4 +1667,348 @@ export async function cancelJob(jobId: string): Promise<void> {
   } else if (entry.child.pid) {
     process.kill(-entry.child.pid, 'SIGTERM');
   }
+}
+
+// ---------------------------------------------------------------------------------------
+// Android on the Mac (2026-12-02, macAndroid.ts): where a build goes, and running it there.
+
+/** Why an Android build can't run on the Mac now. Each is a sentence in project.json's `build`. */
+export type MacAndroidProblem =
+  | { readonly problem: 'noMacCheckout' }
+  | { readonly problem: 'macNotOnBranch' }
+  | { readonly problem: 'macNoUpstream'; readonly branch: string }
+  | { readonly problem: 'macUnpushed'; readonly branch: string; readonly count: string }
+  | { readonly problem: 'macDirtyHere'; readonly count: string }
+  | { readonly problem: 'macUnreachable' }
+  | { readonly problem: 'macNoCheckoutThere'; readonly folder: string }
+  | { readonly problem: 'macDirty' }
+  | { readonly problem: 'macNoJava' }
+  | { readonly problem: 'macNoAndroidSdk' }
+  | { readonly problem: 'macBusy'; readonly command: string };
+
+/**
+ * Where an Android build runs. For Auto, `busy` is why this PC was too busy (the build went
+ * to the Mac), or with `blocked`, why the Mac couldn't take it after all (it stayed here).
+ */
+export interface Placement {
+  readonly on: 'local' | 'mac';
+  readonly auto?: { readonly busy?: BusyReason; readonly blocked?: MacAndroidProblem };
+}
+
+/** This PC's files changed and not committed, counting only files git tracks. */
+async function trackedChanges(): Promise<number> {
+  const status = await git(['status', '--porcelain', '--untracked-files=no']);
+
+  return text(status).split('\n').filter((line) => line.trim()).length;
+}
+
+/**
+ * Whether the Mac can build this project's Android now, or why not: this PC's code must be
+ * committed and pushed (the Mac builds the commit), and the Mac must be reachable, have its
+ * checkout, clean, with Java and the Android SDK, and not be building this project already.
+ */
+export async function macReadyForAndroid(root: string): Promise<MacAndroidProblem | undefined> {
+  const checkout = macCheckout();
+
+  if (checkout === undefined) {
+    return { problem: 'noMacCheckout' };
+  }
+
+  const blocker = blockerFor([`mac:${folderKey(root)}`]);
+
+  if (blocker) {
+    return { problem: 'macBusy', command: blocker.command };
+  }
+
+  const [local, changed] = await Promise.all([localCode(), trackedChanges()]);
+  const branch = local.branch ?? '';
+
+  if (!local.reachable || !branch || branch === 'HEAD') {
+    return { problem: 'macNotOnBranch' };
+  }
+
+  if (local.unpushed === null) {
+    return { problem: 'macNoUpstream', branch };
+  }
+
+  if ((local.unpushed ?? 0) > 0) {
+    return { problem: 'macUnpushed', branch, count: String(local.unpushed) };
+  }
+
+  if (changed > 0) {
+    return { problem: 'macDirtyHere', count: String(changed) };
+  }
+
+  // One ssh for all of it; each refusal has its own exit code. `macCheckout()` is safe unquoted.
+  const mac = await runShellOnMac(
+    `${MacAndroidTools} cd ${checkout} 2>/dev/null || exit 10; [ -n "$JAVA_HOME" ] || exit 11; [ -n "$ANDROID_HOME" ] || exit 12; `
+      + '[ -z "$(git status --porcelain --untracked-files=no)" ] || exit 13',
+    { timeoutMs: 20_000 },
+  );
+  const refused: Record<number, MacAndroidProblem> = {
+    10: { problem: 'macNoCheckoutThere', folder: checkout },
+    11: { problem: 'macNoJava' },
+    12: { problem: 'macNoAndroidSdk' },
+    13: { problem: 'macDirty' },
+  };
+
+  return mac.code === 0 ? undefined : (refused[mac.code] ?? { problem: 'macUnreachable' });
+}
+
+/** This PC's load: CPU over a second, free memory, and the Android builds Fluxon is running here. */
+export async function pcLoad(): Promise<PcLoad> {
+  const before = cpus();
+
+  await new Promise((done) => setTimeout(done, 1_000));
+
+  const gradleJobs = [...jobs.values()].filter((entry) => entry.job.status === 'running' && entry.job.machine === 'local' && entry.job.run?.kind === 'android').length;
+
+  return { cpu: cpuBusy(before, cpus()), freeMemory: freemem(), totalMemory: totalmem(), gradleJobs };
+}
+
+/**
+ * Where an Android build runs: here, or the Mac when asked (refused with the reason when it
+ * can't), or for Auto the Mac when this PC is busy and the Mac can take it, here otherwise.
+ */
+export async function placeAndroid(on: BuildOn, root: string, load: () => Promise<PcLoad> = pcLoad): Promise<Placement | MacAndroidProblem> {
+  if (on === 'local') {
+    return { on: 'local' };
+  }
+
+  if (on === 'mac') {
+    return (await macReadyForAndroid(root)) ?? { on: 'mac' };
+  }
+
+  const busy = busyReason(await load());
+
+  if (!busy) {
+    return { on: 'local', auto: {} };
+  }
+
+  const blocked = await macReadyForAndroid(root);
+
+  return blocked ? { on: 'local', auto: { busy, blocked } } : { on: 'mac', auto: { busy } };
+}
+
+/** The line a placement adds to the job's log, in project.json's words (`words` is its `t`). */
+export function placementNote(placement: Placement, words: (key: string, values?: Record<string, string>) => string): string | undefined {
+  if (!placement.auto) {
+    return placement.on === 'mac' ? words('build.on.mac') : undefined;
+  }
+
+  if (!placement.auto.busy) {
+    return words('build.on.autoIdle');
+  }
+
+  const busy = words(`build.busy.${placement.auto.busy.code}`, placement.auto.busy.values);
+
+  if (placement.auto.blocked) {
+    const { problem, ...values } = placement.auto.blocked;
+
+    return words('build.on.autoBlocked', { busy, why: words(`build.${problem}`, values as Record<string, string>) });
+  }
+
+  return words('build.on.autoMac', { busy });
+}
+
+/** What `runAndroidOnMac` reports to: the window's job or the CLI, and how a step runs here. */
+export interface MacAndroidHooks {
+  readonly jobId: string;
+  readonly push: (line: string) => void;
+  readonly onChild: (child: ChildProcess) => void;
+  readonly onMacFiles?: (files: MacJobFiles) => void;
+  readonly cancelled: () => boolean;
+  readonly runHere: (step: BuildStep) => Promise<number>;
+}
+
+/** Runs the key step, its output (the key, as lines for ssh) kept, never logged; its errors logged. */
+function keyLines(step: BuildStep, push: (line: string) => void): Promise<{ code: number; lines: string }> {
+  return new Promise((resolveKey) => {
+    const out: Buffer[] = [];
+    const child = spawn(step.command, step.args, { cwd: step.cwd, env: { ...process.env, ...step.env }, windowsHide: true });
+
+    child.stdout?.on('data', (chunk: Buffer) => out.push(chunk));
+    onLines(child.stderr!, push);
+    child.on('error', (error) => {
+      push(error.message);
+      resolveKey({ code: -1, lines: '' });
+    });
+    onFinished(child, (code) => resolveKey({ code, lines: Buffer.concat(out).toString('utf8') }));
+  });
+}
+
+/** Copies a file from the Mac with scp, beside where a build here leaves it; a partial copy is never left under its name. */
+function copyFromMac(from: string, to: string, push: (line: string) => void, onChild: (child: ChildProcess) => void): Promise<number> {
+  const part = `${to}.part`;
+
+  mkdirSync(dirname(to), { recursive: true });
+
+  return new Promise((resolveCopy) => {
+    // scp names its remote file in SFTP terms, so the path is passed as it is, unquoted.
+    const child = spawn('scp', ['-q', ...SshOptions, `${macHost()}:${from}`, part], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+
+    onChild(child);
+    onLines(child.stderr!, push);
+    child.on('error', (error) => {
+      push(error.message);
+      resolveCopy(-1);
+    });
+    onFinished(child, (code) => {
+      if (code === 0) {
+        rmSync(to, { force: true });
+        renameSync(part, to);
+      } else {
+        rmSync(part, { force: true });
+      }
+
+      resolveCopy(code);
+    });
+  });
+}
+
+/**
+ * Runs an Android build on the Mac (2026-12-02): this PC's steps first (the version code),
+ * the Mac moved onto this PC's branch (`matchMac`, fast-forward only), the key printed for
+ * ssh's stdin, the Mac's script detached under `script` as an iOS build is and followed to
+ * its end, the output copied back into the folder a build here writes, then this PC's
+ * remaining steps (the signer check, the upload, the push). Resolves with the exit code.
+ */
+export async function runAndroidOnMac(plan: AndroidPlan, hooks: MacAndroidHooks): Promise<number> {
+  const mac = plan.mac;
+  const checkout = macCheckout();
+
+  if (!mac || checkout === undefined) {
+    hooks.push("fluxon: this project has no checkout on the Mac yet; set it in the project's settings");
+
+    return 1;
+  }
+
+  for (const step of plan.steps) {
+    if (hooks.cancelled()) {
+      return 1;
+    }
+
+    const code = await hooks.runHere(step);
+
+    if (code !== 0) {
+      return code;
+    }
+  }
+
+  hooks.push("fluxon: moving the Mac's checkout onto this PC's branch");
+
+  try {
+    await matchMac(hooks.jobId);
+  } catch (error) {
+    hooks.push(`fluxon: ${error instanceof Error ? error.message : String(error)}`);
+
+    return 1;
+  }
+
+  const root = repoRoot();
+  const local = await localCode();
+  let key = '';
+
+  if (mac.signing) {
+    hooks.push('fluxon: the upload key, for the Mac');
+
+    const read = await keyLines(mac.signing, hooks.push);
+    const lines = read.lines.trim().split('\n');
+
+    if (read.code !== 0 || lines.length !== SigningFiles.length) {
+      hooks.push('fluxon: the upload key could not be read for the Mac');
+
+      return read.code || 1;
+    }
+
+    key = `${lines.join('\n')}\n`;
+  }
+
+  if (hooks.cancelled()) {
+    return 1;
+  }
+
+  const project = projectNow();
+  const files = macJobFiles(project ? projectName(project) : 'project', hooks.jobId);
+  const log = macJobLog(files, '/tmp/android.log');
+  const script = macAndroidScript(mac.spec, {
+    checkout,
+    jobDir: files.dir,
+    exitFile: detachedFiles(log).exit,
+    path: MacPath,
+    commit: local.commit ?? '',
+    ...(mac.spec.versionFile ? { versionText: readFileSync(join(root, mac.spec.versionFile), 'utf8') } : {}),
+  });
+  const secrets = mac.signing ? SigningFiles.map((name) => `${files.dir}/sign/${name}`) : [];
+
+  hooks.onMacFiles?.(files);
+
+  const launched = await run('ssh', [...SshOptions, macHost(), detachedLaunch(log, false, files, undefined, { secrets, alias: '/tmp/android.log' })], { input: `${key}${script}`, timeoutMs: 60_000 });
+
+  key = '';
+
+  if (launched.code !== 0) {
+    `${text(launched)}\n${launched.stderr}`.split('\n').filter((line) => line.trim()).forEach(hooks.push);
+
+    return launched.code;
+  }
+
+  hooks.push(`fluxon: building on the Mac under script; the whole log is ${log} there, and it keeps going if this window closes.`);
+
+  // The markers are read, not shown: what they say is said below in words.
+  const markers: string[] = [];
+  const code = await followOnMac(log, files, {
+    onChild: hooks.onChild,
+    push: (line) => {
+      if (line.includes(OutputMarker) || line.includes(AbiMarker)) {
+        markers.push(line);
+      } else {
+        hooks.push(line);
+      }
+    },
+  });
+
+  if (code !== 0 || hooks.cancelled()) {
+    return code || 1;
+  }
+
+  const output = macOutput(markers);
+
+  if (!output) {
+    hooks.push(`fluxon: the Mac's build finished, but didn't say what it built in ${mac.spec.outputDir}`);
+
+    return 1;
+  }
+
+  const to = join(plan.outputDir, basename(output.path));
+
+  hooks.push(`fluxon: copying ${basename(output.path)} (${(output.bytes / 1024 ** 2).toFixed(1)} MB) from the Mac`);
+
+  const copied = await copyFromMac(output.path, to, hooks.push, hooks.onChild);
+
+  if (copied !== 0) {
+    hooks.push(`fluxon: the build worked on the Mac, but it couldn't be copied here; it is at ${output.path} there`);
+
+    return copied;
+  }
+
+  for (const step of mac.after) {
+    if (hooks.cancelled()) {
+      return 1;
+    }
+
+    const code = await hooks.runHere(step);
+
+    if (code !== 0) {
+      return code;
+    }
+  }
+
+  hooks.push(`fluxon: built ${to}`);
+
+  if (missesEmulator(output.abis)) {
+    hooks.push(`fluxon: its native code is for ${output.abis?.join(', ')} only, so this PC's x86_64 emulators can't install it; a phone can`);
+  }
+
+  return 0;
 }

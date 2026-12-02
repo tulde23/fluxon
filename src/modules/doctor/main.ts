@@ -1,10 +1,8 @@
 import { shell } from 'electron';
 
 import type { MainModule } from '../../shared/module.ts';
-import { type CheckId, DoctorChannels, DoctorEvents } from './api.ts';
+import { CheckIds, DoctorChannels, DoctorEvents } from './api.ts';
 import { installTool, runDoctor } from './service.ts';
-
-const CheckIds: readonly CheckId[] = ['adb', 'emulator', 'avds', 'keylo', 'git', 'node', 'gh', 'flutter', 'ssh', 'xcode', 'simulators', 'macAdb', 'macRepo', 'macFlutter', 'macPods'];
 
 export const doctorMain: MainModule = {
   register(ipc, emit) {

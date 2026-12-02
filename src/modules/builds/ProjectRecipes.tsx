@@ -6,7 +6,7 @@ import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message } from '../../ui/module.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
-import { type AndroidRunOptions, type IosRunOptions, type IosRunVariant, type Job, PasswordNeeded, type ProjectRecipes as Recipes, type ProjectRun } from './api.ts';
+import { type AndroidRunOptions, type BuildOn, BuildOnIds, type IosRunOptions, type IosRunVariant, type Job, PasswordNeeded, type ProjectRecipes as Recipes, type ProjectRun } from './api.ts';
 
 const t = createT(buildsText);
 
@@ -81,8 +81,36 @@ export function variantDefaults(variant: Variant, framework: string, track: stri
 }
 
 /** The `fluxon build` line a row runs, as the job will be named. */
-export const androidLine = (app: string, variant: Variant, options: AndroidRunOptions): string =>
-  [`fluxon build ${app} android ${variant}`, ...(['prebuild', 'bump', 'upload', 'push'] as const).filter((id) => options[id]).map((id) => `--${id}`)].join(' ');
+export const androidLine = (app: string, variant: Variant, options: AndroidRunOptions, on: BuildOn = 'local'): string =>
+  [
+    `fluxon build ${app} android ${variant}`,
+    ...(['prebuild', 'bump', 'upload', 'push'] as const).filter((id) => options[id]).map((id) => `--${id}`),
+    ...(on === 'local' ? [] : [`--on ${on}`]),
+  ].join(' ');
+
+/**
+ * Where each app's Android builds run, remembered in this window by project and app: a
+ * convenience, so it is browser storage, and a choice that can't be read is This PC.
+ */
+const buildOnKey = (file: string, app: string) => `fluxon.buildOn:${file}:${app}`;
+
+export function rememberedBuildOn(file: string, app: string): BuildOn {
+  try {
+    const kept = localStorage.getItem(buildOnKey(file, app));
+
+    return (BuildOnIds as readonly (string | null)[]).includes(kept) ? (kept as BuildOn) : 'local';
+  } catch {
+    return 'local';
+  }
+}
+
+function rememberBuildOn(file: string, app: string, on: BuildOn): void {
+  try {
+    localStorage.setItem(buildOnKey(file, app), on);
+  } catch {
+    // Not remembered; the choice still holds for this build.
+  }
+}
 
 /** A `fluxon` job's name on its console tab: `inkstat · Release APK`, or a recipe's name. */
 export function projectJobTitle(run: ProjectRun | undefined): string {
@@ -190,6 +218,7 @@ export function ProjectRecipesPanel({
   // Which row is open, and what each row has ticked, by `<app>/<variant>` (`ios:` before an iOS one).
   const [open, setOpen] = useState<string | null>(null);
   const [chosen, setChosen] = useState<Record<string, AndroidRunOptions & IosRunOptions>>({});
+  const [buildOn, setBuildOn] = useState<Record<string, BuildOn>>({});
 
   const start = async (run: ProjectRun) => {
     setError(null);
@@ -226,71 +255,100 @@ export function ProjectRecipesPanel({
 
   return (
     <>
-      {android.map((app) => (
-        <section key={app.key} className="card recipes project-recipes">
-          <h3>{t('yaml.androidTitle', { app: app.key })}</h3>
-          {Variants.map((variant) => {
-            const id = `${app.key}/${variant}`;
-            const offered = variantOptions(variant, app.framework);
-            const options = chosen[id] ?? variantDefaults(variant, app.framework, app.android?.track);
-            const run: ProjectRun = { kind: 'android', app: app.key, variant, ...(offered.length > 0 ? { options } : {}) };
-            const busy = jobs.some((job) => holds(job, run));
-            const label = t(`yaml.variants.${variant}.label`);
-            const icon = (
-              <svg className="recipe-icon android" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d={VariantGlyphs[variant]} />
-              </svg>
-            );
-            const line = androidLine(app.key, variant, offered.length > 0 ? options : {});
-            const expanded = open === id;
-            const set = (option: OptionId, on: boolean) => setChosen((current) => ({ ...current, [id]: { ...options, [option]: on } }));
+      {android.map((app) => {
+        // Only a project with a checkout on the Mac can build there.
+        const on: BuildOn = recipes.mac ? (buildOn[app.key] ?? rememberedBuildOn(recipes.file ?? '', app.key)) : 'local';
+        const place = (next: BuildOn) => {
+          rememberBuildOn(recipes.file ?? '', app.key, next);
+          setBuildOn((current) => ({ ...current, [app.key]: next }));
+        };
 
-            return (
-              <div key={variant} className={expanded ? 'recipe open' : 'recipe'}>
-                <div className="recipe-row">
-                  {offered.length > 0 ? (
-                    <button className="recipe-toggle" onClick={() => setOpen(expanded ? null : id)} aria-expanded={expanded} data-tip={label}>
-                      <svg className="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d={expanded ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} />
-                      </svg>
-                      {icon}
-                      <span className="name">{label}</span>
-                      <span className="has-options small muted">{t('hasOptions')}</span>
+        return (
+          <section key={app.key} className="card recipes project-recipes">
+            <div className="android-head">
+              <h3>{t('yaml.androidTitle', { app: app.key })}</h3>
+              {recipes.mac && (
+                <div className="build-on" role="radiogroup" aria-label={t('yaml.buildOn.label')}>
+                  {BuildOnIds.map((where) => (
+                    <button
+                      key={where}
+                      type="button"
+                      role="radio"
+                      aria-checked={on === where}
+                      className={on === where ? 'active' : undefined}
+                      data-tip={t(`yaml.buildOn.${where}.label`)}
+                      data-tip-hint={t(`yaml.buildOn.${where}.hint`)}
+                      onClick={() => on !== where && place(where)}
+                    >
+                      {t(`yaml.buildOn.${where}.label`)}
                     </button>
-                  ) : (
-                    <span className="recipe-toggle static">
-                      {icon}
-                      <span className="name">{label}</span>
-                    </span>
-                  )}
-                  <IconButton
-                    tone="primary"
-                    label={busy ? t('busy') : t('runRecipe', { recipe: label })}
-                    hint={`${t(`yaml.variants.${variant}.hint`)} ${line}`}
-                    disabled={busy}
-                    onClick={() => void start(run)}
-                    path={Glyphs.run}
-                  />
+                  ))}
                 </div>
-                {expanded && (
-                  <div className="recipe-form">
-                    <p className="muted small">{t(`yaml.variants.${variant}.hint`)}</p>
-                    {offered.map((option) => (
-                      <AndroidOption key={option} option={option} android={app.android as AndroidApp} checked={options[option] === true} onChange={(on) => set(option, on)} />
-                    ))}
-                    <code className="address block">{line}</code>
+              )}
+            </div>
+            {Variants.map((variant) => {
+              const id = `${app.key}/${variant}`;
+              const offered = variantOptions(variant, app.framework);
+              const options = chosen[id] ?? variantDefaults(variant, app.framework, app.android?.track);
+              const run: ProjectRun = { kind: 'android', app: app.key, variant, ...(offered.length > 0 ? { options } : {}), ...(on === 'local' ? {} : { on }) };
+              const busy = jobs.some((job) => holds(job, run));
+              const label = t(`yaml.variants.${variant}.label`);
+              const icon = (
+                <svg className="recipe-icon android" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d={VariantGlyphs[variant]} />
+                </svg>
+              );
+              const line = androidLine(app.key, variant, offered.length > 0 ? options : {}, on);
+              const expanded = open === id;
+              const set = (option: OptionId, on: boolean) => setChosen((current) => ({ ...current, [id]: { ...options, [option]: on } }));
+
+              return (
+                <div key={variant} className={expanded ? 'recipe open' : 'recipe'}>
+                  <div className="recipe-row">
+                    {offered.length > 0 ? (
+                      <button className="recipe-toggle" onClick={() => setOpen(expanded ? null : id)} aria-expanded={expanded} data-tip={label}>
+                        <svg className="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d={expanded ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} />
+                        </svg>
+                        {icon}
+                        <span className="name">{label}</span>
+                        <span className="has-options small muted">{t('hasOptions')}</span>
+                      </button>
+                    ) : (
+                      <span className="recipe-toggle static">
+                        {icon}
+                        <span className="name">{label}</span>
+                      </span>
+                    )}
+                    <IconButton
+                      tone="primary"
+                      label={busy ? t('busy') : t('runRecipe', { recipe: label })}
+                      hint={`${t(`yaml.variants.${variant}.hint`)} ${line}`}
+                      disabled={busy}
+                      onClick={() => void start(run)}
+                      path={Glyphs.run}
+                    />
                   </div>
-                )}
-              </div>
-            );
-          })}
-          {app.android && (
-            <p className="muted small project-signer">
-              {app.android.signer === 'keylo' ? t('yaml.signer.keylo', { key: app.android.key ?? '' }) : t(`yaml.signer.${app.android.signer}`)}
-            </p>
-          )}
-        </section>
-      ))}
+                  {expanded && (
+                    <div className="recipe-form">
+                      <p className="muted small">{t(`yaml.variants.${variant}.hint`)}</p>
+                      {offered.map((option) => (
+                        <AndroidOption key={option} option={option} android={app.android as AndroidApp} checked={options[option] === true} onChange={(on) => set(option, on)} />
+                      ))}
+                      <code className="address block">{line}</code>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {app.android && (
+              <p className="muted small project-signer">
+                {app.android.signer === 'keylo' ? t('yaml.signer.keylo', { key: app.android.key ?? '' }) : t(`yaml.signer.${app.android.signer}`)}
+              </p>
+            )}
+          </section>
+        );
+      })}
 
       {ios.map((app) => (
         <section key={app.key} className="card recipes project-recipes">

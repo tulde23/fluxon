@@ -3,11 +3,19 @@ import type Common from '../../../locales/en-US/common.json';
 import type Doctor from '../../../locales/en-US/doctor.json';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
-import type { CheckId } from './api.ts';
+import type { Check, CheckId } from './api.ts';
 import { installTool, runDoctor } from './service.ts';
 
 const t = loadT<typeof Doctor>('doctor');
 const common = loadT<typeof Common>('common');
+
+/** A check's name, with the version when the project pins its Flutter. */
+const labelOf = (check: Check): string =>
+  check.pinned && (check.id === 'flutter' || check.id === 'macFlutter') ? t(`checks.${check.id}.labelPinned`, { version: check.pinned }) : t(`checks.${check.id}.label`);
+
+/** What to do about a check that isn't OK; a pinned Flutter says which version. */
+const hintOf = (check: Check): string =>
+  check.pinned && (check.id === 'flutter' || check.id === 'macFlutter') ? t(`checks.${check.id}.hintPinned`, { version: check.pinned }) : t(`checks.${check.id}.hint`);
 
 const doctor: CliCommand = {
   name: 'doctor',
@@ -32,13 +40,13 @@ const doctor: CliCommand = {
       console.log(
         t('cli.checkLine', {
           status: t(`status.${check.status}`).padEnd(10),
-          label: t(`checks.${check.id}.label`),
+          label: labelOf(check),
           value: check.value ? `  ${check.value}` : '',
         }),
       );
 
       if (check.status !== 'ok') {
-        console.log(t('cli.hintLine', { hint: t(`checks.${check.id}.hint`) }));
+        console.log(t('cli.hintLine', { hint: hintOf(check) }));
       }
     }
 
@@ -46,7 +54,7 @@ const doctor: CliCommand = {
   },
 };
 
-const Installable: readonly CheckId[] = ['git', 'node', 'gh', 'flutter', 'adb', 'emulator', 'keylo', 'xcode', 'macFlutter', 'macPods', 'macAdb'];
+const Installable: readonly CheckId[] = ['git', 'node', 'gh', 'flutter', 'adb', 'emulator', 'keylo', 'xcode', 'macFlutter', 'macPods', 'macAdb', 'macJava', 'macAndroidSdk'];
 
 /**
  * `fluxon install-tool <check>` (2026-12-02): what Doctor's Install does, in a terminal. Not

@@ -150,6 +150,7 @@
     "noGradle": "There's no Gradle project at {{folder}}: no gradlew. Check the app's android root in fluxon.yaml.",
     "keyNotFound": "The key's {{part}} wasn't found. \"fluxon keys\" says where each key should be.",
     "noKeylo": "The key is in Keylo, and Keylo 2.4.32 or later wasn't found. FLUXON_KEYLO=<path> names it.",
+    "flutterNotInstalled": "\"{{app}}\" pins Flutter {{version}} in {{file}}, and that version isn't installed here. Install it with fvm install {{version}} (Doctor's Install does it), then build again. Fluxon doesn't build with another Flutter, because a newer one changes the project's files as it builds.",
     "variants": {
       "debug": "a debug APK",
       "release": "a signed release APK",
@@ -177,6 +178,29 @@
     "noReleaseSimulator": "Flutter can't build \"{{app}}\" in Release for the Simulator: it compiles Release ahead of time for devices only. Build for the Simulator in Debug, or for TestFlight.",
     "noAppStoreKey": "fluxon.yaml names no App Store Connect key for \"{{app}}\", so the build can't be uploaded. Add appStore: keylo:<name> under its ios, or \"fluxon keys import\" to save one to Keylo.",
     "iosOnMac": "Built on the Mac, in this project's checkout there.",
+    "macNotOnBranch": "The Mac builds this PC's branch, and this PC isn't on one.",
+    "macNoUpstream": "The Mac builds what's pushed, and {{branch}} has no upstream. Push it first, or build on this PC.",
+    "macUnpushed": "The Mac builds what's pushed, and {{branch}} has {{count}} commits that aren't. Push them first, or build on this PC.",
+    "macDirtyHere": "The Mac builds what's committed, and this PC has {{count}} changed files that aren't. Commit and push them, or build on this PC.",
+    "macUnreachable": "The Mac didn't answer over ssh. Fluxon Doctor checks the connection.",
+    "macNoCheckoutThere": "There's no checkout at {{folder}} on the Mac. Clone the project there, or fix the folder in Settings, under This project.",
+    "macDirty": "The Mac's checkout has changes that aren't committed, and moving it onto this PC's branch could lose them. Commit or discard them there first.",
+    "macNoJava": "The Mac has no Java, which Gradle needs. Install a JDK there (brew install openjdk@17); Doctor's Install does it.",
+    "macNoAndroidSdk": "The Mac has no Android SDK. Install Android Studio there, or the command-line tools (brew install --cask android-commandlinetools), and accept the licenses with sdkmanager --licenses.",
+    "macBusy": "The Mac is already building this project ({{command}}). Wait for it, or build on this PC.",
+    "onMac": "--on takes local, mac or auto.",
+    "onOtherProject": "--on mac builds the project Fluxon has open ({{root}}), whose checkout on the Mac Fluxon knows. Run it there, or open this project in Fluxon.",
+    "on": {
+      "mac": "Building on the Mac, then copying the result to this PC.",
+      "autoIdle": "Auto: this PC isn't busy, so this builds here.",
+      "autoMac": "Auto: this PC is busy ({{busy}}), so this builds on the Mac, then the result is copied here.",
+      "autoBlocked": "Auto: this PC is busy ({{busy}}), but the Mac can't take it, so this builds here. {{why}}"
+    },
+    "busy": {
+      "gradleRunning": "another Android build is running here",
+      "cpuBusy": "its processor is {{percent}}% busy",
+      "lowMemory": "only {{free}} GB of memory is free"
+    },
     "iosHere": "Built on this Mac, in this checkout."
   }
 }

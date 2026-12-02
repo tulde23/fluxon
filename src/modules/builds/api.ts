@@ -85,6 +85,13 @@ export interface AndroidRunOptions {
 
 export const AndroidRunOptionIds = ['prebuild', 'bump', 'upload', 'push'] as const;
 
+/**
+ * Where an Android build runs (2026-12-02, macAndroid.ts): this PC, the Mac, or the Mac
+ * when this PC is busy (Auto). iOS always builds on the Mac.
+ */
+export const BuildOnIds = ['local', 'mac', 'auto'] as const;
+export type BuildOn = (typeof BuildOnIds)[number];
+
 /** What an iOS build is asked to do beyond Xcode (iosBuild.ts `IosOptions`, 2026-11-30). */
 export interface IosRunOptions {
   readonly prebuild?: boolean;
@@ -98,7 +105,7 @@ export const IosRunOptionIds = ['prebuild', 'bump', 'upload', 'push'] as const;
 export type IosRunVariant = 'simulator' | 'simulator-release' | 'testflight';
 
 export type ProjectRun =
-  | { readonly kind: 'android'; readonly app: string; readonly variant: 'debug' | 'release' | 'bundle'; readonly options?: AndroidRunOptions }
+  | { readonly kind: 'android'; readonly app: string; readonly variant: 'debug' | 'release' | 'bundle'; readonly options?: AndroidRunOptions; readonly on?: BuildOn }
   | { readonly kind: 'ios'; readonly app: string; readonly variant: IosRunVariant; readonly options?: IosRunOptions }
   | { readonly kind: 'recipe'; readonly name: string };
 
@@ -143,6 +150,9 @@ export interface ProjectRecipes {
 
   /** Whether the project still has Orbit's `orb`, whose recipes the tab also offers. */
   readonly orb: boolean;
+
+  /** Whether the project has a checkout on the Mac, so its Android builds can run there. */
+  readonly mac: boolean;
 }
 
 export interface Job {

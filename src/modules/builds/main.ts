@@ -9,7 +9,8 @@ import { createT } from '../../shared/i18n.ts';
 import { publish } from '../../engine/events.ts';
 import type { MainModule } from '../../shared/module.ts';
 import projectText from '../../../locales/en-US/project.json';
-import { AndroidRunOptionIds, BuildsChannels as C, BuildsEvents, IosRunOptionIds, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
+import { AndroidRunOptionIds, type BuildOn, BuildOnIds, BuildsChannels as C, BuildsEvents, IosRunOptionIds, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
+import { problemValues } from '../../project/androidBuild.ts';
 import { keychainFromKeylo } from './keychain.ts';
 import { RecipeIds, type RecipeId, type RecipeOptions, Recipes } from './recipes.ts';
 import {
@@ -30,6 +31,7 @@ import {
   planProjectJob,
   projectRecipes,
   startPlannedJob,
+  placementNote,
 } from './service.ts';
 
 const t = createT(buildsText);
@@ -45,7 +47,10 @@ function projectRun(raw: unknown): ProjectRun {
     const raw = (value.options ?? {}) as Record<string, unknown>;
     const chosen = Object.fromEntries(AndroidRunOptionIds.filter((id) => raw[id] === true).map((id) => [id, true]));
 
-    return { kind: 'android', app: value.app as string, variant: value.variant, ...(Object.keys(chosen).length > 0 ? { options: chosen } : {}) };
+    // Where it builds: one of the three, or here.
+    const on = (BuildOnIds as readonly unknown[]).includes(value.on) && value.on !== 'local' ? { on: value.on as BuildOn } : {};
+
+    return { kind: 'android', app: value.app as string, variant: value.variant, ...(Object.keys(chosen).length > 0 ? { options: chosen } : {}), ...on };
   }
 
   if (value?.kind === 'ios' && name(value.app) && (value.variant === 'simulator' || value.variant === 'simulator-release' || value.variant === 'testflight')) {
@@ -127,10 +132,7 @@ export const buildsMain: MainModule = {
       const planned = await planProjectJob(projectRun(raw));
 
       if ('problem' in planned) {
-        const values: Record<string, string> =
-          'apps' in planned ? { apps: planned.apps.join(', ') } : 'app' in planned ? { app: planned.app } : 'folder' in planned ? { folder: planned.folder } : 'part' in planned ? { part: planned.part } : {};
-
-        throw new Error(words(`build.${planned.problem}`, values));
+        throw new Error(words(`build.${planned.problem}`, problemValues(planned)));
       }
 
       const signer = planned.android?.signer;
@@ -146,6 +148,7 @@ export const buildsMain: MainModule = {
         ...(signer ? [`fluxon: ${signer.from === 'keylo' ? words('build.signedKeylo', { name: signer.name }) : words(`build.signed.${signer.from}`)}`] : []),
         ...(planned.ios ? [`fluxon: ${words(process.platform === 'darwin' ? 'build.iosHere' : 'build.iosOnMac')}`] : []),
         ...(fromKeylo ? [t('passwordFromKeylo', { name: fromKeylo.name })] : []),
+        ...((placed) => (placed ? [`fluxon: ${placed}`] : []))(planned.placement ? placementNote(planned.placement, (key, values) => words(key as never, values)) : undefined),
       ];
 
       return startPlannedJob(planned, { output: (jobId, lines) => emit(BuildsEvents.output, { jobId, lines }), job: (job) => publish('job.changed', job) }, notes, given ?? fromKeylo?.password);

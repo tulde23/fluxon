@@ -11,17 +11,33 @@
  * - **Everything else is a page**: the Android SDK belongs to Android Studio's SDK Manager
  *   (Fluxon reads it from the SDK folder), Keylo and Flutter on Windows have no package
  *   Fluxon vouches for, and Xcode comes from the App Store.
+ * - **A Flutter the project pins is FVM's** (flutterSdk.ts): `fvm install <version>` where
+ *   FVM is, FVM's own installation page where it isn't. Never Homebrew's or the newest
+ *   Flutter, which is the one the project said not to build with.
  */
 import type { MachineId } from '../../shared/types.ts';
 import type { CheckId } from './api.ts';
 
 export type Installer =
   /** `command` and `args` as run; on the Mac they run in its login-less ssh shell. */
-  | { readonly kind: 'run'; readonly machine: MachineId; readonly command: string; readonly args: readonly string[] }
+  | {
+      readonly kind: 'run';
+      readonly machine: MachineId;
+      readonly command: string;
+      readonly args: readonly string[];
+      readonly shell?: boolean;
+      readonly fvm?: true;
+
+      /** The same command again with these arguments, once the first worked: Homebrew can't mix a formula and a cask in one. */
+      readonly then?: readonly string[];
+
+      /** Accepting the Android SDK's licenses on the Mac rather than installing (service.ts runs it). */
+      readonly licenses?: true;
+    }
   | { readonly kind: 'page'; readonly url: string };
 
 /** What the window shows: the command as one line, or the page. */
-export type InstallView = { readonly kind: 'run'; readonly line: string } | { readonly kind: 'page'; readonly url: string };
+export type InstallView = { readonly kind: 'run'; readonly line: string; readonly fvm?: true; readonly licenses?: true } | { readonly kind: 'page'; readonly url: string };
 
 export type HostPlatform = 'win32' | 'darwin' | 'linux';
 
@@ -40,6 +56,18 @@ const Brew: Partial<Record<CheckId, readonly string[]>> = {
   macFlutter: ['--cask', 'flutter'],
   macPods: ['cocoapods'],
   macAdb: ['--cask', 'android-platform-tools'],
+  // Android builds on the Mac (macAndroid.ts): a JDK Homebrew installs without sudo, and the SDK's command-line tools.
+  macJava: ['openjdk@17'],
+  macAndroidSdk: ['--cask', 'android-commandlinetools'],
+};
+
+/**
+ * What must be installed before a check's own formula, in the same Install: the SDK's
+ * tools need Java to run at all (sdkmanager is Java), so installing them alone left the
+ * Mac with an SDK nothing could use (2026-12-02).
+ */
+const BrewFirst: Partial<Record<CheckId, readonly string[]>> = {
+  macAndroidSdk: ['openjdk@17'],
 };
 
 const Pages: Partial<Record<CheckId, string>> = {
@@ -55,25 +83,67 @@ const Pages: Partial<Record<CheckId, string>> = {
   macFlutter: 'https://docs.flutter.dev/get-started/install/macos',
   macPods: 'https://guides.cocoapods.org/using/getting-started.html',
   macAdb: 'https://developer.android.com/tools/releases/platform-tools',
+  macJava: 'https://formulae.brew.sh/formula/openjdk@17',
+  macAndroidSdk: 'https://developer.android.com/studio#command-line-tools-only',
 };
 
+const FvmPage = 'https://fvm.app/documentation/getting-started/installation';
+
+/**
+ * The Flutter version the open project pins, and FVM where it is: here, the command that
+ * runs it (`fvm`, or the path of Pub's `fvm.bat`); on the Mac, whether `fvm` is there.
+ */
+export interface PinnedInstall {
+  readonly version: string;
+  readonly localFvm?: string;
+  readonly macFvm: boolean;
+}
+
 /** The checks about the Mac, which are installed there. */
-const MacChecks: ReadonlySet<CheckId> = new Set(['ssh', 'xcode', 'simulators', 'macAdb', 'macRepo', 'macFlutter', 'macPods']);
+const MacChecks: ReadonlySet<CheckId> = new Set(['ssh', 'xcode', 'simulators', 'macAdb', 'macRepo', 'macFlutter', 'macPods', 'macJava', 'macAndroidSdk']);
 
 /**
  * How to install what a check found missing, or undefined when nothing installs it (ssh,
  * the Mac's checkout, a simulator runtime: those are set up, not installed).
  * `local` is this machine's platform and package manager; `macBrew` whether the Mac has
- * Homebrew.
+ * Homebrew; `pinned` the Flutter the open project pins, if it pins one.
  */
-export function installerFor(id: CheckId, local: { readonly platform: HostPlatform; readonly manager: boolean }, macBrew: boolean): Installer | undefined {
+export function installerFor(
+  id: CheckId,
+  local: { readonly platform: HostPlatform; readonly manager: boolean },
+  macBrew: boolean,
+  pinned?: PinnedInstall,
+  state: { readonly sdkUnlicensed?: boolean } = {},
+): Installer | undefined {
   const page = Pages[id];
   const asPage = page ? ({ kind: 'page', url: page } as const) : undefined;
+
+  // The SDK is there and only its licenses aren't accepted: nothing to install, one thing to accept.
+  if (id === 'macAndroidSdk' && state.sdkUnlicensed) {
+    return { kind: 'run', machine: 'mac', command: 'sdkmanager', args: ['--licenses'], licenses: true };
+  }
+
+  if (pinned && id === 'macFlutter') {
+    return pinned.macFvm ? { kind: 'run', machine: 'mac', command: 'fvm', args: ['install', pinned.version], fvm: true } : { kind: 'page', url: FvmPage };
+  }
+
+  if (pinned && id === 'flutter') {
+    // fvm is a batch file on Windows, which only a shell runs.
+    return pinned.localFvm
+      ? { kind: 'run', machine: 'local', command: pinned.localFvm, args: ['install', pinned.version], fvm: true, ...(local.platform === 'win32' ? { shell: true } : {}) }
+      : { kind: 'page', url: FvmPage };
+  }
 
   if (MacChecks.has(id)) {
     const formula = Brew[id];
 
-    return formula && macBrew ? { kind: 'run', machine: 'mac', command: 'brew', args: ['install', ...formula] } : asPage;
+    const first = BrewFirst[id];
+
+    if (!formula || !macBrew) {
+      return asPage;
+    }
+
+    return first ? { kind: 'run', machine: 'mac', command: 'brew', args: ['install', ...first], then: ['install', ...formula] } : { kind: 'run', machine: 'mac', command: 'brew', args: ['install', ...formula] };
   }
 
   if (local.manager && local.platform === 'win32' && Winget[id]) {
@@ -93,17 +163,13 @@ export function installerFor(id: CheckId, local: { readonly platform: HostPlatfo
 }
 
 export const installView = (installer: Installer): InstallView =>
-  installer.kind === 'page' ? installer : { kind: 'run', line: [installer.command, ...installer.args].join(' ') };
+  installer.kind === 'page'
+    ? installer
+    : {
+        kind: 'run',
+        line: [commandLine(installer.command, installer.args), ...(installer.then ? [commandLine(installer.command, installer.then)] : [])].join(' && '),
+        ...(installer.fvm ? { fvm: true } : {}),
+        ...(installer.licenses ? { licenses: true } : {}),
+      };
 
-/**
- * Windows' PATH as a new process would get it: the machine's then the user's, from
- * `reg query` output, with `%VARIABLES%` expanded. A tool winget just installed is on
- * it, where this process's PATH, read when Fluxon started, doesn't have it yet.
- */
-export function pathFromRegistry(machine: string, user: string, env: Readonly<Record<string, string | undefined>>): string | undefined {
-  const value = (output: string) => /^\s*Path\s+REG_(?:EXPAND_)?SZ\s+(.*)$/im.exec(output)?.[1]?.trim();
-  const expand = (text: string) => text.replace(/%([^%]+)%/g, (whole, name: string) => env[name] ?? env[Object.keys(env).find((key) => key.toLowerCase() === name.toLowerCase()) ?? ''] ?? whole);
-  const parts = [value(machine), value(user)].filter((part): part is string => Boolean(part)).map(expand);
-
-  return parts.length > 0 ? parts.join(';') : undefined;
-}
+const commandLine = (command: string, args: readonly string[]): string => [/\s/.test(command) ? `"${command}"` : command, ...args].join(' ');

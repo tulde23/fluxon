@@ -24,6 +24,11 @@
  * the script as a file, by `keylo run --file` or the project's own path, and Fluxon never
  * holds it. Fluxon's helper scripts run under `node`, never `process.execPath`, which in
  * the app is Fluxon itself.
+ *
+ * On the Mac (2026-12-02, `on: 'mac'`, macAndroid.ts), the hooks, the prebuild or Flutter's
+ * configuration, and Gradle are the Mac's script (`mac.spec`); `steps` are what runs here
+ * first (the version code), `mac.signing` prints the key for ssh's stdin, and `mac.after`
+ * runs here once the output is back: the signer check, the upload and the push.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -33,6 +38,8 @@ import { join, relative } from 'node:path';
 import { onFinished } from '../engine/exec.ts';
 import { ownScript } from '../modules/builds/ownScript.ts';
 import { type KeyloFound, keyloItems } from './keylo.ts';
+import { flutterPin, pinnedFlutter } from './flutterSdk.ts';
+import type { MacAndroidSpec } from './macAndroid.ts';
 import { localSource } from './keys.ts';
 import type { AndroidTarget, App, Hooks, Project, Signing, Value } from './project.ts';
 
@@ -69,6 +76,9 @@ export interface AndroidOptions {
 
   /** Put the new version code on main once the rest has worked. */
   readonly push?: boolean;
+
+  /** Build on the Mac (macAndroid.ts): only Gradle and what feeds it run there. */
+  readonly on?: 'local' | 'mac';
 }
 
 export type Signer = { readonly from: 'keylo'; readonly name: string } | { readonly from: 'local' } | { readonly from: 'project' } | { readonly from: 'none' };
@@ -93,6 +103,12 @@ export interface AndroidPlan {
 
   /** The Play track an upload goes to, when it uploads. */
   readonly track?: string;
+
+  /**
+   * A build on the Mac: its script's half (`spec`), the step that prints the upload key
+   * for it, and what runs here once the output is copied back into `outputDir`.
+   */
+  readonly mac?: { readonly spec: MacAndroidSpec; readonly signing?: BuildStep; readonly after: readonly BuildStep[] };
 }
 
 export type PlanProblem =
@@ -103,7 +119,16 @@ export type PlanProblem =
   | { readonly problem: 'keyNotFound'; readonly part: string }
   | { readonly problem: 'noKeylo' }
   | { readonly problem: 'noVersionFile'; readonly app: string }
-  | { readonly problem: 'noPlayKey'; readonly app: string };
+  | { readonly problem: 'noPlayKey'; readonly app: string }
+  | { readonly problem: 'flutterNotInstalled'; readonly app: string; readonly version: string; readonly file: string };
+
+/** A problem's values for its sentence: each string as it is, each list joined. */
+export const problemValues = (problem: { readonly problem: string }): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(problem)
+      .filter(([key]) => key !== 'problem')
+      .flatMap(([key, value]: [string, unknown]) => (typeof value === 'string' ? [[key, value]] : Array.isArray(value) ? [[key, value.join(', ')]] : [])),
+  );
 
 const TaskOf: Record<AndroidVariant, string> = { debug: 'assembleDebug', release: 'assembleRelease', bundle: 'bundleRelease' };
 
@@ -323,11 +348,26 @@ export async function planAndroidBuild(
 
   const appDir = join(dir, chosen.root);
   const androidRoot = join(dir, android.root);
-  const gradlew = join(androidRoot, windows ? 'gradlew.bat' : 'gradlew');
-  const generated = chosen.framework === 'expo';
-  const steps: BuildStep[] = [...hookStep(android.hooks, 'beforeBuild', androidRoot)];
   const env = options.env ?? process.env;
   const home = options.home ?? homedir();
+
+  // A Flutter app builds with the Flutter it pins, or not at all: a newer one migrates the
+  // project as it builds (flutterSdk.ts).
+  const onMac = options.on === 'mac';
+  const pin = chosen.framework === 'flutter' ? flutterPin(appDir, dir) : undefined;
+  const pinned = pin && !onMac ? pinnedFlutter(pin, env, process.platform, home) : undefined;
+
+  // On the Mac the pinned SDK is the Mac's, which its script looks for.
+  if (pin && !pinned && !onMac) {
+    return { problem: 'flutterNotInstalled', app: chosen.key, version: pin.version, file: pin.file };
+  }
+
+  const flutter = pinned ?? 'flutter';
+  const gradlew = join(androidRoot, windows ? 'gradlew.bat' : 'gradlew');
+  const generated = chosen.framework === 'expo';
+  const steps: BuildStep[] = onMac ? [] : [...hookStep(android.hooks, 'beforeBuild', androidRoot)];
+  const after: BuildStep[] = [];
+  let macSigning: BuildStep | undefined;
   const bundle = variant === 'bundle';
   const store = project.versions.numbers === 'store' && android.play !== undefined;
   const numbered = bundle && (options.bump === true || store || options.push === true);
@@ -368,17 +408,22 @@ export async function planAndroidBuild(
     steps.push(step);
   }
 
-  if (chosen.framework === 'flutter') {
+  if (onMac) {
+    // The Mac's script prebuilds or configures Flutter itself; a native project must have its Gradle here too.
+    if (chosen.framework !== 'flutter' && !generated && !existsSync(gradlew)) {
+      return { problem: 'noGradle', folder: androidRoot };
+    }
+  } else if (chosen.framework === 'flutter') {
     // Flutter's own tool writes what Gradle reads from it, every build: local.properties
     // (the SDK, and the version name and code from the pubspec, just raised above), the
     // plugins' registrant, and the Gradle wrapper, which a Flutter app doesn't commit.
     if (options.clean) {
-      steps.push({ label: 'flutter clean', command: 'flutter', args: ['clean'], cwd: appDir, shell: windows });
+      steps.push({ label: 'flutter clean', command: flutter, args: ['clean'], cwd: appDir, shell: windows });
     }
 
     steps.push({
       label: 'flutter config',
-      command: 'flutter',
+      command: flutter,
       // `apk` for a bundle too: the configuration is the same, and `apk` is where Flutter has `--config-only`.
       args: ['build', 'apk', variant === 'debug' ? '--debug' : '--release', '--config-only'],
       cwd: appDir,
@@ -406,18 +451,25 @@ export async function planAndroidBuild(
       return parts;
     }
 
-    const runner = ['node', gradleSigningScript(), gradlew, task];
+    // On the Mac, the same key printed for ssh's stdin instead of handed to Gradle here.
+    const runner = onMac ? ['node', ownScript('signing-payload.cjs')] : ['node', gradleSigningScript(), gradlew, task];
     const signingEnv = Object.fromEntries(Object.entries(parts.local).map(([part, value]) => [SigningEnv[part as SigningPart], value]));
     const keyloArgs = Object.entries(parts.keylo).flatMap(([part, name]) => [part === 'keystore' ? '--file' : '--env', `${SigningEnv[part as SigningPart]}=${name}`]);
 
-    if (keyloArgs.length > 0 && options.keylo.ok) {
+    if (onMac) {
+      macSigning =
+        keyloArgs.length > 0 && options.keylo.ok
+          ? { label: 'key', command: options.keylo.path, args: ['run', ...keyloArgs, '--', ...runner], cwd: dir, env: signingEnv }
+          : { label: 'key', command: runner[0] as string, args: runner.slice(1), cwd: dir, env: signingEnv };
+      signer = keyloArgs.length > 0 ? { from: 'keylo', name: 'keylo' in android.signing ? android.signing.keylo : 'parts' } : { from: 'local' };
+    } else if (keyloArgs.length > 0 && options.keylo.ok) {
       steps.push({ label: 'gradle', command: options.keylo.path, args: ['run', ...keyloArgs, '--', ...runner], cwd: androidRoot, env: signingEnv });
       signer = { from: 'keylo', name: 'keylo' in android.signing ? android.signing.keylo : 'parts' };
     } else {
       steps.push({ label: 'gradle', command: runner[0] as string, args: runner.slice(1), cwd: androidRoot, env: signingEnv });
       signer = { from: 'local' };
     }
-  } else {
+  } else if (!onMac) {
     steps.push({ label: 'gradle', command: gradlew, args: [task], cwd: androidRoot, shell: windows });
   }
 
@@ -431,8 +483,11 @@ export async function planAndroidBuild(
 
   // Who signed the bundle: a debug-signed one builds and Play refuses it afterwards, so
   // before an upload that stops the build; otherwise it is said.
+  // What follows runs here: after Gradle for a build here, after the copy for one on the Mac.
+  const later = onMac ? after : steps;
+
   if (bundle) {
-    steps.push({
+    later.push({
       label: 'signer',
       command: 'node',
       args: [ownScript('play-release.cjs'), 'check', '--aab-dir', outputDir, '--android-root', androidRoot, ...(options.upload ? ['--strict'] : [])],
@@ -456,13 +511,15 @@ export async function planAndroidBuild(
       return step;
     }
 
-    steps.push(step);
+    later.push(step);
   }
 
-  steps.push(...hookStep(android.hooks, 'afterBuild', androidRoot));
+  if (!onMac) {
+    steps.push(...hookStep(android.hooks, 'afterBuild', androidRoot));
+  }
 
   if (where && options.push) {
-    steps.push({ label: 'push', command: 'node', args: [ownScript('push-build-number.cjs'), 'file', dir, relative(dir, where.file), where.kind], cwd: dir });
+    later.push({ label: 'push', command: 'node', args: [ownScript('push-build-number.cjs'), 'file', dir, relative(dir, where.file), where.kind], cwd: dir });
   }
 
   return {
@@ -475,6 +532,29 @@ export async function planAndroidBuild(
     signer,
     ...(where ? { versionFile: relative(dir, where.file) } : {}),
     ...(bundle && options.upload && android.play ? { track: android.play.track } : {}),
+    ...(onMac
+      ? {
+          mac: {
+            spec: {
+              framework: chosen.framework,
+              appRoot: chosen.root,
+              androidRoot: android.root,
+              task,
+              variant,
+              clean: options.clean === true,
+              prebuild: options.prebuild === true,
+              hooks: android.hooks,
+              outputDir: relative(dir, outputDir).replace(/\\/g, '/'),
+              outputExtension: variant === 'bundle' ? '.aab' : '.apk',
+              ...(pin ? { flutterVersion: pin.version } : {}),
+              ...(where && (options.bump || store) ? { versionFile: relative(dir, where.file).replace(/\\/g, '/') } : {}),
+              signed: macSigning !== undefined,
+            },
+            ...(macSigning ? { signing: macSigning } : {}),
+            after,
+          },
+        }
+      : {}),
   };
 }
 

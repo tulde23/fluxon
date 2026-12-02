@@ -10,23 +10,33 @@ import { adbVersion, listAvds } from '../../engine/android.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { detectApps } from '../../project/detect.ts';
 import { findProjectFile, type Framework, readProject } from '../../project/project.ts';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 
 import { MacPath, macCheckout, macHost, run, runOn, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
+import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
 import { runStep } from '../../project/androidBuild.ts';
+import { type FlutterPin, flutterPin, macPinnedFlutter, pinnedFlutter } from '../../project/flutterSdk.ts';
+import { MacAndroidTools } from '../../project/macAndroid.ts';
 import { listSimulators } from '../../engine/ios.ts';
 import { localEmulator } from '../../engine/sdk.ts';
 import { findKeylo, type KeyloFound } from '../../project/keylo.ts';
 import type { Check, CheckId, CheckStatus, InstallResult } from './api.ts';
-import { type HostPlatform, type Installer, installerFor, installView, pathFromRegistry } from './install.ts';
+import { type HostPlatform, type Installer, installerFor, installView, type PinnedInstall } from './install.ts';
 
 export async function runDoctor(): Promise<Check[]> {
-  const needs = needsOf(projectApps());
-  const [local, mac, managers] = await Promise.all([localChecks(needs), macChecks(needs), packageManagers()]);
+  // What was installed since Fluxon started, by any means, is found without a restart.
+  await refreshWindowsEnv();
+
+  const { apps, pin } = openProject();
+  const needs = needsOf(apps);
+  const [local, mac, managers, fvm] = await Promise.all([localChecks(needs, pin), macChecks(needs, pin), packageManagers(), fvmFor(pin)]);
 
   // What isn't OK says how it would be installed, worked out again when Install is pressed.
   return [...local, ...mac].map((check) => {
-    const installer = check.status === 'ok' ? undefined : installerFor(check.id, managers.local, managers.macBrew);
+    const installer =
+      check.status === 'ok' ? undefined : installerFor(check.id, managers.local, managers.macBrew, fvm, { sdkUnlicensed: check.id === 'macAndroidSdk' && check.status === 'warn' });
 
     return installer ? { ...check, install: installView(installer) } : check;
   });
@@ -46,14 +56,41 @@ async function packageManagers(): Promise<{ readonly local: { readonly platform:
 }
 
 /**
+ * FVM, when the open project pins a Flutter: here, the command that runs it (on the PATH,
+ * else where `dart pub global activate fvm` puts it, which Pub doesn't add to the PATH);
+ * on the Mac, whether it's there. Undefined when nothing is pinned.
+ */
+async function fvmFor(pin: FlutterPin | undefined): Promise<PinnedInstall | undefined> {
+  if (!pin) {
+    return undefined;
+  }
+
+  const windows = process.platform === 'win32';
+  const [onPath, mac] = await Promise.all([
+    windows ? run('cmd.exe', ['/d', '/s', '/c', 'fvm --version'], { timeoutMs: 30_000 }) : run('fvm', ['--version'], { timeoutMs: 30_000 }),
+    runShellOnMac('command -v fvm', { timeoutMs: 15_000 }),
+  ]);
+  const pub = windows ? join(process.env['LOCALAPPDATA'] ?? join(homedir(), 'AppData', 'Local'), 'Pub', 'Cache', 'bin', 'fvm.bat') : join(homedir(), '.pub-cache', 'bin', 'fvm');
+  const localFvm = onPath.code === 0 ? 'fvm' : existsSync(pub) ? pub : undefined;
+
+  return { version: pin.version, ...(localFvm ? { localFvm } : {}), macFvm: mac.code === 0 };
+}
+
+/**
  * Installs what a check found missing (2026-12-02): the plan worked out here from the check
  * alone, its output to `out` line by line. A page is opened by `openPage` (the window's
- * browser, or printed by the CLI). After a winget install this process's PATH is read
- * again, so the next check finds the tool without restarting Fluxon.
+ * browser, or printed by the CLI). After an install here, this process's environment is
+ * read again, so the next check finds the tool without restarting Fluxon.
  */
 export async function installTool(id: CheckId, out: (line: string) => void, openPage: (url: string) => void): Promise<InstallResult> {
-  const managers = await packageManagers();
-  const installer: Installer | undefined = installerFor(id, managers.local, managers.macBrew);
+  await refreshWindowsEnv();
+
+  const [managers, fvm, unlicensed] = await Promise.all([
+    packageManagers(),
+    fvmFor(openProject().pin),
+    id === 'macAndroidSdk' ? runShellOnMac(`${MacAndroidTools} [ -n "$ANDROID_HOME" ] && [ ! -d "$ANDROID_HOME/licenses" ]`, { timeoutMs: 20_000 }) : null,
+  ]);
+  const installer: Installer | undefined = installerFor(id, managers.local, managers.macBrew, fvm, { sdkUnlicensed: unlicensed?.code === 0 });
 
   if (!installer) {
     return { kind: 'none' };
@@ -65,32 +102,34 @@ export async function installTool(id: CheckId, out: (line: string) => void, open
     return { kind: 'page' };
   }
 
-  out(`> ${[installer.command, ...installer.args].join(' ')}`);
+  // The SDK's licenses, accepted by the person who pressed it after a confirm naming them:
+  // sdkmanager asks one by one, and nothing over ssh can answer but `yes`.
+  if (installer.licenses) {
+    out('> sdkmanager --licenses');
 
-  const code =
-    installer.machine === 'mac'
+    const accept =
+      `${MacPath} ${MacAndroidTools} S=$(command -v sdkmanager || ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1); `
+      + '[ -n "$S" ] || { echo "fluxon: there is no sdkmanager on the Mac" >&2; exit 1; }; yes | "$S" --sdk_root="$ANDROID_HOME" --licenses';
+
+    return { kind: 'run', code: await runStep({ label: 'sdkmanager', command: 'ssh', args: [...SshOptions, macHost(), accept], cwd: homedir() }, out) };
+  }
+
+  const one = async (args: readonly string[]): Promise<number> => {
+    out(`> ${[installer.command, ...args].join(' ')}`);
+
+    return installer.machine === 'mac'
       ? // NONINTERACTIVE: Homebrew never waits on a prompt nobody over ssh can answer.
-        await runStep({ label: 'brew', command: 'ssh', args: [...SshOptions, macHost(), `${MacPath} NONINTERACTIVE=1 ${[installer.command, ...installer.args].map(shellQuote).join(' ')}`], cwd: homedir() }, out)
-      : await runStep({ label: installer.command, command: installer.command, args: installer.args, cwd: homedir() }, out);
+        runStep({ label: 'brew', command: 'ssh', args: [...SshOptions, macHost(), `${MacPath} NONINTERACTIVE=1 ${[installer.command, ...args].map(shellQuote).join(' ')}`], cwd: homedir() }, out)
+      : runStep({ label: installer.command, command: installer.command, args, cwd: homedir(), ...(installer.shell ? { shell: true } : {}) }, out);
+  };
+  const first = await one(installer.args);
+  const code = first === 0 && installer.then ? await one(installer.then) : first;
 
-  if (installer.machine === 'local' && platform() === 'win32') {
-    await refreshWindowsPath();
+  if (installer.machine === 'local') {
+    await refreshWindowsEnv();
   }
 
   return { kind: 'run', code };
-}
-
-/** This process's PATH, as a new one would get it from the registry. */
-async function refreshWindowsPath(): Promise<void> {
-  const [machine, user] = await Promise.all([
-    run('reg', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment', '/v', 'Path'], { timeoutMs: 10_000 }),
-    run('reg', ['query', 'HKCU\\Environment', '/v', 'Path'], { timeoutMs: 10_000 }),
-  ]);
-  const path = pathFromRegistry(text(machine), text(user), process.env);
-
-  if (path) {
-    process.env['PATH'] = path;
-  }
 }
 
 /** What the open project needs beyond what every project does. */
@@ -118,15 +157,22 @@ export function needsOf(apps: readonly { readonly framework: Framework; readonly
 /**
  * The open project's apps: its fluxon.yaml's, else what `init` would find (Orbit's
  * client/app.json). None when there's no project, as for `fluxon doctor` outside one.
+ * `pin` is the Flutter version its first pinned Flutter app pins (flutterSdk.ts).
  */
-function projectApps(): readonly { readonly framework: Framework; readonly ios?: unknown }[] {
+function openProject(): { readonly apps: readonly { readonly framework: Framework; readonly root: string; readonly ios?: unknown }[]; readonly pin?: FlutterPin } {
   try {
     const root = repoRoot();
     const file = findProjectFile(root);
+    const dir = file ? dirname(file) : root;
+    const apps = file ? (readProject(file).project?.apps ?? []) : detectApps(root);
+    const pin = apps
+      .filter((app) => app.framework === 'flutter')
+      .map((app) => flutterPin(join(dir, app.root), dir))
+      .find((found) => found !== undefined);
 
-    return file ? (readProject(file).project?.apps ?? []) : detectApps(root);
+    return pin ? { apps, pin } : { apps };
   } catch {
-    return [];
+    return { apps: [] };
   }
 }
 
@@ -164,17 +210,30 @@ export function versionIn(id: 'git' | 'node' | 'gh' | 'flutter' | 'pods', code: 
 }
 
 // Flutter is a batch file on Windows, which only a shell runs. Its first run in a while
-// checks for updates, so it gets longer than the rest.
-const flutterVersion = () =>
+// checks for updates, so it gets longer than the rest. A pinned SDK's runs as .\flutter.bat
+// from its own bin folder, so its path is never quoted through cmd. (Named, not searched:
+// Node turns off cmd's current-folder search, and a bare flutter found the PATH's 3.50.1.)
+const flutterVersion = (pinned?: string) =>
   process.platform === 'win32'
-    ? run('cmd.exe', ['/d', '/s', '/c', 'flutter --version --machine'], { timeoutMs: 90_000 })
-    : run('flutter', ['--version', '--machine'], { timeoutMs: 90_000 });
+    ? run('cmd.exe', ['/d', '/s', '/c', `${pinned ? '.\\flutter.bat' : 'flutter'} --version --machine`], { timeoutMs: 90_000, ...(pinned ? { cwd: dirname(pinned) } : {}) })
+    : run(pinned ?? 'flutter', ['--version', '--machine'], { timeoutMs: 90_000 });
+
+/** What a pinned SDK that isn't installed reports, without running anything. */
+const NotRun = { code: -1, stdout: Buffer.alloc(0), stderr: '' };
+
+/** A Flutter check, saying which version it looked for when the project pins one. */
+const flutterCheck = (machine: MachineId, id: 'flutter' | 'macFlutter', code: number, output: string, needed: boolean, pin: FlutterPin | undefined): Check => {
+  const check = toolCheck(machine, id, versionIn('flutter', code, output), needed);
+
+  return pin ? { ...check, pinned: pin.version } : check;
+};
 
 /** Where the Mac's iOS build script looks for Flutter (iosBuild.ts), so the doctor finds the same one. */
 const MacFlutterPath = 'for d in "$HOME/development/flutter/bin" "$HOME/flutter/bin" "$HOME/fvm/default/bin"; do [ -d "$d" ] && PATH="$PATH:$d"; done;';
 
-async function localChecks(needs: ToolNeeds): Promise<Check[]> {
+async function localChecks(needs: ToolNeeds, pin: FlutterPin | undefined): Promise<Check[]> {
   const machine: MachineId = 'local';
+  const pinned = pin ? pinnedFlutter(pin, process.env, process.platform, homedir()) : undefined;
   const [adb, emulator, avds, keylo, git, node, gh, flutter] = await Promise.all([
     adbVersion(machine),
     run(localEmulator(), ['-version'], { timeoutMs: 15_000 }),
@@ -183,7 +242,7 @@ async function localChecks(needs: ToolNeeds): Promise<Check[]> {
     run('git', ['--version'], { timeoutMs: 15_000 }),
     run('node', ['--version'], { timeoutMs: 15_000 }),
     run('gh', ['--version'], { timeoutMs: 15_000 }),
-    flutterVersion(),
+    pin && !pinned ? NotRun : flutterVersion(pinned),
   ]);
   const ghVersion = versionIn('gh', gh.code, text(gh));
 
@@ -201,7 +260,7 @@ async function localChecks(needs: ToolNeeds): Promise<Check[]> {
     toolCheck(machine, 'node', versionIn('node', node.code, text(node)), true),
     // The GitHub tab and a new project's repository need gh; builds don't.
     ghVersion !== undefined ? { machine, id: 'gh', status: 'ok', value: ghVersion } : { machine, id: 'gh', status: 'warn' },
-    toolCheck(machine, 'flutter', versionIn('flutter', flutter.code, text(flutter)), needs.flutter),
+    flutterCheck(machine, 'flutter', flutter.code, text(flutter), needs.flutter, pin),
   ];
 }
 
@@ -220,7 +279,7 @@ export function keyloCheck(keylo: KeyloFound): Check {
   return keylo.old ? { machine, id: 'keylo', status: 'missing', value: keylo.old.version } : { machine, id: 'keylo', status: 'missing' };
 }
 
-async function macChecks(needs: ToolNeeds): Promise<Check[]> {
+async function macChecks(needs: ToolNeeds, pin: FlutterPin | undefined): Promise<Check[]> {
   const machine: MachineId = 'mac';
   const ssh = await runShellOnMac('true', { timeoutMs: 15_000 });
 
@@ -232,14 +291,29 @@ async function macChecks(needs: ToolNeeds): Promise<Check[]> {
   // A project with no checkout on the Mac (only the app's repository has one by default)
   // is told so, rather than checked against another project's folder.
   const repoPath = macCheckout();
-  const [xcode, simulators, adb, repo, flutter, pods] = await Promise.all([
+  const [xcode, simulators, adb, repo, flutter, pods, android] = await Promise.all([
     runOn(machine, 'xcodebuild', ['-version'], { timeoutMs: 20_000 }),
     listSimulators().catch(() => null),
     adbVersion(machine),
     repoPath === undefined ? null : runShellOnMac(`test -d ${repoPath}/.git`, { timeoutMs: 15_000 }),
-    runShellOnMac(`${MacFlutterPath} flutter --version --machine 2>/dev/null`, { timeoutMs: 90_000 }),
+    runShellOnMac(
+      pin && needs.macFlutter
+        ? `${macPinnedFlutter(pin.version)} [ -n "$F" ] && "$F/flutter" --version --machine 2>/dev/null`
+        : `${MacFlutterPath} flutter --version --machine 2>/dev/null`,
+      { timeoutMs: 90_000 },
+    ),
     runShellOnMac('pod --version', { timeoutMs: 30_000 }),
+    // What an Android build on the Mac needs (macAndroid.ts), found as its script finds it.
+    runShellOnMac(
+      `${MacAndroidTools} printf 'java=%s\\n' "$([ -n "$JAVA_HOME" ] && "$JAVA_HOME/bin/java" -version 2>&1 | head -1)"; `
+        + `printf 'sdk=%s\\n' "$ANDROID_HOME"; [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME/licenses" ] && echo licenses=yes`,
+      { timeoutMs: 30_000 },
+    ),
   ]);
+  const androidOut = text(android);
+  const java = /^java=.*?"?(\d+(?:\.\d+)*)/m.exec(androidOut)?.[1];
+  const sdk = /^sdk=(.+)$/m.exec(androidOut)?.[1]?.trim();
+  const licensed = /^licenses=yes$/m.test(androidOut);
 
   const xcodeVersion = /^Xcode\s+(\S+)/m.exec(text(xcode))?.[1];
 
@@ -258,7 +332,10 @@ async function macChecks(needs: ToolNeeds): Promise<Check[]> {
       : repo.code === 0
         ? { machine, id: 'macRepo', status: 'ok', value: repoPath }
         : { machine, id: 'macRepo', status: 'missing', value: repoPath },
-    toolCheck(machine, 'macFlutter', versionIn('flutter', flutter.code, text(flutter)), needs.macFlutter),
+    flutterCheck(machine, 'macFlutter', flutter.code, text(flutter), needs.macFlutter, needs.macFlutter ? pin : undefined),
     toolCheck(machine, 'macPods', versionIn('pods', pods.code, text(pods)), needs.macPods),
+    // Only an Android build on the Mac uses these, so their absence is never something to fix.
+    java ? { machine, id: 'macJava', status: 'ok', value: java } : { machine, id: 'macJava', status: 'optional' },
+    sdk && licensed ? { machine, id: 'macAndroidSdk', status: 'ok', value: sdk } : sdk ? { machine, id: 'macAndroidSdk', status: 'warn', value: sdk } : { machine, id: 'macAndroidSdk', status: 'optional' },
   ];
 }

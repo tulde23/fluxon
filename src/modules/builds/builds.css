@@ -427,6 +427,41 @@
   cursor: default;
 }
 
+/* An Android card's title, with where its builds run beside it (2026-12-02). */
+.android-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.build-on {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.build-on button {
+  padding: 3px 9px;
+  border-radius: 0;
+  border-left: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.build-on button:first-child {
+  border-left: 0;
+}
+
+.build-on button.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
 .project-signer {
   margin: 6px 6px 0;
   line-height: 1.4;

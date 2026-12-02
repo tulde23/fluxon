@@ -204,6 +204,18 @@
   "yaml": {
     "title": "fluxon.yaml",
     "androidTitle": "{{app}} · Android",
+    "buildOn": {
+      "label": "Build on",
+      "local": { "label": "This PC", "hint": "Builds here." },
+      "mac": {
+        "label": "Mac",
+        "hint": "Builds on the Mac, in this project's checkout there, then copies the APK or bundle here, so it installs on this PC's emulators and phones. The Mac builds what's committed and pushed."
+      },
+      "auto": {
+        "label": "Auto",
+        "hint": "Builds on the Mac when this PC is busy (its processor over 75%, under 4 GB of memory free, or another Android build running), and here otherwise. The log says which, and why."
+      }
+    },
     "iosTitle": "{{app}} · iOS",
     "recipesTitle": "Recipes",
     "variants": {

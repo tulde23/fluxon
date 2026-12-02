@@ -24,7 +24,7 @@
       "title": "What Fluxon does",
       "lead": "One window for a mobile project's builds and devices, across this PC and a Mac.",
       "points": {
-        "one": { "term": "Builds on both machines", "text": "Android builds run on this PC, iOS builds on the Mac over ssh. Each is signed with the keys fluxon.yaml names, and can go straight to Play or TestFlight." },
+        "one": { "term": "Builds on both machines", "text": "Android builds run on this PC, or on the Mac when you choose it or this PC is busy; iOS builds run on the Mac over ssh. Each is signed with the keys fluxon.yaml names, and can go straight to Play or TestFlight." },
         "two": { "term": "Every device in one list", "text": "Android emulators and phones here, iOS and watchOS simulators on the Mac, and Wear OS watches. Boot one and its screen shows, with tools beside it." },
         "three": { "term": "A tab per project", "text": "Open several repositories at once. Devices, machines and the build queue are shared by every tab." },
         "four": { "term": "The same in a terminal", "text": "Everything the window does is a fluxon command too, and an MCP server lets Claude Code drive it." },
@@ -49,6 +49,9 @@
       "lead": "The project's builds, from its fluxon.yaml, on whichever machine builds them.",
       "points": {
         "android": { "term": "Android", "text": "A card per app: Debug APK (loads JavaScript from Metro), Release APK (signed, installs directly) and App Bundle (what Play takes), with Upload to send it to Play internal testing." },
+        "buildOn": { "term": "Build on: This PC, Mac or Auto", "text": "When the project has a checkout on the Mac, each Android card chooses where its builds run, and remembers it. Mac builds there, then copies the APK or bundle back to this PC, into the folder a build here uses, so the Devices tab installs it on this PC's emulators and phones. Auto builds on the Mac only when this PC is busy (its processor over 75%, under 4 GB of memory free, or another Android build running), and the log says which and why. fluxon build ... --on mac or --on auto does the same." },
+        "macCode": { "term": "What the Mac builds", "text": "The Mac builds the commit this PC is on, so commit and push first: Fluxon moves the Mac's checkout onto this PC's branch (fast-forward only) and refuses to build anything else. Uncommitted changes here, unpushed commits, or changes left in the Mac's checkout stop a Mac build with the reason; Auto builds here instead." },
+        "macKeys": { "term": "Keys and releases on the Mac", "text": "The version code, the signer check, the Play upload and the push still run on this PC. The upload key goes to the Mac over ssh for that one build, into a folder only you can read, and is deleted when it ends; it's never a command-line argument. The Mac needs Java and the Android SDK, which Doctor checks and installs." },
         "ios": { "term": "iOS", "text": "Built on the Mac: Simulator Debug, Simulator Release (runs without Metro) and TestFlight, which archives, exports and uploads. The Mac's keychain is unlocked with the password from Keylo, or one you type, never stored." },
         "recipes": { "term": "Recipes", "text": "The project's own commands from fluxon.yaml's recipes, run like any build." },
         "console": { "term": "The console", "text": "Output streams in as it runs. Problems only hides everything but warnings and errors; Copy takes the lot." },
@@ -77,9 +80,10 @@
       "lead": "What each machine has, and what it's missing.",
       "points": {
         "pc": { "term": "This PC", "text": "adb, the Android emulator, its virtual devices, Keylo, git, Node.js, the GitHub CLI and Flutter." },
-        "mac": { "term": "The Mac", "text": "ssh without a password prompt, Xcode, simulator runtimes, the Android tools, the project's checkout there, Flutter and CocoaPods." },
+        "mac": { "term": "The Mac", "text": "ssh without a password prompt, Xcode, simulator runtimes, the Android tools, the project's checkout there, Flutter, CocoaPods, and Java and the Android SDK for Android builds there." },
         "needed": { "term": "Not needed", "text": "Flutter and CocoaPods count as missing only when the open project has an app that uses them. Otherwise they show as not needed, so you know before you make one." },
-        "fix": { "term": "Fixing", "text": "Each missing thing says how to install or set it. Install runs winget on this PC, with the installer in its own window, or Homebrew on the Mac, after asking and showing the command; Download page opens the official page for the rest. Checks run again once it finishes." }
+        "fix": { "term": "Fixing", "text": "Each missing thing says how to install or set it. Install runs winget on this PC, with the installer in its own window, or Homebrew on the Mac, after asking and showing the command; Download page opens the official page for the rest. Checks run again once it finishes, and every run finds what was installed since Fluxon started, however it was installed." },
+        "pinned": { "term": "A pinned Flutter", "text": "When the project pins its Flutter version with FVM (.fvmrc), Doctor checks for that version on each machine, not the Flutter on the PATH, and Install runs fvm install for it. Builds use only that version, and stop with a message when it isn't installed." }
       }
     },
     "github": {

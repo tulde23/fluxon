@@ -73,7 +73,7 @@ describe('a project\'s recipes from fluxon.yaml', () => {
     const root = project(undefined, true);
 
     inProject(scope(root), () => {
-      expect(projectRecipes()).toEqual({ file: null, problems: 0, apps: [], recipes: [], orb: true });
+      expect(projectRecipes()).toEqual({ file: null, problems: 0, apps: [], recipes: [], orb: true, mac: false });
     });
   });
 

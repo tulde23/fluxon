@@ -186,8 +186,10 @@ export function macAndroidScript(
     ': > "$J/start"',
   );
 
-  // gradlew through sh: a wrapper committed from Windows may have lost its execute bit.
-  const gradle = `/bin/sh ./gradlew ${spec.task} --console=plain`;
+  // gradlew through bash, never sh: a wrapper committed from Windows may have lost its execute
+  // bit, and where sh is dash (Linux, or a Mac set that way) it drops the signing variables,
+  // whose names have dots, before Gradle starts. bash keeps them; macOS always has it.
+  const gradle = `/bin/bash ./gradlew ${spec.task} --console=plain`;
 
   add(
     spec.signed

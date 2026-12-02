@@ -36,6 +36,7 @@
       "lead": "A project is a repository with a fluxon.yaml. Each opens in a tab of its own.",
       "points": {
         "open": { "term": "Opening one", "text": "The + on the tab strip opens a New tab with Open folder and your recent projects. A project that's already open is shown instead of opened twice." },
+        "new": { "term": "A new project", "text": "New project on a New tab makes an app from scratch: Expo, React Native, Flutter, or native Android or iOS. Fluxon runs the framework's own generator, or its own template for a native app, then writes the fluxon.yaml, makes the first commit on main, and can create the GitHub repository and push to it. fluxon new does the same in a terminal." },
         "setup": { "term": "A folder with no fluxon.yaml", "text": "Opens onto six setup steps: the apps found, the Mac, keys, versions, devices, and a review. Nothing is written until the last step." },
         "branch": { "term": "The branch bar", "text": "Under the tabs: the checkout's branch, what's changed, and Pull and Switch. Right-click a project's tab for the same from anywhere." },
         "status": { "term": "The status bar", "text": "Along the bottom: whether this PC and the Mac answer and hold the same commit, devices running, Metro, and what's building." },
@@ -117,7 +118,7 @@
       "lead": "Every tab's commands also run in a terminal, as fluxon <command>.",
       "points": {
         "path": { "term": "Where it is", "text": "The installer puts fluxon on your PATH, for any terminal opened after the install." },
-        "examples": { "term": "A few", "text": "fluxon devices, fluxon boot <id>, fluxon shot <id>, fluxon build android release, fluxon doctor, fluxon ui. Add --json for output a script can read." },
+        "examples": { "term": "A few", "text": "fluxon devices, fluxon boot <id>, fluxon shot <id>, fluxon build android release, fluxon doctor, fluxon new android \"Field Notes\", fluxon ui. Add --json for output a script can read." },
         "shared": { "term": "One set of settings", "text": "The window and the terminal share the settings file, so a change in one applies to the other." },
         "mcp": { "term": "Claude Code", "text": "fluxon mcp --add-to-claude registers Fluxon as an MCP server, so Claude can list devices, take screenshots, read logs and run builds. Anything that leaves the machine still needs your approval." }
       }

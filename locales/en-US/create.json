@@ -1,0 +1,79 @@
+{
+  "kinds": {
+    "expo": { "label": "Expo", "text": "React Native with Expo: TypeScript, one codebase for Android and iOS, made by create-expo-app." },
+    "react-native": { "label": "React Native", "text": "React Native without Expo, with its own android and ios folders, made by the React Native CLI." },
+    "flutter": { "label": "Flutter", "text": "A Flutter app for Android and iOS, made by flutter create." },
+    "android": { "label": "Android", "text": "A native Android app: Kotlin and Jetpack Compose, built with Gradle." },
+    "ios": { "label": "iOS", "text": "A native iOS app: Swift and SwiftUI, an Xcode project built on the Mac." }
+  },
+  "steps": {
+    "tools": "Checking the tools",
+    "generate": "Making the app",
+    "ids": "Setting the app's name and id",
+    "projectFile": "Writing fluxon.yaml",
+    "git": "Making the first commit",
+    "github": "Creating the GitHub repository"
+  },
+  "problems": {
+    "kind": "Choose what kind of app to make.",
+    "displayName": "The app's name is letters, numbers, spaces, hyphens, periods and apostrophes, up to 50 characters, starting with a letter.",
+    "name": "The folder name is lowercase letters, numbers and hyphens, up to 40 characters, starting with a letter.",
+    "id": "The id is two or more parts separated by periods, like com.example.app. Each part starts with a letter and holds only letters and numbers.",
+    "idKeyword": "\"{{word}}\" can't be part of the id: Kotlin and Java reserve it.",
+    "parent": "Choose a folder that exists to make the project in.",
+    "exists": "{{folder}} is there already. Choose another name or folder; Fluxon never writes into one that exists.",
+    "owner": "The GitHub owner is a user or organization name, like octocat.",
+    "account": "Choose a GitHub account signed in with gh.",
+    "flutterName": "\"{{name}}\" can't be a Flutter project's name. Choose another folder name."
+  },
+  "failed": {
+    "missingTool": "{{tool}} isn't on this computer's PATH, and making a {{kind}} app needs it.",
+    "generator": "{{tool}} stopped with code {{code}}. What it made is left in {{folder}}.",
+    "notFound": "Fluxon couldn't find the new app in {{folder}}, so it wrote no fluxon.yaml.",
+    "projectFile": "The fluxon.yaml Fluxon made has a problem: {{problem}}",
+    "git": "git stopped with code {{code}}. The project is in {{folder}}, without a commit.",
+    "noToken": "gh has no token for {{account}}. Sign in again with gh auth login.",
+    "github": "gh couldn't create {{repo}} (code {{code}}). The project and its commit are in {{folder}}; create the repository and push when you're ready.",
+    "other": "Something went wrong: {{message}}"
+  },
+  "commit": "Create {{name}} with Fluxon",
+  "page": {
+    "title": "New project",
+    "lead": "Makes a new app in a folder of its own, writes its fluxon.yaml, makes the first commit, and can create its GitHub repository. Then it opens here.",
+    "back": "Back",
+    "kind": "Kind of app",
+    "displayName": "App name",
+    "displayNameHint": "What people see under the app's icon.",
+    "name": "Folder name",
+    "nameHint": "The project's folder, and its name in fluxon.yaml and on GitHub.",
+    "id": "Application id",
+    "idHint": "The Android package and iOS bundle id. It can't change once the app is in a store.",
+    "parent": "Make it in",
+    "choose": "Choose…",
+    "chooseTitle": "Make the new project in",
+    "folder": "The project will be {{folder}}.",
+    "git": "A git repository on main, with everything in its first commit.",
+    "github": "Create a GitHub repository and push to it",
+    "account": "Account",
+    "owner": "Owner",
+    "ownerHint": "Your account, or an organization it belongs to.",
+    "private": "Private",
+    "public": "Public",
+    "noGh": "gh isn't signed in to any account here, so Fluxon can't create a repository. Run gh auth login, then come back.",
+    "create": "Create project",
+    "creating": "Creating…",
+    "iosOnMac": "iOS builds run on the Mac. Once the project is on GitHub, clone it there and set its Mac checkout in Settings → This project.",
+    "slow": "Expo, React Native and Flutter download their templates and packages, which can take a few minutes.",
+    "done": "{{name}} is ready. Opening it…",
+    "failedTitle": "The project wasn't finished",
+    "tryAgain": "Change and try again",
+    "open": "Open what was made"
+  },
+  "cli": {
+    "usage": "new <expo|react-native|flutter|android|ios> <app name> [--name <folder>] [--id <com.example.app>] [--in <folder>] [--github <owner> [--account <login>] [--public]]   make a new app, its fluxon.yaml and first commit",
+    "step": "== {{step}}",
+    "made": "Made {{name}} in {{folder}}.",
+    "pushed": "On GitHub at {{url}}.",
+    "next": "Open it with: fluxon open {{folder}}"
+  }
+}

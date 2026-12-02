@@ -96,6 +96,33 @@ for people; this file is the rules and the reasons behind them.
     edits and chosen Keylo keys (names only, `keyCandidates`); the plan is checked field
     by field (`cleanPlan`) and written only with no error, never over a file (`wx`). Such
     a tab has no project scope, so no module mounts.
+  - **New project makes one from scratch** (2026-12-02, `NewProject.tsx` from `Welcome`,
+    `main/newProject.ts`, `fluxon new`; both run `project/createProject.ts`). **Expo, React
+    Native and Flutter come from their own generators** (`create-expo-app`, the React Native
+    CLI, `flutter create`; `scaffold.ts` `generatorStep`), never a copy of their templates,
+    which would go stale; **native Android and iOS from `templates/`** (no generator exists
+    outside the IDEs), packaged as `extraResources` and found by `templatesFolder`. Tokens
+    are `__NAME__`, `__TYPE__`, `__ID__`, `__PACKAGE_PATH__` and `__DISPLAY_*__` (escaped per
+    file), and `gitignore` becomes `.gitignore` (a packaged dotfile can go missing). The
+    Android template is AGP 9.2.1 on Gradle 9.4.1 (AGP's minimum), compileSdk 37 (Compose
+    1.12 needs it), targetSdk 36; the wrapper jar is Gradle's own, checked against its
+    published SHA-256. The iOS template is objectVersion 77 (synchronized folders, so a
+    new Swift file needs no project edit) with a shared scheme. Both built clean
+    (2026-12-02: a debug APK here, a Simulator build on the Mac). **Then the same for every
+    kind:** the ids the generator didn't take (Expo's app.json; Flutter's applicationId
+    and bundle ids, which `--org` can't give exactly, its tests' as `<id>.RunnerTests`;
+    React Native's package, lock and the name under the icon), `fluxon.yaml` from
+    `detectApps` + `initText` (no Mac probe: nothing is signed yet), a `.gitattributes`
+    (LF, so a wrapper made here runs on the Mac), `git init -b main` unless the generator
+    made a repository (create-expo-app does, on git's default branch, so it's renamed to
+    main), one commit with every `gradlew` `--chmod=+x`, and `gh repo create --source
+    --push` with the chosen account's token, which becomes the project's account. **The
+    request is checked field by field** (`checkRequest`): the id's parts are letters and
+    digits only and never a Kotlin or Java keyword (it's a Kotlin package too), the folder
+    must not exist, and the generator's arguments come only from checked fields (the
+    shell is needed for npx and flutter on Windows). **Nothing is deleted on a failure**:
+    it stops, says where the half-made project is, and offers to open it. Flutter is the
+    one kind not yet run against a real SDK (none on this PC or the Mac).
   - **Progress is `FluxSpinner`** (`src/ui/FluxSpinner.tsx`, 2026-11-24): the splash's
     field in miniature, SVG `animateMotion` along the mark's paths so it is right at any
     size, always the splash's cyan (dark on a cyan button), still under reduced motion.

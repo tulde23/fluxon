@@ -5,7 +5,9 @@
  * Main validates both before anything is saved or run (main.ts, service.ts).
  */
 import type { CheckoutState, SwitchReport } from '../../engine/checkout.ts';
+import type { CreateEvent, CreateResult } from '../../project/createWords.ts';
 import type { DetectedApp, DetectedDevices } from '../../project/detect.ts';
+import type { RequestProblem } from '../../project/scaffold.ts';
 import type { Project } from '../../project/project.ts';
 import type { PullOutcome } from '../builds/pull.ts';
 import type { Transport } from '../../shared/module.ts';
@@ -90,7 +92,25 @@ export const SettingsChannels = {
   importKey: 'settings:import-key',
   testKey: 'settings:test-key',
   chooseKeyFile: 'settings:choose-key-file',
+  newProjectStart: 'settings:new-project-start',
+  chooseNewParent: 'settings:choose-new-parent',
+  checkNewProject: 'settings:check-new-project',
+  createNewProject: 'settings:create-new-project',
 } as const;
+
+/** Streams for one view, never application events: a new project's steps and output. */
+export const SettingsEvents = {
+  newProjectProgress: 'settings:new-project-progress',
+} as const;
+
+/** What the New project page starts from (src/main/newProject.ts). */
+export interface NewProjectStart {
+  /** The folder new projects are made in unless another is chosen: where the newest one is. */
+  readonly parent: string;
+
+  /** gh's github.com accounts with a working token; null when gh isn't installed. */
+  readonly accounts: readonly { readonly login: string; readonly active: boolean }[] | null;
+}
 
 /** What Test found for a key (keysService.ts `testKey`): each step in words, never a value. */
 export interface KeyTestView {
@@ -316,6 +336,19 @@ export interface SettingsApi {
   /** A New tab, which offers the recent list. */
   newTab(): Promise<void>;
 
+  /** The New project page (2026-12-02): where to make it, and gh's accounts. */
+  newProjectStart(): Promise<NewProjectStart>;
+
+  /** A folder picker for where to make it; null when cancelled. */
+  chooseNewParent(current: string): Promise<string | null>;
+
+  /** The page's fields as they stand, checked as making it would check them. */
+  checkNewProject(request: unknown): Promise<readonly RequestProblem[]>;
+
+  /** Makes it, its steps and output arriving on onNewProjectProgress meanwhile. */
+  createNewProject(request: unknown): Promise<CreateResult>;
+  onNewProjectProgress(listener: (event: CreateEvent) => void): () => void;
+
   /** This window's tabs, for its strip. */
   tabs(): Promise<TabsView>;
   selectTab(id: number): Promise<void>;
@@ -387,7 +420,7 @@ export interface SettingsApi {
   chooseKeyFile(kind: KeyKindId, part: string): Promise<string | null>;
 }
 
-export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
+export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
   list: () => invoke(SettingsChannels.list) as Promise<SettingsSnapshot>,
   save: (key, value, scope) => invoke(SettingsChannels.save, key, value, scope ?? 'app') as Promise<SaveResult>,
   reset: (key, scope) => invoke(SettingsChannels.reset, key, scope ?? 'app') as Promise<SettingsSnapshot>,
@@ -406,6 +439,11 @@ export const settingsBridge = ({ invoke }: Transport): SettingsApi => ({
   pullProject: (root) => invoke(SettingsChannels.pullProject, root) as Promise<ProjectPullResult>,
   switchToDefault: (root) => invoke(SettingsChannels.switchToDefault, root) as Promise<SwitchReport>,
   newTab: () => invoke(SettingsChannels.newTab) as Promise<void>,
+  newProjectStart: () => invoke(SettingsChannels.newProjectStart) as Promise<NewProjectStart>,
+  chooseNewParent: (current) => invoke(SettingsChannels.chooseNewParent, current) as Promise<string | null>,
+  checkNewProject: (request) => invoke(SettingsChannels.checkNewProject, request) as Promise<readonly RequestProblem[]>,
+  createNewProject: (request) => invoke(SettingsChannels.createNewProject, request) as Promise<CreateResult>,
+  onNewProjectProgress: (listener) => on(SettingsEvents.newProjectProgress, (payload) => listener(payload as CreateEvent)),
   tabs: () => invoke(SettingsChannels.tabs) as Promise<TabsView>,
   selectTab: (id) => invoke(SettingsChannels.selectTab, id) as Promise<void>,
   closeTab: (id) => invoke(SettingsChannels.closeTab, id) as Promise<void>,

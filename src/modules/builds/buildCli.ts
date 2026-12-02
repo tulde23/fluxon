@@ -14,7 +14,10 @@ import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 
 import type ProjectText from '../../../locales/en-US/project.json';
-import { type AndroidVariant, AndroidVariants, planAndroidBuild, problemValues, runAndroidBuild } from '../../project/androidBuild.ts';
+import { type AndroidVariant, AndroidVariants, planAndroidBuild, problemValues, runAndroidBuild, runStep } from '../../project/androidBuild.ts';
+import { repoRoot } from '../../engine/repo.ts';
+import { type BuildOn, BuildOnIds } from './api.ts';
+import { placeAndroid, placementNote, runAndroidOnMac } from './service.ts';
 import { IosVariants, type IosVariant, iosCommand, planIosBuild } from '../../project/iosBuild.ts';
 import { findKeylo } from '../../project/keylo.ts';
 import { findProjectFile, type Project, readProject } from '../../project/project.ts';
@@ -70,8 +73,19 @@ async function buildIos(dir: string, project: Project, app: string | undefined, 
 export const build: CliCommand = {
   name: 'build',
   usage:
-    'build [app] <android|ios> <variant> [--clean] [--prebuild] [--bump] [--upload] [--push]   build an app as fluxon.yaml describes it: android debug|release|bundle, ios simulator|simulator-release|testflight; a bundle or a TestFlight build can take its number from the store, be uploaded and have its number pushed to main',
-  async run(args) {
+    'build [app] <android|ios> <variant> [--clean] [--prebuild] [--bump] [--upload] [--push] [--on local|mac|auto]   build an app as fluxon.yaml describes it: android debug|release|bundle, ios simulator|simulator-release|testflight; a bundle or a TestFlight build can take its number from the store, be uploaded and have its number pushed to main; --on builds Android on the Mac, or there when this PC is busy (auto)',
+  async run(input) {
+    // `--on <where>`, then the flags, then the words.
+    const onAt = input.indexOf('--on');
+    const on = onAt === -1 ? 'local' : input[onAt + 1];
+    const args = onAt === -1 ? input : input.filter((_arg, index) => index !== onAt && index !== onAt + 1);
+
+    if (!(BuildOnIds as readonly (string | undefined)[]).includes(on)) {
+      console.error(t('build.onMac'));
+
+      return 2;
+    }
+
     const flags = ['--clean', '--prebuild', '--bump', '--upload', '--push'];
     const has = (flag: string) => args.includes(flag);
     const clean = has('--clean');
@@ -105,12 +119,30 @@ export const build: CliCommand = {
       return buildIos(dirname(file), read.project, app, variant as IosVariant, has);
     }
 
+    // The Mac's checkout and this PC's git are the open project's (settings), so only it goes there.
+    const same = (path: string) => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path));
+
+    if (on !== 'local' && same(dirname(file)) !== same(repoRoot())) {
+      console.error(t('build.onOtherProject', { root: repoRoot() }));
+
+      return 1;
+    }
+
+    const placement = await placeAndroid(on as BuildOn, dirname(file));
+
+    if ('problem' in placement) {
+      console.error(t(`build.${placement.problem}`, problemValues(placement)));
+
+      return 1;
+    }
+
     const plan = await planAndroidBuild(read.project, dirname(file), app, variant as AndroidVariant, {
       clean,
       prebuild: has('--prebuild'),
       bump: has('--bump'),
       upload: has('--upload'),
       push: has('--push'),
+      on: placement.on,
       keylo: await findKeylo(),
     });
 
@@ -122,6 +154,32 @@ export const build: CliCommand = {
 
     console.log(t('build.starting', { app: plan.app, variant: t(`build.variants.${plan.variant}`) }));
     console.log(plan.signer.from === 'keylo' ? t('build.signedKeylo', { name: plan.signer.name }) : t(`build.signed.${plan.signer.from}`));
+
+    const placed = placementNote(placement, (key, values) => t(key as never, values));
+
+    if (placed) {
+      console.log(placed);
+    }
+
+    if (plan.mac) {
+      const code = await runAndroidOnMac(plan, {
+        jobId: randomUUID(),
+        push: (line) => console.log(line),
+        onChild: () => undefined,
+        cancelled: () => false,
+        runHere: (step) => {
+          console.log(t('build.step', { step: step.label }));
+
+          return runStep(step, (line) => console.log(line));
+        },
+      });
+
+      if (code !== 0) {
+        console.error(t('build.failed', { code }));
+      }
+
+      return code === 0 ? 0 : 1;
+    }
 
     const result = await runAndroidBuild(
       plan,

@@ -18,6 +18,7 @@ import { MacPath, macCheckout, macHost, run, runOn, runShellOnMac, shellQuote, S
 import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
 import { runStep } from '../../project/androidBuild.ts';
 import { type FlutterPin, flutterPin, macPinnedFlutter, pinnedFlutter } from '../../project/flutterSdk.ts';
+import { MacAndroidTools } from '../../project/macAndroid.ts';
 import { listSimulators } from '../../engine/ios.ts';
 import { localEmulator } from '../../engine/sdk.ts';
 import { findKeylo, type KeyloFound } from '../../project/keylo.ts';
@@ -34,7 +35,8 @@ export async function runDoctor(): Promise<Check[]> {
 
   // What isn't OK says how it would be installed, worked out again when Install is pressed.
   return [...local, ...mac].map((check) => {
-    const installer = check.status === 'ok' ? undefined : installerFor(check.id, managers.local, managers.macBrew, fvm);
+    const installer =
+      check.status === 'ok' ? undefined : installerFor(check.id, managers.local, managers.macBrew, fvm, { sdkUnlicensed: check.id === 'macAndroidSdk' && check.status === 'warn' });
 
     return installer ? { ...check, install: installView(installer) } : check;
   });
@@ -83,8 +85,12 @@ async function fvmFor(pin: FlutterPin | undefined): Promise<PinnedInstall | unde
 export async function installTool(id: CheckId, out: (line: string) => void, openPage: (url: string) => void): Promise<InstallResult> {
   await refreshWindowsEnv();
 
-  const [managers, fvm] = await Promise.all([packageManagers(), fvmFor(openProject().pin)]);
-  const installer: Installer | undefined = installerFor(id, managers.local, managers.macBrew, fvm);
+  const [managers, fvm, unlicensed] = await Promise.all([
+    packageManagers(),
+    fvmFor(openProject().pin),
+    id === 'macAndroidSdk' ? runShellOnMac(`${MacAndroidTools} [ -n "$ANDROID_HOME" ] && [ ! -d "$ANDROID_HOME/licenses" ]`, { timeoutMs: 20_000 }) : null,
+  ]);
+  const installer: Installer | undefined = installerFor(id, managers.local, managers.macBrew, fvm, { sdkUnlicensed: unlicensed?.code === 0 });
 
   if (!installer) {
     return { kind: 'none' };
@@ -96,13 +102,28 @@ export async function installTool(id: CheckId, out: (line: string) => void, open
     return { kind: 'page' };
   }
 
-  out(`> ${[installer.command, ...installer.args].join(' ')}`);
+  // The SDK's licenses, accepted by the person who pressed it after a confirm naming them:
+  // sdkmanager asks one by one, and nothing over ssh can answer but `yes`.
+  if (installer.licenses) {
+    out('> sdkmanager --licenses');
 
-  const code =
-    installer.machine === 'mac'
+    const accept =
+      `${MacPath} ${MacAndroidTools} S=$(command -v sdkmanager || ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1); `
+      + '[ -n "$S" ] || { echo "fluxon: there is no sdkmanager on the Mac" >&2; exit 1; }; yes | "$S" --sdk_root="$ANDROID_HOME" --licenses';
+
+    return { kind: 'run', code: await runStep({ label: 'sdkmanager', command: 'ssh', args: [...SshOptions, macHost(), accept], cwd: homedir() }, out) };
+  }
+
+  const one = async (args: readonly string[]): Promise<number> => {
+    out(`> ${[installer.command, ...args].join(' ')}`);
+
+    return installer.machine === 'mac'
       ? // NONINTERACTIVE: Homebrew never waits on a prompt nobody over ssh can answer.
-        await runStep({ label: 'brew', command: 'ssh', args: [...SshOptions, macHost(), `${MacPath} NONINTERACTIVE=1 ${[installer.command, ...installer.args].map(shellQuote).join(' ')}`], cwd: homedir() }, out)
-      : await runStep({ label: installer.command, command: installer.command, args: installer.args, cwd: homedir(), ...(installer.shell ? { shell: true } : {}) }, out);
+        runStep({ label: 'brew', command: 'ssh', args: [...SshOptions, macHost(), `${MacPath} NONINTERACTIVE=1 ${[installer.command, ...args].map(shellQuote).join(' ')}`], cwd: homedir() }, out)
+      : runStep({ label: installer.command, command: installer.command, args, cwd: homedir(), ...(installer.shell ? { shell: true } : {}) }, out);
+  };
+  const first = await one(installer.args);
+  const code = first === 0 && installer.then ? await one(installer.then) : first;
 
   if (installer.machine === 'local') {
     await refreshWindowsEnv();
@@ -270,7 +291,7 @@ async function macChecks(needs: ToolNeeds, pin: FlutterPin | undefined): Promise
   // A project with no checkout on the Mac (only the app's repository has one by default)
   // is told so, rather than checked against another project's folder.
   const repoPath = macCheckout();
-  const [xcode, simulators, adb, repo, flutter, pods] = await Promise.all([
+  const [xcode, simulators, adb, repo, flutter, pods, android] = await Promise.all([
     runOn(machine, 'xcodebuild', ['-version'], { timeoutMs: 20_000 }),
     listSimulators().catch(() => null),
     adbVersion(machine),
@@ -282,7 +303,17 @@ async function macChecks(needs: ToolNeeds, pin: FlutterPin | undefined): Promise
       { timeoutMs: 90_000 },
     ),
     runShellOnMac('pod --version', { timeoutMs: 30_000 }),
+    // What an Android build on the Mac needs (macAndroid.ts), found as its script finds it.
+    runShellOnMac(
+      `${MacAndroidTools} printf 'java=%s\\n' "$([ -n "$JAVA_HOME" ] && "$JAVA_HOME/bin/java" -version 2>&1 | head -1)"; `
+        + `printf 'sdk=%s\\n' "$ANDROID_HOME"; [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME/licenses" ] && echo licenses=yes`,
+      { timeoutMs: 30_000 },
+    ),
   ]);
+  const androidOut = text(android);
+  const java = /^java=.*?"?(\d+(?:\.\d+)*)/m.exec(androidOut)?.[1];
+  const sdk = /^sdk=(.+)$/m.exec(androidOut)?.[1]?.trim();
+  const licensed = /^licenses=yes$/m.test(androidOut);
 
   const xcodeVersion = /^Xcode\s+(\S+)/m.exec(text(xcode))?.[1];
 
@@ -303,5 +334,8 @@ async function macChecks(needs: ToolNeeds, pin: FlutterPin | undefined): Promise
         : { machine, id: 'macRepo', status: 'missing', value: repoPath },
     flutterCheck(machine, 'macFlutter', flutter.code, text(flutter), needs.macFlutter, needs.macFlutter ? pin : undefined),
     toolCheck(machine, 'macPods', versionIn('pods', pods.code, text(pods)), needs.macPods),
+    // Only an Android build on the Mac uses these, so their absence is never something to fix.
+    java ? { machine, id: 'macJava', status: 'ok', value: java } : { machine, id: 'macJava', status: 'optional' },
+    sdk && licensed ? { machine, id: 'macAndroidSdk', status: 'ok', value: sdk } : sdk ? { machine, id: 'macAndroidSdk', status: 'warn', value: sdk } : { machine, id: 'macAndroidSdk', status: 'optional' },
   ];
 }

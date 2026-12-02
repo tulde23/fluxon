@@ -145,6 +145,22 @@ for people; this file is the rules and the reasons behind them.
     counted as something to fix, so a PC with no Flutter app isn't told to install it. The
     Mac's Flutter is looked for where the iOS build script looks (`MacFlutterPath`), and
     Flutter on Windows is a batch file, so it runs through `cmd`.
+  - **Android builds can run on the Mac** (2026-12-02, `project/macAndroid.ts`, `builds/service.ts`
+    `runAndroidOnMac`): `on: 'mac'` splits the plan. Only the hooks, prebuild or Flutter's
+    configuration, and Gradle run there (`macAndroidScript`, detached under `script`, followed by
+    `followOnMac`, shared with iOS); the version code, signer check, upload and push stay here,
+    and the version file's text rides in the script. **The Mac builds the commit**: `matchMac`
+    first (it skips the asking job via `except`), and the script refuses any other HEAD; this
+    PC dirty (tracked files) or unpushed refuses `--on mac` and keeps Auto here
+    (`macReadyForAndroid`). **The key is four base64 lines on ssh's stdin** from
+    `signing-payload.cjs` (run under `keylo run` like gradle-signing.cjs), into `$J/sign`, which
+    perl reads into `ORG_GRADLE_PROJECT_android.injected.signing.*` before exec'ing Gradle: never
+    an argument, deleted by the trap. The output is copied back with scp into the PC's
+    `outputDir` (as `.part`, then renamed). Auto (`placeAndroid`) uses the Mac only when
+    `busyReason` says this PC is busy (CPU over 75% in a 1 s sample, under 4 GB free, a floor, never a share, or
+    a local Android job). The CLI's `--on` needs the cwd's project to be the open one, since
+    the Mac checkout and git come from settings. The Mac's Java and SDK are found by
+    `MacAndroidTools` (java_home, then Homebrew's keg-only openjdk, which installs without sudo).
   - **A pinned Flutter is the only Flutter** (2026-12-02, `project/flutterSdk.ts`): FVM's
     `.fvmrc` (or FVM 2's `.fvm/fvm_config.json`) in the app's folder or above it, never
     above the project. Android builds run that SDK's `flutter` by path, the Mac's script

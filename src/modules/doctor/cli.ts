@@ -54,7 +54,7 @@ const doctor: CliCommand = {
   },
 };
 
-const Installable: readonly CheckId[] = ['git', 'node', 'gh', 'flutter', 'adb', 'emulator', 'keylo', 'xcode', 'macFlutter', 'macPods', 'macAdb'];
+const Installable: readonly CheckId[] = ['git', 'node', 'gh', 'flutter', 'adb', 'emulator', 'keylo', 'xcode', 'macFlutter', 'macPods', 'macAdb', 'macJava', 'macAndroidSdk'];
 
 /**
  * `fluxon install-tool <check>` (2026-12-02): what Doctor's Install does, in a terminal. Not

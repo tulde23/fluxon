@@ -57,7 +57,7 @@
       "hint": "Add a simulator runtime in Xcode, under Settings, then Components."
     },
     "macAdb": {
-      "label": "Android SDK on the Mac",
+      "label": "adb on the Mac",
       "hint": "Not installed. Only needed to run Android emulators on the Mac."
     },
     "macFlutter": {
@@ -69,6 +69,14 @@
     "macPods": {
       "label": "CocoaPods on the Mac",
       "hint": "Install CocoaPods on the Mac (brew install cocoapods). Expo, React Native and Flutter apps' iOS builds run pod install."
+    },
+    "macJava": {
+      "label": "Java on the Mac",
+      "hint": "Needed only to build Android apps on the Mac (Build on: Mac or Auto). Install a JDK there: brew install openjdk@17."
+    },
+    "macAndroidSdk": {
+      "label": "Android SDK for builds on the Mac",
+      "hint": "Needed only to build Android apps on the Mac. Install installs Java and the SDK's command-line tools there with Homebrew (or install Android Studio). Then accept the SDK's licenses once, in a terminal on the Mac. Accept licenses does it; by hand, with Homebrew's Java, which isn't on the PATH, it's JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home sdkmanager --licenses. Gradle downloads the platforms it needs after that."
     },
     "macRepo": {
       "label": "Project checkout on the Mac",
@@ -82,6 +90,10 @@
     "hint": "Runs this with winget. The installer opens its own window; answer it there.",
     "hintMac": "Runs this with Homebrew on the Mac, over ssh.",
     "hintFvm": "Runs this with FVM, which downloads that Flutter version into its own folder.",
+    "licenses": "Accept licenses",
+    "licensed": "The Android SDK's licenses are accepted on the Mac. Checks ran again.",
+    "hintLicenses": "Runs sdkmanager --licenses on the Mac and answers yes to each license, after you confirm. Gradle can then download the Android platforms it needs.",
+    "confirmLicenses": "Accept the Android SDK's licenses on the Mac? Fluxon runs {{command}} there and answers yes to each one, which accepts them for you. Their full text is in the output below, and at developer.android.com/studio/terms.",
     "hintFvmMac": "Runs this with FVM on the Mac, over ssh.",
     "pageHint": "Opens the download page in your browser. Nothing here installs it.",
     "confirm": "Install {{name}}? Fluxon runs {{command}}, and the installer opens its own window for you to answer.",

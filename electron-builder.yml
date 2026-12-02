@@ -35,6 +35,10 @@ extraResources:
     to: scripts
     filter:
       - "*.cjs"
+  # New project's templates (2026-12-02), for the kinds with no generator of their own:
+  # native Android and iOS (src/project/scaffold.ts `templatesFolder`).
+  - from: templates
+    to: templates
   # `fluxon` (2026-11-30): the launcher that runs the bundled CLI on the app's runtime.
   # On Windows the installer puts this folder on the user PATH (assets/installer.nsh).
   - from: scripts/bin

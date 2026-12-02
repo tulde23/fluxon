@@ -67,7 +67,7 @@ Each project opens in a tab, as a browser opens a page in one. A project is a re
   - a turning ring while one of its builds runs;
   - a green or red halo when a build ended while you were in another tab (until you open it);
   - its branch, in amber when it isn't the default one.
-- **Tab controls:** **+** (Ctrl+T) opens a New tab: Open folder and the recent projects. A project that already has a tab is shown, never opened twice. Middle-click or Ctrl+W closes a tab; one with a build running asks first, and the build carries on either way. Tabs drag to reorder.
+- **Tab controls:** **+** (Ctrl+T) opens a New tab: Open folder, New project and the recent projects. A project that already has a tab is shown, never opened twice. Middle-click or Ctrl+W closes a tab; one with a build running asks first, and the build carries on either way. Tabs drag to reorder.
 - **Shortcuts:** Ctrl+Tab and Ctrl+Shift+Tab move between tabs, Ctrl+1 to 8 jumps to one, Ctrl+9 to the last, and Ctrl+Shift+T reopens the last closed. A Mac uses ⌘ instead of Ctrl.
 - **The tabs come back** after a restart or an update.
 - **Each tab's branch** shows at the left of its project bar, with what there is to push or pull, in amber when it isn't the default branch or has uncommitted changes. Beside it:
@@ -180,6 +180,7 @@ fluxon <command> [--json]
 | `keys import [folder] [--dry-run] [--overwrite]` | Move the project's keys into Keylo |
 | `open [folder]` | Open a project in a Fluxon tab, or show its tab |
 | `init [folder] [--mac-repo <path>] [--no-mac]` | Write a first `fluxon.yaml` from the apps found, asking the Mac about the iOS side |
+| `new <expo\|react-native\|flutter\|android\|ios> <app name> [--name <folder>] [--id <id>] [--in <folder>] [--github <owner> [--account <login>] [--public]]` | Make a new app with its `fluxon.yaml` and first commit, and optionally its GitHub repository |
 
 Device ids look like `local:serial:emulator-5554`, `local:avd:Pixel_10_Pro` or `mac:sim:<udid>`.
 
@@ -282,6 +283,27 @@ For an app with an iOS side, it also asks the Mac over ssh, because an Expo app'
 **Settings → Project file** shows the file, what Fluxon read from it, and its problems on their lines, checked as you type. You can change it there: it's saved exactly as typed, comments and all, only when it has no errors, and never over a version that changed on disk since you opened it. Builds and Devices reread it at once.
 
 The Mac's checkout is the one in Settings for the repository in Settings; `--mac-repo <path>` names it for any other. `--no-mac` skips asking. A Mac that doesn't answer leaves those lines as comments. `fluxon project` checks the file. A key it doesn't know is an error that names the key you probably meant, so a misspelled `signing` can't be silently ignored. Every problem comes with its line and column.
+
+### Starting a new project
+
+**New project** on a New tab, or `fluxon new` in a terminal, makes an app from scratch in a folder of its own, ready to build:
+
+| Kind | Made by |
+| --- | --- |
+| Expo | `create-expo-app` (the TypeScript blank template), with the app's name and ids set in `app.json` |
+| React Native | the React Native CLI, with the package name and the name under the icon set on both platforms |
+| Flutter | `flutter create` for Android and iOS, with the id set exactly as given on both |
+| Android | Fluxon's template: Kotlin and Jetpack Compose, the Gradle wrapper included |
+| iOS | Fluxon's template: Swift and SwiftUI, an Xcode project with a shared scheme |
+
+You give the app's name, the folder name (suggested from it), the application id, and the folder to make it in. Fluxon then:
+
+1. Checks the tools it needs: `npx` or `flutter`, `git`, and `gh` for GitHub.
+2. Makes the app, then writes its `fluxon.yaml` as `fluxon init` would. The signing, Play and App Store keys are left as commented lines for Settings → Keys.
+3. Adds a `.gitattributes`, so a Gradle wrapper keeps its line endings, and makes the first commit on `main`, with the wrapper executable.
+4. If you asked, creates the GitHub repository (private unless you choose public) with the gh account you pick, and pushes. That account becomes the project's GitHub account.
+
+The project then opens in the tab. A step that fails stops there and leaves what was made, saying where; Fluxon never deletes it. The generators download their templates and packages, so Expo, React Native and Flutter take a minute or more. iOS builds run on the Mac: clone the project there and set its checkout in Settings → This project.
 
 ### Setting up a project
 

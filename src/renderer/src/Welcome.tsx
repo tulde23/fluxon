@@ -5,6 +5,7 @@ import type { OpenWhere, RecentProject } from '../../modules/settings/api.ts';
 import { createT } from '../../shared/i18n.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import { openProblem } from './BranchBar.tsx';
+import { NewProject } from './NewProject.tsx';
 import './project.css';
 
 const t = createT(shellText);
@@ -12,11 +13,13 @@ const t = createT(shellText);
 /**
  * A New tab (or the first one on a PC that has never opened a project): the recent projects
  * and Open folder. Choosing one opens it in this tab; one already open in another tab shows
- * that tab instead. A folder with no fluxon.yaml opens here onto the setup steps.
+ * that tab instead. A folder with no fluxon.yaml opens here onto the setup steps. New
+ * project makes one from scratch (NewProject.tsx) and opens it here.
  */
 export function Welcome() {
   const [recent, setRecent] = useState<readonly RecentProject[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
 
   const load = useCallback(() => {
     void window.fluxon.settings.projects().then(setRecent).catch(() => undefined);
@@ -32,14 +35,23 @@ export function Welcome() {
     setProblem(openProblem(result));
   };
 
+  if (making) {
+    return <NewProject onBack={() => setMaking(false)} />;
+  }
+
   return (
     <div className="welcome">
       <section className="welcome-main" aria-labelledby="welcome-title">
         <h1 id="welcome-title">{t('projects.welcomeTitle')}</h1>
         <p className="welcome-lead">{t('projects.welcomeLead')}</p>
-        <button type="button" className="welcome-open" onClick={() => void go(undefined, 'here')}>
-          {t('projects.openFolder')}
-        </button>
+        <div className="welcome-actions">
+          <button type="button" className="welcome-open" onClick={() => void go(undefined, 'here')}>
+            {t('projects.openFolder')}
+          </button>
+          <button type="button" className="welcome-new" onClick={() => setMaking(true)}>
+            {t('projects.newProject')}
+          </button>
+        </div>
 
         {problem ? <p className="project-problem" role="alert">{problem}</p> : null}
 

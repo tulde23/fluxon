@@ -1,0 +1,110 @@
+/* The New project page (NewProject.tsx), on the setup steps' layout (setup.css). */
+.new-kinds {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.new-kinds legend {
+  padding: 0 6px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.new-kind {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.new-kind:hover {
+  background: var(--raised);
+}
+
+.new-kind.chosen {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.new-kind:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* The radio is the whole card: kept for keyboard and screen reader, drawn by the card. */
+.new-kind input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.new-kind-label {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.new-parent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.new-parent code {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.new-visibility {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  height: 32px;
+}
+
+.new-visibility .setup-choice {
+  align-items: center;
+  color: var(--text);
+}
+
+.new-visibility .setup-choice input {
+  margin: 0;
+}
+
+.new-note {
+  margin: 0;
+}
+
+.new-log {
+  margin: 0;
+  flex: 1;
+  min-height: 240px;
+  padding: 16px 18px;
+  background: var(--console-bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--console-text);
+  font: 12px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+
+.setup-num.failed {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-primary);
+}

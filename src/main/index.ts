@@ -17,6 +17,7 @@ import { subscribe } from '../engine/events.ts';
 import { AppEventChannel } from '../shared/events.ts';
 import { ModuleIds } from '../shared/module.ts';
 import { MainModules } from './modules.ts';
+import { registerNewProjectHandlers } from './newProject.ts';
 import { registerSetupHandlers } from './setup.ts';
 import { allPages, registerWindowHandlers, scopedIpc, startWindow, windowCount } from './windows.ts';
 
@@ -54,6 +55,7 @@ if (!app.requestSingleInstanceLock()) {
 
     registerWindowHandlers();
     registerSetupHandlers();
+    registerNewProjectHandlers();
 
     // How `fluxon open` starts this app again (engine/appLaunch.ts): the .exe, or for a dev
     // build Electron and this app's folder.

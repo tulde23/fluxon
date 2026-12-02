@@ -10,6 +10,7 @@ import { publish } from '../../engine/events.ts';
 import type { MainModule } from '../../shared/module.ts';
 import projectText from '../../../locales/en-US/project.json';
 import { AndroidRunOptionIds, BuildsChannels as C, BuildsEvents, IosRunOptionIds, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
+import { problemValues } from '../../project/androidBuild.ts';
 import { keychainFromKeylo } from './keychain.ts';
 import { RecipeIds, type RecipeId, type RecipeOptions, Recipes } from './recipes.ts';
 import {
@@ -127,10 +128,7 @@ export const buildsMain: MainModule = {
       const planned = await planProjectJob(projectRun(raw));
 
       if ('problem' in planned) {
-        const values: Record<string, string> =
-          'apps' in planned ? { apps: planned.apps.join(', ') } : 'app' in planned ? { app: planned.app } : 'folder' in planned ? { folder: planned.folder } : 'part' in planned ? { part: planned.part } : {};
-
-        throw new Error(words(`build.${planned.problem}`, values));
+        throw new Error(words(`build.${planned.problem}`, problemValues(planned)));
       }
 
       const signer = planned.android?.signer;

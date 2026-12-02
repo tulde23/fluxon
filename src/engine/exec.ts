@@ -32,6 +32,9 @@ export interface RunOptions {
 
   /** Added to the inherited environment, for this command only. */
   readonly env?: Readonly<Record<string, string>>;
+
+  /** The folder it runs in; Fluxon's own otherwise. */
+  readonly cwd?: string;
 }
 
 /**
@@ -53,6 +56,7 @@ export function run(command: string, args: readonly string[], options: RunOption
     const child = spawn(command, args, {
       windowsHide: true,
       env: options.env ? { ...process.env, ...options.env } : undefined,
+      ...(options.cwd ? { cwd: options.cwd } : {}),
     });
 
     child.stdin.on('error', () => undefined);

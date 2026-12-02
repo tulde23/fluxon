@@ -12,6 +12,14 @@ import './doctor.css';
 
 const t = createT(doctorText);
 
+/** A check's name, with the version when the project pins its Flutter. */
+const labelOf = (check: Check): string =>
+  check.pinned && (check.id === 'flutter' || check.id === 'macFlutter') ? t(`checks.${check.id}.labelPinned`, { version: check.pinned }) : t(`checks.${check.id}.label`);
+
+/** What to do about a check that isn't OK; a pinned Flutter says which version. */
+const hintOf = (check: Check): string =>
+  check.pinned && (check.id === 'flutter' || check.id === 'macFlutter') ? t(`checks.${check.id}.hintPinned`, { version: check.pinned }) : t(`checks.${check.id}.hint`);
+
 const Machines: readonly MachineId[] = ['local', 'mac'];
 
 /*
@@ -86,9 +94,10 @@ function Doctor() {
 
   // A command asks first, naming exactly what runs; a page just opens in the browser.
   const install = async (check: Check) => {
-    const name = t(`checks.${check.id}.label`);
+    const name = labelOf(check);
+    const confirm = check.install?.kind === 'run' && check.install.fvm ? (check.machine === 'mac' ? 'install.confirmFvmMac' : 'install.confirmFvm') : check.machine === 'mac' ? 'install.confirmMac' : 'install.confirm';
 
-    if (check.install?.kind === 'run' && !(await askConfirm(t(check.machine === 'mac' ? 'install.confirmMac' : 'install.confirm', { name, command: check.install.line }), { danger: false }))) {
+    if (check.install?.kind === 'run' && !(await askConfirm(t(confirm, { name, command: check.install.line }), { danger: false }))) {
       return;
     }
 
@@ -151,9 +160,9 @@ function Doctor() {
                   <span className={`doctor-status ${check.status}`} data-tip={t(`status.${check.status}`)}>
                     <Glyph path={StatusGlyph[check.status]} size={14} />
                   </span>
-                  <span className="name">{t(`checks.${check.id}.label`)}</span>
+                  <span className="name">{labelOf(check)}</span>
                   {check.value && <code className="value" data-tip={check.value}>{check.value}</code>}
-                  {check.status !== 'ok' && <p className="fix">{t(`checks.${check.id}.hint`)}</p>}
+                  {check.status !== 'ok' && <p className="fix">{hintOf(check)}</p>}
                   {check.install ? (
                     <div className="doctor-install">
                       <button
@@ -161,7 +170,17 @@ function Doctor() {
                         className="doctor-install-button"
                         disabled={installing !== null}
                         data-tip={check.install.kind === 'run' ? check.install.line : check.install.url}
-                        data-tip-hint={t(check.install.kind === 'run' ? (check.machine === 'mac' ? 'install.hintMac' : 'install.hint') : 'install.pageHint')}
+                        data-tip-hint={t(
+                          check.install.kind === 'run'
+                            ? check.install.fvm
+                              ? check.machine === 'mac'
+                                ? 'install.hintFvmMac'
+                                : 'install.hintFvm'
+                              : check.machine === 'mac'
+                                ? 'install.hintMac'
+                                : 'install.hint'
+                            : 'install.pageHint',
+                        )}
                         onClick={() => void install(check)}
                       >
                         {installing === check.id ? <FluxSpinner size={14} /> : null}

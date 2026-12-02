@@ -150,6 +150,7 @@
     "noGradle": "There's no Gradle project at {{folder}}: no gradlew. Check the app's android root in fluxon.yaml.",
     "keyNotFound": "The key's {{part}} wasn't found. \"fluxon keys\" says where each key should be.",
     "noKeylo": "The key is in Keylo, and Keylo 2.4.32 or later wasn't found. FLUXON_KEYLO=<path> names it.",
+    "flutterNotInstalled": "\"{{app}}\" pins Flutter {{version}} in {{file}}, and that version isn't installed here. Install it with fvm install {{version}} (Doctor's Install does it), then build again. Fluxon doesn't build with another Flutter, because a newer one changes the project's files as it builds.",
     "variants": {
       "debug": "a debug APK",
       "release": "a signed release APK",

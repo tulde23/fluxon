@@ -43,6 +43,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { type AppStoreCredentials, AppStoreClient, type Fetch } from './appStore.ts';
+import { flutterPin, macPinnedFlutter } from './flutterSdk.ts';
 import { type KeyloFound, keyloItems, keyloReadText } from './keylo.ts';
 import { localSource } from './keys.ts';
 import { type App, type AppStoreKey, type Hooks, type IosTarget, type Project, pubspecVersion, type SecretRef, type Value } from './project.ts';
@@ -120,6 +121,9 @@ export interface IosPlan {
 
   /** Whether the Mac's keychain must be unlocked: a TestFlight build signs for distribution. */
   readonly keychain: boolean;
+
+  /** The Flutter version a Flutter app pins (flutterSdk.ts), which the Mac must build with. */
+  readonly flutterVersion?: string;
 }
 
 export type IosPlanProblem =
@@ -333,6 +337,7 @@ export async function planIosBuild(
 
   const pbxproj = chosen.framework === 'expo' ? undefined : findPbxproj(dir, ios.root);
   const marketing = release ? marketingVersion(chosen, dir) : undefined;
+  const pin = chosen.framework === 'flutter' ? flutterPin(join(dir, chosen.root), dir) : undefined;
 
   return {
     app: chosen.key,
@@ -355,6 +360,7 @@ export async function planIosBuild(
     ...(marketing ? { marketing } : {}),
     ...(key ? { key } : {}),
     keychain: release,
+    ...(pin ? { flutterVersion: pin.version } : {}),
   };
 }
 
@@ -593,10 +599,22 @@ export function iosScript(plan: IosPlan, prepared: Prepared, where: { readonly c
   // version and build number from the pubspec, written just above), which the Xcode
   // project reads, and the plugins' registrant and Podfile entries. Flutter is often
   // installed outside Homebrew, so its usual places are added to the PATH.
-  if (flutter) {
+  // A pinned version is FVM's, and goes first on the PATH; never another Flutter instead.
+  if (flutter && plan.flutterVersion) {
+    add(
+      macPinnedFlutter(plan.flutterVersion),
+      '[ -n "$F" ] || fail "Flutter $V, which this project pins, is not installed on this Mac. Run fvm install $V there."',
+      'PATH="$F:$PATH"; export PATH',
+    );
+  } else if (flutter) {
     add(
       'for d in "$HOME/development/flutter/bin" "$HOME/flutter/bin" "$HOME/fvm/default/bin"; do [ -d "$d" ] && PATH="$PATH:$d"; done; export PATH',
       'command -v flutter >/dev/null 2>&1 || fail "Flutter is not on this Mac\'s PATH (looked in Homebrew, ~/development/flutter and ~/flutter)"',
+    );
+  }
+
+  if (flutter) {
+    add(
       ...(plan.clean ? ['say "flutter clean"', '(cd "$A" && flutter clean) || fail "flutter clean failed"'] : []),
       'say "flutter config"',
       `(cd "$A" && flutter build ios --config-only ${plan.variant === 'simulator' ? '--debug --simulator' : '--release'}) || fail "flutter build ios --config-only failed"`,

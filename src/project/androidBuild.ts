@@ -33,6 +33,7 @@ import { join, relative } from 'node:path';
 import { onFinished } from '../engine/exec.ts';
 import { ownScript } from '../modules/builds/ownScript.ts';
 import { type KeyloFound, keyloItems } from './keylo.ts';
+import { flutterPin, pinnedFlutter } from './flutterSdk.ts';
 import { localSource } from './keys.ts';
 import type { AndroidTarget, App, Hooks, Project, Signing, Value } from './project.ts';
 
@@ -103,7 +104,16 @@ export type PlanProblem =
   | { readonly problem: 'keyNotFound'; readonly part: string }
   | { readonly problem: 'noKeylo' }
   | { readonly problem: 'noVersionFile'; readonly app: string }
-  | { readonly problem: 'noPlayKey'; readonly app: string };
+  | { readonly problem: 'noPlayKey'; readonly app: string }
+  | { readonly problem: 'flutterNotInstalled'; readonly app: string; readonly version: string; readonly file: string };
+
+/** A problem's values for its sentence: each string as it is, each list joined. */
+export const problemValues = (problem: { readonly problem: string }): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(problem)
+      .filter(([key]) => key !== 'problem')
+      .flatMap(([key, value]: [string, unknown]) => (typeof value === 'string' ? [[key, value]] : Array.isArray(value) ? [[key, value.join(', ')]] : [])),
+  );
 
 const TaskOf: Record<AndroidVariant, string> = { debug: 'assembleDebug', release: 'assembleRelease', bundle: 'bundleRelease' };
 
@@ -323,11 +333,22 @@ export async function planAndroidBuild(
 
   const appDir = join(dir, chosen.root);
   const androidRoot = join(dir, android.root);
+  const env = options.env ?? process.env;
+  const home = options.home ?? homedir();
+
+  // A Flutter app builds with the Flutter it pins, or not at all: a newer one migrates the
+  // project as it builds (flutterSdk.ts).
+  const pin = chosen.framework === 'flutter' ? flutterPin(appDir, dir) : undefined;
+  const pinned = pin ? pinnedFlutter(pin, env, process.platform, home) : undefined;
+
+  if (pin && !pinned) {
+    return { problem: 'flutterNotInstalled', app: chosen.key, version: pin.version, file: pin.file };
+  }
+
+  const flutter = pinned ?? 'flutter';
   const gradlew = join(androidRoot, windows ? 'gradlew.bat' : 'gradlew');
   const generated = chosen.framework === 'expo';
   const steps: BuildStep[] = [...hookStep(android.hooks, 'beforeBuild', androidRoot)];
-  const env = options.env ?? process.env;
-  const home = options.home ?? homedir();
   const bundle = variant === 'bundle';
   const store = project.versions.numbers === 'store' && android.play !== undefined;
   const numbered = bundle && (options.bump === true || store || options.push === true);
@@ -373,12 +394,12 @@ export async function planAndroidBuild(
     // (the SDK, and the version name and code from the pubspec, just raised above), the
     // plugins' registrant, and the Gradle wrapper, which a Flutter app doesn't commit.
     if (options.clean) {
-      steps.push({ label: 'flutter clean', command: 'flutter', args: ['clean'], cwd: appDir, shell: windows });
+      steps.push({ label: 'flutter clean', command: flutter, args: ['clean'], cwd: appDir, shell: windows });
     }
 
     steps.push({
       label: 'flutter config',
-      command: 'flutter',
+      command: flutter,
       // `apk` for a bundle too: the configuration is the same, and `apk` is where Flutter has `--config-only`.
       args: ['build', 'apk', variant === 'debug' ? '--debug' : '--release', '--config-only'],
       cwd: appDir,

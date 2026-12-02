@@ -130,8 +130,11 @@ for people; this file is the rules and the reasons behind them.
     on the Mac** over ssh (`NONINTERACTIVE=1`), after a confirm naming the command; anything
     with no package Fluxon vouches for (the Android SDK, Keylo, Flutter on Windows, Xcode) is
     its download page. **Only the check's id crosses from the page**; main works out the
-    command again (`installerFor`). After a winget install the process's PATH is reread from
-    the registry (`pathFromRegistry`), so the next check finds the tool without a restart.
+    command again (`installerFor`). **Every Doctor run, install and project Android build
+    first rereads the environment from the registry** (`engine/windowsEnv.ts`
+    `refreshWindowsEnv`: PATH, `FVM_CACHE_PATH`, `FVM_HOME`), so a tool installed any way
+    while Fluxon is open is found without a restart; Windows hands a process its
+    environment once, at start.
     `fluxon install-tool <check>` is the same in a terminal and **never offered over MCP**. Beside the Android tools and Keylo it checks git and Node
     (always needed: builds pull and push, and the helper scripts run under `node`), gh
     (a warning: only the GitHub tab and New project's repository need it), and Flutter
@@ -142,6 +145,19 @@ for people; this file is the rules and the reasons behind them.
     counted as something to fix, so a PC with no Flutter app isn't told to install it. The
     Mac's Flutter is looked for where the iOS build script looks (`MacFlutterPath`), and
     Flutter on Windows is a batch file, so it runs through `cmd`.
+  - **A pinned Flutter is the only Flutter** (2026-12-02, `project/flutterSdk.ts`): FVM's
+    `.fvmrc` (or FVM 2's `.fvm/fvm_config.json`) in the app's folder or above it, never
+    above the project. Android builds run that SDK's `flutter` by path, the Mac's script
+    puts `macPinnedFlutter`'s folder first on its PATH (Doctor runs the same snippet), and
+    **a pin that isn't installed stops the build** (`flutterNotInstalled`), **never a fallback
+    to the PATH's Flutter**: go-mobile, pinned to 3.35.2, built with 3.50.1 got two migrator
+    flags in gradle.properties, a re-resolved pubspec.lock, and then a refusal of its Gradle
+    8.11.1. Doctor's Flutter checks then look for that version (`Check.pinned`, its label
+    and hint say which) and Install runs `fvm install <version>` (Pub's `fvm.bat` when fvm
+    isn't on the PATH, through a shell) or opens FVM's page. The version must pass
+    `SafeVersion` or it pins nothing, since it reaches a shell script. On Windows, cmd is
+    run as `.\flutter.bat` in the SDK's bin folder: Node turns off cmd's current-folder
+    search, and a bare `flutter` there ran the PATH's.
   - **Progress is `FluxSpinner`** (`src/ui/FluxSpinner.tsx`, 2026-11-24): the splash's
     field in miniature, SVG `animateMotion` along the mark's paths so it is right at any
     size, always the splash's cyan (dark on a cyan button), still under reduced motion.
@@ -452,8 +468,9 @@ for people; this file is the rules and the reasons behind them.
   Xcode step**: it copies the number into local.properties and Generated.xcconfig, which is
   why the number is written first, and makes the Gradle wrapper Flutter doesn't commit.
   Flutter moves Gradle's output to `build/<module>` beside the pubspec. No
-  `simulator-release` (Flutter has no Release for the Simulator). Not yet run against a
-  real Flutter SDK.
+  `simulator-release` (Flutter has no Release for the Simulator). The Android configure
+  step has run against a real SDK (go-mobile, pinned 3.35.2, 2026-12-02); the iOS side
+  hasn't yet.
   **The Builds tab reads `fluxon.yaml`** (`builds/ProjectRecipes.tsx`, 2026-11-24): an
   Android card per app and the project's `recipes`, run as `recipe: 'fluxon'` jobs
   (`planProjectJob`, then `startPlannedJob`: problems come back as codes the main process

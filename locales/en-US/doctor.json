@@ -40,7 +40,9 @@
     },
     "flutter": {
       "label": "Flutter",
-      "hint": "Install the Flutter SDK and put its bin folder on the PATH. Needed only for Flutter apps: making one, and building its Android side."
+      "labelPinned": "Flutter {{version}} (pinned)",
+      "hint": "Install the Flutter SDK and put its bin folder on the PATH. Needed only for Flutter apps: making one, and building its Android side.",
+      "hintPinned": "This project pins Flutter {{version}} with FVM, and builds only with that version. Install it with fvm install {{version}}; Install runs that when FVM is here, and otherwise opens FVM's installation page."
     },
     "ssh": {
       "label": "SSH to the MacBook",
@@ -60,7 +62,9 @@
     },
     "macFlutter": {
       "label": "Flutter on the Mac",
-      "hint": "Install the Flutter SDK on the Mac, in Homebrew, ~/development/flutter or ~/flutter. Needed only for a Flutter app's iOS builds."
+      "labelPinned": "Flutter {{version}} on the Mac (pinned)",
+      "hint": "Install the Flutter SDK on the Mac, in Homebrew, ~/development/flutter or ~/flutter. Needed only for a Flutter app's iOS builds.",
+      "hintPinned": "This project pins Flutter {{version}} with FVM, and its iOS builds use only that version. Install it on the Mac with fvm install {{version}}; Install runs that when FVM is on the Mac, and otherwise opens FVM's installation page."
     },
     "macPods": {
       "label": "CocoaPods on the Mac",
@@ -77,9 +81,13 @@
     "running": "Installing…",
     "hint": "Runs this with winget. The installer opens its own window; answer it there.",
     "hintMac": "Runs this with Homebrew on the Mac, over ssh.",
+    "hintFvm": "Runs this with FVM, which downloads that Flutter version into its own folder.",
+    "hintFvmMac": "Runs this with FVM on the Mac, over ssh.",
     "pageHint": "Opens the download page in your browser. Nothing here installs it.",
     "confirm": "Install {{name}}? Fluxon runs {{command}}, and the installer opens its own window for you to answer.",
     "confirmMac": "Install {{name}}? Fluxon runs {{command}} on the Mac with Homebrew.",
+    "confirmFvm": "Install {{name}}? Fluxon runs {{command}}, which downloads that Flutter version into FVM's folder.",
+    "confirmFvmMac": "Install {{name}}? Fluxon runs {{command}} on the Mac.",
     "done": "{{name}} installed. Checks ran again.",
     "failed": "The install stopped with code {{code}}. Its last lines are below.",
     "cliUsage": "install-tool <check>   install what fluxon doctor found missing: {{checks}}",

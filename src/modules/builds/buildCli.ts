@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 
 import type ProjectText from '../../../locales/en-US/project.json';
-import { type AndroidVariant, AndroidVariants, planAndroidBuild, runAndroidBuild } from '../../project/androidBuild.ts';
+import { type AndroidVariant, AndroidVariants, planAndroidBuild, problemValues, runAndroidBuild } from '../../project/androidBuild.ts';
 import { IosVariants, type IosVariant, iosCommand, planIosBuild } from '../../project/iosBuild.ts';
 import { findKeylo } from '../../project/keylo.ts';
 import { findProjectFile, type Project, readProject } from '../../project/project.ts';
@@ -28,17 +28,6 @@ const t = loadT<typeof ProjectText>('project');
 
 const isVariant = (value: string | undefined): value is AndroidVariant => (AndroidVariants as readonly string[]).includes(value ?? '');
 const isIosVariant = (value: string | undefined): value is IosVariant => (IosVariants as readonly string[]).includes(value ?? '');
-
-const problemValues = (plan: { readonly problem: string }): Record<string, string> =>
-  'apps' in plan && Array.isArray(plan.apps)
-    ? { apps: plan.apps.join(', ') }
-    : 'app' in plan && typeof plan.app === 'string'
-      ? { app: plan.app }
-      : 'folder' in plan && typeof plan.folder === 'string'
-        ? { folder: plan.folder }
-        : 'part' in plan && typeof plan.part === 'string'
-          ? { part: plan.part }
-          : {};
 
 /** `fluxon build [app] ios <variant>`: plans, then runs it as the window would, its lines printed. */
 async function buildIos(dir: string, project: Project, app: string | undefined, variant: IosVariant, has: (flag: string) => boolean): Promise<number> {

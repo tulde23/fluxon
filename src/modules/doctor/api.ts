@@ -39,6 +39,12 @@ export interface Check {
   readonly status: CheckStatus;
   readonly value?: string;
 
+  /**
+   * The Flutter version the open project pins (flutterSdk.ts), on the Flutter checks: what
+   * was looked for is that version, not whichever Flutter is on the PATH.
+   */
+  readonly pinned?: string;
+
   /** How to install it, when it isn't OK and something can (install.ts). */
   readonly install?: InstallView;
 }

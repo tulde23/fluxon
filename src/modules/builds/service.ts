@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import { macCheckout, MacPath, macHost, macRepo, onFinished, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
+import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
 import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild } from '../../project/androidBuild.ts';
 import { type IosPlan, type IosPlanProblem, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
 import { findKeylo } from '../../project/keylo.ts';
@@ -1207,6 +1208,9 @@ export async function planProjectJob(
   }
 
   if (request.kind === 'android') {
+    // A Flutter or tool installed since Fluxon started is found without a restart.
+    await refreshWindowsEnv();
+
     const plan = await planAndroidBuild(read.project, dirname(file), request.app, request.variant, { ...request.options, keylo: await findKeylo() });
 
     if ('problem' in plan) {

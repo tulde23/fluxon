@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { installerFor, installView, pathFromRegistry } from '../src/modules/doctor/install.ts';
+import { installerFor, installView } from '../src/modules/doctor/install.ts';
+import { pathFromRegistry } from '../src/engine/windowsEnv.ts';
 
 const windows = { platform: 'win32', manager: true } as const;
 

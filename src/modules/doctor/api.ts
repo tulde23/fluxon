@@ -4,10 +4,30 @@
  */
 import type { Transport } from '../../shared/module.ts';
 import type { MachineId } from '../../shared/types.ts';
+import type { InstallView } from './install.ts';
 
-export type CheckStatus = 'ok' | 'missing' | 'warn';
+/**
+ * `optional`: absent, and nothing the open project has needs it (Flutter with no Flutter
+ * app). Shown so it's known before it's needed, never counted as something to fix.
+ */
+export type CheckStatus = 'ok' | 'missing' | 'warn' | 'optional';
 
-export type CheckId = 'adb' | 'emulator' | 'avds' | 'keylo' | 'ssh' | 'xcode' | 'simulators' | 'macAdb' | 'macRepo';
+export type CheckId =
+  | 'adb'
+  | 'emulator'
+  | 'avds'
+  | 'keylo'
+  | 'git'
+  | 'node'
+  | 'gh'
+  | 'flutter'
+  | 'ssh'
+  | 'xcode'
+  | 'simulators'
+  | 'macAdb'
+  | 'macRepo'
+  | 'macFlutter'
+  | 'macPods';
 
 /**
  * One doctor line. `id` selects the wording in doctor.json; `value` is a fact to show
@@ -18,16 +38,34 @@ export interface Check {
   readonly id: CheckId;
   readonly status: CheckStatus;
   readonly value?: string;
+
+  /** How to install it, when it isn't OK and something can (install.ts). */
+  readonly install?: InstallView;
 }
+
+/** What Install did: ran the command (its exit code), or opened the download page. */
+export type InstallResult = { readonly kind: 'run'; readonly code: number } | { readonly kind: 'page' } | { readonly kind: 'none' };
 
 export const DoctorChannels = {
   run: 'doctor:run',
+  install: 'doctor:install',
+} as const;
+
+/** An installer's output, line by line, for the row that started it. */
+export const DoctorEvents = {
+  installOutput: 'doctor:install-output',
 } as const;
 
 export interface DoctorApi {
   run(): Promise<readonly Check[]>;
+
+  /** Installs what a check found missing, as main works out how; the window never names a command. */
+  install(id: CheckId): Promise<InstallResult>;
+  onInstallOutput(listener: (output: { readonly id: CheckId; readonly line: string }) => void): () => void;
 }
 
-export const doctorBridge = ({ invoke }: Transport): DoctorApi => ({
+export const doctorBridge = ({ invoke, on }: Transport): DoctorApi => ({
   run: () => invoke(DoctorChannels.run) as Promise<readonly Check[]>,
+  install: (id) => invoke(DoctorChannels.install, id) as Promise<InstallResult>,
+  onInstallOutput: (listener) => on(DoctorEvents.installOutput, (payload) => listener(payload as { id: CheckId; line: string })),
 });

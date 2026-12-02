@@ -7,7 +7,8 @@
  *   devices and what they run, builds, the doctor, GitHub runs. Each takes the command's
  *   own arguments, as `fluxon <command>` does, so the CLI's usage is the tool's. Left out
  *   on purpose: settings and keys (where secrets are kept, never an agent's to move),
- *   `init`, `new` and `open` (they write files or open windows), and `logs` and `record`, which
+ *   `init`, `new` and `open` (they write files or open windows), `install-tool` (installing
+ *   software is a person's decision), and `logs` and `record`, which
  *   stream until stopped and so never answer.
  *
  * EACH CALL IS ITS OWN PROCESS

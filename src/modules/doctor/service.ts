@@ -7,26 +7,185 @@
  */
 import type { MachineId } from '../../shared/types.ts';
 import { adbVersion, listAvds } from '../../engine/android.ts';
-import { macCheckout, run, runOn, runShellOnMac, text } from '../../engine/exec.ts';
+import { repoRoot } from '../../engine/repo.ts';
+import { detectApps } from '../../project/detect.ts';
+import { findProjectFile, type Framework, readProject } from '../../project/project.ts';
+import { homedir } from 'node:os';
+
+import { MacPath, macCheckout, macHost, run, runOn, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
+import { runStep } from '../../project/androidBuild.ts';
 import { listSimulators } from '../../engine/ios.ts';
 import { localEmulator } from '../../engine/sdk.ts';
 import { findKeylo, type KeyloFound } from '../../project/keylo.ts';
-import type { Check } from './api.ts';
+import type { Check, CheckId, CheckStatus, InstallResult } from './api.ts';
+import { type HostPlatform, type Installer, installerFor, installView, pathFromRegistry } from './install.ts';
 
 export async function runDoctor(): Promise<Check[]> {
-  const [local, mac] = await Promise.all([localChecks(), macChecks()]);
+  const needs = needsOf(projectApps());
+  const [local, mac, managers] = await Promise.all([localChecks(needs), macChecks(needs), packageManagers()]);
 
-  return [...local, ...mac];
+  // What isn't OK says how it would be installed, worked out again when Install is pressed.
+  return [...local, ...mac].map((check) => {
+    const installer = check.status === 'ok' ? undefined : installerFor(check.id, managers.local, managers.macBrew);
+
+    return installer ? { ...check, install: installView(installer) } : check;
+  });
 }
 
-async function localChecks(): Promise<Check[]> {
+const platform = (): HostPlatform => (process.platform === 'win32' || process.platform === 'darwin' ? process.platform : 'linux');
+
+/** winget here on Windows, Homebrew here on a Mac, and Homebrew on the Mac. */
+async function packageManagers(): Promise<{ readonly local: { readonly platform: HostPlatform; readonly manager: boolean }; readonly macBrew: boolean }> {
+  const here = platform();
+  const [local, mac] = await Promise.all([
+    here === 'linux' ? null : run(here === 'win32' ? 'winget' : 'brew', ['--version'], { timeoutMs: 20_000 }),
+    runShellOnMac('command -v brew', { timeoutMs: 15_000 }),
+  ]);
+
+  return { local: { platform: here, manager: local?.code === 0 }, macBrew: mac.code === 0 };
+}
+
+/**
+ * Installs what a check found missing (2026-12-02): the plan worked out here from the check
+ * alone, its output to `out` line by line. A page is opened by `openPage` (the window's
+ * browser, or printed by the CLI). After a winget install this process's PATH is read
+ * again, so the next check finds the tool without restarting Fluxon.
+ */
+export async function installTool(id: CheckId, out: (line: string) => void, openPage: (url: string) => void): Promise<InstallResult> {
+  const managers = await packageManagers();
+  const installer: Installer | undefined = installerFor(id, managers.local, managers.macBrew);
+
+  if (!installer) {
+    return { kind: 'none' };
+  }
+
+  if (installer.kind === 'page') {
+    openPage(installer.url);
+
+    return { kind: 'page' };
+  }
+
+  out(`> ${[installer.command, ...installer.args].join(' ')}`);
+
+  const code =
+    installer.machine === 'mac'
+      ? // NONINTERACTIVE: Homebrew never waits on a prompt nobody over ssh can answer.
+        await runStep({ label: 'brew', command: 'ssh', args: [...SshOptions, macHost(), `${MacPath} NONINTERACTIVE=1 ${[installer.command, ...installer.args].map(shellQuote).join(' ')}`], cwd: homedir() }, out)
+      : await runStep({ label: installer.command, command: installer.command, args: installer.args, cwd: homedir() }, out);
+
+  if (installer.machine === 'local' && platform() === 'win32') {
+    await refreshWindowsPath();
+  }
+
+  return { kind: 'run', code };
+}
+
+/** This process's PATH, as a new one would get it from the registry. */
+async function refreshWindowsPath(): Promise<void> {
+  const [machine, user] = await Promise.all([
+    run('reg', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment', '/v', 'Path'], { timeoutMs: 10_000 }),
+    run('reg', ['query', 'HKCU\\Environment', '/v', 'Path'], { timeoutMs: 10_000 }),
+  ]);
+  const path = pathFromRegistry(text(machine), text(user), process.env);
+
+  if (path) {
+    process.env['PATH'] = path;
+  }
+}
+
+/** What the open project needs beyond what every project does. */
+export interface ToolNeeds {
+  /** A Flutter app: `flutter` here for its Android builds and for making one. */
+  readonly flutter: boolean;
+
+  /** A Flutter app with an iOS side: `flutter build ios --config-only` runs on the Mac. */
+  readonly macFlutter: boolean;
+
+  /** An Expo, React Native or Flutter app with an iOS side: its build runs `pod install`. */
+  readonly macPods: boolean;
+}
+
+export function needsOf(apps: readonly { readonly framework: Framework; readonly ios?: unknown }[]): ToolNeeds {
+  const flutter = apps.filter((app) => app.framework === 'flutter');
+
+  return {
+    flutter: flutter.length > 0,
+    macFlutter: flutter.some((app) => app.ios !== undefined),
+    macPods: apps.some((app) => app.ios !== undefined && (app.framework === 'expo' || app.framework === 'react-native' || app.framework === 'flutter')),
+  };
+}
+
+/**
+ * The open project's apps: its fluxon.yaml's, else what `init` would find (Orbit's
+ * client/app.json). None when there's no project, as for `fluxon doctor` outside one.
+ */
+function projectApps(): readonly { readonly framework: Framework; readonly ios?: unknown }[] {
+  try {
+    const root = repoRoot();
+    const file = findProjectFile(root);
+
+    return file ? (readProject(file).project?.apps ?? []) : detectApps(root);
+  } catch {
+    return [];
+  }
+}
+
+/** A tool found, or not: missing when the project needs it, otherwise only noted. */
+export function toolCheck(machine: MachineId, id: CheckId, version: string | undefined, needed: boolean): Check {
+  const status: CheckStatus = version !== undefined ? 'ok' : needed ? 'missing' : 'optional';
+
+  return version ? { machine, id, status, value: version } : { machine, id, status };
+}
+
+/** The version in a tool's `--version` output: undefined when it didn't run, '' when it ran but said none. */
+export function versionIn(id: 'git' | 'node' | 'gh' | 'flutter' | 'pods', code: number, output: string): string | undefined {
+  if (code !== 0) {
+    return undefined;
+  }
+
+  switch (id) {
+    case 'git':
+      return /git version (\S+)/.exec(output)?.[1] ?? '';
+    case 'node':
+      return /^v?(\d+\.\d+\.\d+)/m.exec(output.trim())?.[1] ?? '';
+    case 'gh':
+      return /gh version (\S+)/.exec(output)?.[1] ?? '';
+    case 'flutter': {
+      // `--machine` prints JSON, after any line of Flutter's own about upgrading.
+      try {
+        return String((JSON.parse(output.slice(output.indexOf('{'))) as { frameworkVersion?: unknown }).frameworkVersion ?? '');
+      } catch {
+        return /Flutter (\d+\.\d+\.\d+)/.exec(output)?.[1] ?? '';
+      }
+    }
+    case 'pods':
+      return /^(\d+\.\d+\.\d+)/m.exec(output.trim())?.[1] ?? '';
+  }
+}
+
+// Flutter is a batch file on Windows, which only a shell runs. Its first run in a while
+// checks for updates, so it gets longer than the rest.
+const flutterVersion = () =>
+  process.platform === 'win32'
+    ? run('cmd.exe', ['/d', '/s', '/c', 'flutter --version --machine'], { timeoutMs: 90_000 })
+    : run('flutter', ['--version', '--machine'], { timeoutMs: 90_000 });
+
+/** Where the Mac's iOS build script looks for Flutter (iosBuild.ts), so the doctor finds the same one. */
+const MacFlutterPath = 'for d in "$HOME/development/flutter/bin" "$HOME/flutter/bin" "$HOME/fvm/default/bin"; do [ -d "$d" ] && PATH="$PATH:$d"; done;';
+
+async function localChecks(needs: ToolNeeds): Promise<Check[]> {
   const machine: MachineId = 'local';
-  const [adb, emulator, avds, keylo] = await Promise.all([
+  const [adb, emulator, avds, keylo, git, node, gh, flutter] = await Promise.all([
     adbVersion(machine),
     run(localEmulator(), ['-version'], { timeoutMs: 15_000 }),
     listAvds(machine),
     findKeylo(true),
+    run('git', ['--version'], { timeoutMs: 15_000 }),
+    run('node', ['--version'], { timeoutMs: 15_000 }),
+    run('gh', ['--version'], { timeoutMs: 15_000 }),
+    flutterVersion(),
   ]);
+  const ghVersion = versionIn('gh', gh.code, text(gh));
 
   const emulatorVersion = /version\s+([\d.]+)/i.exec(text(emulator))?.[1];
 
@@ -37,6 +196,12 @@ async function localChecks(): Promise<Check[]> {
       : { machine, id: 'emulator', status: 'missing' },
     { machine, id: 'avds', status: avds.length > 0 ? 'ok' : 'warn', value: String(avds.length) },
     keyloCheck(keylo),
+    // Every build pulls and pushes with git, and runs Fluxon's helper scripts under node.
+    toolCheck(machine, 'git', versionIn('git', git.code, text(git)), true),
+    toolCheck(machine, 'node', versionIn('node', node.code, text(node)), true),
+    // The GitHub tab and a new project's repository need gh; builds don't.
+    ghVersion !== undefined ? { machine, id: 'gh', status: 'ok', value: ghVersion } : { machine, id: 'gh', status: 'warn' },
+    toolCheck(machine, 'flutter', versionIn('flutter', flutter.code, text(flutter)), needs.flutter),
   ];
 }
 
@@ -55,7 +220,7 @@ export function keyloCheck(keylo: KeyloFound): Check {
   return keylo.old ? { machine, id: 'keylo', status: 'missing', value: keylo.old.version } : { machine, id: 'keylo', status: 'missing' };
 }
 
-async function macChecks(): Promise<Check[]> {
+async function macChecks(needs: ToolNeeds): Promise<Check[]> {
   const machine: MachineId = 'mac';
   const ssh = await runShellOnMac('true', { timeoutMs: 15_000 });
 
@@ -67,11 +232,13 @@ async function macChecks(): Promise<Check[]> {
   // A project with no checkout on the Mac (only the app's repository has one by default)
   // is told so, rather than checked against another project's folder.
   const repoPath = macCheckout();
-  const [xcode, simulators, adb, repo] = await Promise.all([
+  const [xcode, simulators, adb, repo, flutter, pods] = await Promise.all([
     runOn(machine, 'xcodebuild', ['-version'], { timeoutMs: 20_000 }),
     listSimulators().catch(() => null),
     adbVersion(machine),
     repoPath === undefined ? null : runShellOnMac(`test -d ${repoPath}/.git`, { timeoutMs: 15_000 }),
+    runShellOnMac(`${MacFlutterPath} flutter --version --machine 2>/dev/null`, { timeoutMs: 90_000 }),
+    runShellOnMac('pod --version', { timeoutMs: 30_000 }),
   ]);
 
   const xcodeVersion = /^Xcode\s+(\S+)/m.exec(text(xcode))?.[1];
@@ -91,5 +258,7 @@ async function macChecks(): Promise<Check[]> {
       : repo.code === 0
         ? { machine, id: 'macRepo', status: 'ok', value: repoPath }
         : { machine, id: 'macRepo', status: 'missing', value: repoPath },
+    toolCheck(machine, 'macFlutter', versionIn('flutter', flutter.code, text(flutter)), needs.macFlutter),
+    toolCheck(machine, 'macPods', versionIn('pods', pods.code, text(pods)), needs.macPods),
   ];
 }

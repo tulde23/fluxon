@@ -14,7 +14,7 @@ import type { DeviceKind, DeviceState } from '../src/shared/types.ts';
  * this for what they spell out; these lists are what the engine produces, so a new
  * check id or state added there fails here first.
  */
-const Checks: readonly CheckId[] = ['adb', 'emulator', 'avds', 'keylo', 'ssh', 'xcode', 'simulators', 'macAdb', 'macRepo'];
+const Checks: readonly CheckId[] = ['adb', 'emulator', 'avds', 'keylo', 'git', 'node', 'gh', 'flutter', 'ssh', 'xcode', 'simulators', 'macAdb', 'macRepo', 'macFlutter', 'macPods'];
 const Kinds: readonly DeviceKind[] = ['emulator', 'simulator', 'physical'];
 const States: readonly DeviceState[] = ['running', 'shutdown', 'booting', 'offline', 'unauthorized'];
 const CheckStatuses: readonly SettingCheckStatus[] = ['ok', 'empty', 'notAbsolute', 'notFound', 'unsafe', 'unreachable'];

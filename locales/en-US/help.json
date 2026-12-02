@@ -76,9 +76,10 @@
       "title": "Doctor",
       "lead": "What each machine has, and what it's missing.",
       "points": {
-        "pc": { "term": "This PC", "text": "adb, the Android emulator, its virtual devices, and Keylo." },
-        "mac": { "term": "The Mac", "text": "ssh without a password prompt, Xcode, simulator runtimes, the Android tools, and the project's checkout there." },
-        "fix": { "term": "Fixing", "text": "Each missing thing says how to install or set it. Run checks again once it's fixed." }
+        "pc": { "term": "This PC", "text": "adb, the Android emulator, its virtual devices, Keylo, git, Node.js, the GitHub CLI and Flutter." },
+        "mac": { "term": "The Mac", "text": "ssh without a password prompt, Xcode, simulator runtimes, the Android tools, the project's checkout there, Flutter and CocoaPods." },
+        "needed": { "term": "Not needed", "text": "Flutter and CocoaPods count as missing only when the open project has an app that uses them. Otherwise they show as not needed, so you know before you make one." },
+        "fix": { "term": "Fixing", "text": "Each missing thing says how to install or set it. Install runs winget on this PC, with the installer in its own window, or Homebrew on the Mac, after asking and showing the command; Download page opens the official page for the rest. Checks run again once it finishes." }
       }
     },
     "github": {

@@ -4,9 +4,10 @@ import { FluxSpinner } from '../../ui/FluxSpinner.tsx';
 import doctorText from '../../../locales/en-US/doctor.json';
 import { createT } from '../../shared/i18n.ts';
 import type { MachineId } from '../../shared/types.ts';
+import { askConfirm } from '../../ui/Confirm.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
-import type { Check, CheckStatus } from './api.ts';
+import type { Check, CheckId, CheckStatus } from './api.ts';
 import './doctor.css';
 
 const t = createT(doctorText);
@@ -21,6 +22,8 @@ const StatusGlyph: Record<CheckStatus, string> = {
   ok: 'M20 6 9 17l-5-5',
   warn: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
   missing: 'M18 6 6 18M6 6l12 12',
+  // A dash: not here, and not needed by this project.
+  optional: 'M6 12h12',
 };
 
 const MachineGlyph: Record<MachineId, string> = {
@@ -50,6 +53,19 @@ function Doctor() {
   const [checks, setChecks] = useState<readonly Check[] | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [installing, setInstalling] = useState<CheckId | null>(null);
+  const [output, setOutput] = useState<Partial<Record<CheckId, readonly string[]>>>({});
+  const [outcome, setOutcome] = useState<Partial<Record<CheckId, string>>>({});
+
+  useEffect(
+    () =>
+      window.fluxon.doctor.onInstallOutput(({ id, line }) => {
+        if (line.trim() !== '') {
+          setOutput((before) => ({ ...before, [id]: [...(before[id] ?? []), line].slice(-6) }));
+        }
+      }),
+    [],
+  );
 
   const run = useCallback(async () => {
     setRunning(true);
@@ -68,7 +84,34 @@ function Doctor() {
     void run();
   }, [run]);
 
-  const failing = checks?.filter((check) => check.status !== 'ok').length ?? 0;
+  // A command asks first, naming exactly what runs; a page just opens in the browser.
+  const install = async (check: Check) => {
+    const name = t(`checks.${check.id}.label`);
+
+    if (check.install?.kind === 'run' && !(await askConfirm(t(check.machine === 'mac' ? 'install.confirmMac' : 'install.confirm', { name, command: check.install.line }), { danger: false }))) {
+      return;
+    }
+
+    setInstalling(check.id);
+    setOutput((before) => ({ ...before, [check.id]: [] }));
+    setOutcome((before) => ({ ...before, [check.id]: '' }));
+
+    try {
+      const result = await window.fluxon.doctor.install(check.id);
+
+      if (result.kind === 'run') {
+        setOutcome((before) => ({ ...before, [check.id]: result.code === 0 ? t('install.done', { name }) : t('install.failed', { name, code: result.code }) }));
+        await run();
+      }
+    } catch (caught) {
+      setOutcome((before) => ({ ...before, [check.id]: message(caught) }));
+    } finally {
+      setInstalling(null);
+    }
+  };
+
+  // A tool this project doesn't need is shown, never counted as something to fix.
+  const failing = checks?.filter((check) => check.status !== 'ok' && check.status !== 'optional').length ?? 0;
 
   return (
     <div className="doctor">
@@ -111,6 +154,27 @@ function Doctor() {
                   <span className="name">{t(`checks.${check.id}.label`)}</span>
                   {check.value && <code className="value" data-tip={check.value}>{check.value}</code>}
                   {check.status !== 'ok' && <p className="fix">{t(`checks.${check.id}.hint`)}</p>}
+                  {check.install ? (
+                    <div className="doctor-install">
+                      <button
+                        type="button"
+                        className="doctor-install-button"
+                        disabled={installing !== null}
+                        data-tip={check.install.kind === 'run' ? check.install.line : check.install.url}
+                        data-tip-hint={t(check.install.kind === 'run' ? (check.machine === 'mac' ? 'install.hintMac' : 'install.hint') : 'install.pageHint')}
+                        onClick={() => void install(check)}
+                      >
+                        {installing === check.id ? <FluxSpinner size={14} /> : null}
+                        {t(installing === check.id ? 'install.running' : check.install.kind === 'run' ? 'install.run' : 'install.page')}
+                      </button>
+                      {outcome[check.id] ? <span className="doctor-install-outcome" role="status">{outcome[check.id]}</span> : null}
+                    </div>
+                  ) : outcome[check.id] ? (
+                    <div className="doctor-install">
+                      <span className="doctor-install-outcome" role="status">{outcome[check.id]}</span>
+                    </div>
+                  ) : null}
+                  {(output[check.id]?.length ?? 0) > 0 && (installing === check.id || outcome[check.id]) ? <pre className="doctor-install-log">{output[check.id]?.join('\n')}</pre> : null}
                 </div>
               ))}
             </section>

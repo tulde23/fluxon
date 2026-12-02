@@ -123,6 +123,25 @@ for people; this file is the rules and the reasons behind them.
     shell is needed for npx and flutter on Windows). **Nothing is deleted on a failure**:
     it stops, says where the half-made project is, and offers to open it. Flutter is the
     one kind not yet run against a real SDK (none on this PC or the Mac).
+  - **Doctor checks, and installs only when asked** (2026-12-02, `doctor/service.ts`,
+    `doctor/install.ts`): each problem's hint says what to install, and **Install** runs
+    **winget here, always `--interactive`** (the installer's own window, never silent: a
+    silent installer's environment broadcast stalled with an emulator open) or **Homebrew
+    on the Mac** over ssh (`NONINTERACTIVE=1`), after a confirm naming the command; anything
+    with no package Fluxon vouches for (the Android SDK, Keylo, Flutter on Windows, Xcode) is
+    its download page. **Only the check's id crosses from the page**; main works out the
+    command again (`installerFor`). After a winget install the process's PATH is reread from
+    the registry (`pathFromRegistry`), so the next check finds the tool without a restart.
+    `fluxon install-tool <check>` is the same in a terminal and **never offered over MCP**. Beside the Android tools and Keylo it checks git and Node
+    (always needed: builds pull and push, and the helper scripts run under `node`), gh
+    (a warning: only the GitHub tab and New project's repository need it), and Flutter
+    here, Flutter and CocoaPods on the Mac. **Those three count as missing only when the
+    open project needs them** (`needsOf`: a Flutter app; one with iOS for the Mac's
+    Flutter; an Expo, React Native or Flutter iOS app for pods), read from its fluxon.yaml
+    or `detectApps`; otherwise they're **`optional`** ("Not needed"), shown but never
+    counted as something to fix, so a PC with no Flutter app isn't told to install it. The
+    Mac's Flutter is looked for where the iOS build script looks (`MacFlutterPath`), and
+    Flutter on Windows is a batch file, so it runs through `cmd`.
   - **Progress is `FluxSpinner`** (`src/ui/FluxSpinner.tsx`, 2026-11-24): the splash's
     field in miniature, SVG `animateMotion` along the mark's paths so it is right at any
     size, always the splash's cyan (dark on a cyan button), still under reduced motion.

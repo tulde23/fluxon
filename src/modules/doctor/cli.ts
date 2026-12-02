@@ -3,7 +3,8 @@ import type Common from '../../../locales/en-US/common.json';
 import type Doctor from '../../../locales/en-US/doctor.json';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
-import { runDoctor } from './service.ts';
+import type { CheckId } from './api.ts';
+import { installTool, runDoctor } from './service.ts';
 
 const t = loadT<typeof Doctor>('doctor');
 const common = loadT<typeof Common>('common');
@@ -30,7 +31,7 @@ const doctor: CliCommand = {
 
       console.log(
         t('cli.checkLine', {
-          status: t(`status.${check.status}`).padEnd(7),
+          status: t(`status.${check.status}`).padEnd(10),
           label: t(`checks.${check.id}.label`),
           value: check.value ? `  ${check.value}` : '',
         }),
@@ -45,4 +46,48 @@ const doctor: CliCommand = {
   },
 };
 
-export const doctorCli: readonly CliCommand[] = [doctor];
+const Installable: readonly CheckId[] = ['git', 'node', 'gh', 'flutter', 'adb', 'emulator', 'keylo', 'xcode', 'macFlutter', 'macPods', 'macAdb'];
+
+/**
+ * `fluxon install-tool <check>` (2026-12-02): what Doctor's Install does, in a terminal. Not
+ * offered over MCP: installing software is a person's decision, never an agent's.
+ */
+const installToolCommand: CliCommand = {
+  name: 'install-tool',
+  usage: t('install.cliUsage', { checks: Installable.join(', ') }),
+  async run(args) {
+    const id = Installable.find((each) => each === args[0]);
+
+    if (!id || args.length !== 1) {
+      return 2;
+    }
+
+    const name = t(`checks.${id}.label`);
+    let page: string | undefined;
+    const result = await installTool(
+      id,
+      (line) => console.log(line.startsWith('> ') ? t('install.cliRunning', { command: line.slice(2) }) : line),
+      (url) => {
+        page = url;
+      },
+    );
+
+    if (result.kind === 'page') {
+      console.log(t('install.cliPage', { name, url: page ?? '' }));
+
+      return 0;
+    }
+
+    if (result.kind === 'none') {
+      console.log(t('install.cliNone', { name }));
+
+      return 1;
+    }
+
+    console.log(result.code === 0 ? t('install.cliDone', { name }) : t('install.cliFailed', { code: result.code }));
+
+    return result.code === 0 ? 0 : 1;
+  },
+};
+
+export const doctorCli: readonly CliCommand[] = [doctor, installToolCommand];

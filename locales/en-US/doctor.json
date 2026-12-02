@@ -6,7 +6,8 @@
   "status": {
     "ok": "OK",
     "missing": "Missing",
-    "warn": "Check"
+    "warn": "Check",
+    "optional": "Not needed"
   },
   "checks": {
     "adb": {
@@ -25,6 +26,22 @@
       "label": "Keylo",
       "hint": "Install Keylo 2.4.32 or newer. It holds the signing keys and App Store Connect key that fluxon.yaml names, and builds read them from it."
     },
+    "git": {
+      "label": "git",
+      "hint": "Install Git. Builds pull and push with it, and New project makes each project's first commit."
+    },
+    "node": {
+      "label": "Node.js",
+      "hint": "Install Node.js 22 or newer. Fluxon's build scripts run under it, and Expo and React Native need it (npx) to make or build an app."
+    },
+    "gh": {
+      "label": "GitHub CLI (gh)",
+      "hint": "Install gh and sign in with gh auth login. The GitHub tab needs it, and New project uses it to create a repository."
+    },
+    "flutter": {
+      "label": "Flutter",
+      "hint": "Install the Flutter SDK and put its bin folder on the PATH. Needed only for Flutter apps: making one, and building its Android side."
+    },
     "ssh": {
       "label": "SSH to the MacBook",
       "hint": "ssh has to reach the Mac without a password prompt: the host alias \"mac\" in ~/.ssh/config, or another host in Settings (or ORB_INSIGHTS_MAC_HOST)."
@@ -41,15 +58,41 @@
       "label": "Android SDK on the Mac",
       "hint": "Not installed. Only needed to run Android emulators on the Mac."
     },
+    "macFlutter": {
+      "label": "Flutter on the Mac",
+      "hint": "Install the Flutter SDK on the Mac, in Homebrew, ~/development/flutter or ~/flutter. Needed only for a Flutter app's iOS builds."
+    },
+    "macPods": {
+      "label": "CocoaPods on the Mac",
+      "hint": "Install CocoaPods on the Mac (brew install cocoapods). Expo, React Native and Flutter apps' iOS builds run pod install."
+    },
     "macRepo": {
       "label": "Project checkout on the Mac",
       "hint": "Clone the project on the Mac and set its path in Settings, This project. Its iOS builds run there."
     }
   },
+  "install": {
+    "run": "Install",
+    "page": "Download page",
+    "running": "Installing…",
+    "hint": "Runs this with winget. The installer opens its own window; answer it there.",
+    "hintMac": "Runs this with Homebrew on the Mac, over ssh.",
+    "pageHint": "Opens the download page in your browser. Nothing here installs it.",
+    "confirm": "Install {{name}}? Fluxon runs {{command}}, and the installer opens its own window for you to answer.",
+    "confirmMac": "Install {{name}}? Fluxon runs {{command}} on the Mac with Homebrew.",
+    "done": "{{name}} installed. Checks ran again.",
+    "failed": "The install stopped with code {{code}}. Its last lines are below.",
+    "cliUsage": "install-tool <check>   install what fluxon doctor found missing: {{checks}}",
+    "cliRunning": "Running: {{command}}",
+    "cliPage": "Nothing installs {{name}} from here. Download it from {{url}}",
+    "cliNone": "{{name}} isn't something Fluxon can install; fluxon doctor says how to set it up.",
+    "cliDone": "{{name}} installed. Run fluxon doctor in a new terminal to check it.",
+    "cliFailed": "The install stopped with code {{code}}."
+  },
   "cli": {
     "machineHeading": "{{machine}}",
     "checkLine": "  {{status}}  {{label}}{{value}}",
-    "hintLine": "        {{hint}}"
+    "hintLine": "              {{hint}}"
   },
   "summary": {
     "allGood": "Everything checks out",

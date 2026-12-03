@@ -67,7 +67,7 @@ Each project opens in a tab, as a browser opens a page in one. A project is a re
   - a turning ring while one of its builds runs;
   - a green or red halo when a build ended while you were in another tab (until you open it);
   - its branch, in amber when it isn't the default one.
-- **Tab controls:** **+** (Ctrl+T) opens a New tab: Open folder, New project and the recent projects. A project that already has a tab is shown, never opened twice. Middle-click or Ctrl+W closes a tab; one with a build running asks first, and the build carries on either way. Tabs drag to reorder.
+- **Tab controls:** **+** (Ctrl+T) opens a New tab: Open folder, New project, the recent projects and the pinned ones. A recent project can be pinned, which moves it to Pinned and keeps it on the list however long since it was opened, or removed from the list; its folder is never touched. A project that already has a tab is shown, never opened twice. Middle-click or Ctrl+W closes a tab; one with a build running asks first, and the build carries on either way. Tabs drag to reorder.
 - **Shortcuts:** Ctrl+Tab and Ctrl+Shift+Tab move between tabs, Ctrl+1 to 8 jumps to one, Ctrl+9 to the last, and Ctrl+Shift+T reopens the last closed. A Mac uses ⌘ instead of Ctrl.
 - **The tabs come back** after a restart or an update.
 - **Each tab's branch** shows at the left of its project bar, with what there is to push or pull, in amber when it isn't the default branch or has uncommitted changes. Beside it:

@@ -2,10 +2,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { inProject } from '../src/engine/projectScope.ts';
-import { forgetProject, listProjects, MaxRecent, projectRecord, readProjects, recordOpened, sameFolder, scopeOf, updateProject } from '../src/engine/projects.ts';
+import { forgetProject, listProjects, MaxRecent, projectRecord, readProjects, recordOpened, sameFolder, scopeOf, setPinned, updateProject } from '../src/engine/projects.ts';
 import { repoRoot, repoSetting } from '../src/engine/repo.ts';
 import { githubAccountSetting, macCheckout, macHost, macRepo, useSettingsFile, writeSettings } from '../src/engine/settings.ts';
 
@@ -59,6 +59,45 @@ describe('project records', () => {
     }
 
     expect(readProjects()).toHaveLength(MaxRecent);
+  });
+
+  it('keep a pinned project however many are opened after it, and unpin it back onto Recent', () => {
+    const kept = project('kept');
+    let now = Date.parse('2026-12-03T09:00:00Z');
+
+    // A millisecond apart each, so which is oldest never depends on how fast this runs.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const opened = (root: string) => {
+      vi.setSystemTime((now += 1));
+      recordOpened(root);
+    };
+
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    opened(kept);
+    expect(setPinned(kept, true).pinned).toBe(true);
+    // Opening it again, or setting its Mac checkout, keeps it pinned.
+    opened(kept);
+    updateProject(kept, { githubAccount: 'tulde23' });
+
+    for (let index = 0; index < MaxRecent + 5; index++) {
+      opened(join(dir, `extra-${index}`));
+    }
+
+    // Every pinned one, and the newest twenty that aren't.
+    expect(readProjects()).toHaveLength(MaxRecent + 1);
+    expect(projectRecord(kept)).toMatchObject({ pinned: true, githubAccount: 'tulde23' });
+
+    // Unpinned, it is the oldest of twenty-one, so the next one opened takes its place.
+    expect(setPinned(kept, false).pinned).toBeUndefined();
+    opened(join(dir, 'one-more'));
+    expect(projectRecord(kept)).toBeUndefined();
+  });
+
+  it('pin only a project already on the list', () => {
+    expect(() => setPinned(project('never-opened'), true)).toThrow(/Not a project on the list/);
   });
 
   it('set and clear what a project sets for itself, and refuse what is not safe', () => {

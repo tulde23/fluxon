@@ -299,15 +299,16 @@
   border-color: var(--line);
 }
 
-.welcome-shared {
+/* The pinned projects (2026-12-03), beside Recent where "Shared by every tab" was. */
+.welcome-pinned {
   flex: 1 1 300px;
-  max-width: 380px;
+  max-width: 420px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.welcome-shared h2 {
+.welcome-pinned h2 {
   margin: 0;
   color: var(--muted);
   font-size: 12px;
@@ -316,15 +317,57 @@
   letter-spacing: 0.08em;
 }
 
-.welcome-shared p {
+.welcome-pinned-empty {
   margin: 0;
   padding: 12px 14px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px dashed var(--line-strong);
   border-radius: 10px;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.5;
+}
+
+/*
+ * On a New tab the card is the row: the button that opens the project, then its own
+ * actions (pin, unpin, remove) inside the card at its right, shown fully on hover or focus.
+ */
+.welcome .project-row {
+  gap: 0;
+  padding-right: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.welcome .project-row:hover {
+  border-color: var(--line-strong);
+}
+
+.welcome .project-row .project-pick,
+.welcome .project-row .project-pick:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+}
+
+.project-row-actions {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+
+.welcome .project-row-actions button.icon-button {
+  opacity: 0.55;
+}
+
+/* Pinned, the pin is drawn filled; not pinned, in outline. */
+.welcome .project-row-actions button.icon-button.pressed svg path {
+  fill: currentColor;
+}
+
+.welcome .project-row:hover .project-row-actions button.icon-button,
+.welcome .project-row-actions button.icon-button:focus-visible,
+.welcome .project-row-actions button.icon-button.pressed {
+  opacity: 1;
 }
 
 /* A project's checkout (2026-11-25): its branch beside the name in the header, and under

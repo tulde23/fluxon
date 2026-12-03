@@ -29,7 +29,7 @@ import { checkoutState, switchToDefault } from '../engine/checkout.ts';
 import { publish } from '../engine/events.ts';
 import { run, text } from '../engine/exec.ts';
 import { inProject, type ProjectScope } from '../engine/projectScope.ts';
-import { forgetProject, listProjects, projectName, projectRecord, readProjects, recordOpened, sameFolder, scopeOf } from '../engine/projects.ts';
+import { forgetProject, listProjects, projectName, projectRecord, readProjects, recordOpened, sameFolder, scopeOf, setPinned } from '../engine/projects.ts';
 import { isRepoFolder } from '../engine/repo.ts';
 import { settingsFile, tidyFolder } from '../engine/settings.ts';
 import { pull } from '../modules/builds/pull.ts';
@@ -789,13 +789,14 @@ export function registerWindowHandlers(): void {
   ipcMain.handle(C.projects, (): RecentProject[] => {
     const open = openProjects();
 
-    return listProjects().map(({ root, name, lastOpened, available, hasProjectFile }) => ({
+    return listProjects().map(({ root, name, lastOpened, available, hasProjectFile, pinned }) => ({
       root,
       name,
       lastOpened,
       available,
       hasProjectFile,
       open: open.some((project) => sameFolder(project.root, root)),
+      pinned: pinned === true,
     }));
   });
 
@@ -835,6 +836,16 @@ export function registerWindowHandlers(): void {
     if (owner) {
       await tabMenu(owner, tabId(id));
     }
+  });
+
+  // Only a project the list already has (setPinned refuses any other), and a yes or no.
+  ipcMain.handle(C.pinProject, (_event, root: unknown, pinned: unknown) => {
+    if (typeof root !== 'string' || typeof pinned !== 'boolean') {
+      throw new Error('Expected a project and whether to pin it');
+    }
+
+    setPinned(root, pinned);
+    announce();
   });
 
   ipcMain.handle(C.forgetProject, (_event, root: unknown) => {

@@ -6,6 +6,8 @@
  * must still read at 16 pixels, which rules out anything with fine interior detail.
  */
 export const Glyphs = {
+  // A pushpin, its head closed so a pinned one can be drawn filled (the New tab page).
+  pushpin: 'M9 3h6l-1 7 3 3v2H7v-2l3-3-1-7zM12 15v6',
   // A branch: two commits on a line and one leaving it.
   branch: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9',
   // Up out of a tray: something on this PC, sent away.

@@ -33,6 +33,9 @@ export interface ProjectRecord {
   /** The `gh` account to use for it, when not the machine's. */
   readonly githubAccount?: string;
   readonly lastOpened: string;
+
+  /** Pinned on the New tab page (2026-12-03): shown apart from Recent, and never trimmed off the list. */
+  readonly pinned?: true;
 }
 
 /** A record as the recent list shows it. */
@@ -70,6 +73,7 @@ function valid(raw: unknown): ProjectRecord | undefined {
     ...(typeof record.macRepo === 'string' && isSafeMacPath(record.macRepo) ? { macRepo: record.macRepo } : {}),
     ...(typeof record.githubAccount === 'string' && isGitHubLogin(record.githubAccount) ? { githubAccount: record.githubAccount } : {}),
     lastOpened: record.lastOpened,
+    ...(record.pinned === true ? { pinned: true } : {}),
   };
 }
 
@@ -154,16 +158,38 @@ export function listProjects(): ProjectSummary[] {
     }));
 }
 
-/** Marks a project opened now, adding it when new; the list keeps the newest `MaxRecent`. */
+/**
+ * Marks a project opened now, adding it when new. The list keeps the newest `MaxRecent`
+ * that aren't pinned, and every pinned one: pinning is how a project stays however long
+ * since it was opened.
+ */
 export function recordOpened(root: string): ProjectRecord {
   const records = readProjects();
   const existing = records.find((record) => sameFolder(record.root, root));
   const opened: ProjectRecord = { ...(existing ?? { root: tidyFolder(root) }), lastOpened: new Date().toISOString() };
-  const rest = records.filter((record) => record !== existing).sort((a, b) => b.lastOpened.localeCompare(a.lastOpened));
+  const all = [opened, ...records.filter((record) => record !== existing).sort((a, b) => b.lastOpened.localeCompare(a.lastOpened))];
+  const recent = new Set(all.filter((record) => !record.pinned).slice(0, MaxRecent));
 
-  write([opened, ...rest].slice(0, MaxRecent));
+  write(all.filter((record) => record.pinned || recent.has(record)));
 
   return opened;
+}
+
+/** Pins a project on the list, or unpins it. Only one the list has: a folder is opened before it is pinned. */
+export function setPinned(root: string, pinned: boolean): ProjectRecord {
+  const records = readProjects();
+  const existing = records.find((record) => sameFolder(record.root, root));
+
+  if (!existing) {
+    throw new Error(`Not a project on the list: ${root}`);
+  }
+
+  const { pinned: _was, ...base } = existing;
+  const next: ProjectRecord = pinned ? { ...base, pinned: true } : base;
+
+  write(records.map((record) => (record === existing ? next : record)));
+
+  return next;
 }
 
 /** Sets or clears what a project sets for itself. A value that isn't safe is refused. */

@@ -90,7 +90,8 @@ for people; this file is the rules and the reasons behind them.
     scope `project`, into the record) and **App** (the settings file); `snapshot` reads
     the app's values `outsideProject` and the project's from its record as it is now.
     `fluxon open` starts the app the way it last recorded starting (`engine/appLaunch.ts`,
-    `app.json`). A New tab mounts no module and shows `Welcome`. **A folder with no
+    `app.json`). A New tab mounts no module and shows `Welcome` (Recent, and Pinned beside it: a
+    `pinned` record in `projects.json`, never trimmed by `recordOpened`, set by `setPinned`). **A folder with no
     fluxon.yaml opens onto the setup steps** (`SetupSteps.tsx`, `main/setup.ts`,
     `project/setupPlan.ts`): `init`'s detection, Mac probe and text, with the person's
     edits and chosen Keylo keys (names only, `keyCandidates`); the plan is checked field

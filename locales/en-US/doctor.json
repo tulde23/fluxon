@@ -74,6 +74,10 @@
       "label": "Java on the Mac",
       "hint": "Needed only to build Android apps on the Mac (Build on: Mac or Auto). Install a JDK there: brew install openjdk@17."
     },
+    "maestro": {
+      "label": "Maestro",
+      "hint": "Runs the device tests: the Maestro flows an app's tests: folder in fluxon.yaml holds. Needed only by a project with tests. Install opens Maestro's installation page; on Windows it's a zip whose bin folder goes on the PATH, or in ~/.maestro, where Fluxon also looks. It needs Java 17 or later."
+    },
     "macAndroidSdk": {
       "label": "Android SDK for builds on the Mac",
       "hint": "Needed only to build Android apps on the Mac. Install installs Java and the SDK's command-line tools there with Homebrew (or install Android Studio). Then accept the SDK's licenses once, in a terminal on the Mac. Accept licenses does it; by hand, with Homebrew's Java, which isn't on the PATH, it's JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home sdkmanager --licenses. Gradle downloads the platforms it needs after that."

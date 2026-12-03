@@ -7,6 +7,7 @@
  * of Node and of React, because the preload and the window both import it.
  */
 import type { DeviceApp } from './deviceApps.ts';
+import type { FlowSummary } from '../../project/maestro.ts';
 import type { InstallStep } from '../../engine/androidInstall.ts';
 import type { LocationRequest, LocationUsers } from '../../engine/fusedLocation.ts';
 import type { CrashSummary } from '../../engine/ipsReport.ts';
@@ -55,6 +56,7 @@ export const DevicesChannels = {
   recordStart: 'devices:record-start',
   recordStop: 'devices:record-stop',
   reveal: 'devices:reveal',
+  openFlow: 'devices:open-flow',
   tap: 'devices:tap',
   type: 'devices:type',
   key: 'devices:key',
@@ -245,6 +247,9 @@ export interface TripProgress {
  */
 export interface DevicesConfig {
   readonly apps: readonly DeviceApp[];
+
+  /** Each app's Maestro flows (fluxon.yaml `tests:`): its key, the folder, and each flow in it, described (maestro.ts). */
+  readonly tests: readonly { readonly app: string; readonly folder: string; readonly flows: readonly FlowSummary[] }[];
   readonly links: readonly { readonly name: string; readonly url: string }[];
   readonly pushes: readonly string[];
   readonly typing: readonly string[];
@@ -386,6 +391,9 @@ export interface DevicesApi {
 
   /** Opens the folder holding a file this module saved, and no other file. */
   reveal(file: string): Promise<void>;
+
+  /** Opens one of an app's flows in whatever edits .yaml files on this PC: a file in its tests folder, and no other. */
+  openFlow(app: string, file: string): Promise<void>;
   tap(deviceId: string, x: number, y: number): Promise<void>;
   type(deviceId: string, text: string): Promise<void>;
   key(deviceId: string, key: Key): Promise<void>;
@@ -456,6 +464,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   recordStart: (id) => invoke(C.recordStart, id) as Promise<void>,
   recordStop: (id) => invoke(C.recordStop, id) as Promise<{ file: string }>,
   reveal: (file) => invoke(C.reveal, file) as Promise<void>,
+  openFlow: (app, file) => invoke(C.openFlow, app, file) as Promise<void>,
   tap: (id, x, y) => invoke(C.tap, id, x, y) as Promise<void>,
   type: (id, text) => invoke(C.type, id, text) as Promise<void>,
   key: (id, key) => invoke(C.key, id, key) as Promise<void>,

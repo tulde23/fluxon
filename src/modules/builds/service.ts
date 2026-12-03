@@ -4,7 +4,7 @@
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { cpus, freemem, tmpdir, totalmem } from 'node:os';
+import { cpus, freemem, homedir, tmpdir, totalmem } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { macCheckout, MacPath, macHost, macRepo, onFinished, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
@@ -13,6 +13,7 @@ import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planA
 import { type IosPlan, type IosPlanProblem, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
 import { type BusyReason, busyReason, cpuBusy, macAndroidScript, MacAndroidTools, macOutput, missesEmulator, OutputMarker, AbiMarker, type PcLoad, SigningFiles } from '../../project/macAndroid.ts';
 import { findKeylo } from '../../project/keylo.ts';
+import { maestroCommand, planTests, readJunit, testLines, type TestsProblem } from '../../project/maestro.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
 import { currentVersion, type VersionEdit, versionEdits, versionIn } from '../../project/versionFiles.ts';
 import { currentProject } from '../../engine/projectScope.ts';
@@ -22,7 +23,7 @@ import { isToolTag } from '../../shared/release.ts';
 import type { MachineId } from '../../shared/types.ts';
 import { discardAndPull, type GitRunner, pull as pullCheckout, type PullReport } from './pull.ts';
 import { androidBuilds } from '../devices/app.ts';
-import { AndroidRunOptionIds, type AndroidRunOptions, type Artifacts, type BuildOn, type CodeState, type GradleDaemon, isOrbRecipe, type Job, type JobWithLines, type ProjectRecipes, type ProjectRun, type TagSuggestion, type VersionChange } from './api.ts';
+import { AndroidRunOptionIds, type AndroidRunOptions, type Artifacts, type BuildOn, type CodeState, type GradleDaemon, isOrbRecipe, type Job, type JobWithLines, type ProjectRecipes, type ProjectRun, type TagSuggestion, type TestResults, type VersionChange } from './api.ts';
 import {
   type BuiltBundle,
   builtBundleIn,
@@ -1203,6 +1204,9 @@ export interface PlannedJob {
 
   /** Where an Android build was placed, and for Auto why (`placementNote` words it). */
   readonly placement?: Placement;
+
+  /** A test run: where Maestro writes its report and screenshots, read when it ends. */
+  readonly tests?: { readonly folder: string; readonly report: string };
 }
 
 /**
@@ -1211,7 +1215,7 @@ export interface PlannedJob {
  */
 export async function planProjectJob(
   request: ProjectRun,
-): Promise<PlannedJob | PlanProblem | IosPlanProblem | MacAndroidProblem | { readonly problem: 'noProjectFile' | 'projectProblems' | 'noRecipe' | 'noMacCheckout' }> {
+): Promise<PlannedJob | PlanProblem | IosPlanProblem | MacAndroidProblem | TestsProblem | { readonly problem: 'noProjectFile' | 'projectProblems' | 'noRecipe' | 'noMacCheckout' }> {
   const root = repoRoot();
   const file = join(root, ProjectFileName);
 
@@ -1275,6 +1279,30 @@ export async function planProjectJob(
     };
   }
 
+  // Maestro's flows on a device of this PC's (maestro.ts). One run per device at a time.
+  if (request.kind === 'test') {
+    await refreshWindowsEnv();
+
+    const plan = planTests(read.project, dirname(file), { ...(request.app ? { app: request.app } : {}), serial: request.device, ...(request.flow ? { flow: request.flow } : {}) }, {
+      maestro: maestroCommand(process.env, homedir(), process.platform),
+    });
+
+    if ('problem' in plan) {
+      return plan;
+    }
+
+    mkdirSync(plan.folder, { recursive: true });
+
+    return {
+      run: { ...request, app: plan.app.key },
+      machine: 'local',
+      command: plan.command,
+      steps: [plan.step],
+      workspaces: [`test:${request.device}`],
+      tests: { folder: plan.folder, report: plan.report },
+    };
+  }
+
   const recipe = read.project.recipes.find((candidate) => candidate.name === request.name);
 
   if (!recipe) {
@@ -1307,6 +1335,20 @@ export async function planProjectJob(
     steps: [{ label: recipe.name, command: recipe.run, args: [], cwd: join(root, recipe.cwd), shell: true }],
     workspaces: [`recipe:${folderKey(root)}:${recipe.name}`],
   };
+}
+
+/** A test run's report, read; undefined when Maestro wrote none (it never started, or was stopped). */
+export function testResults(tests: { readonly folder: string; readonly report: string }): TestResults | undefined {
+  try {
+    return { folder: tests.folder, cases: readJunit(readFileSync(tests.report, 'utf8')) };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Where a finished test run keeps its report: only a job that ran tests has one. */
+export function testsFolderOf(jobId: string): string | undefined {
+  return jobs.get(jobId)?.job.tests?.folder;
 }
 
 /** What `runIosJob` reports to, and asks, while it runs: the window's job, or the CLI. */
@@ -1597,6 +1639,21 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
 
       if (code !== 0) {
         break;
+      }
+    }
+
+    // A test run fails when a flow does; either way its report says which, flow by flow.
+    if (planned.tests && !entry.cancelled) {
+      const results = testResults(planned.tests);
+
+      if (results) {
+        entry.job = { ...entry.job, tests: results };
+
+        for (const line of testLines(results)) {
+          push(line);
+        }
+      } else {
+        push(`fluxon: Maestro wrote no report to ${planned.tests.report}`);
       }
     }
 

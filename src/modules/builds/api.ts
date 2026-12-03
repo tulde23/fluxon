@@ -3,6 +3,7 @@
  */
 import type { Transport } from '../../shared/module.ts';
 import type { MachineId } from '../../shared/types.ts';
+import type { RunReport } from '../../project/maestro.ts';
 import type { PullReport } from './pull.ts';
 import type { BuiltBundle, RecipeId, RecipeOptions } from './recipes.ts';
 
@@ -31,6 +32,10 @@ export const BuildsChannels = {
   setVersion: 'builds:set-version',
   projectRecipes: 'builds:project-recipes',
   startProject: 'builds:start-project',
+  revealTests: 'builds:reveal-tests',
+  testReport: 'builds:test-report',
+  testImage: 'builds:test-image',
+  openTestFile: 'builds:open-test-file',
 } as const;
 
 /** Build output, a stream. A job's changes are the `job.changed` application event. */
@@ -107,7 +112,14 @@ export type IosRunVariant = 'simulator' | 'simulator-release' | 'testflight';
 export type ProjectRun =
   | { readonly kind: 'android'; readonly app: string; readonly variant: 'debug' | 'release' | 'bundle'; readonly options?: AndroidRunOptions; readonly on?: BuildOn }
   | { readonly kind: 'ios'; readonly app: string; readonly variant: IosRunVariant; readonly options?: IosRunOptions }
-  | { readonly kind: 'recipe'; readonly name: string };
+  | { readonly kind: 'recipe'; readonly name: string }
+  | { readonly kind: 'test'; readonly app?: string; readonly device: string; readonly flow?: string };
+
+/** A test run's results (project/maestro.ts): each flow's, and where its report and screenshots are. */
+export interface TestResults {
+  readonly folder: string;
+  readonly cases: readonly { readonly name: string; readonly ok: boolean; readonly message?: string; readonly seconds?: number }[];
+}
 
 /** A job's recipe: one of `orb`'s (recipes.ts), or `fluxon` for one run from `fluxon.yaml`. */
 export type JobRecipe = RecipeId | 'fluxon';
@@ -179,6 +191,9 @@ export interface Job {
    * existed, or whose upload went through and a later step failed, has none.
    */
   readonly bundle?: BuiltBundle;
+
+  /** A test run's results, once its report is read; absent while it runs, or when Maestro wrote none. */
+  readonly tests?: TestResults;
 }
 
 /** A Gradle or Kotlin daemon on this PC. Threads and start time are Windows only. */
@@ -258,6 +273,18 @@ export interface BuildsApi {
 
   /** Forgets a finished job, so its closed tab does not come back on a reload. */
   dismiss(jobId: string): Promise<void>;
+
+  /** Opens the folder holding a test run's report and screenshots: that job's, and no other folder. */
+  revealTests(jobId: string): Promise<void>;
+
+  /** A test run's report, laid out (maestro.ts `readRunReport`): null when Maestro wrote none. */
+  testReport(jobId: string): Promise<RunReport | null>;
+
+  /** One of a test run's screenshots, as base64 PNG: a path from its report, inside its folder. */
+  testImage(jobId: string, path: string): Promise<string>;
+
+  /** Opens one of a test run's files (a log, a screenshot) in whatever opens it on this PC. */
+  openTestFile(jobId: string, path: string): Promise<void>;
   jobs(): Promise<readonly JobWithLines[]>;
   /** Gradle and Kotlin daemons running on this PC, or null when they could not be listed. */
   gradleDaemons(): Promise<readonly GradleDaemon[] | null>;
@@ -288,6 +315,10 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   uploadAgain: (jobId) => invoke(C.uploadAgain, jobId) as Promise<Job>,
   cancel: (jobId) => invoke(C.cancel, jobId) as Promise<void>,
   dismiss: (jobId) => invoke(C.dismiss, jobId) as Promise<void>,
+  revealTests: (jobId) => invoke(C.revealTests, jobId) as Promise<void>,
+  testReport: (jobId) => invoke(C.testReport, jobId) as Promise<RunReport | null>,
+  testImage: (jobId, path) => invoke(C.testImage, jobId, path) as Promise<string>,
+  openTestFile: (jobId, path) => invoke(C.openTestFile, jobId, path) as Promise<void>,
   jobs: () => invoke(C.jobs) as Promise<readonly JobWithLines[]>,
   gradleDaemons: () => invoke(C.gradleDaemons) as Promise<readonly GradleDaemon[] | null>,
   stopGradle: (pids) => invoke(C.stopGradle, pids) as Promise<number>,

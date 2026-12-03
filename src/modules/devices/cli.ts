@@ -4,7 +4,13 @@
  * imports (see src/cli.ts).
  */
 import { projectApps } from './projectApps.ts';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, resolve } from 'node:path';
+import type Project from '../../../locales/en-US/project.json';
+import { problemValues, runStep } from '../../project/androidBuild.ts';
+import { maestroCommand, planTests, readJunit, testLines } from '../../project/maestro.ts';
+import { findProjectFile, readProject } from '../../project/project.ts';
 
 import type Common from '../../../locales/en-US/common.json';
 import type Devices from '../../../locales/en-US/devices.json';
@@ -34,6 +40,7 @@ const cliAppId = (): string | undefined => projectApps().apps.find((app) => app.
 /** The words, with `{{app}}` as the project's first app, "the app" when it has none. */
 const t: typeof baseT = (key, values) => baseT(key, { app: projectApps().apps[0]?.name ?? baseT('theApp'), ...values });
 const common = loadT<typeof Common>('common');
+const projectWords = loadT<typeof Project>('project');
 
 /** A missing argument, which the CLI answers with its usage (exit code 2). */
 const Usage = Symbol('usage');
@@ -414,7 +421,7 @@ const logs: CliCommand = {
         throw Usage;
       }
 
-      const target = await device(id, 'logs');
+      const target = await device(id, 'running');
 
       console.error(t('cli.streaming'));
 
@@ -685,6 +692,68 @@ const watchLinkCommand: CliCommand = {
     }),
 };
 
+/*
+ * The Tests tool's run (project/maestro.ts) in a terminal: the device by its id, the app
+ * when more than one has tests, one flow with --flow. Maestro's output streams as it runs,
+ * then each flow's result; the exit code is Maestro's, so a failed flow fails the command.
+ */
+const testCommand: CliCommand = {
+  name: 'test',
+  usage: 'test <id> [app] [--flow <file>]  run the app\'s Maestro flows (fluxon.yaml tests:) on a device',
+  run: (input) =>
+    guarded(async () => {
+      const flowAt = input.indexOf('--flow');
+      const flow = flowAt === -1 ? undefined : input[flowAt + 1];
+      const [id, app, ...rest] = flowAt === -1 ? input : input.filter((_arg, index) => index !== flowAt && index !== flowAt + 1);
+
+      if (!id || rest.length > 0 || (flowAt !== -1 && !flow)) {
+        throw Usage;
+      }
+
+      const target = await device(id, 'logs');
+      const file = findProjectFile(resolve(process.cwd()));
+      const project = file ? readProject(file).project : undefined;
+
+      if (!file || !project) {
+        throw new Error(file ? `${file} has problems: fluxon project lists them` : `There is no fluxon.yaml in ${process.cwd()} or above it`);
+      }
+
+      if (target.platform !== 'android' || target.machine !== 'local' || !target.address) {
+        throw new Error(t('tests.androidOnly'));
+      }
+
+      const plan = planTests(project, dirname(file), { ...(app ? { app } : {}), serial: target.address, ...(flow ? { flow } : {}) }, { maestro: maestroCommand(process.env, homedir(), process.platform) });
+
+      if ('problem' in plan) {
+        throw new Error(projectWords(`build.${plan.problem}`, problemValues(plan)));
+      }
+
+      mkdirSync(plan.folder, { recursive: true });
+      console.error(t('cli.testStarting', { target: plan.command.split(' test ')[1] ?? plan.command, name: target.name }));
+
+      const code = await runStep(plan.step, (line) => console.log(line));
+      let report: string | undefined;
+
+      try {
+        report = readFileSync(plan.report, 'utf8');
+      } catch {
+        report = undefined;
+      }
+
+      if (report === undefined) {
+        console.error(t('cli.testNoReport'));
+
+        return code === 0 ? 1 : code;
+      }
+
+      for (const line of testLines({ folder: plan.folder, cases: readJunit(report) })) {
+        console.log(line);
+      }
+
+      return code;
+    }),
+};
+
 export const devicesCli: readonly CliCommand[] = [
   list,
   boot,
@@ -704,4 +773,5 @@ export const devicesCli: readonly CliCommand[] = [
   record,
   capture,
   wifi,
+  testCommand,
 ];

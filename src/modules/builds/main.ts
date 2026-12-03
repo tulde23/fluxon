@@ -4,6 +4,8 @@
  * refuses what does not fit. The password for signing passes through, once, to the
  * ssh session's stdin, and is never stored, logged or echoed.
  */
+import { shell } from 'electron';
+
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
 import { publish } from '../../engine/events.ts';
@@ -32,7 +34,11 @@ import {
   projectRecipes,
   startPlannedJob,
   placementNote,
+  testsFolderOf,
 } from './service.ts';
+import { readFile } from 'node:fs/promises';
+
+import { inRun, readRunReport, SerialPattern } from '../../project/maestro.ts';
 
 const t = createT(buildsText);
 const words = createT(projectText);
@@ -62,6 +68,13 @@ function projectRun(raw: unknown): ProjectRun {
 
   if (value?.kind === 'recipe' && name(value.name)) {
     return { kind: 'recipe', name: value.name as string };
+  }
+
+  // A device by its adb serial, and a flow by its file name: maestro.ts checks both again.
+  if (value?.kind === 'test' && typeof value.device === 'string' && SerialPattern.test(value.device) && (value.app === undefined || name(value.app))) {
+    const flow = typeof value.flow === 'string' && value.flow.length <= 120 ? { flow: value.flow } : {};
+
+    return { kind: 'test', device: value.device, ...(value.app ? { app: value.app as string } : {}), ...flow };
   }
 
   throw new Error('Not a recipe in fluxon.yaml');
@@ -169,6 +182,52 @@ export const buildsMain: MainModule = {
       }
 
       return cancelJob(jobId);
+    });
+    ipc.handle(C.revealTests, async (_event, jobId: unknown) => {
+      const folder = typeof jobId === 'string' ? testsFolderOf(jobId) : undefined;
+
+      if (!folder) {
+        throw new Error('That job ran no tests');
+      }
+
+      const failed = await shell.openPath(folder);
+
+      if (failed) {
+        throw new Error(failed);
+      }
+    });
+    // A run's report and its files: always that job's folder, and a path the report named inside it.
+    const inJob = (jobId: unknown, path: unknown): string => {
+      const folder = typeof jobId === 'string' ? testsFolderOf(jobId) : undefined;
+      const file = folder && typeof path === 'string' ? inRun(folder, path) : undefined;
+
+      if (!file) {
+        throw new Error('Not a file of that test run');
+      }
+
+      return file;
+    };
+
+    ipc.handle(C.testReport, (_event, jobId: unknown) => {
+      const folder = typeof jobId === 'string' ? testsFolderOf(jobId) : undefined;
+
+      return folder ? (readRunReport(folder) ?? null) : null;
+    });
+    ipc.handle(C.testImage, async (_event, jobId: unknown, path: unknown) => {
+      const file = inJob(jobId, path);
+
+      if (!/\.png$/i.test(file)) {
+        throw new Error('Not a screenshot');
+      }
+
+      return (await readFile(file)).toString('base64');
+    });
+    ipc.handle(C.openTestFile, async (_event, jobId: unknown, path: unknown) => {
+      const failed = await shell.openPath(inJob(jobId, path));
+
+      if (failed) {
+        throw new Error(failed);
+      }
     });
     ipc.handle(C.dismiss, (_event, jobId: unknown) => {
       if (typeof jobId !== 'string') {

@@ -122,7 +122,9 @@ export function projectJobTitle(run: ProjectRun | undefined): string {
     ? t('yaml.jobAndroid', { app: run.app, variant: t(`yaml.variants.${run.variant}.label`) })
     : run.kind === 'ios'
       ? t('yaml.jobIos', { app: run.app, variant: t(`yaml.iosVariants.${run.variant}.label`) })
-      : run.name;
+      : run.kind === 'test'
+        ? t(run.flow ? 'yaml.jobTestFlow' : 'yaml.jobTests', { app: run.app ?? '', flow: run.flow ?? '' })
+        : run.name;
 }
 
 /** Whether a running job holds what `run` would build: the same app's Android, or the same recipe. */
@@ -133,7 +135,9 @@ const holds = (job: Job, run: ProjectRun): boolean =>
     ? job.run.kind === 'android' && job.run.app === run.app
     : run.kind === 'ios'
       ? job.run.kind === 'ios' && job.run.app === run.app
-      : job.run.kind === 'recipe' && job.run.name === run.name);
+      : run.kind === 'test'
+        ? job.run.kind === 'test' && job.run.device === run.device
+        : job.run.kind === 'recipe' && job.run.name === run.name);
 
 /** The two halves of the Builds tab, each a tab of its own (2026-11-30). */
 export type BuildPlatform = 'ios' | 'android';

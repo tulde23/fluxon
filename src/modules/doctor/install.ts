@@ -33,6 +33,9 @@ export type Installer =
 
       /** Accepting the Android SDK's licenses on the Mac rather than installing (service.ts runs it). */
       readonly licenses?: true;
+
+      /** What the confirm and the output show instead of the command, when the command is a whole script. */
+      readonly shows?: string;
     }
   | { readonly kind: 'page'; readonly url: string };
 
@@ -79,6 +82,7 @@ const Pages: Partial<Record<CheckId, string>> = {
   node: 'https://nodejs.org/en/download',
   gh: 'https://cli.github.com/',
   flutter: 'https://docs.flutter.dev/get-started/install',
+  maestro: 'https://docs.maestro.dev/getting-started/installing-maestro',
   xcode: 'https://apps.apple.com/app/xcode/id497799835',
   macFlutter: 'https://docs.flutter.dev/get-started/install/macos',
   macPods: 'https://guides.cocoapods.org/using/getting-started.html',
@@ -88,6 +92,54 @@ const Pages: Partial<Record<CheckId, string>> = {
 };
 
 const FvmPage = 'https://fvm.app/documentation/getting-started/installation';
+
+/** Maestro's newest release, by GitHub's own redirect: the zip and the checksums file beside it. */
+const MaestroRelease = 'https://github.com/mobile-dev-inc/maestro/releases/latest/download';
+
+/**
+ * Maestro on Windows (2026-12-03), as its own docs say to do it by hand: the release's zip,
+ * unpacked so its bin folder is `~/.maestro/bin`, where `maestroCommand` (maestro.ts) finds
+ * it with or without the PATH. The download is checked against the release's SHA-256 before
+ * anything is unpacked, and an older Maestro's bin and lib are replaced only then. It needs no
+ * administrator and touches no setting: Java 17, which it runs on, is Doctor's to check.
+ * Single quotes only, so the script reaches PowerShell as one argument unchanged.
+ */
+export const MaestroInstall = [
+  "$ErrorActionPreference = 'Stop'",
+  "$ProgressPreference = 'SilentlyContinue'",
+  `$base = '${MaestroRelease}'`,
+  "$work = Join-Path ([IO.Path]::GetTempPath()) ('fluxon-maestro-' + [guid]::NewGuid())",
+  'New-Item -ItemType Directory -Path $work | Out-Null',
+  'try {',
+  "  $zip = Join-Path $work 'maestro.zip'",
+  "  Write-Output 'Downloading Maestro from its GitHub release (about 350 MB)...'",
+  "  Invoke-WebRequest -UseBasicParsing -Uri ($base + '/maestro.zip') -OutFile $zip",
+  "  $sums = (Invoke-WebRequest -UseBasicParsing -Uri ($base + '/checksums_sha256.txt')).Content",
+  "  if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }",
+  "  $want = [regex]::Match($sums, '([0-9a-fA-F]{64})\\s+\\*?maestro\\.zip').Groups[1].Value",
+  '  $stream = [IO.File]::OpenRead($zip)',
+  "  try { $have = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($stream)).Replace('-', '') } finally { $stream.Dispose() }",
+  "  if (-not $want -or $want -ne $have) { throw 'The download does not match the checksum Maestro published, so nothing was installed.' }",
+  "  Write-Output ('Checked: SHA-256 ' + $have.ToLower())",
+  "  $unpacked = Join-Path $work 'unpacked'",
+  '  Add-Type -AssemblyName System.IO.Compression.FileSystem',
+  '  [IO.Compression.ZipFile]::ExtractToDirectory($zip, $unpacked)',
+  "  $from = if (Test-Path (Join-Path $unpacked 'maestro\\bin')) { Join-Path $unpacked 'maestro' } else { $unpacked }",
+  "  $dest = Join-Path $HOME '.maestro'",
+  '  New-Item -ItemType Directory -Force -Path $dest | Out-Null',
+  "  foreach ($part in 'bin', 'lib') { $old = Join-Path $dest $part; if (Test-Path $old) { Remove-Item -LiteralPath $old -Recurse -Force } }",
+  "  Get-ChildItem -LiteralPath $from | ForEach-Object { Move-Item -LiteralPath $_.FullName -Destination $dest -Force }",
+  "  Write-Output ('Installed Maestro in ' + $dest)",
+  '} finally {',
+  '  Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue',
+  '}',
+].join('\n');
+
+/** What Doctor shows for it: what it does, rather than the script. */
+const MaestroInstallShows = `Download maestro.zip from ${MaestroRelease}, check its SHA-256, and unpack it to ~/.maestro`;
+
+/** Maestro elsewhere: its own installer, which puts it in ~/.maestro/bin as well. */
+const MaestroInstallUnix = 'curl -fsSL https://get.maestro.mobile.dev | bash';
 
 /**
  * The Flutter version the open project pins, and FVM where it is: here, the command that
@@ -146,6 +198,13 @@ export function installerFor(
     return first ? { kind: 'run', machine: 'mac', command: 'brew', args: ['install', ...first], then: ['install', ...formula] } : { kind: 'run', machine: 'mac', command: 'brew', args: ['install', ...formula] };
   }
 
+  // Maestro has no package on winget: its own release, checked and unpacked (MaestroInstall).
+  if (id === 'maestro') {
+    return local.platform === 'win32'
+      ? { kind: 'run', machine: 'local', command: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', MaestroInstall], shows: MaestroInstallShows }
+      : { kind: 'run', machine: 'local', command: 'bash', args: ['-c', MaestroInstallUnix], shows: MaestroInstallUnix };
+  }
+
   if (local.manager && local.platform === 'win32' && Winget[id]) {
     return {
       kind: 'run',
@@ -167,7 +226,7 @@ export const installView = (installer: Installer): InstallView =>
     ? installer
     : {
         kind: 'run',
-        line: [commandLine(installer.command, installer.args), ...(installer.then ? [commandLine(installer.command, installer.then)] : [])].join(' && '),
+        line: installer.shows ?? [commandLine(installer.command, installer.args), ...(installer.then ? [commandLine(installer.command, installer.then)] : [])].join(' && '),
         ...(installer.fvm ? { fvm: true } : {}),
         ...(installer.licenses ? { licenses: true } : {}),
       };

@@ -124,6 +124,13 @@ export interface App {
   readonly root: string;
   readonly android?: AndroidTarget;
   readonly ios?: IosTarget;
+
+  /**
+   * Its Maestro flows (maestro.ts), relative to the folder holding fluxon.yaml once read:
+   * written relative to the app's root, as `tests: .maestro`. The Devices tab's Tests tool
+   * and `fluxon test` run them.
+   */
+  readonly tests?: string;
 }
 
 /**
@@ -622,7 +629,7 @@ function appOf(ctx: Context, key: string, keyNode: unknown, value: unknown): App
     return undefined;
   }
 
-  const fields = entries(ctx, map, ['framework', 'root', 'android', 'ios']);
+  const fields = entries(ctx, map, ['framework', 'root', 'android', 'ios', 'tests']);
   const framework = required(ctx, keyNode, fields, 'framework', (field) => {
     const found = stringOf(ctx, field);
 
@@ -669,7 +676,9 @@ function appOf(ctx: Context, key: string, keyNode: unknown, value: unknown): App
     return undefined;
   }
 
-  return { key, framework, root, ...(android ? { android } : {}), ...(ios ? { ios } : {}) };
+  const tests = fields.has('tests') ? pathOf(ctx, fields.get('tests'), root, true) : undefined;
+
+  return { key, framework, root, ...(android ? { android } : {}), ...(ios ? { ios } : {}), ...(tests !== undefined ? { tests } : {}) };
 }
 
 /**

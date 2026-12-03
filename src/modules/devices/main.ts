@@ -27,6 +27,7 @@ import {
 } from './api.ts';
 import { appAction, appInfo, compareSigning, diagnostics, install, listBuilds, locationUsers, readConfig, saveCrash, pushPreset } from './app.ts';
 import { dumpDevice } from './dump.ts';
+import { projectApps } from './projectApps.ts';
 import { watchLink } from './watchLink.ts';
 import { connectToMetro, metroStatus, startMetro, stopMetro } from './metro.ts';
 import { downloadScreenshot, saveLog, startRecording, stopRecording, wasSaved } from './capture.ts';
@@ -254,6 +255,22 @@ export const devicesMain: MainModule = {
       }
 
       shell.showItemInFolder(file);
+    });
+
+    // Only a flow the project names: the app's tests folder, and a file listed in it.
+    ipc.handle(C.openFlow, async (_event, appKey: unknown, file: unknown) => {
+      const { tests, dir } = projectApps();
+      const suite = tests.find((candidate) => candidate.app === appKey);
+
+      if (!dir || !suite || typeof file !== 'string' || !suite.flows.some((flow) => flow.file === file)) {
+        throw new Error('Not one of the project\'s flows');
+      }
+
+      const failed = await shell.openPath(join(dir, suite.folder, file));
+
+      if (failed) {
+        throw new Error(failed);
+      }
     });
 
     ipc.handle(C.tap, async (_event, id: unknown, x: unknown, y: unknown) => {

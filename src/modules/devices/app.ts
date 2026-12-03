@@ -406,9 +406,9 @@ export async function locationUsers(device: Device): Promise<LocationUsers> {
  * read Orbit's web address from Orbit's files until 2026-12-01.
  */
 export function readConfig(): DevicesConfig {
-  const { apps, extras } = projectApps();
+  const { apps, extras, tests } = projectApps();
 
-  return { apps, links: extras.links, pushes: extras.pushes.map((push) => push.name), typing: extras.typing };
+  return { apps, tests, links: extras.links, pushes: extras.pushes.map((push) => push.name), typing: extras.typing };
 }
 
 /** One of the project's notifications for a simulator, read from its file: must be JSON. */

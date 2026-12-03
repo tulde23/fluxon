@@ -260,6 +260,8 @@
     "onThisPc": "on this PC",
     "jobAndroid": "{{app}} · {{variant}}",
     "jobIos": "{{app}} · {{variant}}",
+    "jobTests": "{{app}} · Tests",
+    "jobTestFlow": "{{app}} · Test {{flow}}",
     "none": "This project has no fluxon.yaml, so Fluxon doesn't know its apps yet. Run \"fluxon init\" in its folder to describe them, and their builds appear here.",
     "problems": "fluxon.yaml has {{count}} errors, so its builds can't run. \"fluxon project\" shows them.",
     "problems_one": "fluxon.yaml has 1 error, so its builds can't run. \"fluxon project\" shows it.",

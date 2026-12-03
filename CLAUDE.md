@@ -361,6 +361,21 @@ for people; this file is the rules and the reasons behind them.
   `{{app}}`, filled with the device's app's name by tools/shared.tsx's `t` (`setAppName`
   from the view; one per page). Orbit's own links, notifications and accounts belong in
   Orbit's fluxon.yaml.
+- **Device tests are Maestro flows** (2026-12-03, `project/maestro.ts`, `tools/TestsTool.tsx`):
+  an app's `tests:` folder (relative to its root, like `android.root`) holds them. A run is a
+  `fluxon` job, `ProjectRun` kind `test` (`planProjectJob` → `planTests`), so the log,
+  Cancel and history are a job's; one per device (`test:<serial>` workspace). The tool shows
+  the run's log itself and lays out Maestro's report (`readRunReport`: report.xml, then each
+  flow's `<stamp>/<flow>/commands.json`, Maestro 2.x's layout) step by step; screenshots and
+  logs reach the window only through `testImage`/`openTestFile`, inside that job's folder
+  (`inRun`). A flow's description is the first paragraph of its top comment (`describeFlow`).
+  Maestro is a batch file on Windows, so the step runs in a shell with every path quoted
+  (`quoted`); `MaestroEnv` turns off its first-run analytics question, which a job can't
+  answer. The JUnit report and screenshots go to `testsFolder` (Fluxon's config folder,
+  never the repository), `readJunit` reads it, and the job carries `tests` so the tool
+  shows each flow; `revealTests` opens only that job's folder. Android on this PC only so
+  far; iOS simulators on the Mac are next. Doctor's `maestro` check is needed only when an
+  app has tests, and looks in `~/.maestro/bin` as well as the PATH (`maestroCommand`).
 - **Help is a page of the tab too** (`HelpPage.tsx`, 2026-12-01): the **Help** tab at the
   bar's far end, or F1, opens it on the topic for what is on screen; Esc, F1 again or any
   module tab leaves it. Topics down the left (what Fluxon does, projects and tabs, each tab,

@@ -19,6 +19,7 @@ import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
 import { runStep } from '../../project/androidBuild.ts';
 import { type FlutterPin, flutterPin, macPinnedFlutter, pinnedFlutter } from '../../project/flutterSdk.ts';
 import { MacAndroidTools } from '../../project/macAndroid.ts';
+import { MaestroEnv, maestroCommand } from '../../project/maestro.ts';
 import { listSimulators } from '../../engine/ios.ts';
 import { localEmulator } from '../../engine/sdk.ts';
 import { findKeylo, type KeyloFound } from '../../project/keylo.ts';
@@ -115,7 +116,7 @@ export async function installTool(id: CheckId, out: (line: string) => void, open
   }
 
   const one = async (args: readonly string[]): Promise<number> => {
-    out(`> ${[installer.command, ...args].join(' ')}`);
+    out(`> ${installer.shows ?? [installer.command, ...args].join(' ')}`);
 
     return installer.machine === 'mac'
       ? // NONINTERACTIVE: Homebrew never waits on a prompt nobody over ssh can answer.
@@ -142,15 +143,19 @@ export interface ToolNeeds {
 
   /** An Expo, React Native or Flutter app with an iOS side: its build runs `pod install`. */
   readonly macPods: boolean;
+
+  /** An app with Maestro flows (`tests:`): the Tests tool and `fluxon test` run them here. */
+  readonly maestro: boolean;
 }
 
-export function needsOf(apps: readonly { readonly framework: Framework; readonly ios?: unknown }[]): ToolNeeds {
+export function needsOf(apps: readonly { readonly framework: Framework; readonly ios?: unknown; readonly tests?: unknown }[]): ToolNeeds {
   const flutter = apps.filter((app) => app.framework === 'flutter');
 
   return {
     flutter: flutter.length > 0,
     macFlutter: flutter.some((app) => app.ios !== undefined),
     macPods: apps.some((app) => app.ios !== undefined && (app.framework === 'expo' || app.framework === 'react-native' || app.framework === 'flutter')),
+    maestro: apps.some((app) => app.tests !== undefined),
   };
 }
 
@@ -159,7 +164,7 @@ export function needsOf(apps: readonly { readonly framework: Framework; readonly
  * client/app.json). None when there's no project, as for `fluxon doctor` outside one.
  * `pin` is the Flutter version its first pinned Flutter app pins (flutterSdk.ts).
  */
-function openProject(): { readonly apps: readonly { readonly framework: Framework; readonly root: string; readonly ios?: unknown }[]; readonly pin?: FlutterPin } {
+function openProject(): { readonly apps: readonly { readonly framework: Framework; readonly root: string; readonly ios?: unknown; readonly tests?: unknown }[]; readonly pin?: FlutterPin } {
   try {
     const root = repoRoot();
     const file = findProjectFile(root);
@@ -234,7 +239,7 @@ const MacFlutterPath = 'for d in "$HOME/development/flutter/bin" "$HOME/flutter/
 async function localChecks(needs: ToolNeeds, pin: FlutterPin | undefined): Promise<Check[]> {
   const machine: MachineId = 'local';
   const pinned = pin ? pinnedFlutter(pin, process.env, process.platform, homedir()) : undefined;
-  const [adb, emulator, avds, keylo, git, node, gh, flutter] = await Promise.all([
+  const [adb, emulator, avds, keylo, git, node, gh, flutter, maestro] = await Promise.all([
     adbVersion(machine),
     run(localEmulator(), ['-version'], { timeoutMs: 15_000 }),
     listAvds(machine),
@@ -243,6 +248,7 @@ async function localChecks(needs: ToolNeeds, pin: FlutterPin | undefined): Promi
     run('node', ['--version'], { timeoutMs: 15_000 }),
     run('gh', ['--version'], { timeoutMs: 15_000 }),
     pin && !pinned ? NotRun : flutterVersion(pinned),
+    maestroVersion(maestroCommand(process.env, homedir(), process.platform)),
   ]);
   const ghVersion = versionIn('gh', gh.code, text(gh));
 
@@ -261,8 +267,17 @@ async function localChecks(needs: ToolNeeds, pin: FlutterPin | undefined): Promi
     // The GitHub tab and a new project's repository need gh; builds don't.
     ghVersion !== undefined ? { machine, id: 'gh', status: 'ok', value: ghVersion } : { machine, id: 'gh', status: 'warn' },
     flutterCheck(machine, 'flutter', flutter.code, text(flutter), needs.flutter, pin),
+    // Device tests (maestro.ts): needed only by a project whose apps have `tests:`.
+    toolCheck(machine, 'maestro', maestro.code === 0 ? (/(\d+\.\d+\.\d+)/.exec(text(maestro))?.[1] ?? '') : undefined, needs.maestro),
   ];
 }
+
+// Maestro is a batch file on Windows, run as flutter's is: by name from its own folder, so
+// a path with a space (a home folder's) never goes through cmd's quoting.
+const maestroVersion = (command: string) =>
+  process.platform === 'win32'
+    ? run('cmd.exe', ['/d', '/s', '/c', `${command === 'maestro' ? 'maestro' : '.\\maestro.bat'} --version`], { timeoutMs: 60_000, env: MaestroEnv, ...(command === 'maestro' ? {} : { cwd: dirname(command) }) })
+    : run(command, ['--version'], { timeoutMs: 60_000, env: MaestroEnv });
 
 /**
  * Keylo on this PC (2026-11-30): it holds the signing keys and the App Store Connect key

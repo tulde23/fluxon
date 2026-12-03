@@ -1,0 +1,338 @@
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { runStep } from '../src/project/androidBuild.ts';
+import { describeFlow, describeFlows, flowsIn, inRun, MaestroEnv, maestroCommand, planTests, readJunit, readRunReport, stepLabel, testLines } from '../src/project/maestro.ts';
+import { parseProject, type Project } from '../src/project/project.ts';
+
+let dir: string;
+
+function put(path: string, text = ''): void {
+  mkdirSync(dirname(join(dir, path)), { recursive: true });
+  writeFileSync(join(dir, path), text);
+}
+
+beforeEach(() => {
+  // A space in the folder, as a Windows home folder has: every path must arrive whole.
+  dir = mkdtempSync(join(tmpdir(), 'fluxon maestro-'));
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const yaml = (...lines: string[]) => `${lines.join('\n')}\n`;
+
+function project(...appLines: string[]): Project {
+  const read = parseProject(yaml('fluxon: 1', 'name: Ink', 'apps:', ...appLines), dir);
+
+  expect(read.problems.filter((problem) => problem.severity === 'error')).toEqual([]);
+
+  return read.project as Project;
+}
+
+const Phone = ['  phone:', '    framework: expo', '    root: client', '    android: { id: app.ink }', '    tests: .maestro'];
+
+describe('an app’s tests in fluxon.yaml', () => {
+  it('is a folder relative to the app’s root, kept relative to the project', () => {
+    put('client/.maestro/login.yaml');
+
+    expect(project(...Phone).apps[0]?.tests).toBe('client/.maestro');
+  });
+
+  it('refuses a folder outside the project, and warns about one that isn’t there', () => {
+    const outside = parseProject(yaml('fluxon: 1', 'name: Ink', 'apps:', ...Phone.slice(0, 4), '    tests: ../elsewhere'), dir);
+    const missing = parseProject(yaml('fluxon: 1', 'name: Ink', 'apps:', ...Phone), dir);
+
+    expect(outside.problems.map((problem) => problem.code)).toContain('badPath');
+    expect(missing.problems.map((problem) => [problem.code, problem.severity])).toContainEqual(['pathNotFound', 'warning']);
+  });
+});
+
+describe('the flows in a folder', () => {
+  it('are its own .yaml files, as Maestro runs a folder: not config.yaml, not a subfolder’s', () => {
+    put('client/.maestro/login.yaml');
+    put('client/.maestro/map.yml');
+    put('client/.maestro/config.yaml');
+    put('client/.maestro/helpers/sign-in.yaml');
+    put('client/.maestro/notes.md');
+
+    expect(flowsIn(join(dir, 'client/.maestro'))).toEqual(['login.yaml', 'map.yml']);
+    expect(flowsIn(join(dir, 'nowhere'))).toEqual([]);
+  });
+});
+
+describe('what a flow says about itself', () => {
+  const Flow = [
+    '# Settings opens and lists the account',
+    '# and the permissions.',
+    '#',
+    '# A note for whoever edits it, not shown as what it is for.',
+    'appId: app.ink',
+    'name: "Settings lists the account"',
+    'tags: [smoke]',
+    '---',
+    '- launchApp',
+    '- extendedWaitUntil:',
+    '    visible: "Settings"',
+    '    timeout: 30000',
+    '- tapOn: "Settings"',
+    '- assertVisible: "Account"',
+  ].join('\n');
+
+  it('takes its name, app, the first paragraph of its top comment, and a line per step', () => {
+    expect(describeFlow('settings.yaml', Flow)).toEqual({
+      file: 'settings.yaml',
+      name: 'Settings lists the account',
+      description: 'Settings opens and lists the account and the permissions.',
+      appId: 'app.ink',
+      steps: ['launchApp', 'extendedWaitUntil', 'tapOn: "Settings"', 'assertVisible: "Account"'],
+      text: Flow,
+    });
+  });
+
+  it('is named by its file when it has no name, and is all steps when it has no ---', () => {
+    expect(describeFlow('login.yml', '- launchApp\r\n- tapOn: Sign in\r\n')).toEqual({ file: 'login.yml', name: 'login', steps: ['launchApp', 'tapOn: Sign in'], text: '- launchApp\r\n- tapOn: Sign in\r\n' });
+  });
+
+  it('reads every flow in a folder', () => {
+    put('client/.maestro/a.yaml', 'appId: app.ink\n---\n- launchApp\n');
+    put('client/.maestro/config.yaml', 'flows: ["*"]\n');
+
+    expect(describeFlows(join(dir, 'client/.maestro')).map((flow) => [flow.file, flow.appId, flow.steps.length])).toEqual([['a.yaml', 'app.ink', 1]]);
+  });
+});
+
+describe('planning a run', () => {
+  it('runs the only app with tests on the device, every path quoted, with analytics never asked about', () => {
+    put('client/.maestro/login.yaml');
+
+    const plan = planTests(project(...Phone), dir, { serial: 'emulator-5554' }, { maestro: 'maestro', folder: join(dir, 'out') });
+
+    if ('problem' in plan) {
+      throw new Error(plan.problem);
+    }
+
+    expect(plan.app.key).toBe('phone');
+    expect(plan.flows).toEqual(['login.yaml']);
+    expect(plan.step.args.slice(0, 3)).toEqual(['--device', 'emulator-5554', 'test']);
+    expect(plan.step.args[3]).toBe(`"${join(dir, 'client', '.maestro')}"`);
+    expect(plan.step.args).toContain('junit');
+    expect(plan.step.args).toContain(`"${join(dir, 'out', 'report.xml')}"`);
+    expect(plan.step.env).toEqual(MaestroEnv);
+    expect(plan.command).toBe('maestro --device emulator-5554 test client/.maestro');
+  });
+
+  it('runs one flow when it is one of the folder’s', () => {
+    put('client/.maestro/login.yaml');
+    put('client/.maestro/map.yaml');
+
+    const plan = planTests(project(...Phone), dir, { serial: 'emulator-5554', flow: 'map.yaml' }, { maestro: 'maestro', folder: join(dir, 'out') });
+
+    expect('problem' in plan ? plan.problem : plan.flows).toEqual(['map.yaml']);
+    expect('problem' in plan ? '' : plan.command).toBe('maestro --device emulator-5554 test client/.maestro/map.yaml');
+  });
+
+  it('says what stands in the way, before anything runs', () => {
+    put('client/.maestro/login.yaml');
+
+    const phone = project(...Phone);
+    const plan = (request: Parameters<typeof planTests>[2], from: Project = phone) => {
+      const found = planTests(from, dir, request, { maestro: 'maestro', folder: join(dir, 'out') });
+
+      return 'problem' in found ? found : 'planned';
+    };
+
+    expect(plan({ serial: 'emulator-5554; rm -rf ~' })).toEqual({ problem: 'testsBadDevice' });
+    expect(plan({ serial: 'emulator-5554', app: 'watch' })).toEqual({ problem: 'testsUnknownApp', app: 'watch' });
+    expect(plan({ serial: 'emulator-5554', flow: '../../secret.yaml' })).toEqual({ problem: 'testsBadFlow', flow: '../../secret.yaml' });
+    expect(plan({ serial: 'emulator-5554', flow: 'login.yaml' })).toBe('planned');
+
+    const untested = project(...Phone.slice(0, 4));
+
+    expect(plan({ serial: 'emulator-5554' }, untested)).toEqual({ problem: 'testsNoApp' });
+    expect(plan({ serial: 'emulator-5554', app: 'phone' }, untested)).toEqual({ problem: 'testsNone', app: 'phone' });
+
+    rmSync(join(dir, 'client/.maestro/login.yaml'));
+    expect(plan({ serial: 'emulator-5554' })).toEqual({ problem: 'testsNoFlows', folder: 'client/.maestro' });
+
+    rmSync(join(dir, 'client/.maestro'), { recursive: true });
+    expect(plan({ serial: 'emulator-5554' })).toEqual({ problem: 'testsMissing', folder: 'client/.maestro' });
+  });
+});
+
+const Report = `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Test Suite" device="emulator-5554" tests="3" failures="2" time="21.5">
+    <testcase id="login" name="login" classname="login" time="5.2" status="SUCCESS"/>
+    <testcase id="map" name="map" classname="map" time="12.0" status="ERROR">
+      <failure message="Element not found: Text matching regex: Your loop &amp; places">Maestro could not find it
+at line 4</failure>
+    </testcase>
+    <testcase id="places" name="places" classname="places" status="ERROR"><error>Assertion is false: &quot;Home&quot; is visible
+more</error></testcase>
+  </testsuite>
+</testsuites>`;
+
+describe("reading Maestro's report", () => {
+  it('gives each flow, failed when it holds a failure or an error, with the first line of why', () => {
+    expect(readJunit(Report)).toEqual([
+      { name: 'login', ok: true, seconds: 5.2 },
+      { name: 'map', ok: false, message: 'Element not found: Text matching regex: Your loop & places', seconds: 12 },
+      { name: 'places', ok: false, message: 'Assertion is false: "Home" is visible' },
+    ]);
+    expect(readJunit('not a report')).toEqual([]);
+  });
+
+  it('ends the log with each flow, the count and where the screenshots are', () => {
+    expect(testLines({ folder: 'C:\\out', cases: readJunit(Report) })).toEqual([
+      'fluxon: passed login (5.2 s)',
+      'fluxon: FAILED map (12.0 s): Element not found: Text matching regex: Your loop & places',
+      'fluxon: FAILED places: Assertion is false: "Home" is visible',
+      'fluxon: 1 of 3 flows passed',
+      'fluxon: report and screenshots in C:\\out',
+    ]);
+  });
+});
+
+describe("a run's report", () => {
+  // As Maestro 2.13 wrote a real run (2026-12-03): report.xml, then <stamp>/<flow name>/.
+  const command = (body: Record<string, unknown>, metadata: Record<string, unknown>) => ({ command: body, metadata: { sequenceNumber: 0, depth: 0, ...metadata } });
+  const Commands = [
+    command({ defineVariablesCommand: { env: { MAESTRO_FILENAME: 'zz-fail' } } }, { status: 'COMPLETED', duration: 3 }),
+    command({ applyConfigurationCommand: { config: { appId: 'app.ink', name: 'A deliberate failure' } } }, { status: 'COMPLETED', duration: 0 }),
+    command({ launchAppCommand: { appId: 'app.ink' } }, { status: 'COMPLETED', duration: 2867 }),
+    command({ tapOnElementCommand: { selector: { textRegex: 'Settings' } } }, { status: 'COMPLETED', duration: 410 }),
+    command(
+      { assertConditionCommand: { condition: { visible: { textRegex: 'Nothing called this' } } } },
+      {
+        status: 'FAILED',
+        duration: 18467,
+        error: { message: 'Assertion is false: "Nothing called this" is visible', debugMessage: 'Possible causes:\n- the selector' },
+        artifacts: [{ type: 'SCREENSHOT', path: 'screenshots/step-004-assertCondition.png' }],
+      },
+    ),
+  ];
+  const Xml = `<testsuites><testsuite name="Test Suite" device="Pixel_10_Pro" tests="1" failures="1" time="23.8" timestamp="2026-12-03T08:21:18">
+<testcase id="A deliberate failure" name="A deliberate failure" file=".maestro\\zz-fail.yaml" time="23.8" status="ERROR"><failure>Assertion is false: "Nothing called this" is visible</failure></testcase>
+</testsuite></testsuites>`;
+
+  it('lays out each flow: its steps as a flow writes them, a failure’s error, explanation and screenshot, and its logs', () => {
+    put('run/report.xml', Xml);
+    put('run/2026-12-03_082118/A deliberate failure/commands.json', JSON.stringify(Commands));
+    put('run/2026-12-03_082118/A deliberate failure/logs/maestro.log', 'log');
+
+    const report = readRunReport(join(dir, 'run'));
+    const prefix = '2026-12-03_082118/A deliberate failure';
+
+    expect(report).toEqual({
+      device: 'Pixel_10_Pro',
+      startedAt: '2026-12-03T08:21:18',
+      seconds: 23.8,
+      flows: [
+        {
+          name: 'A deliberate failure',
+          ok: false,
+          message: 'Assertion is false: "Nothing called this" is visible',
+          seconds: 23.8,
+          folder: prefix,
+          maestroLog: `${prefix}/logs/maestro.log`,
+          steps: [
+            { label: 'launchApp', status: 'passed', depth: 0, ms: 2867 },
+            { label: 'tapOn: "Settings"', status: 'passed', depth: 0, ms: 410 },
+            {
+              label: 'assertVisible: "Nothing called this"',
+              status: 'failed',
+              depth: 0,
+              ms: 18467,
+              error: 'Assertion is false: "Nothing called this" is visible',
+              detail: 'Possible causes:\n- the selector',
+              screenshot: `${prefix}/screenshots/step-004-assertCondition.png`,
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('finds a flow’s folder by its file when its name differs, and keeps a flow with none', () => {
+    put('run/report.xml', Xml.replace(/A deliberate failure/g, 'Renamed since'));
+    put('run/2026-12-03_082118/A deliberate failure/commands.json', JSON.stringify(Commands));
+
+    expect(readRunReport(join(dir, 'run'))?.flows[0]?.steps).toHaveLength(3);
+
+    rmSync(join(dir, 'run/2026-12-03_082118'), { recursive: true });
+    expect(readRunReport(join(dir, 'run'))?.flows[0]?.steps).toEqual([]);
+    expect(readRunReport(join(dir, 'nowhere'))).toBeUndefined();
+  });
+
+  it('words a command as a flow would write it', () => {
+    expect(stepLabel({ assertConditionCommand: { condition: { notVisible: { textRegex: 'Error' } } } })).toBe('assertNotVisible: "Error"');
+    expect(stepLabel({ inputTextCommand: { text: 'dana@orbit.test' } })).toBe('inputText: "dana@orbit.test"');
+    expect(stepLabel({ extendedWaitUntilCommand: { visible: { textRegex: 'Map' } } })).toBe('extendedWaitUntil: "Map"');
+    expect(stepLabel({ backPressCommand: {} })).toBe('back');
+  });
+
+  it('names only files inside the run’s folder', () => {
+    expect(inRun(join(dir, 'run'), 'a/b.png')).toBe(join(dir, 'run', 'a', 'b.png'));
+    expect(inRun(join(dir, 'run'), '../secret.txt')).toBeUndefined();
+    expect(inRun(join(dir, 'run'), 'C:\\Windows\\win.ini')).toBeUndefined();
+    expect(inRun(join(dir, 'run'), '/etc/passwd')).toBeUndefined();
+  });
+});
+
+describe('finding Maestro', () => {
+  it('prefers its installer’s folder, then the PATH', () => {
+    const exe = process.platform === 'win32' ? 'maestro.bat' : 'maestro';
+
+    expect(maestroCommand({}, dir, process.platform)).toBe('maestro');
+    put(`.maestro/bin/${exe}`);
+    expect(maestroCommand({}, dir, process.platform)).toBe(join(dir, '.maestro', 'bin', exe));
+  });
+});
+
+describe('a run, for real', () => {
+  it('hands Maestro the device, the flows and the report path whole, through a shell, and reads what it wrote', async () => {
+    put('client/.maestro/login.yaml');
+
+    // A stand-in for Maestro: it writes a report naming the device and flows it was given.
+    put(
+      'bin/fake.cjs',
+      [
+        "const fs = require('fs');",
+        'const args = process.argv.slice(2);',
+        "const at = (flag) => args[args.indexOf(flag) + 1];",
+        "fs.writeFileSync(at('--output'), `<testsuites><testsuite><testcase name=\"${at('--device')}|${require('path').basename(args[args.indexOf('test') + 1])}|${process.env.MAESTRO_CLI_NO_ANALYTICS}\" time=\"1\"/></testsuite></testsuites>`);",
+        "console.log('Running on ' + at('--device'));",
+      ].join('\n'),
+    );
+
+    const maestro = process.platform === 'win32' ? join(dir, 'bin', 'maestro.bat') : join(dir, 'bin', 'maestro');
+
+    if (process.platform === 'win32') {
+      put('bin/maestro.bat', '@node "%~dp0fake.cjs" %*\r\n');
+    } else {
+      put('bin/maestro', '#!/bin/sh\nexec node "$(dirname "$0")/fake.cjs" "$@"\n');
+      chmodSync(maestro, 0o755);
+    }
+
+    const out = join(dir, 'test results');
+    const plan = planTests(project(...Phone), dir, { serial: 'emulator-5554' }, { maestro, folder: out });
+
+    if ('problem' in plan) {
+      throw new Error(plan.problem);
+    }
+
+    mkdirSync(out, { recursive: true });
+
+    const lines: string[] = [];
+    const code = await runStep(plan.step, (line) => lines.push(line));
+
+    expect(code).toBe(0);
+    expect(lines).toContain('Running on emulator-5554');
+    expect(readJunit(readFileSync(plan.report, 'utf8'))).toEqual([{ name: 'emulator-5554|.maestro|1', ok: true, seconds: 1 }]);
+  });
+});

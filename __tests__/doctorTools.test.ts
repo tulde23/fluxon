@@ -4,9 +4,14 @@ import { needsOf, toolCheck, versionIn } from '../src/modules/doctor/service.ts'
 
 describe("the doctor's tool checks", () => {
   it('needs Flutter only for a Flutter app, and on the Mac only for one with an iOS side', () => {
-    expect(needsOf([])).toEqual({ flutter: false, macFlutter: false, macPods: false });
-    expect(needsOf([{ framework: 'flutter', ios: {} }])).toEqual({ flutter: true, macFlutter: true, macPods: true });
-    expect(needsOf([{ framework: 'flutter' }])).toEqual({ flutter: true, macFlutter: false, macPods: false });
+    expect(needsOf([])).toEqual({ flutter: false, macFlutter: false, macPods: false, maestro: false });
+    expect(needsOf([{ framework: 'flutter', ios: {} }])).toEqual({ flutter: true, macFlutter: true, macPods: true, maestro: false });
+    expect(needsOf([{ framework: 'flutter' }])).toEqual({ flutter: true, macFlutter: false, macPods: false, maestro: false });
+  });
+
+  it('needs Maestro only for a project whose apps have device tests', () => {
+    expect(needsOf([{ framework: 'expo', tests: 'client/.maestro' }]).maestro).toBe(true);
+    expect(needsOf([{ framework: 'expo' }]).maestro).toBe(false);
   });
 
   it('needs CocoaPods for an Expo, React Native or Flutter iOS app, never a native one', () => {

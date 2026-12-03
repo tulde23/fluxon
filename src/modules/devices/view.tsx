@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Device, DeviceList } from '../../shared/types.ts';
 import { DevicePicker } from '../../ui/DevicePicker.tsx';
@@ -18,6 +18,7 @@ import { setAppName, t, type ToolProps } from './tools/shared.tsx';
 import { appForDevice } from './deviceApps.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import { WirelessPanel } from './WirelessPanel.tsx';
+import { TestsTool } from './tools/TestsTool.tsx';
 import './devices.css';
 
 /** How often "keep refreshing" asks for a new screenshot. adb takes about a second. */
@@ -37,11 +38,27 @@ const Tools = {
   conditions: ConditionsTool,
   push: PushTool,
   diagnostics: DiagnosticsTool,
+  tests: TestsTool,
 } satisfies Record<string, (props: ToolProps) => React.ReactNode>;
 
 type ToolId = keyof typeof Tools;
 
-/** Each tab's picture, beside its name. A tool without one fails the typecheck. */
+/**
+ * The rail's order (2026-12-03): the tools about the app, then the ones that change the
+ * device's world around it, a line between. A rail, not a row of tabs, because eight
+ * names stopped fitting across the panel; a tool missing from both groups fails the
+ * typecheck (`Ungrouped`).
+ */
+const ToolGroups = [
+  ['app', 'tests', 'logs', 'diagnostics'],
+  ['location', 'conditions', 'links', 'push'],
+] as const satisfies readonly (readonly ToolId[])[];
+
+type Ungrouped = Exclude<ToolId, (typeof ToolGroups)[number][number]>;
+const everyToolGrouped: [Ungrouped] extends [never] ? true : Ungrouped = true;
+void everyToolGrouped;
+
+/** Each tool's picture, above its name. A tool without one fails the typecheck. */
 const ToolGlyphs: Record<ToolId, string> = {
   app: Glyphs.apps,
   logs: Glyphs.lines,
@@ -50,6 +67,7 @@ const ToolGlyphs: Record<ToolId, string> = {
   conditions: Glyphs.sliders,
   push: Glyphs.bell,
   diagnostics: Glyphs.pulse,
+  tests: Glyphs.check,
 };
 
 /**
@@ -68,11 +86,12 @@ const PanelKey = 'fluxon.devices.panelWidth';
 
 /**
  * The tool panel's width, draggable between these; the screen takes what is left.
- * The floor is the seven tabs on one line, icons included (2026-10-14): narrower, they
- * wrapped onto two. A width remembered from before is raised to it.
+ * The floor was the seven tabs on one line (2026-10-14); the tools sit in a rail now
+ * (2026-12-03), and it stays for what the tools themselves lay out (Location's map).
+ * The ceiling lets the tools have the room a tall, narrow phone screen leaves.
  */
 const PanelMin = 640;
-const PanelMax = 900;
+const PanelMax = 1100;
 const PanelDefault = 640;
 
 const clampPanel = (width: number) => Math.min(PanelMax, Math.max(PanelMin, Math.round(width)));
@@ -179,6 +198,13 @@ function Devices() {
   }, []);
 
   useEffect(readConfig, [readConfig]);
+
+  // And on coming back to the window: a flow opened in an editor (Tests) has been changed there.
+  useEffect(() => {
+    window.addEventListener('focus', readConfig);
+
+    return () => window.removeEventListener('focus', readConfig);
+  }, [readConfig]);
   useAppEvent('checkout.changed', readConfig);
   useAppEvent('project.changed', readConfig);
 
@@ -610,27 +636,32 @@ function Devices() {
               }}
               data-tip={t('panel.resize')}
             />
-            <nav className="tool-tabs" role="tablist">
-              {(Object.keys(Tools) as ToolId[]).map((id) => (
-                <button
-                  key={id}
-                  role="tab"
-                  aria-selected={id === shownTool}
-                  className={id === shownTool ? 'tool-tab active' : 'tool-tab'}
-                  disabled={unavailableTool(id, chosen) !== null}
-                  data-tip={unavailableTool(id, chosen) ?? undefined}
-                  onClick={() => chooseTool(id)}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d={ToolGlyphs[id]} />
-                  </svg>
-                  {t(`tabs.${id}`)}
-                </button>
-              ))}
-            </nav>
             <div className="tool-body">
               <Tool key={chosen.id} device={chosen} caps={caps} tick={tick} app={chosenApp} config={config ?? undefined} />
             </div>
+            <nav className="tool-rail" role="tablist" aria-orientation="vertical">
+              {ToolGroups.map((group, index) => (
+                <Fragment key={group.join()}>
+                  {index > 0 ? <div className="tool-rail-divider" aria-hidden="true" /> : null}
+                  {group.map((id) => (
+                    <button
+                      key={id}
+                      role="tab"
+                      aria-selected={id === shownTool}
+                      className={id === shownTool ? 'tool-tab active' : 'tool-tab'}
+                      disabled={unavailableTool(id, chosen) !== null}
+                      data-tip={unavailableTool(id, chosen) ?? undefined}
+                      onClick={() => chooseTool(id)}
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d={ToolGlyphs[id]} />
+                      </svg>
+                      <span>{t(`tabs.${id}`)}</span>
+                    </button>
+                  ))}
+                </Fragment>
+              ))}
+            </nav>
           </aside>
         )}
       </div>

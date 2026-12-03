@@ -11,6 +11,8 @@ import { join } from 'node:path';
 
 import { repoRoot } from '../../engine/repo.ts';
 import { type App, type DevicesExtras, ProjectFileName, readProject } from '../../project/project.ts';
+import { describeFlows } from '../../project/maestro.ts';
+import type { DevicesConfig } from './api.ts';
 import { appForDevice, appIdOn, type DeviceApp, type DeviceKind, executableOn } from './deviceApps.ts';
 
 /** A Wear app's version codes start here or past it (Orbit's 100000): the watch's range. */
@@ -81,8 +83,8 @@ function readText(file: string): string | undefined {
 }
 
 /** The tab's apps and its Devices extras; none for a folder with no fluxon.yaml or one with errors. */
-export function projectApps(): { readonly apps: readonly DeviceApp[]; readonly extras: DevicesExtras; readonly dir?: string } {
-  const none = { apps: [], extras: { links: [], pushes: [], typing: [] } };
+export function projectApps(): { readonly apps: readonly DeviceApp[]; readonly extras: DevicesExtras; readonly tests: DevicesConfig['tests']; readonly dir?: string } {
+  const none = { apps: [], tests: [], extras: { links: [], pushes: [], typing: [] } };
   let dir: string;
 
   try {
@@ -103,7 +105,9 @@ export function projectApps(): { readonly apps: readonly DeviceApp[]; readonly e
     return none;
   }
 
-  return { apps: project.apps.map((app) => deviceAppOf(app, dir, project.name)), extras: project.devices, dir };
+  const tests = project.apps.flatMap((app) => (app.tests === undefined ? [] : [{ app: app.key, folder: app.tests, flows: describeFlows(join(dir, app.tests)) }]));
+
+  return { apps: project.apps.map((app) => deviceAppOf(app, dir, project.name)), extras: project.devices, tests, dir };
 }
 
 /** A name that may go into a shell line or a log predicate: a scheme's, a product's. */

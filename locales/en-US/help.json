@@ -35,7 +35,8 @@
       "title": "Projects and tabs",
       "lead": "A project is a repository with a fluxon.yaml. Each opens in a tab of its own.",
       "points": {
-        "open": { "term": "Opening one", "text": "The + on the tab strip opens a New tab with Open folder and your recent projects. A project that's already open is shown instead of opened twice." },
+        "open": { "term": "Opening one", "text": "The + on the tab strip opens a New tab with Open folder, your recent projects and your pinned ones. A project that's already open is shown instead of opened twice." },
+        "pin": { "term": "Pinned projects", "text": "Pin a recent project to keep it in Pinned, beside Recent, however long since you opened it. Unpin puts it back in Recent. The X beside a recent project takes it off the list; its folder is untouched, and opening it again brings it back." },
         "new": { "term": "A new project", "text": "New project on a New tab makes an app from scratch: Expo, React Native, Flutter, or native Android or iOS. Fluxon runs the framework's own generator, or its own template for a native app, then writes the fluxon.yaml, makes the first commit on main, and can create the GitHub repository and push to it. fluxon new does the same in a terminal." },
         "setup": { "term": "A folder with no fluxon.yaml", "text": "Opens onto six setup steps: the apps found, the Mac, keys, versions, devices, and a review. Nothing is written until the last step." },
         "branch": { "term": "The branch bar", "text": "Under the tabs: the checkout's branch, what's changed, and Pull and Switch. Right-click a project's tab for the same from anywhere." },

@@ -80,6 +80,7 @@ export const SettingsChannels = {
   openProject: 'settings:open-project',
   chooseProject: 'settings:choose-project',
   forgetProject: 'settings:forget-project',
+  pinProject: 'settings:pin-project',
   projectBranches: 'settings:project-branches',
   pullProject: 'settings:pull-project',
   switchToDefault: 'settings:switch-to-default',
@@ -280,6 +281,9 @@ export interface RecentProject {
   readonly available: boolean;
   readonly hasProjectFile: boolean;
   readonly open: boolean;
+
+  /** Pinned on the New tab page, apart from Recent. */
+  readonly pinned: boolean;
 }
 
 /** A project's checkout, for the switcher (engine/checkout.ts). Null: not a git checkout. */
@@ -344,6 +348,9 @@ export interface SettingsApi {
 
   /** Takes one off the recent list; its folder is untouched. */
   forgetProject(root: string): Promise<void>;
+
+  /** Pins a project on the list, or unpins it (engine/projects.ts `setPinned`). */
+  pinProject(root: string, pinned: boolean): Promise<void>;
 
   /** A New tab, which offers the recent list. */
   newTab(): Promise<void>;
@@ -447,6 +454,7 @@ export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
   openProject: (root, where) => invoke(SettingsChannels.openProject, root, where) as Promise<OpenResult>,
   chooseProject: (where) => invoke(SettingsChannels.chooseProject, where) as Promise<OpenResult>,
   forgetProject: (root) => invoke(SettingsChannels.forgetProject, root) as Promise<void>,
+  pinProject: (root, pinned) => invoke(SettingsChannels.pinProject, root, pinned) as Promise<void>,
   projectBranches: () => invoke(SettingsChannels.projectBranches) as Promise<Readonly<Record<string, ProjectBranch>>>,
   pullProject: (root) => invoke(SettingsChannels.pullProject, root) as Promise<ProjectPullResult>,
   switchToDefault: (root) => invoke(SettingsChannels.switchToDefault, root) as Promise<SwitchReport>,

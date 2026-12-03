@@ -23,7 +23,7 @@ import { askConfirm } from '../../../ui/Confirm.tsx';
  * ask on any device: both sign Orbit out and forget the installation id, which then
  * registers as a new device.
  */
-export function AppTool({ device, caps, tick }: ToolProps) {
+export function AppTool({ device, caps, tick, app }: ToolProps) {
   const [info, setInfo] = useState<InstalledApp | null | undefined>(undefined);
   const [builds, setBuilds] = useState<readonly Build[]>([]);
   const [buildId, setBuildId] = useState('');
@@ -250,7 +250,12 @@ export function AppTool({ device, caps, tick }: ToolProps) {
         </Gate>
       </section>
 
-      {caps.metro && (
+      {/*
+        Only for an app whose debug build loads its JavaScript from Metro (Expo, React
+        Native). A Flutter or native debug build is a build like any other: Install runs it,
+        and offering Metro for it ended in "isn't an Expo app" (go-mobile, 2026-12-03).
+      */}
+      {caps.metro && app?.android?.metro === true && (
         <DebugSection
           device={device}
           debugBuildChosen={chosenBuild?.needsMetro === true}

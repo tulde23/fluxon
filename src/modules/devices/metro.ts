@@ -163,16 +163,25 @@ export async function connectToMetro(device: Device, open: boolean): Promise<voi
   }
 
   if (open) {
-    const { app } = appOn(device);
+    const { app, id } = appOn(device);
 
-    if (!app.devClientScheme) {
-      throw new Error(`${app.name} isn't an Expo app with a slug in app.json, so there is no dev client link to open it on Metro`);
+    if (!app.android?.metro) {
+      throw new Error(`${app.name} is a ${app.framework} app, whose debug build doesn't load from Metro: install it and launch it as any build`);
     }
 
-    const started = await adbShell(device.machine, serial, `am start -a android.intent.action.VIEW -d ${shellQuote(devClientUrl(app.devClientScheme))}`);
+    // Expo's dev client opens straight onto this PC's server by its own link. A React Native
+    // debug build has none and needs none: with the port reversed it loads from Metro itself.
+    const started = app.devClientScheme
+      ? await adbShell(device.machine, serial, `am start -a android.intent.action.VIEW -d ${shellQuote(devClientUrl(app.devClientScheme))}`)
+      : await adbShell(device.machine, serial, `monkey -p ${shellQuote(id)} -c android.intent.category.LAUNCHER 1`);
 
     if (started.code !== 0 || /Error:/.test(text(started))) {
       throw new Error(openFailure(text(started), started.stderr));
+    }
+
+    // monkey says so in words, and still exits 0, when the package isn't installed.
+    if (/monkey aborted|No activities found/i.test(text(started))) {
+      throw new Error(`${app.name} isn't installed on this device as a debug build. Install the debug APK first.`);
     }
   }
 }

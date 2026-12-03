@@ -14,7 +14,7 @@
  *   progress. Data for one view, often hundreds of lines a second; never an event.
  */
 import type { Job } from '../modules/builds/api.ts';
-import type { UpdateState } from '../modules/settings/api.ts';
+import type { UpdateProgress, UpdateState } from '../modules/settings/api.ts';
 import type { SettingKey } from './settings.ts';
 
 export interface AppEvents {
@@ -32,6 +32,9 @@ export interface AppEvents {
 
   /** Fluxon looked for a newer release of itself, and what it found. */
   'update.checked': UpdateState;
+
+  /** An update this window or another started is finding, downloading or about to install a release. */
+  'update.progress': UpdateProgress;
 
   /** A tab opened, closed or changed project: every project with a tab open now, in tab order. */
   'windows.changed': { readonly open: readonly OpenProject[] };
@@ -55,7 +58,7 @@ export interface OpenProject {
 export type AppEventName = keyof AppEvents;
 
 /** Every name, for checking what crosses the bridge. Kept in step with `AppEvents`. */
-export const AppEventNames = ['settings.changed', 'job.changed', 'devices.changed', 'update.checked', 'windows.changed', 'tabs.changed', 'checkout.changed', 'project.changed'] as const satisfies readonly AppEventName[];
+export const AppEventNames = ['settings.changed', 'job.changed', 'devices.changed', 'update.checked', 'update.progress', 'windows.changed', 'tabs.changed', 'checkout.changed', 'project.changed'] as const satisfies readonly AppEventName[];
 
 export interface AppEvent<K extends AppEventName = AppEventName> {
   readonly name: K;

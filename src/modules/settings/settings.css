@@ -244,6 +244,15 @@
   color: var(--danger);
 }
 
+/* About: the update's download, once GitHub has said how big the file is. */
+.update-progress {
+  width: 100%;
+  max-width: 360px;
+  height: 6px;
+  margin: 6px 0 2px;
+  accent-color: var(--primary);
+}
+
 /* Settings → Keys: a key's state, said in words and by colour together. */
 .key-state.good {
   background: color-mix(in srgb, var(--ok) 16%, transparent);

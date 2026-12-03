@@ -29,25 +29,39 @@
  *   the file is still held, and starts Fluxon with a `--project` for every window that was
  *   open. If that never succeeds it starts the old one, so an update never leaves no Fluxon.
  *
+ * NEVER SILENT ON SCREEN
+ *   An update took 20 seconds or more with nothing to show for it (2026-12-03): the panel
+ *   said "Checking…" through the whole download, and once Fluxon quit, the hidden step
+ *   waited, installed with /S and started Fluxon with no window at all. So the download
+ *   reports its bytes (`update.progress`), and the step shows a small window with a moving
+ *   bar from the moment it starts until the new Fluxon's window is up.
+ *
  * Only a packaged build updates: a portable one (`PORTABLE_EXECUTABLE_FILE`, set by the
  * portable launcher and nowhere else) or an installed one (its uninstaller beside it).
  * `npm run dev`, an unpacked build and `fluxon` run from elsewhere, and update with
  * `git pull`.
  */
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { app } from 'electron';
 
 import { reopenArguments } from '../../engine/appLaunch.ts';
-import { on } from '../../engine/events.ts';
+import settingsText from '../../../locales/en-US/settings.json';
+import { on, publish } from '../../engine/events.ts';
 import { run, text } from '../../engine/exec.ts';
 import { compareVersions, newestReleaseVersion, ReleaseRepo, ReleaseTagPrefix } from '../../shared/release.ts';
 import { ghEnv } from '../builds/service.ts';
 import type { UpdateState } from './api.ts';
 import { startOutsideApp, swapCommandLine, swapWaits } from './outliveApp.ts';
 import { saveValue, snapshot } from './service.ts';
+import { createT } from '../../shared/i18n.ts';
+
+const t = createT(settingsText);
+
+/** How often the download reports its bytes. */
+const ProgressMs = 500;
 
 /** How often a running window asks again. Releases come with merges, a few a day at most. */
 export const UpdateCheckMs = 6 * 60 * 60 * 1000;
@@ -138,19 +152,43 @@ export async function applyUpdate(): Promise<void> {
     throw new Error('Only the packaged Fluxon updates itself. This one runs from the source: git pull instead.');
   }
 
+  publish('update.progress', { stage: 'finding' });
+
   const state = await checkForUpdate();
 
   if (!state.available || !state.latest) {
     throw new Error(state.problem ?? 'No newer release.');
   }
 
-  const wanted = releaseFile(copy.kind, state.latest);
+  const version = state.latest;
+  const tag = `${ReleaseTagPrefix}${version}`;
+  const wanted = releaseFile(copy.kind, version);
   const folder = mkdtempSync(join(tmpdir(), 'fluxon-update-'));
-  const downloaded = await run(
-    'gh',
-    ['release', 'download', `${ReleaseTagPrefix}${state.latest}`, '-R', ReleaseRepo, '-p', wanted, '-D', folder],
-    { timeoutMs: 10 * 60_000, env: await ghEnv() },
-  );
+  const env = await ghEnv();
+  let total: number | undefined;
+
+  // The file's size, for "12.0 of 98.4 MB", asked beside the download and never holding it up.
+  void run('gh', ['release', 'view', tag, '-R', ReleaseRepo, '--json', 'assets'], { timeoutMs: 30_000, env })
+    .then((viewed) => {
+      if (viewed.code === 0) {
+        total = (JSON.parse(text(viewed)) as { assets: { name: string; size: number }[] }).assets.find((asset) => asset.name === wanted)?.size;
+      }
+    })
+    .catch(() => undefined);
+
+  const report = () => publish('update.progress', { stage: 'downloading', version, received: folderBytes(folder), ...(total ? { total } : {}) });
+  const reporting = setInterval(report, ProgressMs);
+
+  report();
+
+  let downloaded: Awaited<ReturnType<typeof run>>;
+
+  try {
+    downloaded = await run('gh', ['release', 'download', tag, '-R', ReleaseRepo, '-p', wanted, '-D', folder], { timeoutMs: 10 * 60_000, env });
+  } finally {
+    clearInterval(reporting);
+  }
+
   const file = readdirSync(folder).find((name) => name === wanted);
 
   if (downloaded.code !== 0 || !file) {
@@ -173,6 +211,7 @@ export async function applyUpdate(): Promise<void> {
     target: copy.exe,
     waits: swapWaits(copy.kind, process.pid, process.ppid),
     reopen,
+    message: t('update.window', { version }),
   });
 
   // Outside Fluxon's process job, or it dies with Fluxon (outliveApp.ts). If it can't be
@@ -184,7 +223,23 @@ export async function applyUpdate(): Promise<void> {
     throw error;
   }
 
+  publish('update.progress', { stage: 'restarting', version });
   app.quit();
+}
+
+/** What gh has written into the download folder so far (it may write under a temporary name). */
+function folderBytes(folder: string): number {
+  try {
+    return readdirSync(folder).reduce((sum, name) => {
+      try {
+        return sum + statSync(join(folder, name)).size;
+      } catch {
+        return sum;
+      }
+    }, 0);
+  } catch {
+    return 0;
+  }
 }
 
 /**
@@ -192,22 +247,62 @@ export async function applyUpdate(): Promise<void> {
  * of this file). `-Mode installed` runs the installer silently into the folder `-Target`
  * is in; `-Mode portable` copies the .exe over `-Target`. `-Waits` is this process, and
  * for a portable copy its parent (the launcher); `-Reopen` the
- * `--project=<folder>` arguments joined with `|`, which no Windows path holds, or `none`.
+ * `--project=<folder>` arguments joined with `|`, which no Windows path holds, or `none`;
+ * `-Message` what its window says.
  * Started outside Fluxon's process job (outliveApp.ts), or it would die as Fluxon quits.
+ *
+ * Its window is a WinForms form with a marquee bar, kept moving by `Pump` while the step
+ * waits, so nothing here blocks: the waits poll, and the installer runs with -PassThru
+ * instead of -Wait. It closes once the new Fluxon has a window, or has handed itself to
+ * another and exited, or after 30 seconds. If the form can't be made, the update goes on
+ * without it: a window is never worth a failed update.
  */
-export const Swap = String.raw`param([string]$Mode, [string]$Source, [string]$Target, [string]$Waits, [string]$Reopen)
-foreach ($id in $Waits -split ',') { if ($id) { Wait-Process -Id ([int]$id) -Timeout 120 -ErrorAction SilentlyContinue } }
+export const Swap = String.raw`param([string]$Mode, [string]$Source, [string]$Target, [string]$Waits, [string]$Reopen, [string]$Message)
+$form = $null
+try {
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  [System.Windows.Forms.Application]::EnableVisualStyles()
+  $form = New-Object System.Windows.Forms.Form
+  $form.Text = 'Fluxon'
+  $form.FormBorderStyle = 'FixedDialog'
+  $form.ControlBox = $false
+  $form.StartPosition = 'CenterScreen'
+  $form.TopMost = $true
+  $form.ClientSize = New-Object System.Drawing.Size(380, 96)
+  $label = New-Object System.Windows.Forms.Label
+  $label.Text = $Message
+  $label.SetBounds(16, 14, 348, 36)
+  $bar = New-Object System.Windows.Forms.ProgressBar
+  $bar.Style = 'Marquee'
+  $bar.MarqueeAnimationSpeed = 30
+  $bar.SetBounds(16, 58, 348, 18)
+  $form.Controls.AddRange(@($label, $bar))
+  $form.Show()
+  $form.Refresh()
+} catch { $form = $null }
+function Pump([int]$ms) {
+  $end = [DateTime]::UtcNow.AddMilliseconds($ms)
+  do { if ($form) { [System.Windows.Forms.Application]::DoEvents() }; Start-Sleep -Milliseconds 50 } while ([DateTime]::UtcNow -lt $end)
+}
+function Until([scriptblock]$Done, [int]$Seconds) {
+  $end = [DateTime]::UtcNow.AddSeconds($Seconds)
+  while (-not (& $Done) -and [DateTime]::UtcNow -lt $end) { Pump 100 }
+}
+foreach ($id in $Waits -split ',') { if ($id) { Until { -not (Get-Process -Id ([int]$id) -ErrorAction SilentlyContinue) } 120 } }
 if ($Mode -eq 'installed') {
   # NSIS: /S is silent, and /D= (last, unquoted) is the folder to install into.
-  Start-Process -FilePath $Source -ArgumentList @('/S', ('/D=' + (Split-Path -Parent $Target))) -Wait
+  $installer = Start-Process -FilePath $Source -ArgumentList @('/S', ('/D=' + (Split-Path -Parent $Target))) -PassThru
+  Until { $installer.HasExited } 600
 } else {
   $copied = $false
   for ($try = 0; $try -lt 120 -and -not $copied; $try++) {
-    try { Copy-Item -LiteralPath $Source -Destination $Target -Force -ErrorAction Stop; $copied = $true } catch { Start-Sleep -Seconds 1 }
+    try { Copy-Item -LiteralPath $Source -Destination $Target -Force -ErrorAction Stop; $copied = $true } catch { Pump 1000 }
   }
 }
 $arguments = @($Reopen -split '\|' | Where-Object { $_ -and $_ -ne 'none' } | ForEach-Object { '"' + $_ + '"' })
-if ($arguments.Count -gt 0) { Start-Process -FilePath $Target -ArgumentList $arguments } else { Start-Process -FilePath $Target }
+if ($arguments.Count -gt 0) { $started = Start-Process -FilePath $Target -ArgumentList $arguments -PassThru } else { $started = Start-Process -FilePath $Target -PassThru }
+if ($form -and $started) { Until { $started.Refresh(); $started.HasExited -or $started.MainWindowHandle -ne [IntPtr]::Zero } 30 }
+if ($form) { $form.Close(); $form.Dispose() }
 Remove-Item -LiteralPath (Split-Path -Parent $Source) -Recurse -Force -ErrorAction SilentlyContinue
 `;
 

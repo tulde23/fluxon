@@ -53,6 +53,18 @@ export interface UpdateState {
   readonly problem?: string;
 }
 
+/**
+ * Where Update and restart has got to, from pressing it until Fluxon quits (update.ts), so
+ * the window never sits silent: finding the release, downloading it (bytes so far, and the
+ * file's size once GitHub has said), then closing to install.
+ */
+export interface UpdateProgress {
+  readonly stage: 'finding' | 'downloading' | 'restarting';
+  readonly version?: string;
+  readonly received?: number;
+  readonly total?: number;
+}
+
 export const SettingsChannels = {
   list: 'settings:list',
   save: 'settings:save',

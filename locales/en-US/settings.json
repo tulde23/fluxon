@@ -71,7 +71,12 @@
     "problem": "Could not ask GitHub: {{problem}}",
     "check": "Check for updates",
     "apply": "Update and restart",
-    "confirm": "Download Fluxon {{version}} and restart? Running builds in this window stop."
+    "confirm": "Download Fluxon {{version}} and restart? Running builds in this window stop.",
+    "finding": "Finding the release on GitHub…",
+    "downloading": "Downloading Fluxon {{version}}: {{received}} MB…",
+    "downloadingOf": "Downloading Fluxon {{version}}: {{received}} of {{total}} MB…",
+    "restarting": "Downloaded Fluxon {{version}}. Closing to install it: a small window shows the update until Fluxon reopens.",
+    "window": "Updating Fluxon to {{version}}. It reopens by itself when the update is installed."
   },
   "saved": "Saved.",
   "reset": "Saved value removed.",

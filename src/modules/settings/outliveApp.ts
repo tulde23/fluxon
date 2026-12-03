@@ -31,6 +31,9 @@ export interface SwapLaunch {
 
   /** `--project=<folder>` arguments joined with `|`, or empty. */
   readonly reopen: string;
+
+  /** What the step's window says while Fluxon is closed (update.window). */
+  readonly message: string;
 }
 
 /** The update step's whole command line, as Windows will run it. */
@@ -55,6 +58,9 @@ export function swapCommandLine(launch: SwapLaunch): string {
     quoted(launch.waits.join(',')),
     '-Reopen',
     quoted(launch.reopen || 'none'),
+    '-Message',
+    // Locale text, so a quote can't be ruled out the way it is for paths.
+    quoted(launch.message.replace(/"/g, "'")),
   ].join(' ');
 }
 

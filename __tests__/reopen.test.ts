@@ -20,7 +20,9 @@ describe('an update reopening every window', () => {
   });
 
   it('swaps the .exe only after Fluxon has quit, retrying while the file is held, and always starts one', () => {
-    expect(Swap).toContain('Wait-Process');
+    // Polled, never Wait-Process, so the step's window keeps moving while it waits.
+    expect(Swap).toContain('Until { -not (Get-Process -Id ([int]$id)');
+    expect(Swap).not.toContain('-Wait');
     expect(Swap).toMatch(/for \(\$try = 0; \$try -lt 120/);
     expect(Swap).toContain(String.raw`-split '\|'`);
     expect(Swap).toContain('Start-Process -FilePath $Target');

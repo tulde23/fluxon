@@ -11,7 +11,7 @@ import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import { FluxSpinner } from '../../ui/FluxSpinner.tsx';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
-import type { SettingsSnapshot, UpdateState } from './api.ts';
+import type { SettingsSnapshot, UpdateProgress, UpdateState } from './api.ts';
 import { KeysSection } from './KeysSection.tsx';
 import { ProjectFileSection } from './ProjectFileSection.tsx';
 import { checkWords, savedWords, sourceWords } from './words.ts';
@@ -213,6 +213,26 @@ const AppKeys: Record<Exclude<SettingsSection, 'about' | 'project' | 'keys' | 'p
 /** Which group of the nav a section sits in. */
 const GroupOf: Record<SettingsSection, 'project' | 'app'> = { project: 'project', keys: 'project', projectFile: 'project', android: 'app', mac: 'app', github: 'app', about: 'app' };
 
+/** Megabytes with one decimal, as a sentence shows them. */
+const megabytes = (bytes: number): string => (bytes / 1024 ** 2).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** What an update in progress says, stage by stage (update.ts). */
+function progressWords(progress: UpdateProgress): string {
+  const version = progress.version ?? '';
+
+  if (progress.stage === 'finding') {
+    return t('update.finding');
+  }
+
+  if (progress.stage === 'restarting') {
+    return t('update.restarting', { version });
+  }
+
+  const received = megabytes(progress.received ?? 0);
+
+  return progress.total ? t('update.downloadingOf', { version, received, total: megabytes(progress.total) }) : t('update.downloading', { version, received });
+}
+
 /**
  * About: which Fluxon this is, whether a newer one is released, and where the
  * settings are kept (2026-11-20, update.ts). Main looks for updates by itself at start and
@@ -221,6 +241,7 @@ const GroupOf: Record<SettingsSection, 'project' | 'app'> = { project: 'project'
 function About({ file }: { readonly file?: string }) {
   const [version, setVersion] = useState<string | null>(null);
   const [state, setState] = useState<UpdateState | null>(null);
+  const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -228,12 +249,19 @@ function About({ file }: { readonly file?: string }) {
     window.fluxon.settings.version().then(setVersion, () => undefined);
     window.fluxon.settings.checkUpdate().then(setState, (caught: unknown) => setError(message(caught)));
 
-    return window.fluxon.events.on('update.checked', setState);
+    const offChecked = window.fluxon.events.on('update.checked', setState);
+    const offProgress = window.fluxon.events.on('update.progress', setProgress);
+
+    return () => {
+      offChecked();
+      offProgress();
+    };
   }, []);
 
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
     setError(null);
+    setProgress(null);
 
     try {
       await work();
@@ -253,7 +281,9 @@ function About({ file }: { readonly file?: string }) {
       }
     });
 
-  const status = busy || !state
+  const status = busy && progress
+    ? progressWords(progress)
+    : busy || !state
     ? t('checking')
     : state.problem
       ? t('update.problem', { problem: state.problem })
@@ -278,7 +308,11 @@ function About({ file }: { readonly file?: string }) {
           <span className="name">{t('about.updates')}</span>
         </div>
         <p className="muted small settings-hint">{state && !state.canApply ? t('update.fromSource') : t('update.hint')}</p>
-        <p className={`settings-result ${state?.available ? 'good' : state?.problem ? 'bad' : ''}`}>{status}</p>
+        <p className={`settings-result ${!busy && state?.available ? 'good' : !busy && state?.problem ? 'bad' : ''}`}>
+          {busy && <FluxSpinner size={14} />}
+          {status}
+        </p>
+        {busy && progress?.stage === 'downloading' && progress.total ? <progress className="update-progress" value={progress.received ?? 0} max={progress.total} /> : null}
         <div className="row">
           <IconButton showLabel label={t('update.check')} path={Glyphs.refresh} disabled={busy} onClick={check} />
           {state?.available && state.canApply && (

@@ -243,8 +243,8 @@ describe.skipIf(!sh)('the script on the Mac', { timeout: 120_000 }, () => {
     const script = iosScript(plan({ appRoot: 'mobile', iosRoot: 'mobile/ios', hooks: { beforeBuild: 'node scripts/before.mjs', afterBuild: 'node scripts/after.mjs' } }), { highest: 100 }, { checkout: '/x', jobDir: '/tmp/j', exitFile: '/tmp/j/exit', path: '' });
 
     expect(script).toMatch(/A="\$P"\/'?mobile'?$/m);
-    expect(script).toContain('(cd "$A" && node scripts/before.mjs) || fail "the beforeBuild hook failed"');
-    expect(script).toContain('(cd "$A" && node scripts/after.mjs) || fail "the afterBuild hook failed"');
+    expect(script).toContain(`(export FLUXON_PLATFORM='ios' FLUXON_VARIANT='testflight' FLUXON_RELEASE='1'; cd "$A" && node scripts/before.mjs) || fail "the beforeBuild hook failed"`);
+    expect(script).toContain(`(export FLUXON_PLATFORM='ios' FLUXON_VARIANT='testflight' FLUXON_RELEASE='1'; cd "$A" && node scripts/after.mjs) || fail "the afterBuild hook failed"`);
     expect(script.indexOf('scripts/before.mjs')).toBeLessThan(script.indexOf('expo prebuild'));
   });
 

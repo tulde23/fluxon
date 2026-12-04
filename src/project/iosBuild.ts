@@ -44,6 +44,7 @@ import { join } from 'node:path';
 
 import { type AppStoreCredentials, AppStoreClient, type Fetch } from './appStore.ts';
 import { flutterPin, macPinnedFlutter } from './flutterSdk.ts';
+import { hookEnv, shellExports } from './hookEnv.ts';
 import { macJsDeps } from './jsDeps.ts';
 import { type KeyloFound, keyloItems, keyloReadText } from './keylo.ts';
 import { localSource } from './keys.ts';
@@ -487,11 +488,12 @@ export function iosScript(plan: IosPlan, prepared: Prepared, where: { readonly c
   const hasKey = prepared.credentials !== undefined;
   const lines: string[] = [];
   const add = (...more: string[]) => lines.push(...more);
+  const exports = shellExports(hookEnv('ios', plan.variant, configuration === 'Release'));
   const hook = (which: 'beforeBuild' | 'afterBuild') => {
     const command = plan.hooks[which];
 
     if (command) {
-      add(`say "hook ${which}"`, `(cd "$A" && ${command}) || fail "the ${which} hook failed"`);
+      add(`say "hook ${which}"`, `(${exports} cd "$A" && ${command}) || fail "the ${which} hook failed"`);
     }
   };
 

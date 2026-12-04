@@ -42,6 +42,7 @@ import { ownScript } from '../modules/builds/ownScript.ts';
 import { type KeyloFound, keyloItems } from './keylo.ts';
 import { flutterPin, pinnedFlutter } from './flutterSdk.ts';
 import type { MacAndroidSpec } from './macAndroid.ts';
+import { hookEnv } from './hookEnv.ts';
 import { jsDepsInstall } from './jsDeps.ts';
 import { localSource } from './keys.ts';
 import type { AndroidTarget, App, Hooks, Project, Signing, Value } from './project.ts';
@@ -235,11 +236,11 @@ async function playStep(
   return { label, command: 'node', args: [script, ...args], cwd, env: { FLUXON_PLAY_KEY: source.path } };
 }
 
-/** A hook, run in the app's root (`appDir`): the one folder hooks run in, on every platform. */
-function hookStep(hooks: Hooks, which: 'beforeBuild' | 'afterBuild', appDir: string): BuildStep[] {
+/** A hook, run in the app's root (`appDir`): the one folder hooks run in, on every platform; told the variant (hookEnv.ts). */
+function hookStep(hooks: Hooks, which: 'beforeBuild' | 'afterBuild', appDir: string, variant: AndroidVariant): BuildStep[] {
   const command = hooks[which];
 
-  return command ? [{ label: `hook ${which}`, command, args: [], cwd: appDir, shell: true }] : [];
+  return command ? [{ label: `hook ${which}`, command, args: [], cwd: appDir, shell: true, env: hookEnv('android', variant, variant !== 'debug') }] : [];
 }
 
 /** Picks the app: the one named, or the only one with an Android side. */
@@ -375,7 +376,7 @@ export async function planAndroidBuild(
     ? []
     : [
         ...(deps ? [{ label: `${deps.command} (${deps.reason})`, command: deps.command, args: [], cwd: appDir, shell: true }] : []),
-        ...hookStep(android.hooks, 'beforeBuild', appDir),
+        ...hookStep(android.hooks, 'beforeBuild', appDir, variant),
       ];
   const after: BuildStep[] = [];
   let macSigning: BuildStep | undefined;
@@ -526,7 +527,7 @@ export async function planAndroidBuild(
   }
 
   if (!onMac) {
-    steps.push(...hookStep(android.hooks, 'afterBuild', appDir));
+    steps.push(...hookStep(android.hooks, 'afterBuild', appDir, variant));
   }
 
   if (where && options.push) {

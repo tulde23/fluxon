@@ -146,8 +146,8 @@ describe("the Mac's script", () => {
   it("runs the hooks in the app's root, which is there before the prebuild makes the Gradle folder", () => {
     const script = macAndroidScript(spec({ framework: 'expo', appRoot: 'mobile', androidRoot: 'mobile/android', hooks: { beforeBuild: 'node scripts/before.mjs', afterBuild: 'node scripts/after.mjs' } }), where);
 
-    expect(script).toContain('(cd "$A" && node scripts/before.mjs) || fail "the beforeBuild hook failed"');
-    expect(script).toContain('(cd "$A" && node scripts/after.mjs) || fail "the afterBuild hook failed"');
+    expect(script).toContain(`(export FLUXON_PLATFORM='android' FLUXON_VARIANT='debug' FLUXON_RELEASE='0'; cd "$A" && node scripts/before.mjs) || fail "the beforeBuild hook failed"`);
+    expect(script).toContain(`(export FLUXON_PLATFORM='android' FLUXON_VARIANT='debug' FLUXON_RELEASE='0'; cd "$A" && node scripts/after.mjs) || fail "the afterBuild hook failed"`);
     expect(script).not.toContain('(cd "$G" && node');
     expect(script.indexOf('scripts/before.mjs')).toBeLessThan(script.indexOf('expo prebuild'));
   });

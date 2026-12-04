@@ -121,6 +121,17 @@ describe('planning an Android build', () => {
     ]);
   });
 
+  it('tells a hook which build it runs for', async () => {
+    put(`android/${gradlew}`);
+
+    const hooks = 'hooks:\n  beforeBuild: node scripts/before.mjs';
+    const debug = (await planAndroidBuild(project(Expo(hooks)), dir, undefined, 'debug', { keylo: noKeylo })) as AndroidPlan;
+    const release = (await planAndroidBuild(project(Expo(hooks)), dir, undefined, 'release', { keylo: noKeylo })) as AndroidPlan;
+
+    expect(debug.steps[0]?.env).toEqual({ FLUXON_PLATFORM: 'android', FLUXON_VARIANT: 'debug', FLUXON_RELEASE: '0' });
+    expect(release.steps[0]?.env).toEqual({ FLUXON_PLATFORM: 'android', FLUXON_VARIANT: 'release', FLUXON_RELEASE: '1' });
+  });
+
   it("runs the hooks in the app's root even before the prebuild makes its android folder", async () => {
     put('mobile/app.json', '{}');
 

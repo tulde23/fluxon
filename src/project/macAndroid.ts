@@ -31,6 +31,7 @@
  */
 import { shellQuote as quote } from '../engine/exec.ts';
 import { macPinnedFlutter } from './flutterSdk.ts';
+import { hookEnv, shellExports } from './hookEnv.ts';
 import { macJsDeps } from './jsDeps.ts';
 import { macFolder } from './iosBuild.ts';
 import type { Hooks } from './project.ts';
@@ -105,12 +106,13 @@ export function macAndroidScript(
 
   const lines: string[] = [];
   const add = (...more: string[]) => lines.push(...more);
+  const exports = shellExports(hookEnv('android', spec.variant, spec.variant !== 'debug'));
   const hook = (which: 'beforeBuild' | 'afterBuild') => {
     const command = spec.hooks[which];
 
     if (command) {
       // In the app's root, as everywhere: `$G` may not exist before the prebuild.
-      add(`say "hook ${which}"`, `(cd "$A" && ${command}) || fail "the ${which} hook failed"`);
+      add(`say "hook ${which}"`, `(${exports} cd "$A" && ${command}) || fail "the ${which} hook failed"`);
     }
   };
   const restore = spec.versionFile ? ` git -C "$P" checkout --quiet -- ${quote(spec.versionFile)} 2>/dev/null;` : '';

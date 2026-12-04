@@ -22,6 +22,9 @@ export interface DeviceApp {
   readonly watch: boolean;
   readonly framework: string;
 
+  /** The app's own folder (its `root:`), relative to the project: where Metro runs for it. */
+  readonly root: string;
+
   readonly android?: {
     readonly id: string;
 

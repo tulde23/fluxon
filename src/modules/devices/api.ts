@@ -410,7 +410,8 @@ export interface DevicesApi {
   adbRestart(): Promise<void>;
   shutdown(deviceId: string): Promise<void>;
   metroStatus(): Promise<MetroStatus>;
-  metroStart(): Promise<void>;
+  /** Metro, in the folder of the device's app (or the project's only app with JavaScript). */
+  metroStart(deviceId?: string): Promise<void>;
   metroStop(): Promise<void>;
 
   /** `adb reverse` for the device, and, with `open`, the debug build opened onto Metro. */
@@ -477,7 +478,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   adbRestart: () => invoke(C.adbRestart) as Promise<void>,
   shutdown: (id) => invoke(C.shutdown, id) as Promise<void>,
   metroStatus: () => invoke(C.metroStatus) as Promise<MetroStatus>,
-  metroStart: () => invoke(C.metroStart) as Promise<void>,
+  metroStart: (deviceId) => invoke(C.metroStart, deviceId) as Promise<void>,
   metroStop: () => invoke(C.metroStop) as Promise<void>,
   metroConnect: (id, open) => invoke(C.metroConnect, id, open) as Promise<void>,
   onMetroLines: (listener) => on(DevicesEvents.metroLines, (payload) => listener(payload as readonly string[])),

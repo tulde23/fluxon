@@ -322,11 +322,14 @@ export const devicesMain: MainModule = {
     // Metro for the debug build. Stopped with the app, so closing fluxon does not
     // leave a dev server holding 8081 that nothing can see to stop.
     ipc.handle(C.metroStatus, () => metroStatus());
-    ipc.handle(C.metroStart, () =>
-      startMetro({
-        lines: (lines) => emit(DevicesEvents.metroLines, lines),
-        end: (code) => emit(DevicesEvents.metroEnd, code),
-      }),
+    ipc.handle(C.metroStart, async (_event, id: unknown) =>
+      startMetro(
+        {
+          lines: (lines) => emit(DevicesEvents.metroLines, lines),
+          end: (code) => emit(DevicesEvents.metroEnd, code),
+        },
+        id === undefined ? undefined : await resolveDevice(deviceId(id)),
+      ),
     );
     ipc.handle(C.metroStop, () => stopMetro());
     ipc.handle(C.metroConnect, async (_event, id: unknown, open: unknown) => connectToMetro(await able(id, 'metro'), open === true));

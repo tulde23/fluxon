@@ -53,6 +53,7 @@ export function deviceAppOf(app: App, dir: string, projectName: string): DeviceA
 
   return {
     key: app.key,
+    root: app.root,
     name: text(field(expo, 'name')) ?? pubspecName ?? projectName,
     watch,
     framework: app.framework,

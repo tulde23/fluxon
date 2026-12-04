@@ -12,13 +12,14 @@
  * and it needs no firewall rule (CLAUDE.md, "Layout work belongs on the emulator").
  */
 import { type ChildProcess, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 
 import { adbShell, runAdb } from '../../engine/android.ts';
 import { onLines, run, shellQuote, text } from '../../engine/exec.ts';
-import { repoRoot } from '../../engine/repo.ts';
-import { appOn } from './projectApps.ts';
+import { appForDevice, type DeviceApp, type DeviceKind } from './deviceApps.ts';
+import { appOn, projectApps } from './projectApps.ts';
 import type { Device } from '../../shared/types.ts';
 
 export const MetroPort = 8081;
@@ -63,7 +64,30 @@ export interface MetroSink {
   end(code: number | null): void;
 }
 
-export async function startMetro(sink: MetroSink): Promise<void> {
+/**
+ * Where Metro runs: the folder of the app whose JavaScript it serves, its `root:` in
+ * fluxon.yaml (`mobile` for Keylo, `client` for Orbit). Until 2026-12-04 it was always
+ * `client`, Orbit's, so in any other project Metro died at once and nothing served 8081.
+ * The device's app when one is named, else the project's only app with JavaScript.
+ */
+export function metroFolder(apps: readonly DeviceApp[], dir: string, device?: DeviceKind): string {
+  const served = (app: DeviceApp | undefined) => app !== undefined && (app.android?.metro === true || app.ios?.metro === true);
+  const chosen = device ? appForDevice(apps, device) : undefined;
+  const candidates = apps.filter(served);
+  const app = served(chosen) ? chosen : candidates.length === 1 ? candidates[0] : undefined;
+
+  if (!app) {
+    throw new Error(
+      candidates.length === 0
+        ? "None of this project's apps loads its JavaScript from Metro (only Expo and React Native apps do)."
+        : `This project has ${candidates.length} apps with JavaScript; run Metro from a device's App tab so Fluxon knows which.`,
+    );
+  }
+
+  return join(dir, app.root);
+}
+
+export async function startMetro(sink: MetroSink, device?: DeviceKind): Promise<void> {
   if (metro) {
     return;
   }
@@ -72,10 +96,22 @@ export async function startMetro(sink: MetroSink): Promise<void> {
     throw new Error(`Something is already serving on port ${MetroPort}; stop it first, or use it as it is`);
   }
 
+  const { apps, dir } = projectApps();
+
+  if (!dir) {
+    throw new Error("This tab's project has no fluxon.yaml with apps in it, so Fluxon doesn't know where Metro should run.");
+  }
+
+  const cwd = metroFolder(apps, dir, device);
+
+  if (!existsSync(cwd)) {
+    throw new Error(`There is no ${cwd} for Metro to run in.`);
+  }
+
   // `npx` is a .cmd on Windows, which Node will only start through a shell. The
   // arguments are fixed here, so the shell has nothing to interpret.
   const child = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['expo', 'start', '--dev-client', '--port', String(MetroPort)], {
-    cwd: join(repoRoot(), 'client'),
+    cwd,
     windowsHide: true,
     shell: process.platform === 'win32',
     detached: process.platform !== 'win32',
@@ -99,6 +135,8 @@ export async function startMetro(sink: MetroSink): Promise<void> {
     }
   };
 
+  keep(`fluxon: starting Metro in ${cwd}`);
+
   const flush = setInterval(() => {
     if (batch.length > 0) {
       sink.lines(batch);
@@ -108,6 +146,9 @@ export async function startMetro(sink: MetroSink): Promise<void> {
 
   onLines(child.stdout!, keep);
   onLines(child.stderr!, keep);
+
+  // A start that fails (no npx) says so in Metro's output, rather than vanishing.
+  child.on('error', (error) => keep(`fluxon: Metro could not start: ${error.message}`));
 
   child.on('close', (code) => {
     clearInterval(flush);

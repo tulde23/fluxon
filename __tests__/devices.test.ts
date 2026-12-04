@@ -1,6 +1,9 @@
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
-import { openFailure } from '../src/modules/devices/metro.ts';
+import { metroFolder, openFailure } from '../src/modules/devices/metro.ts';
+import type { DeviceApp } from '../src/modules/devices/deviceApps.ts';
 import { oneTransportEach, parseDeviceId } from '../src/modules/devices/service.ts';
 
 describe('parseDeviceId', () => {
@@ -74,5 +77,33 @@ describe('openFailure', () => {
     const out = 'Starting: Intent { act=android.intent.action.VIEW }\nError: Activity class does not exist.';
 
     expect(openFailure(out, '')).toBe('Error: Activity class does not exist.');
+  });
+});
+
+describe('where Metro runs', () => {
+  const app = (key: string, root: string, metro: boolean, watch = false): DeviceApp => ({
+    key,
+    root,
+    name: key,
+    watch,
+    framework: metro ? 'expo' : 'native',
+    android: { id: `dev.${key}`, outputs: [], metro },
+  });
+  const phone = { platform: 'android', formFactor: 'phone' } as const;
+
+  it("runs in the app's own root, not a fixed client folder", () => {
+    expect(metroFolder([app('keylo', 'mobile', true)], 'D:/keylo')).toBe(join('D:/keylo', 'mobile'));
+    expect(metroFolder([app('phone', 'client', true), app('wear', 'watch/wear', false, true)], 'D:/orbit', phone)).toBe(join('D:/orbit', 'client'));
+  });
+
+  it("uses the device's app, and asks which when several apps have JavaScript and no device says", () => {
+    const apps = [app('one', 'a', true), app('two', 'b', true)];
+
+    expect(metroFolder(apps, '/p', phone)).toBe(join('/p', 'a'));
+    expect(() => metroFolder(apps, '/p')).toThrow(/2 apps with JavaScript/);
+  });
+
+  it('refuses a project with no JavaScript app', () => {
+    expect(() => metroFolder([app('native', '.', false)], '/p', phone)).toThrow(/Expo and React Native/);
   });
 });

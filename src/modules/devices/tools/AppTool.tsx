@@ -446,7 +446,7 @@ function DebugSection({
       if (!(await refresh()).running) {
         setStatus(t('metro.starting'));
         setLines([]);
-        await window.fluxon.devices.metroStart();
+        await window.fluxon.devices.metroStart(device.id);
 
         for (let waited = 0; !(await refresh()).running; waited++) {
           if (waited >= MetroStartSeconds) {

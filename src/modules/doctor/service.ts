@@ -303,8 +303,8 @@ async function macChecks(needs: ToolNeeds, pin: FlutterPin | undefined): Promise
   }
 
   // Unquoted on purpose so `~` expands; `macCheckout()` only ever returns a path that is safe so.
-  // A project with no checkout on the Mac (only the app's repository has one by default)
-  // is told so, rather than checked against another project's folder.
+  // This project's own checkout (Settings → This project). One with none there is a
+  // warning saying so (`hintNotSet`), never checked against another project's folder.
   const repoPath = macCheckout();
   const [xcode, simulators, adb, repo, flutter, pods, android] = await Promise.all([
     runOn(machine, 'xcodebuild', ['-version'], { timeoutMs: 20_000 }),

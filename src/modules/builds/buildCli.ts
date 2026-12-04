@@ -32,6 +32,25 @@ const t = loadT<typeof ProjectText>('project');
 const isVariant = (value: string | undefined): value is AndroidVariant => (AndroidVariants as readonly string[]).includes(value ?? '');
 const isIosVariant = (value: string | undefined): value is IosVariant => (IosVariants as readonly string[]).includes(value ?? '');
 
+/**
+ * `[app] <platform> <variant>` by position, never by looking for a platform's name: an
+ * app may be called `android` or `ios` (Tauri's and others' are), and `build android
+ * android debug` is that app's Android build. Three words are app, platform, variant;
+ * two are platform and variant, for the project's one app on that platform.
+ */
+export function buildWords(words: readonly string[]): { readonly app?: string; readonly platform: 'android' | 'ios'; readonly variant: string } | undefined {
+  if (words.length !== 2 && words.length !== 3) {
+    return undefined;
+  }
+
+  const [platform, variant] = words.slice(-2) as ['android' | 'ios', string];
+  const app = words.length === 3 ? words[0] : undefined;
+
+  const fits = platform === 'ios' ? isIosVariant(variant) : platform === 'android' && isVariant(variant);
+
+  return fits ? { ...(app ? { app } : {}), platform, variant } : undefined;
+}
+
 /** `fluxon build [app] ios <variant>`: plans, then runs it as the window would, its lines printed. */
 async function buildIos(dir: string, project: Project, app: string | undefined, variant: IosVariant, has: (flag: string) => boolean): Promise<number> {
   const options = { clean: has('--clean'), prebuild: has('--prebuild'), bump: has('--bump'), upload: has('--upload'), push: has('--push') };
@@ -89,15 +108,14 @@ export const build: CliCommand = {
     const flags = ['--clean', '--prebuild', '--bump', '--upload', '--push'];
     const has = (flag: string) => args.includes(flag);
     const clean = has('--clean');
-    const words = args.filter((arg) => !flags.includes(arg));
-    const ios = words.includes('ios');
-    const at = words.indexOf(ios ? 'ios' : 'android');
-    const app = at === 1 ? words[0] : undefined;
-    const variant = words[at + 1];
+    const parsed = buildWords(args.filter((arg) => !flags.includes(arg)));
 
-    if (at < 0 || at > 1 || words.length !== at + 2 || !(ios ? isIosVariant(variant) : isVariant(variant))) {
+    if (!parsed) {
       return 2;
     }
+
+    const { app, variant } = parsed;
+    const ios = parsed.platform === 'ios';
 
     const file = findProjectFile(resolve(process.cwd()));
 

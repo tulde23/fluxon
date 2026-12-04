@@ -179,7 +179,7 @@ export async function resolveDevice(id: string): Promise<Device> {
 }
 
 /** Boots an AVD or a simulator and waits; a running device answers at once. */
-export async function bootById(id: string): Promise<{ address: string }> {
+export async function bootById(id: string): Promise<{ address: string; ready?: boolean }> {
   const ref = parseDeviceId(id);
 
   switch (ref.type) {
@@ -188,9 +188,7 @@ export async function bootById(id: string): Promise<{ address: string }> {
     case 'avd':
       return { address: await bootAvd(ref.machine, ref.value) };
     case 'sim':
-      await bootSimulator(ref.value);
-
-      return { address: ref.value };
+      return { address: ref.value, ...(await bootSimulator(ref.value)) };
   }
 }
 

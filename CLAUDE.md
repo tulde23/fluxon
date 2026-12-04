@@ -408,6 +408,11 @@ for people; this file is the rules and the reasons behind them.
   `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
   a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the
   model, and a physical device is drawn in the warning colour.
+- **Booting a simulator never waits on `simctl bootstatus`** (2026-12-04, `waitForSimulator`
+  in `engine/ios.ts`): over ssh it waited past three minutes with no end, while `simctl boot`
+  had returned. It polls `simctl list devices -j` for Booted, bounded (`SimulatorBootMs`,
+  then an error naming the last state), then looks for SpringBoard in `simctl spawn
+  launchctl list` for up to `SimulatorReadyMs`; not seen there is said, not failed.
 - **The Mac is `ssh mac`** in BatchMode (`FLUXON_MAC_HOST` or Settings overrides), so the
   tool holds no credential. Every value that reaches a remote command line is
   validated (`isUdid`, `isSafeName`) *and* single-quoted; the window can send a device

@@ -135,6 +135,10 @@ const boot: CliCommand = {
 
     console.log(json ? JSON.stringify(result) : t('cli.booted', { address: result.address }));
 
+    if (!json && result.ready === false) {
+      console.log(t('cli.bootedNotReady'));
+    }
+
     return 0;
   },
 };

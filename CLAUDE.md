@@ -75,7 +75,7 @@ for people; this file is the rules and the reasons behind them.
     half a New tab. One process (`requestSingleInstanceLock`; a second launch, or `fluxon
     open`, becomes a tab there). **Every module registers on `scopedIpc`**, which runs each
     request in its tab's project scope (`engine/projectScope.ts`, AsyncLocalStorage), so
-    `repoRoot()`, `macRepo()` and the GitHub account answer for that window, through every
+    `repoRoot()`, `macCheckout()` and the GitHub account answer for that window, through every
     await and child process the request starts; never thread a project through by hand.
     Settings source `project` comes first. Records are `projects.json` beside the
     settings file (`engine/projects.ts`): the Mac checkout and GitHub account each
@@ -183,9 +183,9 @@ for people; this file is the rules and the reasons behind them.
     Orbit's release APK on an emulator. **A project with no Mac checkout has none, never
     another's**: `macCheckout()` is undefined, and a step that needs one throws
     `NoMacCheckout` (`requireMacCheckout`), which says how to set it (Settings → This project,
-    or `fluxon settings project set macRepo <path>`). `macRepo()`, which falls back to the
-    default, is for the app's repository's `orb` steps only. Outside every project a command
-    keeps the settings file's repository and says which, once (`announceUnscoped`). Builds
+    or `fluxon settings project set macRepo <path>`). Outside every project a command keeps
+    the settings file's repository, and that project's record's Mac checkout, and says which,
+    once (`announceUnscoped`). Builds
     offered for a device must carry the project's app id: Gradle's `applicationId` in
     `output-metadata.json`, a simulator `.app`'s `CFBundleIdentifier` (`idBelongs`); `dist/`
     has no metadata and is judged by its path. **`build [app] <platform> <variant>` is read
@@ -287,13 +287,19 @@ for people; this file is the rules and the reasons behind them.
     value from any source (a folder without `client/app.json` or `platform-tools/adb`,
     an unsafe host or path) is passed over and named, never used.
   - **Every reader asks on every call** (`repoRoot()`, `localAdb()`, `macHost()`,
-    `macRepo()`), so a save is in effect at the next command with no restart; the parse
+    `macCheckout()`), so a save is in effect at the next command with no restart; the parse
     is cached on the file's size and mtime, and only the walk-up is cached for good.
-  - **The Mac repository path is one value**, `DefaultMacRepo` in `shared/settings.ts`
-    read through `macRepo()`; builds, devices and the doctor had a copy each. It goes into
+  - **The Mac checkout is only ever a project's own** (2026-12-04): `macRepo` in its record
+    (projects.json), read through `macCheckout()` / `requireMacCheckout()` in
+    `engine/projects.ts`; no app-wide value, no default. Settings → App and app-level `fluxon
+    settings set|unset` don't offer it (`AppSettingKeys`), and the CLI points at `settings
+    project set macRepo`. An old settings file's app-wide `macRepo`, or the default
+    `~/development/orbit` it fell back to (`LegacyMacRepo`, its one copy: a test fails if
+    `development/orbit` appears anywhere else in `src/`), is moved once into the record of the
+    settings file's `repo` when that record names none (`moveAppMacCheckout`, marked by
+    `macCheckoutMoved` in projects.json), then dropped from the settings file. It goes into
     remote shell lines *unquoted*, so `~` expands, which is why `isSafeMacPath` refuses
-    anything that would need quoting instead of quoting it. A test fails if
-    `development/orbit` appears anywhere else in `src/`.
+    anything that would need quoting instead of quoting it.
 - **The GitHub tab is the repository's Actions runs and open pull requests**
   (`modules/github`, `fluxon runs [page]` and `fluxon prs`, 2026-10-15): runs a page of
   50 at a time with workflow and status filters, ticked (shift-click for a range) and

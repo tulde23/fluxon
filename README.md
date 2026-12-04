@@ -31,7 +31,7 @@ The window has a tab per module, and every module has the same commands in the C
 | **Devices** | Every emulator, phone, simulator and Wear OS watch, addressed by id, never by name. Boot and wait, take a screenshot, tap and type on an Android screen, and record video. Eight tools sit in a rail beside the screen, those about the app first: **App** (install, launch, stop, clear, uninstall, crash), **Logs** (Android logcat or iOS `log stream`, in colored columns), **Location** (a single position or a trip along real roads), **Links**, **Conditions** (airplane mode, battery, dark mode, Doze, log buffers), **Push** (simulators), **Diagnostics** (exit reasons, who is using GPS, which phone a watch is paired to, crash reports) and **Tests** (the app's Maestro flows, each one's pass or fail). |
 | **Doctor** | Checks each machine: adb, the emulator and its virtual devices, Keylo, git, Node.js, gh, Flutter and Maestro on this PC, plus ssh, Xcode, the simulators, the Android SDK, the project's checkout, Flutter, CocoaPods, and Java and the Android SDK for Android builds on the Mac. It says how to install what's missing, and **Install** does it when it can: winget on this PC (git, Node.js, gh; each installer opens its own window), Homebrew on the Mac (Flutter, CocoaPods, the Android platform tools), always after asking and showing the command. The Android SDK, Keylo, Flutter on Windows and Xcode get **Download page** instead. `fluxon install-tool <check>` does the same in a terminal. Flutter and CocoaPods count as missing only when the open project uses them; otherwise they show as not needed. When the project pins its Flutter with FVM, Doctor checks that version, and Install runs `fvm install` for it. Each run reads PATH from Windows again, so a tool installed while Fluxon was open is found without restarting it. |
 | **GitHub** | The repository's Actions runs (filter, select, delete in bulk) and open pull requests (checks, mergeability, merge). |
-| **Settings** | **This project**: its checkout on the Mac and its GitHub account. **Keys**: each signing and store key `fluxon.yaml` uses and whether Keylo has it, with a way to add one or move it in. **App**: the Android SDK, the Mac, and the defaults for every project. It also checks for Fluxon updates and installs them. |
+| **Settings** | **This project**: its checkout on the Mac and its GitHub account. **Keys**: each signing and store key `fluxon.yaml` uses and whether Keylo has it, with a way to add one or move it in. **App**: the Android SDK, the Mac's ssh host, and the GitHub account a project uses when it doesn't set its own. It also checks for Fluxon updates and installs them. |
 
 **Help** at the right of the bar (or F1) says what each tab does and lists the keys; hovering a tab gives its one line.
 
@@ -150,7 +150,7 @@ fluxon <command> [--json]
 
 `--json` prints the engine's own data instead of columns, which is what a script or an agent wants.
 
-**A command works on the project you run it in**: the folder holding `fluxon.yaml`, in the current folder or above it (as git finds its top), or the one `--project <folder>` names. Its Mac checkout and GitHub account are that project's own, from Settings → This project (or `fluxon settings project set macRepo <path>` in its folder), as in its tab; a project with no Mac checkout set never borrows another's, and a step that needs one stops and says how to set it. Run outside any project, a command uses the repository in Settings, the last project opened, and says so.
+**A command works on the project you run it in**: the folder holding `fluxon.yaml`, in the current folder or above it (as git finds its top), or the one `--project <folder>` names. Its Mac checkout and GitHub account are that project's own, from Settings → This project (or `fluxon settings project set macRepo <path>` in its folder), as in its tab; a project with no Mac checkout set never borrows another's, and there is no app-wide one or default, so a step that needs one stops and says how to set it. Run outside any project, a command uses the repository in Settings, the last project opened, with that project's own Mac checkout, and says so.
 
 | Command | What it does |
 |---|---|
@@ -176,7 +176,7 @@ fluxon <command> [--json]
 | `doctor` | Check both machines |
 | `install-tool <check>` | Install what Doctor found missing (winget here, Homebrew on the Mac), or print its download page |
 | `runs [page]` / `prs` | GitHub Actions runs and open pull requests |
-| `settings [set <key> <value> \| unset <key>]` | Show or change a setting |
+| `settings [set <key> <value> \| unset <key>]` | Show or change an app setting (not `macRepo`, which is per project) |
 | `settings project [set <key> <value> \| unset <key>]` | Set or clear what this folder's project sets for itself: `macRepo`, `githubAccount` |
 | `build [app] android <debug\|release\|bundle> [--clean]` | Build an app's Android side as its `fluxon.yaml` describes it |
 | `build [app] ios <simulator\|simulator-release\|testflight> [--bump] [--upload] [--push]` | Build an app's iOS side on the Mac, or send it to TestFlight |
@@ -404,12 +404,11 @@ The window and the CLI share one settings file, so a change in either takes effe
 | `repo` | The project's checkout on this PC | |
 | `androidSdk` | The Android SDK folder | `ANDROID_HOME`, `ANDROID_SDK_ROOT` |
 | `macHost` | The Mac's ssh host alias (default `mac`) | `FLUXON_MAC_HOST` |
-| `macRepo` | The project's checkout on the Mac | |
 | `githubAccount` | The `gh` account to act as | `FLUXON_GITHUB_ACCOUNT` |
 
 An environment variable wins over a saved value, and a saved value wins over the default. A value that isn't usable, such as a folder that isn't the repository or a host name that isn't safe for ssh, is skipped, and Settings says why. If you used Orb Studio, your settings are copied across the first time Fluxon runs.
 
-**Per project.** In a window, its project's own values come first: its folder is the repository, and its Mac checkout and GitHub account, when it sets them in Settings → This project, beat the app's. They're kept in `projects.json` beside the settings file, one record per project, never in `fluxon.yaml`, since they differ from one developer to the next. The first time a window opens, the repository the settings file named becomes the first project, with its Mac checkout and GitHub account. The CLI does the same for the project it runs in (see *The command line*), and reads the settings file alone outside any project.
+**Per project.** In a window, its project's own values come first: its folder is the repository, its GitHub account, when it sets one in Settings → This project, beats the app's, and its checkout on the Mac (`macRepo`) is only ever its own: there is no app-wide one and no default. They're kept in `projects.json` beside the settings file, one record per project, never in `fluxon.yaml`, since they differ from one developer to the next. The first time a window opens, the repository the settings file named becomes the first project, with its Mac checkout and GitHub account. A settings file from before the Mac checkout was per project had an app-wide `macRepo` (or relied on its default, `~/development/orbit`); the first time this version reads the projects, that checkout is written into the record of the repository the settings file names, unless the record already has its own, and `macRepo` is taken out of the settings file. It happens once. The CLI does the same for the project it runs in (see *The command line*); outside any project it uses the settings file's repository, with that project's own record.
 
 ## Development
 

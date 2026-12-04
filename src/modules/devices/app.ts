@@ -9,14 +9,14 @@ import { basename, dirname, join } from 'node:path';
 import { adbPath, adbShell, runAdb } from '../../engine/android.ts';
 import { installApk, type InstallStep } from '../../engine/androidInstall.ts';
 import { apkSigner, localApkSigner, sameSigner } from '../../engine/apkSigning.ts';
-import { macRepo, runOn, runShellOnMac, shellQuote, text } from '../../engine/exec.ts';
+import { macCheckout, runOn, runShellOnMac, shellQuote, text } from '../../engine/exec.ts';
 import { type LocationUsers, parseLocationUsers } from '../../engine/fusedLocation.ts';
 import { parseIps } from '../../engine/ipsReport.ts';
 import { type InstalledApp, parseExitInfo, parsePackageInfo } from '../../engine/parse.ts';
 import type { Device } from '../../shared/types.ts';
 import { type AppAction, type Build, type CrashReport, type Diagnostics, type DevicesConfig } from './api.ts';
 import { markSaved } from './capture.ts';
-import { androidBuildApp, crashFileMatches, iosBuildApp } from './deviceApps.ts';
+import { androidBuildApp, crashFileMatches, idBelongs, simulatorBuildLines } from './deviceApps.ts';
 import { buildFits } from './fit.ts';
 import { appOn, projectApps, SafeName, WatchCodeFloor } from './projectApps.ts';
 
@@ -55,9 +55,11 @@ export function androidBuilds(): Build[] {
 
   return files.flatMap((file): Build[] => {
     const relative = file.slice(dir.length + 1);
-    const app = androidBuildApp(apps, relative, gradleVersionCode(file), WatchCodeFloor);
+    const metadata = gradleOutput(file);
+    const app = androidBuildApp(apps, relative, metadata.versionCode, WatchCodeFloor);
 
-    return app?.android
+    // Gradle says whose it is: an APK of another app's id is never offered as this one's.
+    return app?.android && idBelongs(app.android.id, metadata.applicationId)
       ? [
           {
             id: file,
@@ -76,18 +78,23 @@ export function androidBuilds(): Build[] {
 }
 
 /**
- * The versionCode Gradle wrote into `output-metadata.json` beside an APK it built, or
- * undefined for anything else (what `dist/` holds has no such file).
+ * The versionCode and applicationId Gradle wrote into `output-metadata.json` beside an
+ * APK it built, or neither for anything else (what `dist/` holds has no such file).
  */
-function gradleVersionCode(apk: string): number | undefined {
+function gradleOutput(apk: string): { readonly versionCode?: number; readonly applicationId?: string } {
   try {
     const metadata = JSON.parse(readFileSync(join(dirname(apk), 'output-metadata.json'), 'utf8')) as {
+      applicationId?: unknown;
       elements?: { outputFile?: string; versionCode?: number }[];
     };
+    const versionCode = metadata.elements?.find((element) => element.outputFile === basename(apk))?.versionCode;
 
-    return metadata.elements?.find((element) => element.outputFile === basename(apk))?.versionCode;
+    return {
+      ...(versionCode !== undefined ? { versionCode } : {}),
+      ...(typeof metadata.applicationId === 'string' && metadata.applicationId ? { applicationId: metadata.applicationId } : {}),
+    };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -98,7 +105,9 @@ function gradleVersionCode(apk: string): number | undefined {
 async function simulatorBuilds(): Promise<Build[]> {
   const { apps } = projectApps();
   const names = apps.flatMap((app) => (app.ios ? [app.ios.executable, app.ios.watchExecutable] : [])).filter((name) => SafeName.test(name));
-  const roots = [...new Set(apps.flatMap((app) => (app.ios ? [app.ios.root] : [])))].filter((root) => /^[A-Za-z0-9._/-]+$/.test(root) && !root.includes('..'));
+  // The project's own checkout on the Mac, when it has one: never the default's, which is another project's.
+  const checkout = macCheckout();
+  const roots = checkout === undefined ? [] : [...new Set(apps.flatMap((app) => (app.ios ? [app.ios.root] : [])))].filter((root) => /^[A-Za-z0-9._/-]+$/.test(root) && !root.includes('..'));
 
   if (names.length === 0) {
     return [];
@@ -107,37 +116,30 @@ async function simulatorBuilds(): Promise<Build[]> {
   const result = await runShellOnMac(
     // The Mac repository path is safe unquoted (isSafeMacPath), which `~` needs to expand;
     // each app's own builds are under its Xcode folder's build/ (Fluxon's, and orb's).
-    `find ~/Library/Developer/Xcode/DerivedData ${roots.map((root) => `${macRepo()}/${root}/build`).join(' ')} -maxdepth 7 `
+    // Each found is printed with its bundle id, so only this project's apps' are offered.
+    `find ~/Library/Developer/Xcode/DerivedData ${roots.map((root) => `${checkout}/${root}/build`).join(' ')} -maxdepth 7 `
       + `\\( ${names.map((name) => `-name ${shellQuote(`${name}.app`)}`).join(' -o ')} \\) -path '*simulator*' -not -path '*Index.noindex*' `
-      + String.raw`-exec stat -f '%m %N' {} + 2>/dev/null`,
+      + `-exec sh -c ${shellQuote(SimulatorBuildLine)} sh {} + 2>/dev/null`,
     { timeoutMs: 30_000 },
   );
 
-  return text(result)
-    .split('\n')
-    .map((line) => /^(\d+) (.+)$/.exec(line.trim()))
-    .filter((match): match is RegExpExecArray => match !== null)
-    .flatMap((match): Build[] => {
-      const path = match[2] as string;
-      const found = iosBuildApp(apps, path);
+  return simulatorBuildLines(apps, text(result)).map(({ path, modified, app, form }): Build => ({
+    id: path,
+    machine: 'mac',
+    platform: 'ios',
+    formFactor: form,
+    file: path.replace(/^.*\/(DerivedData)\//, '$1/').replace(`${checkout}/`, ''),
+    modified: new Date(modified).toISOString(),
 
-      return found
-        ? [
-            {
-              id: path,
-              machine: 'mac',
-              platform: 'ios',
-              formFactor: found.form,
-              file: path.replace(/^.*\/(DerivedData)\//, '$1/').replace(`${macRepo()}/`, ''),
-              modified: new Date(Number(match[1]) * 1000).toISOString(),
-
-              // Debug-* products load their JavaScript from Metro; Release-* carry main.jsbundle.
-              needsMetro: found.form === 'phone' && (found.app.ios?.metro ?? false) && /\/Debug-iphonesimulator\//.test(path),
-            },
-          ]
-        : [];
-    });
+    // Debug-* products load their JavaScript from Metro; Release-* carry main.jsbundle.
+    needsMetro: form === 'phone' && (app.ios?.metro ?? false) && /\/Debug-iphonesimulator\//.test(path),
+  }));
 }
+
+/** Prints each .app it's given as `<mtime> <bundle id or -> <path>` (`simulatorBuildLines`). */
+const SimulatorBuildLine =
+  'for a do i=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$a/Info.plist" 2>/dev/null) || i=-; '
+  + 'printf "%s %s %s\\n" "$(stat -f %m "$a")" "${i:--}" "$a"; done';
 
 /** Builds that fit a device, newest first. */
 export async function listBuilds(device: Device): Promise<Build[]> {

@@ -315,6 +315,24 @@ export const macHost = (): string => macHostSetting().value ?? DefaultMacHost;
  */
 export const macCheckout = (): string | undefined => macRepoSetting().value ?? undefined;
 
+/** Why a step on the Mac can't run for this project, and how to fix it. */
+export const NoMacCheckout =
+  'This project has no checkout on the Mac yet. Set where it is in Settings, under This project, or with "fluxon settings project set macRepo <path>" in the project folder.';
+
+/**
+ * This project's Mac checkout for a step that needs one, or an error saying how to set
+ * it: never another project's, nor the default (`macRepo`), which is the app's repository's.
+ */
+export function requireMacCheckout(): string {
+  const checkout = macCheckout();
+
+  if (checkout === undefined) {
+    throw new Error(NoMacCheckout);
+  }
+
+  return checkout;
+}
+
 /**
  * The Mac checkout, for what only the app's repository runs (orb's recipes, its doctor
  * check, simulator installs): its value, or the default.

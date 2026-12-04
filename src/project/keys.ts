@@ -364,7 +364,7 @@ export interface ImportResult {
 export async function runImport(
   keylo: string,
   plan: ImportPlan,
-  options: { readonly host: string; readonly macRepo: string; readonly projectName: string },
+  options: { readonly host: string; readonly macRepo: string | undefined; readonly projectName: string },
 ): Promise<ImportResult> {
   const parts = plan.groups.flatMap((group) => group.parts.map((part) => ({ group, part })));
   const macParts = parts.filter(({ part }) => part.source.kind === 'macFile' || part.source.kind === 'macText');
@@ -376,6 +376,11 @@ export async function runImport(
 
       return { ref: source.ref, root: source.root, asFile: source.kind === 'macFile' };
     });
+    // The project's own checkout there: with none, its files can't be read, and another's never are.
+    if (options.macRepo === undefined) {
+      throw new Error('This project has no checkout on the Mac yet, so its files there cannot be read. Set where it is in Settings, under This project, or with "fluxon settings project set macRepo <path>".');
+    }
+
     const script = macReadScript(options.macRepo, wanted);
 
     if (!script) {

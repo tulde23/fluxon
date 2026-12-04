@@ -150,6 +150,8 @@ fluxon <command> [--json]
 
 `--json` prints the engine's own data instead of columns, which is what a script or an agent wants.
 
+**A command works on the project you run it in**: the folder holding `fluxon.yaml`, in the current folder or above it (as git finds its top), or the one `--project <folder>` names. Its Mac checkout and GitHub account are that project's own, from Settings → This project (or `fluxon settings project set macRepo <path>` in its folder), as in its tab; a project with no Mac checkout set never borrows another's, and a step that needs one stops and says how to set it. Run outside any project, a command uses the repository in Settings, the last project opened, and says so.
+
 | Command | What it does |
 |---|---|
 | `devices` | List every device on both machines |
@@ -175,6 +177,7 @@ fluxon <command> [--json]
 | `install-tool <check>` | Install what Doctor found missing (winget here, Homebrew on the Mac), or print its download page |
 | `runs [page]` / `prs` | GitHub Actions runs and open pull requests |
 | `settings [set <key> <value> \| unset <key>]` | Show or change a setting |
+| `settings project [set <key> <value> \| unset <key>]` | Set or clear what this folder's project sets for itself: `macRepo`, `githubAccount` |
 | `build [app] android <debug\|release\|bundle> [--clean]` | Build an app's Android side as its `fluxon.yaml` describes it |
 | `build [app] ios <simulator\|simulator-release\|testflight> [--bump] [--upload] [--push]` | Build an app's iOS side on the Mac, or send it to TestFlight |
 | `project [folder]` | Check the project's `fluxon.yaml` and show what it describes |
@@ -406,7 +409,7 @@ The window and the CLI share one settings file, so a change in either takes effe
 
 An environment variable wins over a saved value, and a saved value wins over the default. A value that isn't usable, such as a folder that isn't the repository or a host name that isn't safe for ssh, is skipped, and Settings says why. If you used Orb Studio, your settings are copied across the first time Fluxon runs.
 
-**Per project.** In a window, its project's own values come first: its folder is the repository, and its Mac checkout and GitHub account, when it sets them in Settings → This project, beat the app's. They're kept in `projects.json` beside the settings file, one record per project, never in `fluxon.yaml`, since they differ from one developer to the next. The first time a window opens, the repository the settings file named becomes the first project, with its Mac checkout and GitHub account. The CLI reads the settings file as before.
+**Per project.** In a window, its project's own values come first: its folder is the repository, and its Mac checkout and GitHub account, when it sets them in Settings → This project, beat the app's. They're kept in `projects.json` beside the settings file, one record per project, never in `fluxon.yaml`, since they differ from one developer to the next. The first time a window opens, the repository the settings file named becomes the first project, with its Mac checkout and GitHub account. The CLI does the same for the project it runs in (see *The command line*), and reads the settings file alone outside any project.
 
 ## Development
 

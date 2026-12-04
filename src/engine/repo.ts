@@ -13,6 +13,7 @@ import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 
 import { RepoMarker, type SettingState } from '../shared/settings.ts';
+import { currentProject } from './projectScope.ts';
 import { resolveSetting, tidyFolder } from './settings.ts';
 
 /**
@@ -74,11 +75,30 @@ function builtFrom(): string | null {
 export const repoSetting = (): SettingState =>
   resolveSetting('repo', { accepts: isRepoFolder, normalise: tidyFolder, fallback: () => walkUp() ?? builtFrom() });
 
+/** Told once which project an unscoped command is using (`announceUnscoped`). */
+let announce: ((root: string) => void) | undefined;
+
+/**
+ * Has the CLI told, once, when a command outside any project falls back to the settings
+ * file's repository: that is the last project opened, which may not be the one the
+ * person meant (src/cliScope.ts). A window never sets it: its tabs are always scoped.
+ */
+export function announceUnscoped(tell: ((root: string) => void) | undefined): void {
+  announce = tell;
+}
+
 export function repoRoot(): string {
   const root = repoSetting().value;
 
   if (!root) {
     throw new Error('No project here: open one in Fluxon, run this inside one, or set the repository with "fluxon settings set repo <folder>"');
+  }
+
+  if (announce && !currentProject()) {
+    const tell = announce;
+
+    announce = undefined;
+    tell(root);
   }
 
   return root;

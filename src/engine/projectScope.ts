@@ -8,8 +8,9 @@
  * here and on the Mac and the GitHub account, answer for it (`resolveSetting`, source
  * `project`). Node carries the scope through every await, timer and child-process
  * callback the request starts, so a build that outlives the request still knows its
- * project. Outside any scope (the CLI, a window with no project) settings answer as
- * they always did.
+ * project. The CLI runs each command in the scope of the project whose folder it runs in
+ * (src/cliScope.ts, 2026-12-04). Outside any scope (a command outside every project, a
+ * window with no project) settings answer as they always did.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 

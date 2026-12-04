@@ -9,10 +9,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 import type ProjectText from '../../../locales/en-US/project.json';
-import { macHost, macRepo } from '../../engine/settings.ts';
+import { macCheckout, macHost } from '../../engine/settings.ts';
 import { findKeylo, keyloItems } from '../../project/keylo.ts';
 import { keyStatuses, whereKept } from '../../project/keyStatus.ts';
 import { type ImportPlan, type KeyKind, KeyParts, KeyPlatform, planImport, rewriteForKeylo, runImport } from '../../project/keys.ts';
+import { currentProject } from '../../engine/projectScope.ts';
 import { findProjectFile, type Project, readProject } from '../../project/project.ts';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
@@ -20,10 +21,12 @@ import { loadT } from '../../shared/nodeText.ts';
 const t = loadT<typeof ProjectText>('project');
 
 function loadProject(folder: string | undefined): { file: string; project: Project } | undefined {
-  const file = findProjectFile(resolve(folder ?? process.cwd()));
+  // The folder named, else the command's project (src/cliScope.ts: this folder's, or --project's).
+  const from = resolve(folder ?? currentProject()?.root ?? process.cwd());
+  const file = findProjectFile(from);
 
   if (!file) {
-    console.error(t('cli.notFound', { folder: resolve(folder ?? process.cwd()) }));
+    console.error(t('cli.notFound', { folder: from }));
 
     return undefined;
   }
@@ -141,7 +144,7 @@ async function importKeys(args: readonly string[]): Promise<number> {
 
   console.log(t('keys.saving'));
 
-  const result = await runImport(keylo.path, plan, { host: macHost(), macRepo: macRepo(), projectName: loaded.project.name });
+  const result = await runImport(keylo.path, plan, { host: macHost(), macRepo: macCheckout(), projectName: loaded.project.name });
 
   if (result.checkFailed !== undefined) {
     console.error(t('keys.checkFailed', { count: result.saved.length, error: result.checkFailed }));

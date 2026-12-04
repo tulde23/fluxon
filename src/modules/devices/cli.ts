@@ -6,11 +6,12 @@
 import { projectApps } from './projectApps.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import type Project from '../../../locales/en-US/project.json';
 import { problemValues, runStep } from '../../project/androidBuild.ts';
 import { maestroCommand, planTests, readJunit, testLines } from '../../project/maestro.ts';
-import { findProjectFile, readProject } from '../../project/project.ts';
+import { ProjectFileName, readProject } from '../../project/project.ts';
+import { currentProject } from '../../engine/projectScope.ts';
 
 import type Common from '../../../locales/en-US/common.json';
 import type Devices from '../../../locales/en-US/devices.json';
@@ -134,6 +135,10 @@ const boot: CliCommand = {
     const result = await bootById(id);
 
     console.log(json ? JSON.stringify(result) : t('cli.booted', { address: result.address }));
+
+    if (!json && result.ready === false) {
+      console.log(t('cli.bootedNotReady'));
+    }
 
     return 0;
   },
@@ -711,7 +716,9 @@ const testCommand: CliCommand = {
       }
 
       const target = await device(id, 'logs');
-      const file = findProjectFile(resolve(process.cwd()));
+      // The command's project (src/cliScope.ts): this folder's, or --project's.
+      const root = currentProject()?.root;
+      const file = root ? join(root, ProjectFileName) : undefined;
       const project = file ? readProject(file).project : undefined;
 
       if (!file || !project) {

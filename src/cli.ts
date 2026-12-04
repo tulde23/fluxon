@@ -23,6 +23,10 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
 import { launchApp, ownLaunch } from './engine/appLaunch.ts';
+import { projectName } from './engine/projects.ts';
+import { inProject } from './engine/projectScope.ts';
+import { announceUnscoped } from './engine/repo.ts';
+import { projectScopeAt, takeProjectFlag } from './cliScope.ts';
 import { ownRunner, serveMcp } from './mcp.ts';
 import { type CliCommand, type ModuleId, ModuleIds } from './shared/module.ts';
 import { loadT } from './shared/nodeText.ts';
@@ -102,6 +106,7 @@ function ui(args: readonly string[]): number {
 
 function usage(): number {
   console.error(t('usage'));
+  console.error(t('projectFlag'));
   console.error(t('commandLine', { usage: t('mcpUsage') }));
   console.error(t('commandLine', { usage: t('uiUsage') }));
 
@@ -112,9 +117,14 @@ function usage(): number {
   return 2;
 }
 
-async function main(argv: readonly string[]): Promise<number> {
+async function main(input: readonly string[]): Promise<number> {
+  const { args: argv, folder, missing } = takeProjectFlag(input);
   const json = argv.includes('--json');
   const [name, ...args] = argv.filter((arg) => arg !== '--json');
+
+  if (missing) {
+    return usage();
+  }
 
   if (name === 'mcp') {
     return args.length === 0 ? serveMcp(ownVersion()) : args.length === 1 && args[0] === '--add-to-claude' ? addToClaude() : usage();
@@ -136,7 +146,20 @@ async function main(argv: readonly string[]): Promise<number> {
     return usage();
   }
 
-  const code = await command.run(args, json);
+  // The project is the folder's, or --project's (cliScope.ts), never the last one opened.
+  const scope = projectScopeAt(folder ?? process.cwd());
+
+  if (folder !== undefined && !scope) {
+    console.error(t('noProjectAt', { folder: resolve(folder) }));
+
+    return 1;
+  }
+
+  if (!scope) {
+    announceUnscoped((root) => console.error(t('unscoped', { name: projectName(root), root })));
+  }
+
+  const code = await inProject(scope, () => command.run(args, json));
 
   return code === 2 ? usage() : code;
 }

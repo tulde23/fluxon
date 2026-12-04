@@ -159,8 +159,8 @@ for people; this file is the rules and the reasons behind them.
     an argument, deleted by the trap. The output is copied back with scp into the PC's
     `outputDir` (as `.part`, then renamed). Auto (`placeAndroid`) uses the Mac only when
     `busyReason` says this PC is busy (CPU over 75% in a 1 s sample, under 4 GB free, a floor, never a share, or
-    a local Android job). The CLI's `--on` needs the cwd's project to be the open one, since
-    the Mac checkout and git come from settings. The Mac's Java and SDK are found by
+    a local Android job). The CLI's `--on` builds the project it runs in, on its own Mac
+    checkout. The Mac's Java and SDK are found by
     `MacAndroidTools` (java_home, then Homebrew's keg-only openjdk, which installs without sudo).
   - **A pinned Flutter is the only Flutter** (2026-12-02, `project/flutterSdk.ts`): FVM's
     `.fvmrc` (or FVM 2's `.fvm/fvm_config.json`) in the app's folder or above it, never
@@ -175,6 +175,22 @@ for people; this file is the rules and the reasons behind them.
     `SafeVersion` or it pins nothing, since it reaches a shell script. On Windows, cmd is
     run as `.\flutter.bat` in the SDK's bin folder: Node turns off cmd's current-folder
     search, and a bare `flutter` there ran the PATH's.
+  - **A command is its folder's project's** (2026-12-04, `src/cliScope.ts`): `src/cli.ts` runs
+    every command `inProject` of the folder holding `fluxon.yaml` at or above the current one
+    (`findProjectFile`), or `--project <folder>`'s, scoped from its record as a tab is
+    (`scopeOf`). Before, the CLI had no scope, so `repoRoot()` and the Mac checkout were the
+    settings file's, the last project opened: run in Keylo's folder, `fluxon install` put
+    Orbit's release APK on an emulator. **A project with no Mac checkout has none, never
+    another's**: `macCheckout()` is undefined, and a step that needs one throws
+    `NoMacCheckout` (`requireMacCheckout`), which says how to set it (Settings → This project,
+    or `fluxon settings project set macRepo <path>`). `macRepo()`, which falls back to the
+    default, is for the app's repository's `orb` steps only. Outside every project a command
+    keeps the settings file's repository and says which, once (`announceUnscoped`). Builds
+    offered for a device must carry the project's app id: Gradle's `applicationId` in
+    `output-metadata.json`, a simulator `.app`'s `CFBundleIdentifier` (`idBelongs`); `dist/`
+    has no metadata and is judged by its path. **`build [app] <platform> <variant>` is read
+    by position** (`buildWords`), never by looking for `android` or `ios` among the words:
+    Tauri's apps are often called that.
   - **Progress is `FluxSpinner`** (`src/ui/FluxSpinner.tsx`, 2026-11-24): the splash's
     field in miniature, SVG `animateMotion` along the mark's paths so it is right at any
     size, always the splash's cyan (dark on a cyan button), still under reduced motion.
@@ -408,6 +424,11 @@ for people; this file is the rules and the reasons behind them.
   `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
   a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the
   model, and a physical device is drawn in the warning colour.
+- **Booting a simulator never waits on `simctl bootstatus`** (2026-12-04, `waitForSimulator`
+  in `engine/ios.ts`): over ssh it waited past three minutes with no end, while `simctl boot`
+  had returned. It polls `simctl list devices -j` for Booted, bounded (`SimulatorBootMs`,
+  then an error naming the last state), then looks for SpringBoard in `simctl spawn
+  launchctl list` for up to `SimulatorReadyMs`; not seen there is said, not failed.
 - **The Mac is `ssh mac`** in BatchMode (`FLUXON_MAC_HOST` or Settings overrides), so the
   tool holds no credential. Every value that reaches a remote command line is
   validated (`isUdid`, `isSafeName`) *and* single-quoted; the window can send a device
@@ -490,7 +511,13 @@ for people; this file is the rules and the reasons behind them.
   after it (clean when the version moved), pods under UTF-8, every app and extension in
   the archive checked with PlistBuddy, export with manageAppVersionAndBuildNumber false,
   xcodebuild's own upload. **A quoted `~` never expands**: Mac folders go through
-  `macFolder`. The script is tested end to end with stand-ins for Xcode, Expo and
+  `macFolder`. **A build changes the Mac's checkout only as the project's own tools do**
+  (looked at 2026-12-04): Fluxon writes the build number for TestFlight and commits it,
+  and its output under the Xcode folder's `build/fluxon`; `pod install` (when a Podfile's
+  lock and `Pods/Manifest.lock` differ) adds the workspace, `Pods/` and `Podfile.lock` and
+  edits project.pbxproj, and a project's build phases (Tauri's `xcode-script`) may write
+  its Info.plist. A project that commits those, as Expo and React Native do, stays clean.
+  The script is tested end to end with stand-ins for Xcode, Expo and
   PlistBuddy against a real bare origin (`iosBuild.test.ts`), push included.
   **Flutter is a framework** (2026-12-01, `flutter.test.ts`): found by a pubspec.yaml whose
   dependencies hold the Flutter SDK, and never descended into (its `macos/Runner.xcodeproj`

@@ -41,7 +41,7 @@
   "inUse": "In use",
   "nothingFound": "Nothing found",
   "source": {
-    "project": "this window's project",
+    "project": "this project's own",
     "env": "from {{name}}",
     "setting": "saved setting",
     "default": "default",
@@ -130,7 +130,12 @@
     "saved": "Saved {{key}}: {{value}}",
     "refused": "Not saved. {{reason}}",
     "unset": "Removed the saved {{key}}. In use now: {{value}} ({{source}})",
-    "unknownKey": "Unknown setting \"{{key}}\". The settings are: {{keys}}"
+    "unknownKey": "Unknown setting \"{{key}}\". The settings are: {{keys}}",
+    "projectHeading": "This project: {{name}} ({{root}}), saved in {{file}}",
+    "projectSaved": "Saved {{key}} for {{name}}: {{value}}",
+    "projectUnset": "Removed {{key}} from this project. In use now: {{value}} ({{source}})",
+    "noProject": "There's no fluxon.yaml here or above, so there's no project to save it for. Run it in the project's folder, or add --project <folder>.",
+    "notPerProject": "A project sets only these for itself: {{keys}}. The rest are the app's, with \"fluxon settings set\"."
   },
   "groups": {
     "project": "Project",

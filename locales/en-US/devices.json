@@ -20,6 +20,7 @@
     "machineLine": "  {{text}}",
     "deviceLine": "  {{kind}}  {{state}}  {{name}}  {{id}}",
     "booted": "Booted: {{address}}",
+    "bootedNotReady": "It says it's booted, but its home screen hadn't started after a minute. Give it a moment before installing.",
     "booting": "Booting {{id}}. This can take a few minutes.",
     "saved": "Saved {{file}}",
     "empty": "  No devices.",

@@ -9,8 +9,9 @@
 import type Settings from '../../../locales/en-US/settings.json';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
-import { type SettingKey, SettingKeys } from '../../shared/settings.ts';
-import { isSettingKey, resetValue, saveValue, snapshot } from './service.ts';
+import { currentProject } from '../../engine/projectScope.ts';
+import { ProjectSettingKeys, type SettingKey, SettingKeys, type SettingState } from '../../shared/settings.ts';
+import { isSettingKey, resetProjectValue, resetValue, saveProjectValue, saveValue, snapshot } from './service.ts';
 import { keysCli } from './keysCli.ts';
 import { newCli } from './newCli.ts';
 import { projectCli } from './projectCli.ts';
@@ -19,10 +20,10 @@ import { checkWords, savedWords, sourceWords } from './words.ts';
 const t = loadT<typeof Settings>('settings');
 
 function list(json: boolean): number {
-  const { file, settings } = snapshot();
+  const { file, settings, project } = snapshot();
 
   if (json) {
-    console.log(JSON.stringify({ file, settings }, null, 2));
+    console.log(JSON.stringify({ file, settings, ...(project ? { project } : {}) }, null, 2));
 
     return 0;
   }
@@ -31,7 +32,19 @@ function list(json: boolean): number {
 
   const width = Math.max(...SettingKeys.map((key) => t(`keys.${key}.label`).length));
 
-  for (const state of settings) {
+  print(settings, width);
+
+  // In a project's folder (src/cliScope.ts): what it sets for itself, as This project shows.
+  if (project) {
+    console.log(t('cli.projectHeading', { name: project.name, root: project.root, file: project.file }));
+    print(project.settings, width);
+  }
+
+  return 0;
+}
+
+function print(states: readonly SettingState[], width: number): void {
+  for (const state of states) {
     console.log(
       t('cli.line', {
         label: t(`keys.${state.key}.label`).padEnd(width),
@@ -46,8 +59,6 @@ function list(json: boolean): number {
       }
     }
   }
-
-  return 0;
 }
 
 function known(key: string | undefined): SettingKey | undefined {
@@ -60,14 +71,68 @@ function known(key: string | undefined): SettingKey | undefined {
   return undefined;
 }
 
+/**
+ * `settings project set <key> <value>` and `settings project unset <key>`: what Settings →
+ * This project saves, for the project the command runs in (its record in projects.json,
+ * never the settings file). The Mac checkout is how a project's iOS builds find it.
+ */
+function projectValue(args: readonly string[]): number {
+  const [action, rawKey, ...rest] = args;
+  if ((action !== 'set' && action !== 'unset') || rawKey === undefined || (action === 'set' ? rest.length === 0 : rest.length > 0)) {
+    return 2;
+  }
+
+  const key = known(rawKey);
+
+  if (!key) {
+    return 1;
+  }
+
+  if (!currentProject()) {
+    console.error(t('cli.noProject'));
+
+    return 1;
+  }
+
+  if (!(ProjectSettingKeys as readonly string[]).includes(key)) {
+    console.error(t('cli.notPerProject', { keys: ProjectSettingKeys.join(', ') }));
+
+    return 1;
+  }
+
+  if (action === 'unset') {
+    const state = resetProjectValue(key).project?.settings.find((candidate) => candidate.key === key);
+
+    console.log(t('cli.projectUnset', { key, value: state?.value ?? t('nothingFound'), source: state ? sourceWords(t, state) : '' }));
+
+    return 0;
+  }
+
+  const { check, snapshot: after } = saveProjectValue(key, rest.join(' '));
+
+  if (check.status !== 'ok') {
+    console.error(t('cli.refused', { reason: checkWords(t, check) }));
+
+    return 1;
+  }
+
+  console.log(t('cli.projectSaved', { key, value: check.value ?? '', name: after.project?.name ?? '' }));
+
+  return 0;
+}
+
 const settings: CliCommand = {
   name: 'settings',
-  usage: 'settings [set <key> <value> | unset <key>]   where to find the repo, the SDK and the Mac',
+  usage: 'settings [set <key> <value> | unset <key> | project set <key> <value> | project unset <key>]   where to find the repo, the SDK and the Mac; project: what the project here sets for itself (its Mac checkout, its GitHub account)',
   async run(args, json) {
     const [action, rawKey, ...rest] = args;
 
     if (action === undefined) {
       return list(json);
+    }
+
+    if (action === 'project') {
+      return projectValue(args.slice(1));
     }
 
     if (action === 'set' && rawKey !== undefined && rest.length > 0) {

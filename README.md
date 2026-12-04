@@ -268,6 +268,8 @@ devices:                           # optional: what the Devices tab offers beyon
   - **`env:` lookups:** an `env:` variable is looked up in the environment, then in the app's `.env.local` and `.env` there.
   - **Files:** for a keystore or key file, `env:` names a variable that holds its path.
 - **Hooks** (`beforeBuild`, `afterBuild`, `beforeUpload`, `afterUpload`) run a command at that point in a platform's build, for the odd step Fluxon's own don't cover.
+  - **Where they run:** hooks run in the app's root folder (its `root:`), on whichever machine runs that step. That folder is there on a fresh checkout, before Expo's prebuild makes `android/` or `ios/`, so a script path is relative to it: `node scripts/build.mjs`, not `node ../scripts/build.mjs`.
+  - **Checked:** `fluxon project` warns when a hook is `node <relative path>` and that file isn't there, relative to the app's root.
 - **Recipes** are any other commands worth a button. `name: command` runs on this PC. The long form, `{ run, platform, cwd }`, with `platform: ios`, runs wherever Xcode is.
 - **The Devices tab works with the project's own apps.** It picks the app by the device: the phone app on a phone, the watch app on a watch, when a project has both on one package. From `fluxon.yaml` it takes:
   - the app's package and bundle ids;
@@ -330,7 +332,7 @@ Opening a folder with no `fluxon.yaml` opens the setup steps in its tab: `fluxon
 
 `fluxon build [app] android <debug|release|bundle> [--prebuild] [--bump] [--upload] [--push] [--on local|mac|auto]` builds an app from anywhere in its project, with no build scripts of the project's own:
 
-1. The app's `beforeBuild` hook, if it has one.
+1. The app's `beforeBuild` hook, if it has one, run in the app's root.
 2. For a bundle, its version code (see below).
 3. For an Expo app, `expo prebuild` when its `android` folder isn't there yet, with `--prebuild`, or with `--clean`. For a Flutter app, `flutter build apk --config-only` every time, after `flutter clean` with `--clean`.
 4. Gradle: `assembleDebug`, `assembleRelease` or `bundleRelease`.

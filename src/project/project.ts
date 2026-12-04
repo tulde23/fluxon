@@ -31,7 +31,7 @@ export type Framework = (typeof Frameworks)[number];
 export const Platforms = ['android', 'ios'] as const;
 export type Platform = (typeof Platforms)[number];
 
-/** Where a hook runs in a build. Each is a shell command, run in the app's platform folder. */
+/** Where a hook runs in a build. Each is a shell command, run in the app's root (its `root:`) on whichever machine runs that step. */
 export const HookIds = ['beforeBuild', 'afterBuild', 'beforeUpload', 'afterUpload'] as const;
 export type HookId = (typeof HookIds)[number];
 export type Hooks = Partial<Record<HookId, string>>;
@@ -193,6 +193,7 @@ export const ProblemCodes = [
   'badTeam',
   'badPath',
   'pathNotFound',
+  'hookScriptNotFound',
   'badSecret',
   'needsParts',
   'secretFileRelative',
@@ -485,7 +486,28 @@ function appStoreOf(ctx: Context, entry: Entry | undefined): AppStoreKey | undef
   });
 }
 
-function hooksOf(ctx: Context, entry: Entry | undefined): Hooks {
+/**
+ * The script a hook starts with `node <relative path>`, as written, for the check that it
+ * exists. Anything else (an absolute path, a variable, a flag, another program) is the
+ * hook's own business.
+ */
+export function hookScript(command: string): string | undefined {
+  const match = /^\s*node\s+(?:"([^"]+)"|'([^']+)'|([^\s"';&|<>]+))/.exec(command);
+  const script = match ? (match[1] ?? match[2] ?? match[3]) : undefined;
+
+  if (!script || script.startsWith('-') || isAbsolute(script) || /^[A-Za-z]:/.test(script) || /[$%~]/.test(script)) {
+    return undefined;
+  }
+
+  return script;
+}
+
+/**
+ * A platform's hooks. They run in the app's root (`appRoot`, relative to the project) on
+ * whichever machine runs the step, so a `node <script>` hook whose script isn't there,
+ * relative to that root, is a warning: it would fail at build time.
+ */
+function hooksOf(ctx: Context, entry: Entry | undefined, appRoot: string): Hooks {
   const map = mapOf(ctx, entry);
   const hooks: Hooks = {};
 
@@ -498,6 +520,13 @@ function hooksOf(ctx: Context, entry: Entry | undefined): Hooks {
 
     if (command !== undefined) {
       hooks[key as HookId] = command;
+
+      const script = hookScript(command);
+      const path = script === undefined ? undefined : normalize(join(appRoot, script)).split(sep).join('/');
+
+      if (path !== undefined && !existsSync(join(ctx.dir, path))) {
+        report(ctx, nodeOf(hook), 'hookScriptNotFound', { hook: key, script: script as string, root: appRoot, path }, 'warning');
+      }
     }
   }
 
@@ -553,7 +582,7 @@ function androidOf(ctx: Context, entry: Entry, app: { root: string; framework: F
     }
   }
 
-  const hooks = hooksOf(ctx, fields.get('hooks'));
+  const hooks = hooksOf(ctx, fields.get('hooks'), app.root);
 
   if (root === undefined || module === undefined || id === undefined) {
     return undefined;
@@ -600,7 +629,7 @@ function iosOf(ctx: Context, entry: Entry, app: { root: string; framework: Frame
 
   const appStore = appStoreOf(ctx, fields.get('appStore'));
 
-  const hooks = hooksOf(ctx, fields.get('hooks'));
+  const hooks = hooksOf(ctx, fields.get('hooks'), app.root);
 
   if (root === undefined || scheme === undefined || id === undefined) {
     return undefined;

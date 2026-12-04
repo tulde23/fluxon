@@ -484,7 +484,11 @@ for people; this file is the rules and the reasons behind them.
   go in Fluxon's settings, never `fluxon.yaml`; Linux probing comes with the machine list;
   **Android builds from `fluxon.yaml`** (`src/project/androidBuild.ts`, `fluxon build
   [app] android <debug|release|bundle> [--clean]`, 2026-11-24): hook, Expo prebuild only
-  when `android/` is missing or `--clean`, Gradle, hook. **Signing is AGP's injected
+  when `android/` is missing or `--clean`, Gradle, hook. **Hooks run in the app's root
+  folder (its `root:`), on whichever machine runs that step** (2026-12-04): Android here,
+  Android on the Mac and iOS alike. Never the Gradle folder, which an Expo app lacks until
+  its prebuild (the hook failed with `spawn cmd.exe ENOENT`, Node's word for a missing cwd).
+  `fluxon project` warns about a `node <relative path>` hook whose script isn't there. **Signing is AGP's injected
   signing** (`android.injected.signing.*`), so the key `fluxon.yaml` names wins over the
   project's own Gradle setup (proven: a throwaway key signed Orbit's Wear APK). It reaches
   Gradle as `ORG_GRADLE_PROJECT_<property>` from `gradle-signing.cjs`, started by `keylo

@@ -143,6 +143,15 @@ describe("the Mac's script", () => {
   });
   const where = { checkout: '~/development/ink', jobDir: '/tmp/fluxon/ink/job', exitFile: '/tmp/fluxon/ink/job/android.exit', path: '', commit: 'a'.repeat(40) };
 
+  it("runs the hooks in the app's root, which is there before the prebuild makes the Gradle folder", () => {
+    const script = macAndroidScript(spec({ framework: 'expo', appRoot: 'mobile', androidRoot: 'mobile/android', hooks: { beforeBuild: 'node scripts/before.mjs', afterBuild: 'node scripts/after.mjs' } }), where);
+
+    expect(script).toContain('(cd "$A" && node scripts/before.mjs) || fail "the beforeBuild hook failed"');
+    expect(script).toContain('(cd "$A" && node scripts/after.mjs) || fail "the afterBuild hook failed"');
+    expect(script).not.toContain('(cd "$G" && node');
+    expect(script.indexOf('scripts/before.mjs')).toBeLessThan(script.indexOf('expo prebuild'));
+  });
+
   it('builds only the commit it is given, and refuses a task or commit it would have to quote', () => {
     expect(macAndroidScript(spec(), where)).toContain(`[ "$AT" = ${'a'.repeat(40)} ]`);
     expect(() => macAndroidScript(spec({ task: ':app:x; rm -rf ~' }), where)).toThrow();

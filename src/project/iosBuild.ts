@@ -44,6 +44,7 @@ import { join } from 'node:path';
 
 import { type AppStoreCredentials, AppStoreClient, type Fetch } from './appStore.ts';
 import { flutterPin, macPinnedFlutter } from './flutterSdk.ts';
+import { macJsDeps } from './jsDeps.ts';
 import { type KeyloFound, keyloItems, keyloReadText } from './keylo.ts';
 import { localSource } from './keys.ts';
 import { type App, type AppStoreKey, type Hooks, type IosTarget, type Project, pubspecVersion, type SecretRef, type Value } from './project.ts';
@@ -512,6 +513,12 @@ export function iosScript(plan: IosPlan, prepared: Prepared, where: { readonly c
     `A=${under('$P', plan.appRoot)}`,
     `I=${under('$P', plan.iosRoot)}`,
   );
+
+  // A JavaScript app's packages, when missing or older than its lockfile (jsDeps.ts): CocoaPods
+  // and the hooks read node_modules.
+  if (bundled) {
+    add(macJsDeps);
+  }
 
   hook('beforeBuild');
 

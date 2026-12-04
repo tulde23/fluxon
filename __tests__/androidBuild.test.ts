@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -133,6 +133,56 @@ describe('planning an Android build', () => {
       ['gradle', join(dir, 'mobile', 'android')],
       ['hook afterBuild', join(dir, 'mobile')],
     ]);
+  });
+
+  it("installs a JavaScript app's packages before the hook when node_modules is missing, saying why", async () => {
+    put(`android/${gradlew}`);
+    put('package.json', '{}');
+    put('package-lock.json', '{}');
+
+    const plan = (await planAndroidBuild(project(Expo('hooks:\n  beforeBuild: node scripts/before.mjs')), dir, undefined, 'debug', { keylo: noKeylo })) as AndroidPlan;
+
+    expect(plan.steps.map((step) => [step.label, step.command, step.cwd, step.shell === true])).toEqual([
+      ['npm ci (node_modules is missing)', 'npm ci', dir, true],
+      ['hook beforeBuild', 'node scripts/before.mjs', dir, true],
+      ['gradle', join(dir, 'android', gradlew), join(dir, 'android'), process.platform === 'win32'],
+    ]);
+  });
+
+  it('reinstalls when package-lock.json changed since the last install, and not when it is current', async () => {
+    put(`android/${gradlew}`);
+    put('package.json', '{}');
+    put('node_modules/.package-lock.json', '{}');
+    put('package-lock.json', '{}');
+
+    const older = new Date(Date.now() - 60_000);
+    utimesSync(join(dir, 'node_modules', '.package-lock.json'), older, older);
+
+    const changed = (await planAndroidBuild(project(Expo('')), dir, undefined, 'debug', { keylo: noKeylo })) as AndroidPlan;
+
+    expect(changed.steps[0]?.label).toBe('npm ci (package-lock.json changed since the last install)');
+
+    const newer = new Date(Date.now() + 60_000);
+    utimesSync(join(dir, 'node_modules', '.package-lock.json'), newer, newer);
+
+    const current = (await planAndroidBuild(project(Expo('')), dir, undefined, 'debug', { keylo: noKeylo })) as AndroidPlan;
+
+    expect(current.steps.map((step) => step.label)).toEqual(['gradle']);
+  });
+
+  it('uses npm install for an app with no lockfile, and only when node_modules is missing', async () => {
+    put(`android/${gradlew}`);
+    put('package.json', '{}');
+
+    const missing = (await planAndroidBuild(project(Expo('')), dir, undefined, 'debug', { keylo: noKeylo })) as AndroidPlan;
+
+    expect(missing.steps[0]?.label).toBe('npm install (node_modules is missing)');
+
+    put('node_modules/x/package.json', '{}');
+
+    const there = (await planAndroidBuild(project(Expo('')), dir, undefined, 'debug', { keylo: noKeylo })) as AndroidPlan;
+
+    expect(there.steps.map((step) => step.label)).toEqual(['gradle']);
   });
 
   it('wants a Gradle project for an Android app, and an app to build', async () => {

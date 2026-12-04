@@ -31,6 +31,7 @@
  */
 import { shellQuote as quote } from '../engine/exec.ts';
 import { macPinnedFlutter } from './flutterSdk.ts';
+import { macJsDeps } from './jsDeps.ts';
 import { macFolder } from './iosBuild.ts';
 import type { Hooks } from './project.ts';
 
@@ -145,10 +146,9 @@ export function macAndroidScript(
     );
   }
 
-  // A JavaScript app's Gradle build reads node_modules (React Native's Gradle plugin, Expo's
-  // autolinking); a checkout that never had them gets them once.
+  // A JavaScript app's packages, when missing or older than its lockfile (jsDeps.ts).
   if (spec.framework === 'expo' || spec.framework === 'react-native') {
-    add('if [ -f "$A/package.json" ] && [ ! -d "$A/node_modules" ]; then say "npm ci"; (cd "$A" && npm ci) || fail "npm ci failed"; fi');
+    add(macJsDeps);
   }
 
   hook('beforeBuild');

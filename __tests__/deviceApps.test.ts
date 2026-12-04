@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { androidBuildApp, appForDevice, appIdOn, crashFileMatches, type DeviceApp, executableOn, iosBuildApp } from '../src/modules/devices/deviceApps.ts';
+import { androidBuildApp, appForDevice, appIdOn, crashFileMatches, type DeviceApp, executableOn, idBelongs, iosBuildApp, simulatorBuildLines } from '../src/modules/devices/deviceApps.ts';
 import { deviceAppOf, WatchCodeFloor } from '../src/modules/devices/projectApps.ts';
 import { link } from '../src/modules/devices/validate.ts';
 import { parseProject } from '../src/project/project.ts';
@@ -113,6 +113,33 @@ describe("a project's apps on its devices", () => {
     expect(iosBuildApp(apps, '/Users/x/DerivedData/Orbit-abc/Build/Products/Release-iphonesimulator/OrbitWatch.app')).toBeUndefined();
     expect(iosBuildApp(apps, '/Users/x/Products/Debug-iphonesimulator/Orbit.app/Watch/OrbitWatch.app')).toBeUndefined();
     expect(iosBuildApp(apps, '/Users/x/Products/Debug-iphonesimulator/Other.app')).toBeUndefined();
+  });
+
+  it("offers a simulator build only when its bundle id is the app's (2026-12-04)", () => {
+    const apps = orbit();
+    const listed = [
+      '1764800000 app.stayorbit /Users/x/DerivedData/Orbit-abc/Build/Products/Debug-iphonesimulator/Orbit.app',
+      '1764800001 app.stayorbit.watchkitapp /Users/x/DerivedData/Orbit-abc/Build/Products/Debug-watchsimulator/OrbitWatch.app',
+      // Another project's app with the same scheme, in the same DerivedData.
+      '1764800002 com.other.orbit /Users/x/DerivedData/Orbit-def/Build/Products/Debug-iphonesimulator/Orbit.app',
+      // No Info.plist read: it would not install.
+      '1764800003 - /Users/x/DerivedData/Orbit-ghi/Build/Products/Debug-iphonesimulator/Orbit.app',
+      'not a line',
+      '',
+    ].join('\n');
+
+    expect(simulatorBuildLines(apps, listed).map((line) => [line.app.key, line.form, line.modified])).toEqual([
+      ['phone', 'phone', 1764800000000],
+      ['phone', 'watch', 1764800001000],
+    ]);
+  });
+
+  it("takes an id as the app's only when it is, or carries its suffix", () => {
+    expect(idBelongs('com.keylo.app', 'com.keylo.app')).toBe(true);
+    expect(idBelongs('com.keylo.app', 'com.keylo.app.debug')).toBe(true);
+    expect(idBelongs('com.keylo.app', undefined)).toBe(true);
+    expect(idBelongs('com.keylo.app', 'app.stayorbit')).toBe(false);
+    expect(idBelongs('com.keylo.app', 'com.keylo.apple')).toBe(false);
   });
 
   it("reads only the app's own crash reports", () => {

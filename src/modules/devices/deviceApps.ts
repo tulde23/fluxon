@@ -153,3 +153,34 @@ export function crashFileMatches(apps: readonly DeviceApp[], file: string): bool
 
   return stem !== undefined && names.includes(stem);
 }
+
+/**
+ * Whether a build's own id is the app's (2026-12-04): Gradle's applicationId beside an
+ * APK, a simulator .app's CFBundleIdentifier. The id may carry a suffix of the app's
+ * (`.debug`), never be another's: two projects' apps can share a scheme or an output
+ * folder's name, and DerivedData holds every project's builds. An unknown id, undefined,
+ * says nothing either way.
+ */
+export const idBelongs = (expected: string, actual: string | undefined): boolean =>
+  actual === undefined || actual === expected || actual.startsWith(`${expected}.`);
+
+/**
+ * The simulator builds the Mac listed, one per line: `<mtime> <bundle id or -> <path>`.
+ * Each is the project's app's whose product it is (`iosBuildApp`), and whose bundle id it
+ * carries: a `-` (no Info.plist read) is nobody's, since such a bundle won't install.
+ */
+export function simulatorBuildLines(apps: readonly DeviceApp[], listed: string): { readonly path: string; readonly modified: number; readonly app: DeviceApp; readonly form: FormFactor }[] {
+  return listed.split('\n').flatMap((line) => {
+    const match = /^(\d+) (\S+) (.+)$/.exec(line.trim());
+    const path = match?.[3];
+    const found = path ? iosBuildApp(apps, path) : undefined;
+
+    if (!match || !path || !found || match[2] === '-') {
+      return [];
+    }
+
+    const expected = found.form === 'watch' ? found.app.ios?.watchId : found.app.ios?.id;
+
+    return expected !== undefined && idBelongs(expected, match[2]) ? [{ path, modified: Number(match[1]) * 1000, app: found.app, form: found.form }] : [];
+  });
+}

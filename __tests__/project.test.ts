@@ -36,6 +36,7 @@ const codes = (problems: readonly Problem[]): ProblemCode[] => problems.map((pro
 describe('parseProject', () => {
   it('reads a whole project, with every default filled in', () => {
     put('client/app.json', JSON.stringify({ expo: { version: '1.0.5' } }));
+    put('client/scripts/watch.mjs');
     put('watch/wear/gradlew');
     put('watch/wear/app/build.gradle.kts', 'versionName = "1.0.5"');
 
@@ -192,6 +193,30 @@ describe('parseProject', () => {
     expect(missing.project?.apps[0]?.android?.root).toBe('not-here');
   });
 
+  it("warns about a node hook whose script isn't there, relative to the app's root", () => {
+    put('mobile/app.json', '{}');
+    put('mobile/scripts/build.mjs');
+    put('scripts/top.mjs');
+
+    const app = (...hooks: string[]) => yaml(...Header, '  a:', '    framework: expo', '    root: mobile', '    android:', '      id: a.b', '      hooks:', ...hooks.map((hook) => `        ${hook}`));
+
+    // Relative to the app's root, not its android folder (which an Expo app may not have yet).
+    expect(parseProject(app('beforeBuild: node scripts/build.mjs android --release'), dir).problems).toEqual([]);
+    expect(parseProject(app('beforeBuild: node ../scripts/top.mjs'), dir).problems).toEqual([]);
+
+    const stale = parseProject(app('beforeBuild: node ../scripts/build.mjs android', 'afterBuild: node "scripts/gone.mjs"'), dir);
+
+    expect(stale.problems).toMatchObject([
+      { code: 'hookScriptNotFound', severity: 'warning', values: { hook: 'beforeBuild', script: '../scripts/build.mjs', root: 'mobile', path: 'scripts/build.mjs' } },
+      { code: 'hookScriptNotFound', severity: 'warning', values: { hook: 'afterBuild', script: 'scripts/gone.mjs', path: 'mobile/scripts/gone.mjs' } },
+    ]);
+    expect(stale.project?.apps[0]?.android?.hooks.beforeBuild).toBe('node ../scripts/build.mjs android');
+
+    // Anything but `node <relative path>` is the hook's own business.
+    expect(parseProject(app('beforeBuild: node -e "1"', 'afterBuild: npm run gone'), dir).problems).toEqual([]);
+    expect(parseProject(app('beforeBuild: node $HOME/x.mjs', 'afterBuild: node /abs/x.mjs'), dir).problems).toEqual([]);
+  });
+
   it('takes a secret only by reference, and never repeats what was written', () => {
     put('a/x');
 
@@ -247,7 +272,7 @@ describe('parseProject', () => {
   });
 
   it('has words for every problem, with every placeholder filled', () => {
-    const values = { parts: 'a, b', key: 'k', keys: 'a, b', near: 'n', found: 'f', supported: 1, choices: 'a, b', name: 'n', platform: 'ios', framework: 'android', path: 'p', file: 'f', detail: 'd' };
+    const values = { parts: 'a, b', key: 'k', keys: 'a, b', near: 'n', found: 'f', supported: 1, choices: 'a, b', name: 'n', platform: 'ios', framework: 'android', path: 'p', file: 'f', detail: 'd', hook: 'h', script: 's', root: 'r' };
 
     for (const code of ProblemCodes) {
       expect(t(`problems.${code}`, values)).not.toContain('{{');

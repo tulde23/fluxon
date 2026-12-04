@@ -108,7 +108,8 @@ export function macAndroidScript(
     const command = spec.hooks[which];
 
     if (command) {
-      add(`say "hook ${which}"`, `(cd "$G" && ${command}) || fail "the ${which} hook failed"`);
+      // In the app's root, as everywhere: `$G` may not exist before the prebuild.
+      add(`say "hook ${which}"`, `(cd "$A" && ${command}) || fail "the ${which} hook failed"`);
     }
   };
   const restore = spec.versionFile ? ` git -C "$P" checkout --quiet -- ${quote(spec.versionFile)} 2>/dev/null;` : '';

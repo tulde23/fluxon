@@ -107,7 +107,7 @@ describe('planning an Android build', () => {
     expect(await planAndroidBuild(project(Expo('signing: keylo:ink/android-signing')), dir, undefined, 'release', { keylo: noKeylo })).toEqual({ problem: 'noKeylo' });
   });
 
-  it('runs the hooks around Gradle, in the Gradle project', async () => {
+  it("runs the hooks around Gradle, in the app's root", async () => {
     put(`android/${gradlew}`);
 
     const plan = (await planAndroidBuild(project(Expo('hooks:\n  beforeBuild: node scripts/before.mjs\n  afterBuild: node scripts/after.mjs')), dir, undefined, 'debug', {
@@ -115,9 +115,23 @@ describe('planning an Android build', () => {
     })) as AndroidPlan;
 
     expect(plan.steps.map((step) => [step.label, step.shell === true, step.cwd])).toEqual([
-      ['hook beforeBuild', true, join(dir, 'android')],
+      ['hook beforeBuild', true, dir],
       ['gradle', process.platform === 'win32', join(dir, 'android')],
-      ['hook afterBuild', true, join(dir, 'android')],
+      ['hook afterBuild', true, dir],
+    ]);
+  });
+
+  it("runs the hooks in the app's root even before the prebuild makes its android folder", async () => {
+    put('mobile/app.json', '{}');
+
+    const yaml = ['fluxon: 1', 'name: Ink', 'apps:', '  ink:', '    framework: expo', '    root: mobile', '    android:', '      id: com.ink.app', '      hooks:', '        beforeBuild: node scripts/before.mjs', '        afterBuild: node scripts/after.mjs', ''].join('\n');
+    const plan = (await planAndroidBuild(project(yaml), dir, undefined, 'debug', { keylo: noKeylo })) as AndroidPlan;
+
+    expect(plan.steps.map((step) => [step.label, step.cwd])).toEqual([
+      ['hook beforeBuild', join(dir, 'mobile')],
+      ['prebuild', join(dir, 'mobile')],
+      ['gradle', join(dir, 'mobile', 'android')],
+      ['hook afterBuild', join(dir, 'mobile')],
     ]);
   });
 

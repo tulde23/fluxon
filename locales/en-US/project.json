@@ -19,6 +19,7 @@
     "badTeam": "\"{{found}}\" isn't an Apple team id. A team id is ten capital letters and digits, shown under Membership in your Apple Developer account.",
     "badPath": "\"{{path}}\" in \"{{key}}\" must be a folder inside the project: relative to fluxon.yaml, with no \"..\".",
     "pathNotFound": "\"{{path}}\" doesn't exist in this checkout.",
+    "hookScriptNotFound": "The {{hook}} hook runs \"{{script}}\", but there's no \"{{path}}\". Hooks run in the app's root folder (\"{{root}}\"), so the script's path is relative to it.",
     "badSecret": "\"{{key}}\" must say where the secret is kept: keylo:<name>, env:<VARIABLE> or file:<absolute path>. The secret itself never goes in fluxon.yaml.",
     "needsParts": "\"{{key}}\" has several parts, so it's either a block naming each one ({{parts}}) or one keylo:<name> item that holds them all.",
     "secretFileRelative": "\"{{key}}\" needs an absolute path, or one starting with ~/. A relative path would point at a different file depending on where Fluxon runs, and a key inside the repository is one commit away from being published.",

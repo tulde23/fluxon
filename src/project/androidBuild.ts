@@ -6,7 +6,9 @@
  * for Play), the steps are: the app's `beforeBuild` hook, an Expo prebuild when the
  * generated `android` folder is missing (or `clean` asks for one) or Flutter's
  * `--config-only` for a Flutter app (always: it carries the pubspec's number), Gradle, then the
- * `afterBuild` hook. The result is the APK or bundle Gradle wrote, newest first.
+ * `afterBuild` hook. The result is the APK or bundle Gradle wrote, newest first. Hooks run
+ * in the app's root (its `root:`), which exists before any prebuild, as they do on the Mac
+ * and for iOS (2026-12-04): the generated `android` folder may not be there yet.
  *
  * Signing is Android Studio's: the upload key goes to Android's Gradle plugin as its
  * `android.injected.signing.*` properties, so any project signs with the key its
@@ -232,10 +234,11 @@ async function playStep(
   return { label, command: 'node', args: [script, ...args], cwd, env: { FLUXON_PLAY_KEY: source.path } };
 }
 
-function hookStep(hooks: Hooks, which: 'beforeBuild' | 'afterBuild', cwd: string): BuildStep[] {
+/** A hook, run in the app's root (`appDir`): the one folder hooks run in, on every platform. */
+function hookStep(hooks: Hooks, which: 'beforeBuild' | 'afterBuild', appDir: string): BuildStep[] {
   const command = hooks[which];
 
-  return command ? [{ label: `hook ${which}`, command, args: [], cwd, shell: true }] : [];
+  return command ? [{ label: `hook ${which}`, command, args: [], cwd: appDir, shell: true }] : [];
 }
 
 /** Picks the app: the one named, or the only one with an Android side. */
@@ -365,7 +368,7 @@ export async function planAndroidBuild(
   const flutter = pinned ?? 'flutter';
   const gradlew = join(androidRoot, windows ? 'gradlew.bat' : 'gradlew');
   const generated = chosen.framework === 'expo';
-  const steps: BuildStep[] = onMac ? [] : [...hookStep(android.hooks, 'beforeBuild', androidRoot)];
+  const steps: BuildStep[] = onMac ? [] : [...hookStep(android.hooks, 'beforeBuild', appDir)];
   const after: BuildStep[] = [];
   let macSigning: BuildStep | undefined;
   const bundle = variant === 'bundle';
@@ -515,7 +518,7 @@ export async function planAndroidBuild(
   }
 
   if (!onMac) {
-    steps.push(...hookStep(android.hooks, 'afterBuild', androidRoot));
+    steps.push(...hookStep(android.hooks, 'afterBuild', appDir));
   }
 
   if (where && options.push) {

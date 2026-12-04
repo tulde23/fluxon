@@ -84,7 +84,8 @@
     },
     "macRepo": {
       "label": "Project checkout on the Mac",
-      "hint": "Clone the project on the Mac and set its path in Settings, This project. Its iOS builds run there."
+      "hint": "There's no git checkout at the path this project names on the Mac. Clone the project there, or set the right path in Settings, This project (fluxon settings project set macRepo <path>). Its iOS builds run there.",
+      "hintNotSet": "Not set for this project, so nothing of it runs on the Mac. Clone the project there and set its path in Settings, This project, or with fluxon settings project set macRepo <path> in the project's folder."
     }
   },
   "install": {

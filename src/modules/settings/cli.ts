@@ -11,7 +11,7 @@ import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
 import { currentProject } from '../../engine/projectScope.ts';
 import { ProjectSettingKeys, type SettingKey, SettingKeys, type SettingState } from '../../shared/settings.ts';
-import { isSettingKey, resetProjectValue, resetValue, saveProjectValue, saveValue, snapshot } from './service.ts';
+import { isAppKey, isSettingKey, resetProjectValue, resetValue, saveProjectValue, saveValue, snapshot } from './service.ts';
 import { keysCli } from './keysCli.ts';
 import { newCli } from './newCli.ts';
 import { projectCli } from './projectCli.ts';
@@ -37,19 +37,22 @@ function list(json: boolean): number {
   // In a project's folder (src/cliScope.ts): what it sets for itself, as This project shows.
   if (project) {
     console.log(t('cli.projectHeading', { name: project.name, root: project.root, file: project.file }));
-    print(project.settings, width);
+    print(project.settings, width, true);
   }
 
   return 0;
 }
 
-function print(states: readonly SettingState[], width: number): void {
+/** A project row's source: a Mac checkout it hasn't set is not set, since there is no app value or default. */
+const projectSource = (state: SettingState): string => (state.key === 'macRepo' && state.source !== 'project' ? t('source.notSet') : sourceWords(t, state));
+
+function print(states: readonly SettingState[], width: number, ofProject = false): void {
   for (const state of states) {
     console.log(
       t('cli.line', {
         label: t(`keys.${state.key}.label`).padEnd(width),
         value: state.value ?? t('nothingFound'),
-        source: sourceWords(t, state),
+        source: ofProject ? projectSource(state) : sourceWords(t, state),
       }),
     );
 
@@ -59,6 +62,22 @@ function print(states: readonly SettingState[], width: number): void {
       }
     }
   }
+}
+
+/**
+ * A key the settings file holds, for app-level `set` and `unset`. The Mac checkout is
+ * a project's own (2026-12-04), so naming it here says where it is set instead.
+ */
+function appKey(rawKey: string): SettingKey | undefined {
+  const key = known(rawKey);
+
+  if (key && !isAppKey(key)) {
+    console.error(t('cli.perProjectOnly', { key }));
+
+    return undefined;
+  }
+
+  return key;
 }
 
 function known(key: string | undefined): SettingKey | undefined {
@@ -103,7 +122,7 @@ function projectValue(args: readonly string[]): number {
   if (action === 'unset') {
     const state = resetProjectValue(key).project?.settings.find((candidate) => candidate.key === key);
 
-    console.log(t('cli.projectUnset', { key, value: state?.value ?? t('nothingFound'), source: state ? sourceWords(t, state) : '' }));
+    console.log(t('cli.projectUnset', { key, value: state?.value ?? t('nothingFound'), source: state ? projectSource(state) : '' }));
 
     return 0;
   }
@@ -123,7 +142,7 @@ function projectValue(args: readonly string[]): number {
 
 const settings: CliCommand = {
   name: 'settings',
-  usage: 'settings [set <key> <value> | unset <key> | project set <key> <value> | project unset <key>]   where to find the repo, the SDK and the Mac; project: what the project here sets for itself (its Mac checkout, its GitHub account)',
+  usage: 'settings [set <key> <value> | unset <key> | project set <key> <value> | project unset <key>]   the app: where to find the repo, the SDK and the Mac; project: what the project here sets for itself (its Mac checkout, its GitHub account)',
   async run(args, json) {
     const [action, rawKey, ...rest] = args;
 
@@ -136,7 +155,7 @@ const settings: CliCommand = {
     }
 
     if (action === 'set' && rawKey !== undefined && rest.length > 0) {
-      const key = known(rawKey);
+      const key = appKey(rawKey);
 
       if (!key) {
         return 1;
@@ -157,7 +176,7 @@ const settings: CliCommand = {
     }
 
     if (action === 'unset' && rawKey !== undefined && rest.length === 0) {
-      const key = known(rawKey);
+      const key = appKey(rawKey);
 
       if (!key) {
         return 1;

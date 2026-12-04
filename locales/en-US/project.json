@@ -78,7 +78,7 @@
     "found": "  {{key}}  {{framework}}, in {{root}}",
     "next": "Fill in the commented lines Fluxon couldn't find, then run \"fluxon project\" to check the file.",
     "askingMac": "Asking the Mac ({{host}}) about the iOS side…",
-    "macNoCheckout": "The project's checkout on the Mac wasn't found at {{repo}}, so only the Mac's certificates and keys were read. \"fluxon settings set macRepo <path>\" or --mac-repo <path> names it.",
+    "macNoCheckout": "The project's checkout on the Mac wasn't found at {{repo}}, so only the Mac's certificates and keys were read. \"fluxon settings project set macRepo <path>\" or --mac-repo <path> names it.",
     "macUnknownCheckout": "This isn't the repository in Settings, so Fluxon doesn't know where its checkout is on the Mac. Only the Mac's certificates and keys were read. --mac-repo <path> names it.",
     "macFailed": "The Mac didn't answer ({{reason}}). Its parts are left as comments. --no-mac skips asking.",
     "macBadRepo": "\"{{repo}}\" isn't a Mac path Fluxon accepts: an absolute path or one starting with ~/, with no spaces.",

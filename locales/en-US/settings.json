@@ -5,7 +5,7 @@
   "sections": {
     "project": {
       "title": "This project",
-      "lead": "What this project uses on your machines: its checkout on the Mac and its GitHub account. Kept on this PC, never in fluxon.yaml; anything not set here uses the app's."
+      "lead": "What this project uses on your machines: its checkout on the Mac and its GitHub account. Kept on this PC, never in fluxon.yaml. Without its own GitHub account it uses the app's; without a Mac checkout it has none there, and its Mac steps say so."
     },
     "keys": {
       "title": "Keys",
@@ -21,7 +21,7 @@
     },
     "mac": {
       "title": "Mac",
-      "lead": "How Fluxon reaches the MacBook, and where the repository is on it."
+      "lead": "How Fluxon reaches the MacBook. Where each project's checkout is on it is set under This project."
     },
     "github": {
       "title": "GitHub",
@@ -45,7 +45,8 @@
     "env": "from {{name}}",
     "setting": "saved setting",
     "default": "default",
-    "app": "the app's"
+    "app": "the app's",
+    "notSet": "not set"
   },
   "savedStatus": {
     "overridden": "Saved {{value}}, but {{name}} is set and wins. Unset it to use the saved value.",
@@ -102,8 +103,8 @@
       "unsafe": "Only letters, digits and . _ - @, and not starting with -."
     },
     "macRepo": {
-      "label": "Mac repository path",
-      "hint": "Where this project's checkout is on the Mac. Builds, Sync, simulator installs and the doctor all use it. A project other than the app's repository has none until you set it, so its builds stay on this PC.",
+      "label": "Mac checkout",
+      "hint": "Where this project's checkout is on the Mac. Builds, Sync, simulator installs and the doctor all use it. Until it's set the project has none there, so its builds stay on this PC.",
       "ok": "The project is there.",
       "notFound": "There is no fluxon.yaml (or Orbit's client/app.json) at that path on the Mac.",
       "unsafe": "A full path or one under ~/, in letters, digits and . _ - only: it goes into commands on the Mac unquoted."
@@ -135,7 +136,8 @@
     "projectSaved": "Saved {{key}} for {{name}}: {{value}}",
     "projectUnset": "Removed {{key}} from this project. In use now: {{value}} ({{source}})",
     "noProject": "There's no fluxon.yaml here or above, so there's no project to save it for. Run it in the project's folder, or add --project <folder>.",
-    "notPerProject": "A project sets only these for itself: {{keys}}. The rest are the app's, with \"fluxon settings set\"."
+    "notPerProject": "A project sets only these for itself: {{keys}}. The rest are the app's, with \"fluxon settings set\".",
+    "perProjectOnly": "{{key}} is each project's own, not the app's. Run \"fluxon settings project set {{key}} <path>\" in the project's folder (or add --project <folder>)."
   },
   "groups": {
     "project": "Project",

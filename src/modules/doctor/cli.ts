@@ -13,9 +13,16 @@ const common = loadT<typeof Common>('common');
 const labelOf = (check: Check): string =>
   check.pinned && (check.id === 'flutter' || check.id === 'macFlutter') ? t(`checks.${check.id}.labelPinned`, { version: check.pinned }) : t(`checks.${check.id}.label`);
 
-/** What to do about a check that isn't OK; a pinned Flutter says which version. */
+/**
+ * What to do about a check that isn't OK; a pinned Flutter says which version, and a
+ * project with no Mac checkout (a warning with no path) is told to set one.
+ */
 const hintOf = (check: Check): string =>
-  check.pinned && (check.id === 'flutter' || check.id === 'macFlutter') ? t(`checks.${check.id}.hintPinned`, { version: check.pinned }) : t(`checks.${check.id}.hint`);
+  check.pinned && (check.id === 'flutter' || check.id === 'macFlutter')
+    ? t(`checks.${check.id}.hintPinned`, { version: check.pinned })
+    : check.id === 'macRepo' && check.value === undefined
+      ? t('checks.macRepo.hintNotSet')
+      : t(`checks.${check.id}.hint`);
 
 const doctor: CliCommand = {
   name: 'doctor',

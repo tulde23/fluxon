@@ -11,6 +11,14 @@
  * first record, with the Mac checkout and GitHub account saved beside it, so the project
  * that was open before opens the same way now.
  *
+ * The Mac checkout is only ever a project's own (2026-12-04). Before, the settings file
+ * held an app-wide one, defaulting to Orbit's checkout (`LegacyMacRepo`), which the settings
+ * file's repository used when its record named none. Once, on the first read after that
+ * change, the checkout that repository was using is written into its record, and the
+ * app-wide value is taken out of the settings file (`moveAppMacCheckout`). The file says
+ * it was done (`macCheckoutMoved`), so a checkout later cleared from the project stays
+ * cleared.
+ *
  * Node built-ins and `yaml` only: the CLI reads it too.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -18,16 +26,17 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 import { isMap, isScalar, parseDocument } from 'yaml';
 
-import { isSafeMacPath } from '../shared/settings.ts';
+import { isSafeMacPath, LegacyMacRepo, normaliseMacPath, type SettingState } from '../shared/settings.ts';
 import { isGitHubLogin } from './ghAccounts.ts';
-import type { ProjectScope } from './projectScope.ts';
-import { readSettings, settingsFile, tidyFolder } from './settings.ts';
+import { currentProject, type ProjectScope } from './projectScope.ts';
+import { repoSetting } from './repo.ts';
+import { clearSetting, readSettings, settingsFile, tidyFolder } from './settings.ts';
 
 export interface ProjectRecord {
   /** The project's folder on this PC, absolute: its key. */
   readonly root: string;
 
-  /** Where its checkout is on the Mac, when not the default. */
+  /** Where its checkout is on the Mac. None means it has none there: there is no default. */
   readonly macRepo?: string;
 
   /** The `gh` account to use for it, when not the machine's. */
@@ -77,31 +86,88 @@ function valid(raw: unknown): ProjectRecord | undefined {
   };
 }
 
+/**
+ * Replaces the file. Every write follows a `readProjects`, which has already moved the
+ * app-wide Mac checkout into the records, so every file written says so.
+ */
 function write(records: readonly ProjectRecord[]): void {
   const file = projectsFile();
   const temp = `${file}.${process.pid}.tmp`;
 
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(temp, `${JSON.stringify({ projects: records }, null, 2)}\n`, 'utf8');
+  writeFileSync(temp, `${JSON.stringify({ macCheckoutMoved: true, projects: records }, null, 2)}\n`, 'utf8');
   renameSync(temp, file);
+}
+
+/**
+ * The Mac checkout the settings file's repository was using before the checkout became a
+ * project's own: the app-wide one when it was saved and usable, otherwise the default it
+ * fell back to. Undefined when the settings name no repository, which nothing used it for.
+ */
+function appMacCheckout(): { readonly root: string; readonly macRepo: string } | undefined {
+  const saved = readSettings();
+
+  if (!saved.repo) {
+    return undefined;
+  }
+
+  const macRepo = saved.macRepo === undefined ? undefined : normaliseMacPath(saved.macRepo);
+
+  return { root: tidyFolder(saved.repo), macRepo: macRepo !== undefined && isSafeMacPath(macRepo) ? macRepo : LegacyMacRepo };
 }
 
 /** The settings file's one repository, as the first record: what was open before projects. */
 function adopted(): ProjectRecord[] {
   const saved = readSettings();
+  const app = appMacCheckout();
 
-  if (!saved.repo) {
+  if (!app) {
     return [];
   }
 
   return [
     {
-      root: tidyFolder(saved.repo),
-      ...(saved.macRepo && isSafeMacPath(saved.macRepo) ? { macRepo: saved.macRepo } : {}),
+      root: app.root,
+      macRepo: app.macRepo,
       ...(saved.githubAccount && isGitHubLogin(saved.githubAccount) ? { githubAccount: saved.githubAccount } : {}),
       lastOpened: new Date().toISOString(),
     },
   ];
+}
+
+/**
+ * Gives the settings file's repository the Mac checkout it was using, when its record
+ * names none (2026-12-04, see the top of this file). One with its own keeps it. A
+ * repository no longer on the list goes back on it, at the bottom, rather than lose the
+ * checkout it was building from.
+ */
+export function moveAppMacCheckout(records: readonly ProjectRecord[]): ProjectRecord[] {
+  const app = appMacCheckout();
+
+  if (!app) {
+    return [...records];
+  }
+
+  const existing = records.find((record) => sameFolder(record.root, app.root));
+
+  if (!existing) {
+    return [...records, { root: app.root, macRepo: app.macRepo, lastOpened: new Date(0).toISOString() }];
+  }
+
+  if (existing.macRepo !== undefined) {
+    return [...records];
+  }
+
+  const { root, ...rest } = existing;
+
+  return records.map((record) => (record === existing ? { root, macRepo: app.macRepo, ...rest } : record));
+}
+
+/** Takes the old app-wide Mac checkout out of the settings file, once its project has it. */
+function dropAppMacCheckout(): void {
+  if (readSettings().macRepo !== undefined) {
+    clearSetting('macRepo');
+  }
 }
 
 export function readProjects(): ProjectRecord[] {
@@ -112,18 +178,35 @@ export function readProjects(): ProjectRecord[] {
 
     if (first.length > 0) {
       write(first);
+      dropAppMacCheckout();
     }
 
     return first;
   }
 
-  try {
-    const raw = JSON.parse(readFileSync(file, 'utf8')) as { projects?: unknown };
+  let raw: { projects?: unknown; macCheckoutMoved?: unknown };
 
-    return Array.isArray(raw.projects) ? raw.projects.map(valid).filter((record): record is ProjectRecord => record !== undefined) : [];
+  try {
+    raw = JSON.parse(readFileSync(file, 'utf8')) as typeof raw;
   } catch {
     return [];
   }
+
+  const records = Array.isArray(raw.projects) ? raw.projects.map(valid).filter((record): record is ProjectRecord => record !== undefined) : [];
+
+  if (raw.macCheckoutMoved === true) {
+    // Moved already; only a settings file written back by an older Fluxon still has it.
+    dropAppMacCheckout();
+
+    return records;
+  }
+
+  const moved = moveAppMacCheckout(records);
+
+  write(moved);
+  dropAppMacCheckout();
+
+  return moved;
 }
 
 export const projectRecord = (root: string): ProjectRecord | undefined => readProjects().find((record) => sameFolder(record.root, root));
@@ -226,3 +309,48 @@ export const scopeOf = (record: ProjectRecord): ProjectScope => ({
   root: record.root,
   values: { repo: record.root, ...(record.macRepo ? { macRepo: record.macRepo } : {}), ...(record.githubAccount ? { githubAccount: record.githubAccount } : {}) },
 });
+
+/**
+ * The project the work is for when nothing scoped it (a command outside every project, a
+ * tab with no project): the settings file's repository, as `repoRoot()` answers.
+ */
+function unscopedRecord(): ProjectRecord | undefined {
+  const root = repoSetting().value;
+
+  return root ? projectRecord(root) : undefined;
+}
+
+/**
+ * Where this project's checkout is on the Mac (2026-12-04): its own, from its record, or
+ * none (value null). Never another project's and never a default: a checkout on the Mac
+ * belongs to one project. Without a scope it is the settings file's repository's own.
+ */
+export function macRepoSetting(): SettingState {
+  const project = currentProject();
+  const own = project ? project.values.macRepo : unscopedRecord()?.macRepo;
+  const value = own === undefined ? undefined : normaliseMacPath(own);
+
+  return value !== undefined && isSafeMacPath(value) ? { key: 'macRepo', value, source: 'project' } : { key: 'macRepo', value: null, source: 'default' };
+}
+
+/**
+ * Where this project's checkout is on the Mac, or undefined when it has none there (see
+ * `macRepoSetting`). Safe to put into a remote shell line unquoted (`isSafeMacPath`),
+ * which every caller does so that `~` expands.
+ */
+export const macCheckout = (): string | undefined => macRepoSetting().value ?? undefined;
+
+/** Why a step on the Mac can't run for this project, and how to fix it. */
+export const NoMacCheckout =
+  'This project has no checkout on the Mac yet. Set where it is in Settings, under This project, or with "fluxon settings project set macRepo <path>" in the project folder.';
+
+/** This project's Mac checkout for a step that needs one, or an error saying how to set it. */
+export function requireMacCheckout(): string {
+  const checkout = macCheckout();
+
+  if (checkout === undefined) {
+    throw new Error(NoMacCheckout);
+  }
+
+  return checkout;
+}

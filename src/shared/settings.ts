@@ -7,12 +7,22 @@
  * window imports it, and so does the CLI under type stripping.
  */
 
-/** Every setting, in the order the page and `fluxon settings` list them. */
+/** Every setting, the app's and a project's, in the order they are listed. */
 export const SettingKeys = ['repo', 'androidSdk', 'macHost', 'macRepo', 'githubAccount'] as const;
 
 /**
- * What a project may set for itself (engine/projects.ts), over the app's own: its
- * checkout on the Mac and its GitHub account. Its checkout here is the project itself.
+ * What the settings file holds, in the order Settings → App and `fluxon settings` list
+ * them. Not the Mac checkout (2026-12-04): that is only ever a project's own, in its record
+ * (engine/projects.ts), since a checkout on the Mac belongs to one project.
+ */
+export const AppSettingKeys = ['repo', 'androidSdk', 'macHost', 'githubAccount'] as const;
+
+export type AppSettingKey = (typeof AppSettingKeys)[number];
+
+/**
+ * What a project sets for itself (engine/projects.ts): its checkout on the Mac, which only
+ * a project has, and its GitHub account, over the app's. Its checkout here is the project
+ * itself.
  */
 export const ProjectSettingKeys = ['macRepo', 'githubAccount'] as const;
 
@@ -72,8 +82,12 @@ export interface SettingCheck {
 /** The ssh host alias from ~/.ssh/config (root CLAUDE.md, "Reaching the machines"). */
 export const DefaultMacHost = 'mac';
 
-/** Where the repository is on the Mac. The one copy: builds, devices and doctor read it through `macRepo()`. */
-export const DefaultMacRepo = '~/development/orbit';
+/**
+ * Where the app-wide Mac checkout pointed when none was saved, before the checkout became
+ * only a project's own (2026-12-04). Read once, by the move that gives it to the project
+ * that relied on it (`moveAppMacCheckout`, engine/projects.ts); nothing falls back to it.
+ */
+export const LegacyMacRepo = '~/development/orbit';
 
 /** The variables each setting has always honoured, in the order they are read. */
 export const SettingEnv: Record<SettingKey, readonly string[]> = {

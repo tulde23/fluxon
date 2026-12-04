@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { projectScopeAt, takeProjectFlag } from '../src/cliScope.ts';
-import { projectsFile } from '../src/engine/projects.ts';
+import { macCheckout, projectRecord, projectsFile, requireMacCheckout } from '../src/engine/projects.ts';
 import { inProject } from '../src/engine/projectScope.ts';
 import { announceUnscoped, repoRoot } from '../src/engine/repo.ts';
-import { macCheckout, requireMacCheckout, useSettingsFile, writeSettings } from '../src/engine/settings.ts';
+import { useSettingsFile, writeSettings } from '../src/engine/settings.ts';
 import { androidBuilds } from '../src/modules/devices/app.ts';
 import { projectApps } from '../src/modules/devices/projectApps.ts';
 import { settingsCli } from '../src/modules/settings/cli.ts';
@@ -54,7 +54,8 @@ beforeEach(() => {
   orbit = project('Orbit', 'app.stayorbit');
   keylo = project('Keylo', 'com.keylo.app');
 
-  // The settings file names Orbit, with its Mac checkout: the last project opened.
+  // The settings file names Orbit, with the app-wide Mac checkout an older Fluxon saved:
+  // the first read of the projects moves it into Orbit's record.
   writeSettings({ repo: orbit, macRepo: '~/development/orbit' });
 });
 
@@ -98,7 +99,7 @@ describe('the project a command runs in', () => {
       expect(() => requireMacCheckout()).toThrow(/settings project set macRepo/);
     });
 
-    // The app's repository keeps the app-wide Mac checkout.
+    // The app's repository keeps the checkout it had, now in its own record.
     expect(inProject(projectScopeAt(orbit), () => macCheckout())).toBe('~/development/orbit');
   });
 
@@ -115,8 +116,36 @@ describe('the project a command runs in', () => {
     expect(inProject(projectScopeAt(keylo), () => macCheckout())).toBe('~/development/keylo');
     expect(JSON.parse(readFileSync(projectsFile(), 'utf8')).projects).toContainEqual(expect.objectContaining({ root: keylo, macRepo: '~/development/keylo' }));
 
-    // The app's own value is untouched, and so is Orbit's.
-    expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).macRepo).toBe('~/development/orbit');
+    // Orbit's is untouched, and the settings file holds none: it is no app's.
+    expect(projectRecord(orbit)?.macRepo).toBe('~/development/orbit');
+    expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).macRepo).toBeUndefined();
+  });
+
+  it('refuses the Mac checkout at app level, and says how to set it for the project', async () => {
+    const command = settingsCli.find((candidate) => candidate.name === 'settings');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    try {
+      expect(await command?.run(['set', 'macRepo', '~/development/other'], false)).toBe(1);
+      expect(error).toHaveBeenLastCalledWith(expect.stringContaining('fluxon settings project set macRepo <path>'));
+      expect(await command?.run(['unset', 'macRepo'], false)).toBe(1);
+
+      // Listed at app level without it; in a project, as the project's own.
+      expect(await command?.run([], true)).toBe(0);
+      const listed = JSON.parse(String(log.mock.calls.at(-1)?.[0])) as { settings: { key: string }[] };
+
+      expect(listed.settings.map((state) => state.key)).not.toContain('macRepo');
+      expect(await inProject(projectScopeAt(orbit), () => command?.run([], true))).toBe(0);
+      const scoped = JSON.parse(String(log.mock.calls.at(-1)?.[0])) as { project: { settings: { key: string; value: string | null }[] } };
+
+      expect(scoped.project.settings).toContainEqual(expect.objectContaining({ key: 'macRepo', value: '~/development/orbit' }));
+    } finally {
+      error.mockRestore();
+      log.mockRestore();
+    }
+
+    expect(readFileSync(join(dir, 'settings.json'), 'utf8')).not.toContain('development/other');
   });
 
   it('refuses `settings project` outside a project, and keys a project doesn\'t set', async () => {

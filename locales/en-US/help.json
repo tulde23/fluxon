@@ -101,10 +101,10 @@
       "title": "Settings",
       "lead": "Opened by the Settings tab on the right of the bar. Esc goes back.",
       "points": {
-        "project": { "term": "This project", "text": "Its checkout on the Mac and its GitHub account. Kept for you, never in fluxon.yaml." },
+        "project": { "term": "This project", "text": "Its checkout on the Mac, which only a project has: without one, its Mac steps say how to set it. And its GitHub account, when it shouldn't use the app's. Kept for you, never in fluxon.yaml." },
         "keys": { "term": "Keys", "text": "Each signing and store key the project names, and whether Keylo has it, with Add to Keylo for one that's missing." },
         "file": { "term": "Project file", "text": "fluxon.yaml in an editor that checks it as you type. It saves only when there are no errors." },
-        "app": { "term": "Android, Mac and GitHub", "text": "The Android SDK folder, the Mac's ssh host, and the defaults every project starts from." },
+        "app": { "term": "Android, Mac and GitHub", "text": "The Android SDK folder, the Mac's ssh host, and the GitHub account a project uses when it doesn't set its own. The Mac checkout is only ever a project's, under This project." },
         "about": { "term": "About", "text": "The version, Check for updates, and Update and restart." }
       }
     },

@@ -3,9 +3,20 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { conflicts, isProblem, isTag, nextTag, orbArgs, RecipeIds, Recipes, stopsGradleFirst, stripAnsi } from '../src/modules/builds/recipes.ts';
+import { inProject } from '../src/engine/projectScope.ts';
 import { detachedFiles, detachedFollow, detachedLaunch, detachedRunner, macJobFiles, macJobLog, macScript, macSlug, pruneRelease, StillRunningCode } from '../src/modules/builds/service.ts';
 
 const Files = macJobFiles('Orbit', 'job-1');
+
+/**
+ * A Mac script `cd`s into the project's own checkout there, so it is written as a
+ * project's, as a window's job is: never from whatever the machine's settings hold.
+ */
+const Orbit = { root: '/projects/orbit', values: { macRepo: '~/development/orbit' } };
+const asOrbit = <T>(work: () => T): T => inProject(Orbit, work);
+const macScriptFor = (...args: Parameters<typeof macScript>) => asOrbit(() => macScript(...args));
+const detachedRunnerFor = (...args: Parameters<typeof detachedRunner>) => asOrbit(() => detachedRunner(...args));
+const detachedLaunchFor = (...args: Parameters<typeof detachedLaunch>) => asOrbit(() => detachedLaunch(...args));
 
 describe('recipes', () => {
   it('are each an existing orb command', () => {
@@ -98,7 +109,7 @@ describe('stopping Gradle daemons before a build', () => {
 
 describe('the Mac script', () => {
   it('reads the password from stdin and never names it', () => {
-    const script = macScript(['ios', 'release'], true, Files);
+    const script = macScriptFor(['ios', 'release'], true, Files);
 
     expect(script).toContain('read -r ORB_PW');
     expect(script).toContain('security unlock-keychain');
@@ -108,11 +119,17 @@ describe('the Mac script', () => {
   });
 
   it('does not touch the keychain when nothing signs', () => {
-    expect(macScript(['ios', 'build'], false, Files)).not.toContain('keychain');
+    expect(macScriptFor(['ios', 'build'], false, Files)).not.toContain('keychain');
+  });
+
+  it("runs in this project's own checkout, and refuses a project that has none there", () => {
+    expect(macScriptFor(['ios', 'build'], false, Files)).toContain('cd ~/development/orbit || exit 1');
+    expect(detachedRunnerFor(['ios', 'release'], '/tmp/ios.log')).toContain('cd ~/development/orbit || exit 1');
+    expect(() => inProject({ root: '/projects/other', values: {} }, () => macScript(['ios', 'build'], false, Files))).toThrow(/no checkout on the Mac/);
   });
 
   it('quotes every argument and records its pid for a cancel', () => {
-    const script = macScript(['ios', 'prebuild', '--clean'], false, Files);
+    const script = macScriptFor(['ios', 'prebuild', '--clean'], false, Files);
 
     expect(script).toContain("exec orb 'ios' 'prebuild' '--clean'");
     expect(script).toContain('mkdir -p /tmp/fluxon/orbit/job-1 && echo $$ > /tmp/fluxon/orbit/job-1/pid');
@@ -200,7 +217,7 @@ describe('the TestFlight job, detached under script', () => {
   });
 
   it('unlocks from stdin in the launching session, then starts script in its own group', () => {
-    const launch = detachedLaunch('/tmp/ios.log', true, Files);
+    const launch = detachedLaunchFor('/tmp/ios.log', true, Files);
 
     expect(launch.indexOf('read -r ORB_PW')).toBeLessThan(launch.indexOf('nohup script -q /tmp/ios.log'));
     expect(launch).toContain('set -m');
@@ -208,7 +225,7 @@ describe('the TestFlight job, detached under script', () => {
   });
 
   it('writes a runner that holds the command and its exit code, never the password', () => {
-    const runner = detachedRunner(['ios', 'release', '--no-upload'], '/tmp/ios.log');
+    const runner = detachedRunnerFor(['ios', 'release', '--no-upload'], '/tmp/ios.log');
 
     expect(runner).toContain("orb 'ios' 'release' '--no-upload'");
     expect(runner).toContain('echo $? > /tmp/ios.exit');
@@ -271,7 +288,7 @@ describe('which builds can run together', () => {
 
 describe('a job left running on the Mac by an earlier window', () => {
   it('is checked before anything else, in both kinds of Mac job', () => {
-    for (const script of [macScript(['ios', 'pods'], false, Files), detachedLaunch('/tmp/ios.log', true, Files)]) {
+    for (const script of [macScriptFor(['ios', 'pods'], false, Files), detachedLaunchFor('/tmp/ios.log', true, Files)]) {
       const check = script.indexOf('kill -0');
 
       expect(check).toBeGreaterThan(-1);
@@ -288,7 +305,7 @@ describe('a job left running on the Mac by an earlier window', () => {
   });
 
   it('counts only a live orb or script process, so a reused pid cannot block builds', () => {
-    expect(macScript(['ios', 'pods'], false, Files)).toContain('grep -qE "orb|script"');
+    expect(macScriptFor(['ios', 'pods'], false, Files)).toContain('grep -qE "orb|script"');
   });
 });
 
@@ -301,7 +318,7 @@ describe('a Mac job in a folder of its own', () => {
   });
 
   it('checks only this project for a job left running, and the old shared pid file, without a glob', () => {
-    const script = macScript(['ios', 'pods'], false, Files);
+    const script = macScriptFor(['ios', 'pods'], false, Files);
 
     expect(script).toContain('find /tmp/fluxon/orbit -mindepth 2 -maxdepth 2 -name pid');
     expect(script).toContain('/tmp/fluxon-build.pid');
@@ -311,7 +328,7 @@ describe('a Mac job in a folder of its own', () => {
   it('keeps /tmp/ios.log pointing at the newest release', () => {
     const log = macJobLog(Files, '/tmp/ios.log');
 
-    expect(detachedLaunch(log, true, Files)).toContain(`ln -sf ${log} /tmp/ios.log`);
+    expect(detachedLaunchFor(log, true, Files)).toContain(`ln -sf ${log} /tmp/ios.log`);
     expect(detachedFollow(log, Files)).toContain('kill -0 $(cat /tmp/fluxon/orbit/job-1/pid)');
   });
 

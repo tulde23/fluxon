@@ -42,6 +42,7 @@ import { ownScript } from '../modules/builds/ownScript.ts';
 import { type KeyloFound, keyloItems } from './keylo.ts';
 import { flutterPin, pinnedFlutter } from './flutterSdk.ts';
 import type { MacAndroidSpec } from './macAndroid.ts';
+import { jsDepsInstall } from './jsDeps.ts';
 import { localSource } from './keys.ts';
 import type { AndroidTarget, App, Hooks, Project, Signing, Value } from './project.ts';
 
@@ -368,7 +369,14 @@ export async function planAndroidBuild(
   const flutter = pinned ?? 'flutter';
   const gradlew = join(androidRoot, windows ? 'gradlew.bat' : 'gradlew');
   const generated = chosen.framework === 'expo';
-  const steps: BuildStep[] = onMac ? [] : [...hookStep(android.hooks, 'beforeBuild', appDir)];
+  // A JavaScript app's packages, before the hook that may use them (jsDeps.ts); the Mac's script checks its own.
+  const deps = !onMac && (chosen.framework === 'expo' || chosen.framework === 'react-native') ? jsDepsInstall(appDir) : undefined;
+  const steps: BuildStep[] = onMac
+    ? []
+    : [
+        ...(deps ? [{ label: `${deps.command} (${deps.reason})`, command: deps.command, args: [], cwd: appDir, shell: true }] : []),
+        ...hookStep(android.hooks, 'beforeBuild', appDir),
+      ];
   const after: BuildStep[] = [];
   let macSigning: BuildStep | undefined;
   const bundle = variant === 'bundle';

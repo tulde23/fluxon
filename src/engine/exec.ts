@@ -15,7 +15,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import type { MachineId } from '../shared/types.ts';
 import { macHost } from './settings.ts';
 
-export { macCheckout, macHost, macRepo } from './settings.ts';
+export { macCheckout, macHost, macRepo, NoMacCheckout, requireMacCheckout } from './settings.ts';
 
 export interface RunResult {
   readonly code: number;

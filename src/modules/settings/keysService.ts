@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 
 import settingsText from '../../../locales/en-US/settings.json';
 import { run, runShellOnMac } from '../../engine/exec.ts';
-import { macHost, macRepo } from '../../engine/settings.ts';
+import { macCheckout, macHost } from '../../engine/settings.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { AppStoreClient } from '../../project/appStore.ts';
 import { readKey } from '../../project/iosBuild.ts';
@@ -182,7 +182,7 @@ export async function importKey(kind: ListedKind, apps: readonly string[]): Prom
     throw new Error(t('keylo.errors.taken', { name: taken.join(', ') }));
   }
 
-  const result = await runImport(keylo, plan, { host: macHost(), macRepo: macRepo(), projectName: loaded.project.name });
+  const result = await runImport(keylo, plan, { host: macHost(), macRepo: macCheckout(), projectName: loaded.project.name });
 
   if (result.checkFailed !== undefined) {
     throw new Error(t('keylo.errors.checkFailed', { error: result.checkFailed }));

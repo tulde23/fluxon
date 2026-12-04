@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { cpus, freemem, homedir, tmpdir, totalmem } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
-import { macCheckout, MacPath, macHost, macRepo, onFinished, onLines, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
+import { macCheckout, MacPath, macHost, macRepo, NoMacCheckout, onFinished, onLines, requireMacCheckout, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
 import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild } from '../../project/androidBuild.ts';
 import { type IosPlan, type IosPlanProblem, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
@@ -88,7 +88,7 @@ const VersionMark = '--fluxon-version-file--';
 export async function macCode(): Promise<CodeState> {
   const edit = projectVersionEdits()[0];
   const result = await runShellOnMac(
-    `cd ${macRepo()} && git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git log -1 --format=%s `
+    `cd ${requireMacCheckout()} && git rev-parse --abbrev-ref HEAD && git rev-parse HEAD && git log -1 --format=%s `
       + `&& git status --porcelain | wc -l${edit ? ` && echo ${VersionMark} && { cat ${shellQuote(edit.file)} 2>/dev/null; true; }` : ''}`,
     { timeoutMs: 20_000 },
   );
@@ -110,7 +110,7 @@ export const allCode = (): Promise<CodeState[]> => Promise.all(macCheckout() ===
 const gitOn = (machine: MachineId): GitRunner => async (args) => {
   const result = machine === 'local'
     ? await run('git', ['-C', repoRoot(), ...args], { timeoutMs: 120_000 })
-    : await runShellOnMac(`cd ${macRepo()} && git ${args.map(shellQuote).join(' ')}`, { timeoutMs: 120_000 });
+    : await runShellOnMac(`cd ${requireMacCheckout()} && git ${args.map(shellQuote).join(' ')}`, { timeoutMs: 120_000 });
 
   return { code: result.code, out: text(result), err: result.stderr };
 };
@@ -159,7 +159,7 @@ export async function discardAndPullOn(machine: MachineId, files: readonly strin
  */
 export async function matchMac(except?: string): Promise<CodeState> {
   if (macCheckout() === undefined) {
-    throw new Error('This project has no checkout on the Mac. Set one in Settings, This project.');
+    throw new Error(NoMacCheckout);
   }
 
   // Moving the Mac's checkout under a build that is reading it is the collision
@@ -188,7 +188,7 @@ export async function matchMac(except?: string): Promise<CodeState> {
 
   const b = shellQuote(branch);
   const result = await runShellOnMac(
-    `cd ${macRepo()} && [ -z "$(git status --porcelain)" ] || { echo 'The Mac has uncommitted changes; commit or stash them there first.' >&2; exit 3; }; `
+    `cd ${requireMacCheckout()} && [ -z "$(git status --porcelain)" ] || { echo 'The Mac has uncommitted changes; commit or stash them there first.' >&2; exit 3; }; `
       + `git fetch --quiet origin ${b} && { git checkout --quiet ${b} 2>/dev/null || git checkout --quiet -b ${b} --track origin/${b}; } `
       + `&& git merge --ff-only --quiet origin/${b}`,
     { timeoutMs: 120_000 },
@@ -243,7 +243,16 @@ export async function setVersion(version: string): Promise<VersionChange> {
     return { ok: false, lines };
   }
 
-  const followed = await runShellOnMac(`cd ${macRepo()} && node - follow ${shellQuote(version)} ${where.map(shellQuote).join(' ')}`, {
+  // A project with no checkout on the Mac has nothing there to move; never the default's.
+  const checkout = macCheckout();
+
+  if (checkout === undefined) {
+    lines.push(`This project has no checkout on the Mac, so only this PC moved to ${version}.`);
+
+    return { ok: pushed.code === 0, lines };
+  }
+
+  const followed = await runShellOnMac(`cd ${checkout} && node - follow ${shellQuote(version)} ${where.map(shellQuote).join(' ')}`, {
     input: readFileSync(script, 'utf8'),
     timeoutMs: 120_000,
   });

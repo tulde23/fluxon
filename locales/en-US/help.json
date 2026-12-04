@@ -127,6 +127,7 @@
         "path": { "term": "Where it is", "text": "The installer puts fluxon on your PATH, for any terminal opened after the install." },
         "examples": { "term": "A few", "text": "fluxon devices, fluxon boot <id>, fluxon shot <id>, fluxon build android release, fluxon doctor, fluxon new android \"Field Notes\", fluxon ui. Add --json for output a script can read." },
         "shared": { "term": "One set of settings", "text": "The window and the terminal share the settings file, so a change in one applies to the other." },
+        "project": { "term": "Which project", "text": "The one whose folder you run it in, with its own Mac checkout from This project, or the one --project <folder> names. Outside any project it uses the last one opened, and says so." },
         "mcp": { "term": "Claude Code", "text": "fluxon mcp --add-to-claude registers Fluxon as an MCP server, so Claude can list devices, take screenshots, read logs and run builds. Anything that leaves the machine still needs your approval." }
       }
     },

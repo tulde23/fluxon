@@ -11,16 +11,16 @@
  * job on the Mac running, as the window closing does.
  */
 import { randomUUID } from 'node:crypto';
-import { dirname, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type ProjectText from '../../../locales/en-US/project.json';
 import { type AndroidVariant, AndroidVariants, planAndroidBuild, problemValues, runAndroidBuild, runStep } from '../../project/androidBuild.ts';
-import { repoRoot } from '../../engine/repo.ts';
+import { currentProject } from '../../engine/projectScope.ts';
 import { type BuildOn, BuildOnIds } from './api.ts';
 import { placeAndroid, placementNote, runAndroidOnMac } from './service.ts';
 import { IosVariants, type IosVariant, iosCommand, planIosBuild } from '../../project/iosBuild.ts';
 import { findKeylo } from '../../project/keylo.ts';
-import { findProjectFile, type Project, readProject } from '../../project/project.ts';
+import { type Project, ProjectFileName, readProject } from '../../project/project.ts';
 import { macCheckout } from '../../engine/exec.ts';
 import { keychainFromKeylo } from './keychain.ts';
 import { runIosJob } from './service.ts';
@@ -117,7 +117,9 @@ export const build: CliCommand = {
     const { app, variant } = parsed;
     const ios = parsed.platform === 'ios';
 
-    const file = findProjectFile(resolve(process.cwd()));
+    // The command's project (src/cliScope.ts): the folder's, or --project's.
+    const scope = currentProject();
+    const file = scope ? join(scope.root, ProjectFileName) : undefined;
 
     if (!file) {
       console.error(t('cli.notFound', { folder: process.cwd() }));
@@ -135,15 +137,6 @@ export const build: CliCommand = {
 
     if (ios) {
       return buildIos(dirname(file), read.project, app, variant as IosVariant, has);
-    }
-
-    // The Mac's checkout and this PC's git are the open project's (settings), so only it goes there.
-    const same = (path: string) => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path));
-
-    if (on !== 'local' && same(dirname(file)) !== same(repoRoot())) {
-      console.error(t('build.onOtherProject', { root: repoRoot() }));
-
-      return 1;
     }
 
     const placement = await placeAndroid(on as BuildOn, dirname(file));

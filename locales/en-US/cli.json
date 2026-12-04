@@ -1,10 +1,13 @@
 {
   "usage": "Usage: fluxon <command> [--json]",
+  "projectFlag": "  Run inside a project's folder (or below it) to work on that project, or add --project <folder>.",
   "commandLine": "  {{usage}}",
   "mcpUsage": "mcp [--add-to-claude]           Fluxon's commands as an MCP server for Claude Code; --add-to-claude registers it",
   "uiUsage": "ui [folder]                      open the Fluxon window, on a project or the ones it had open",
   "noApp": "Fluxon hasn't recorded where it's installed yet. Start the Fluxon app once, then try again.",
   "uiOpening": "Opening Fluxon.",
   "claudeAdded": "Added the fluxon MCP server to Claude Code, for your user. Run /mcp in Claude Code, or start it again, to load it.",
-  "claudeFailed": "Couldn't register with Claude Code. Is the claude command on your PATH? This is what to run: {{command}}"
+  "claudeFailed": "Couldn't register with Claude Code. Is the claude command on your PATH? This is what to run: {{command}}",
+  "noProjectAt": "There's no fluxon.yaml in {{folder}} or the folders above it, up to the repository's top.",
+  "unscoped": "No fluxon.yaml here, so this uses {{name}} ({{root}}), the project in Settings. Run it inside a project's folder, or add --project <folder>, for another."
 }

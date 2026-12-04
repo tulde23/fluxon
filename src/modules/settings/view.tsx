@@ -125,8 +125,10 @@ function SettingRow({
     <form className="settings-row" onSubmit={save}>
       <div className="settings-head">
         <span className="name">{t(`keys.${state.key}.label`)}</span>
-        {/* A project row without its own value is using the app's: said so, not as the app's source. */}
-        <span className={`badge settings-source ${state.source}`}>{scope === 'project' && state.source !== 'project' ? t('source.app') : sourceWords(t, state)}</span>
+        {/* A project row without its own value is using the app's, or for the Mac checkout, which has no app value, has none. */}
+        <span className={`badge settings-source ${state.source}`}>
+          {scope === 'project' && state.source !== 'project' ? (state.key === 'macRepo' ? t('source.notSet') : t('source.app')) : sourceWords(t, state)}
+        </span>
       </div>
       <p className="muted small settings-hint">{t(`keys.${state.key}.hint`)}</p>
       {scope === 'app' && (ProjectSettingKeys as readonly string[]).includes(state.key) && <p className="muted small settings-hint">{t('appDefault')}</p>}
@@ -206,7 +208,8 @@ export type SettingsSection = (typeof SettingsSections)[number];
 
 const AppKeys: Record<Exclude<SettingsSection, 'about' | 'project' | 'keys' | 'projectFile'>, readonly SettingKey[]> = {
   android: ['androidSdk'],
-  mac: ['macHost', 'macRepo'],
+  // The Mac's checkout is each project's own, under This project (2026-12-04).
+  mac: ['macHost'],
   github: ['githubAccount'],
 };
 

@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { orbArgs } from '../src/modules/builds/recipes.ts';
 import { macJobFiles, macScript } from '../src/modules/builds/service.ts';
+import { macCheckout, requireMacCheckout } from '../src/engine/projects.ts';
+import { inProject } from '../src/engine/projectScope.ts';
 import { judge, saveValue, snapshot } from '../src/modules/settings/service.ts';
 import { repoRoot, repoSetting } from '../src/engine/repo.ts';
 import { localAdb, sdkSetting } from '../src/engine/sdk.ts';
@@ -13,13 +15,12 @@ import {
   clearSetting,
   macHost,
   macHostSetting,
-  macRepo,
   readSettings,
   saveSetting,
   useSettingsFile,
   writeSettings,
 } from '../src/engine/settings.ts';
-import { DefaultMacRepo, isSafeHost, isSafeMacPath } from '../src/shared/settings.ts';
+import { isSafeHost, isSafeMacPath } from '../src/shared/settings.ts';
 
 const Env = ['FLUXON_MAC_HOST', 'ORB_INSIGHTS_MAC_HOST', 'ANDROID_HOME', 'ANDROID_SDK_ROOT'] as const;
 const exe = process.platform === 'win32' ? '.exe' : '';
@@ -77,7 +78,8 @@ describe('the settings file', () => {
   it('reads as no settings when missing, and the defaults apply', () => {
     expect(readSettings()).toEqual({});
     expect(macHostSetting()).toEqual({ key: 'macHost', value: 'mac', source: 'default' });
-    expect(macRepo()).toBe(DefaultMacRepo);
+    // No Mac checkout by default: only a project names one.
+    expect(macCheckout()).toBeUndefined();
   });
 
   it('reads as no settings when malformed, and never throws', () => {
@@ -99,14 +101,14 @@ describe('the settings file', () => {
 
   it('round-trips a save through a temp file and a rename, leaving no temp file behind', () => {
     saveSetting('macHost', 'studio');
-    saveSetting('macRepo', '~/src/orbit');
+    saveSetting('githubAccount', 'tulde23');
 
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ macHost: 'studio', macRepo: '~/src/orbit' });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ macHost: 'studio', githubAccount: 'tulde23' });
     expect(readdirSync(join(dir, 'config'))).toEqual(['settings.json']);
-    expect(readSettings()).toEqual({ macHost: 'studio', macRepo: '~/src/orbit' });
+    expect(readSettings()).toEqual({ macHost: 'studio', githubAccount: 'tulde23' });
 
     clearSetting('macHost');
-    expect(readSettings()).toEqual({ macRepo: '~/src/orbit' });
+    expect(readSettings()).toEqual({ githubAccount: 'tulde23' });
   });
 
   it('is read again after another process writes it, with no restart', () => {
@@ -151,10 +153,10 @@ describe('precedence: environment, then saved setting, then default', () => {
 
   it('falls back to the default when the saved value is no longer usable', () => {
     mkdirSync(join(dir, 'config'));
-    writeFileSync(file, JSON.stringify({ macRepo: '~/my orbit; rm -rf ~' }));
+    writeFileSync(file, JSON.stringify({ macHost: '-oProxyCommand=calc' }));
 
-    expect(macRepo()).toBe(DefaultMacRepo);
-    expect(snapshot().settings.find((state) => state.key === 'macRepo')?.savedStatus).toBe('invalid');
+    expect(macHost()).toBe('mac');
+    expect(snapshot().settings.find((state) => state.key === 'macHost')?.savedStatus).toBe('invalid');
   });
 
   it('applies to the repository folder, and the walk-up is the default', () => {
@@ -230,17 +232,33 @@ describe('judging a value', () => {
     expect(saveValue('repo', notRepo).check.status).toBe('notFound');
     expect(readSettings()).toEqual({});
 
-    expect(saveValue('macRepo', '~/src/orbit/').check.status).toBe('ok');
-    expect(readSettings()).toEqual({ macRepo: '~/src/orbit' });
+    expect(saveValue('macHost', 'studio').check.status).toBe('ok');
+    expect(readSettings()).toEqual({ macHost: 'studio' });
+
+    // The Mac checkout is no app's: it is refused here, and lists only per project.
+    expect(() => saveValue('macRepo', '~/src/orbit/')).toThrow(/settings project set macRepo/);
+    expect(readSettings()).toEqual({ macHost: 'studio' });
+    expect(snapshot().settings.map((state) => state.key)).toEqual(['repo', 'androidSdk', 'macHost', 'githubAccount']);
   });
 });
 
-describe('the Mac repository path', () => {
-  it('is one value that the builds read', () => {
-    saveSetting('macRepo', '~/src/orbit');
+describe('the Mac checkout', () => {
+  it("is the project's own, which the builds read", () => {
+    const orbit = join(dir, 'orbit');
 
-    expect(macScript(['ios', 'build'], false, macJobFiles('Orbit', 'job-1'))).toContain('cd ~/src/orbit || exit 1');
-    expect(orbArgs('syncMac', {}, macRepo())).toEqual(['sync', 'mac:~/src/orbit']);
+    inProject({ root: orbit, values: { repo: orbit, macRepo: '~/src/orbit' } }, () => {
+      expect(macScript(['ios', 'build'], false, macJobFiles('Orbit', 'job-1'))).toContain('cd ~/src/orbit || exit 1');
+      expect(orbArgs('syncMac', {}, requireMacCheckout())).toEqual(['sync', 'mac:~/src/orbit']);
+    });
+  });
+
+  it('has no default, so a project without one never builds from another folder', () => {
+    const keylo = join(dir, 'keylo');
+
+    inProject({ root: keylo, values: { repo: keylo } }, () => {
+      expect(() => macScript(['ios', 'build'], false, macJobFiles('Keylo', 'job-1'))).toThrow(/settings project set macRepo/);
+      expect(() => orbArgs('syncMac')).toThrow();
+    });
   });
 
   it('is written down once, in shared/settings.ts', () => {

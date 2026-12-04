@@ -18,12 +18,13 @@ import {
   clearSetting,
   githubAccountSetting,
   macHostSetting,
-  macRepoSetting,
   saveSetting,
   settingsFile,
   tidyFolder,
 } from '../../engine/settings.ts';
 import {
+  type AppSettingKey,
+  AppSettingKeys,
   isSafeHost,
   isSafeMacPath,
   normaliseMacPath,
@@ -32,7 +33,7 @@ import {
   SettingKeys,
   type SettingState, ProjectSettingKeys, type ProjectSettingKey } from '../../shared/settings.ts';
 import { currentProject, inProject, outsideProject } from '../../engine/projectScope.ts';
-import { projectName, projectRecord, projectsFile, scopeOf, updateProject } from '../../engine/projects.ts';
+import { macRepoSetting, projectName, projectRecord, projectsFile, scopeOf, updateProject } from '../../engine/projects.ts';
 import type { SaveResult, SettingsSnapshot } from './api.ts';
 
 const States: Record<SettingKey, () => SettingState> = {
@@ -46,12 +47,18 @@ const States: Record<SettingKey, () => SettingState> = {
 export const isSettingKey = (value: unknown): value is SettingKey =>
   typeof value === 'string' && (SettingKeys as readonly string[]).includes(value);
 
+export const isAppKey = (key: SettingKey): key is AppSettingKey => (AppSettingKeys as readonly string[]).includes(key);
+
+/** Why the app can't save or clear a key: only the Mac checkout, which is a project's own. */
+export const NotAppWide = 'The Mac checkout is set per project: in Settings, under This project, or with "fluxon settings project set macRepo <path>" in the project folder.';
+
 /**
- * The app's values, and in a window its project's too. The app's are read as nobody's,
- * so a project's own Mac checkout never shows as the app's.
+ * The app's values (the settings file's, `AppSettingKeys`), and in a window its project's
+ * too. The app's are read as nobody's, so a project's own GitHub account never shows as
+ * the app's.
  */
 export function snapshot(): SettingsSnapshot {
-  const settings = outsideProject(() => SettingKeys.map((key) => States[key]()));
+  const settings = outsideProject(() => AppSettingKeys.map((key) => States[key]()));
   const scope = currentProject();
 
   if (!scope) {
@@ -104,7 +111,7 @@ export function saveProjectValue(key: SettingKey, raw: string): SaveResult {
   return { check, snapshot: snapshot() };
 }
 
-/** Clears what this window's project set, so the app's value applies to it again. */
+/** Clears what this window's project set: the app's GitHub account applies to it again, and it has no Mac checkout. */
 export function resetProjectValue(key: SettingKey): SettingsSnapshot {
   const scope = currentProject();
 
@@ -227,6 +234,10 @@ export async function settingChoices(key: SettingKey): Promise<string[]> {
 
 /** Saves a value `judge` passes. One it does not is refused, and the check says why. */
 export function saveValue(key: SettingKey, raw: string): SaveResult {
+  if (!isAppKey(key)) {
+    throw new Error(NotAppWide);
+  }
+
   const check = outsideProject(() => judge(key, raw));
 
   if (check.status === 'ok' && check.value) {
@@ -241,6 +252,10 @@ export function saveValue(key: SettingKey, raw: string): SaveResult {
 }
 
 export function resetValue(key: SettingKey): SettingsSnapshot {
+  if (!isAppKey(key)) {
+    throw new Error(NotAppWide);
+  }
+
   clearSetting(key);
 
   if (key === 'githubAccount') {

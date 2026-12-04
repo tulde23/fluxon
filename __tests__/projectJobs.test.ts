@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { inProject } from '../src/engine/projectScope.ts';
-import { macCheckout, macRepoSetting, useSettingsFile, writeSettings } from '../src/engine/settings.ts';
+import { macCheckout, macRepoSetting, projectRecord, scopeOf } from '../src/engine/projects.ts';
+import { useSettingsFile, writeSettings } from '../src/engine/settings.ts';
 import { isOrbRecipe } from '../src/modules/builds/api.ts';
 import { projectJobTitle } from '../src/modules/builds/ProjectRecipes.tsx';
 import { orbWorkspaces, planProjectJob, projectRecipes } from '../src/modules/builds/service.ts';
@@ -122,15 +123,19 @@ describe('a project\'s recipes from fluxon.yaml', () => {
     expect(isOrbRecipe('androidPhone')).toBe(true);
   });
 
-  it("gives the app-wide Mac checkout only to the app's repository; other projects have none until they set one", () => {
+  it("gives a project only its own Mac checkout: the old app-wide one is the app's repository's record's, and no default", () => {
     const orbit = join(dir, 'orbit');
     const other = project(Ink);
 
-    mkdirSync(orbit, { recursive: true });
+    mkdirSync(join(orbit, 'client'), { recursive: true });
+    writeFileSync(join(orbit, 'client', 'app.json'), '{}');
     writeSettings({ repo: orbit, macRepo: '~/src/orbit' });
 
+    // Unscoped, it is the settings file's repository's own, from its record.
     expect(macCheckout()).toBe('~/src/orbit');
-    inProject({ root: orbit, values: { repo: orbit } }, () => expect(macCheckout()).toBe('~/src/orbit'));
+    inProject(scopeOf(projectRecord(orbit) ?? { root: orbit, lastOpened: '' }), () => expect(macCheckout()).toBe('~/src/orbit'));
+    // A scope naming no checkout has none, whichever project it is.
+    inProject({ root: orbit, values: { repo: orbit } }, () => expect(macCheckout()).toBeUndefined());
     inProject(scope(other), () => {
       expect(macCheckout()).toBeUndefined();
       expect(macRepoSetting()).toEqual({ key: 'macRepo', value: null, source: 'default' });

@@ -13,7 +13,8 @@ import { dirname, join } from 'node:path';
 
 import settingsText from '../../../locales/en-US/settings.json';
 import { run, runShellOnMac } from '../../engine/exec.ts';
-import { macCheckout, macHost } from '../../engine/settings.ts';
+import { macCheckout } from '../../engine/projects.ts';
+import { macHost } from '../../engine/settings.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { AppStoreClient } from '../../project/appStore.ts';
 import { readKey } from '../../project/iosBuild.ts';

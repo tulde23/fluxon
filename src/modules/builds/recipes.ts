@@ -7,7 +7,6 @@
  * itself. Pure, so the window can show the exact command before it runs and the tests
  * can pin every line.
  */
-import { DefaultMacRepo } from '../../shared/settings.ts';
 import type { MachineId } from '../../shared/types.ts';
 
 export const RecipeIds = [
@@ -180,11 +179,11 @@ export function isTag(value: string): boolean {
  * The arguments after `orb`. Options a recipe does not offer are ignored rather than
  * passed, so the window cannot add a flag the recipe never named.
  *
- * `macRepo` is where Sync sends the tree. This file is pure, so it cannot read Settings
- * itself: the service passes the effective `macRepo()`, and only the window's preview
- * of a recipe falls back to the default.
+ * `macRepo` is where Sync sends the tree: this project's checkout on the Mac. This file
+ * is pure, so it cannot read Settings itself: the service passes `requireMacCheckout()`
+ * for Sync, and Sync without one is refused rather than sent anywhere else.
  */
-export function orbArgs(id: RecipeId, options: RecipeOptions = {}, macRepo: string = DefaultMacRepo): string[] {
+export function orbArgs(id: RecipeId, options: RecipeOptions = {}, macRepo?: string): string[] {
   const offered = (option: OptionId) => Recipes[id].options.includes(option) && options[option] === true;
 
   switch (id) {
@@ -230,6 +229,10 @@ export function orbArgs(id: RecipeId, options: RecipeOptions = {}, macRepo: stri
       // service composes it with `uploadArgs` from what that job remembered.
       throw new Error('Upload again starts from a bundle job that built its bundle and failed to upload it');
     case 'syncMac':
+      if (macRepo === undefined) {
+        throw new Error('Sync needs the checkout on the Mac that this project names');
+      }
+
       return ['sync', `mac:${macRepo}`];
     case 'iosPrebuild':
       return ['ios', 'prebuild', ...(offered('clean') ? ['--clean'] : [])];

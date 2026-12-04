@@ -26,10 +26,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 import {
   DefaultMacHost,
-  DefaultMacRepo,
   isSafeHost,
-  isSafeMacPath,
-  normaliseMacPath,
   SettingEnv,
   type SettingKey,
   SettingKeys,
@@ -38,6 +35,11 @@ import {
 import { isGitHubLogin } from './ghAccounts.ts';
 import { currentProject } from './projectScope.ts';
 
+/**
+ * The settings file's values. `macRepo` is only ever an old file's app-wide Mac checkout,
+ * kept until the move into its project's record takes it out (`moveAppMacCheckout`,
+ * engine/projects.ts); nothing saves it any more.
+ */
 export type SavedSettings = Partial<Record<SettingKey, string>>;
 
 let override: string | undefined;
@@ -270,74 +272,10 @@ export const macHostSetting = (): SettingState =>
   resolveSetting('macHost', { accepts: isSafeHost, fallback: () => DefaultMacHost });
 
 /**
- * Whether `root` is the app's own repository, the one the app-wide Mac checkout and its
- * default have always described: the project Fluxon was before there were projects.
- * Compared with the saved setting, outside any window's scope.
- */
-function isAppRepository(root: string): boolean {
-  const saved = readSettings().repo;
-
-  if (!saved) {
-    return false;
-  }
-
-  const same = (path: string) => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path));
-
-  return same(saved) === same(root);
-}
-
-/**
- * Where this project's checkout is on the Mac. A window's project names its own; one
- * that doesn't has none (value null), unless it's the app's repository, which keeps the
- * app-wide setting and its default. Without this every project was compared with, and
- * would have built from, Orbit's checkout on the Mac (2026-11-24).
- */
-export const macRepoSetting = (): SettingState => {
-  const project = currentProject();
-
-  if (project && project.values.macRepo === undefined && !isAppRepository(project.root)) {
-    return { key: 'macRepo', value: null, source: 'default' };
-  }
-
-  return resolveSetting('macRepo', { accepts: isSafeMacPath, normalise: normaliseMacPath, fallback: () => DefaultMacRepo });
-};
-
-/**
  * The ssh host for the Mac. Always a value `isSafeHost` accepts: the default is one,
  * and anything else that is not is passed over.
  */
 export const macHost = (): string => macHostSetting().value ?? DefaultMacHost;
-
-/**
- * Where this project's checkout is on the Mac, or undefined when it has none there (see
- * `macRepoSetting`). Safe to put into a remote shell line unquoted (`isSafeMacPath`),
- * which every caller does so that `~` expands.
- */
-export const macCheckout = (): string | undefined => macRepoSetting().value ?? undefined;
-
-/** Why a step on the Mac can't run for this project, and how to fix it. */
-export const NoMacCheckout =
-  'This project has no checkout on the Mac yet. Set where it is in Settings, under This project, or with "fluxon settings project set macRepo <path>" in the project folder.';
-
-/**
- * This project's Mac checkout for a step that needs one, or an error saying how to set
- * it: never another project's, nor the default (`macRepo`), which is the app's repository's.
- */
-export function requireMacCheckout(): string {
-  const checkout = macCheckout();
-
-  if (checkout === undefined) {
-    throw new Error(NoMacCheckout);
-  }
-
-  return checkout;
-}
-
-/**
- * The Mac checkout, for what only the app's repository runs (orb's recipes, its doctor
- * check, simulator installs): its value, or the default.
- */
-export const macRepo = (): string => macCheckout() ?? DefaultMacRepo;
 
 /**
  * The GitHub account the GitHub tab speaks as (2026-10-15). No default: when nothing is

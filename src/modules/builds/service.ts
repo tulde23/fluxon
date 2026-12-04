@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { cpus, freemem, homedir, tmpdir, totalmem } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
-import { macCheckout, MacPath, macHost, macRepo, NoMacCheckout, onFinished, onLines, requireMacCheckout, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
+import { macCheckout, MacPath, macHost, NoMacCheckout, onFinished, onLines, requireMacCheckout, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
 import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild } from '../../project/androidBuild.ts';
 import { type IosPlan, type IosPlanProblem, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
@@ -421,10 +421,10 @@ export async function pruneRelease(tag: string, previous: string, say: (line: st
 }
 
 /**
- * Where `orb ios build --release` leaves the app, inside the Mac's repository. A function,
- * so it follows a change to the Mac repository path in Settings.
+ * Where `orb ios build --release` leaves the app, inside this project's checkout on the
+ * Mac. A function, so it follows a change to the checkout in Settings → This project.
  */
-const releaseApp = () => `${macRepo()}/client/ios/build/Build/Products/Release-iphonesimulator/Orbit.app`;
+const releaseApp = () => `${requireMacCheckout()}/client/ios/build/Build/Products/Release-iphonesimulator/Orbit.app`;
 
 /**
  * Proves a no-Metro simulator build is one: the app holds a `main.jsbundle` written
@@ -455,7 +455,7 @@ async function verifyReleaseBundle(startedAt: string, say: (line: string) => voi
  */
 async function pushBuildNumber(say: (line: string) => void): Promise<boolean> {
   const script = readFileSync(ownScript('push-build-number.cjs'), 'utf8');
-  const result = await runShellOnMac(`cd ${macRepo()} && node -`, { input: script, timeoutMs: 120_000 });
+  const result = await runShellOnMac(`cd ${requireMacCheckout()} && node -`, { input: script, timeoutMs: 120_000 });
 
   for (const line of [text(result), result.stderr].join('\n').split('\n').map((part) => part.trim()).filter(Boolean)) {
     say(`fluxon: ${line}`);
@@ -745,7 +745,7 @@ const stillRunning = (files: MacJobFiles) =>
  * with `kill -- -pid` takes xcodebuild and everything under it.
  */
 export function macScript(args: string[], keychain: boolean, files: MacJobFiles): string {
-  return `${MacPath} ${stillRunning(files)}cd ${macRepo()} || exit 1; mkdir -p ${files.dir} && echo $$ > ${files.pid}; ${keychain ? Unlock : ''}exec orb ${args.map(shellQuote).join(' ')}`;
+  return `${MacPath} ${stillRunning(files)}cd ${requireMacCheckout()} || exit 1; mkdir -p ${files.dir} && echo $$ > ${files.pid}; ${keychain ? Unlock : ''}exec orb ${args.map(shellQuote).join(' ')}`;
 }
 
 /** Reads the first line of stdin as the password and unlocks the login keychain with it. */
@@ -768,7 +768,7 @@ export const detachedFiles = (log: string) => {
  * file, since nothing waits on the process to collect it.
  */
 export function detachedRunner(args: string[], log: string): string {
-  return ['#!/bin/sh', MacPath, `cd ${macRepo()} || exit 1`, `orb ${args.map(shellQuote).join(' ')}`, `echo $? > ${detachedFiles(log).exit}`, ''].join('\n');
+  return ['#!/bin/sh', MacPath, `cd ${requireMacCheckout()} || exit 1`, `orb ${args.map(shellQuote).join(' ')}`, `echo $? > ${detachedFiles(log).exit}`, ''].join('\n');
 }
 
 /**
@@ -855,7 +855,7 @@ function leftoverBundle(recipe: RecipeId, options: RecipeOptions, exit: number |
 
 /** `notes` are the job's first console lines, as where its password came from. */
 export function startJob(recipe: RecipeId, options: RecipeOptions, password: string | undefined, sink: JobSink, notes: readonly string[] = []): Job {
-  return launch(recipe, orbArgs(recipe, options, macRepo()), options, password, sink, undefined, notes);
+  return launch(recipe, orbArgs(recipe, options, recipe === 'syncMac' ? requireMacCheckout() : undefined), options, password, sink, undefined, notes);
 }
 
 /**

@@ -9,7 +9,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 import type ProjectText from '../../../locales/en-US/project.json';
-import { macCheckout, macHost } from '../../engine/settings.ts';
+import { macCheckout } from '../../engine/projects.ts';
+import { macHost } from '../../engine/settings.ts';
 import { findKeylo, keyloItems } from '../../project/keylo.ts';
 import { keyStatuses, whereKept } from '../../project/keyStatus.ts';
 import { type ImportPlan, type KeyKind, KeyParts, KeyPlatform, planImport, rewriteForKeylo, runImport } from '../../project/keys.ts';

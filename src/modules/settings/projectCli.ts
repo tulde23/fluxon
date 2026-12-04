@@ -11,9 +11,9 @@ import { dirname, join, relative, resolve } from 'node:path';
 
 import type ProjectText from '../../../locales/en-US/project.json';
 import { launchApp, ownLaunch } from '../../engine/appLaunch.ts';
-import { projectName } from '../../engine/projects.ts';
+import { projectName, projectRecord } from '../../engine/projects.ts';
 import { isRepoFolder, repoSetting } from '../../engine/repo.ts';
-import { macHost, macRepo } from '../../engine/settings.ts';
+import { macHost } from '../../engine/settings.ts';
 import { type DetectedApp, detectApps, initText, projectNameOf, withMac } from '../../project/detect.ts';
 import { type MacFindings, probeMac } from '../../project/probe.ts';
 import { findProjectFile, type Problem, type Project, ProjectFileName, readProject } from '../../project/project.ts';
@@ -143,9 +143,6 @@ const project: CliCommand = {
   },
 };
 
-const sameFolder = (a: string, b: string | undefined): boolean =>
-  b !== undefined && (process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
-
 /** `[folder] [--mac-repo <path>] [--no-mac]`, in any order; undefined when they don't parse. */
 function initArgs(args: readonly string[]): { folder?: string; noMac: boolean; macRepo?: string } | undefined {
   const parsed: { folder?: string; noMac: boolean; macRepo?: string } = { noMac: false };
@@ -178,12 +175,13 @@ function macSummary(apps: readonly DetectedApp[], mac: MacFindings): string {
 }
 
 /**
- * The iOS side, from the Mac: its checkout when Fluxon knows where that is (the
- * repository in Settings, or --mac-repo), and its keychain and keys either way.
+ * The iOS side, from the Mac: its checkout when Fluxon knows where that is (--mac-repo,
+ * or the one this folder's project record already names), and its keychain and keys
+ * either way.
  */
 async function askMac(top: string, apps: DetectedApp[], repoArg: string | undefined): Promise<DetectedApp[]> {
   const host = macHost();
-  const repo = repoArg ?? (sameFolder(top, repoSetting().value ?? undefined) ? macRepo() : undefined);
+  const repo = repoArg ?? projectRecord(top)?.macRepo;
 
   console.log(t('cli.askingMac', { host }));
 

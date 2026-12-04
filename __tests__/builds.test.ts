@@ -17,7 +17,8 @@ describe('recipes', () => {
     expect(orbArgs('iosSimulatorRelease', { skipPrebuild: true })).toEqual(['ios', 'build', '--release']);
     expect(orbArgs('iosPrebuild', { clean: true })).toEqual(['ios', 'prebuild', '--clean']);
     expect(orbArgs('iosWatch', { link: true })).toEqual(['ios', 'watch', '--build']);
-    expect(orbArgs('syncMac')).toEqual(['sync', 'mac:~/development/orbit']);
+    expect(orbArgs('syncMac', {}, '~/development/inkstat')).toEqual(['sync', 'mac:~/development/inkstat']);
+    expect(() => orbArgs('syncMac')).toThrow();
     expect(orbArgs('iosRelease', { noUpload: true })).toEqual(['ios', 'release', '--no-upload']);
   });
 

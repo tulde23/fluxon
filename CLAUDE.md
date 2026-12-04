@@ -511,7 +511,13 @@ for people; this file is the rules and the reasons behind them.
   after it (clean when the version moved), pods under UTF-8, every app and extension in
   the archive checked with PlistBuddy, export with manageAppVersionAndBuildNumber false,
   xcodebuild's own upload. **A quoted `~` never expands**: Mac folders go through
-  `macFolder`. The script is tested end to end with stand-ins for Xcode, Expo and
+  `macFolder`. **A build changes the Mac's checkout only as the project's own tools do**
+  (looked at 2026-12-04): Fluxon writes the build number for TestFlight and commits it,
+  and its output under the Xcode folder's `build/fluxon`; `pod install` (when a Podfile's
+  lock and `Pods/Manifest.lock` differ) adds the workspace, `Pods/` and `Podfile.lock` and
+  edits project.pbxproj, and a project's build phases (Tauri's `xcode-script`) may write
+  its Info.plist. A project that commits those, as Expo and React Native do, stays clean.
+  The script is tested end to end with stand-ins for Xcode, Expo and
   PlistBuddy against a real bare origin (`iosBuild.test.ts`), push included.
   **Flutter is a framework** (2026-12-01, `flutter.test.ts`): found by a pubspec.yaml whose
   dependencies hold the Flutter SDK, and never descended into (its `macos/Runner.xcodeproj`

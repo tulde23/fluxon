@@ -138,6 +138,8 @@
   "passwordStart": "Start",
   "run": "Run",
   "busy": "Busy",
+  "starting": "Starting…",
+  "startingKeylo": "Waiting for Keylo to unlock your signing keys. Look for the Windows Hello or Touch ID prompt; it may be behind this window.",
   "busyHint": "Waiting for {{command}}, which uses the same checkout.",
   "console": {
     "empty": "Run a recipe to see its output here.",

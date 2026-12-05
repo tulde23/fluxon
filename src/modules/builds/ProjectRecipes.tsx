@@ -10,6 +10,9 @@ import { type AndroidRunOptions, type BuildOn, BuildOnIds, type IosRunOptions, t
 
 const t = createT(buildsText);
 
+/** One run's identity, to tell which ▶ is starting. */
+const runKey = (run: ProjectRun): string => JSON.stringify(run);
+
 const Variants = ['debug', 'release', 'bundle'] as const;
 
 type Variant = (typeof Variants)[number];
@@ -219,13 +222,24 @@ export function ProjectRecipesPanel({
 }) {
   const [error, setError] = useState<string | null>(null);
 
+  // The run being started, and whether it's taken long enough to say why: starting reads the
+  // signing keys from Keylo, which can wait on Windows Hello (or Touch ID) behind this window.
+  const [starting, setStarting] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+
   // Which row is open, and what each row has ticked, by `<app>/<variant>` (`ios:` before an iOS one).
   const [open, setOpen] = useState<string | null>(null);
   const [chosen, setChosen] = useState<Record<string, AndroidRunOptions & IosRunOptions>>({});
   const [buildOn, setBuildOn] = useState<Record<string, BuildOn>>({});
 
   const start = async (run: ProjectRun) => {
+    if (starting) {
+      return;
+    }
+
     setError(null);
+    setStarting(runKey(run));
+    const timer = setTimeout(() => setSlow(true), 800);
 
     try {
       onStarted(await window.fluxon.builds.startProject(run));
@@ -237,6 +251,10 @@ export function ProjectRecipesPanel({
       }
 
       setError(message(caught));
+    } finally {
+      clearTimeout(timer);
+      setStarting(null);
+      setSlow(false);
     }
   };
 
@@ -326,9 +344,10 @@ export function ProjectRecipesPanel({
                     )}
                     <IconButton
                       tone="primary"
-                      label={busy ? t('busy') : t('runRecipe', { recipe: label })}
+                      label={starting === runKey(run) ? t('starting') : busy ? t('busy') : t('runRecipe', { recipe: label })}
                       hint={`${t(`yaml.variants.${variant}.hint`)} ${line}`}
-                      disabled={busy}
+                      disabled={busy || starting !== null}
+                      spinning={starting === runKey(run)}
                       onClick={() => void start(run)}
                       path={Glyphs.run}
                     />
@@ -394,9 +413,10 @@ export function ProjectRecipesPanel({
                   )}
                   <IconButton
                     tone="primary"
-                    label={busy ? t('busy') : t('runRecipe', { recipe: label })}
+                    label={starting === runKey(run) ? t('starting') : busy ? t('busy') : t('runRecipe', { recipe: label })}
                     hint={`${t(`yaml.iosVariants.${variant}.hint`)} ${line}`}
-                    disabled={busy}
+                    disabled={busy || starting !== null}
+                    spinning={starting === runKey(run)}
                     onClick={() => void start(run)}
                     path={Glyphs.run}
                   />
@@ -435,9 +455,10 @@ export function ProjectRecipesPanel({
                   </span>
                   <IconButton
                     tone="primary"
-                    label={busy ? t('busy') : t('runRecipe', { recipe: recipe.name })}
+                    label={starting === runKey(run) ? t('starting') : busy ? t('busy') : t('runRecipe', { recipe: recipe.name })}
                     hint={recipe.run}
-                    disabled={busy}
+                    disabled={busy || starting !== null}
+                    spinning={starting === runKey(run)}
                     onClick={() => void start(run)}
                     path={Glyphs.run}
                   />
@@ -449,6 +470,7 @@ export function ProjectRecipesPanel({
       )}
 
       {error && <p className="problem small">{error}</p>}
+      {starting && slow && <p className="muted small" role="status">{t('startingKeylo')}</p>}
     </>
   );
 }

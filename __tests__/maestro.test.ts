@@ -1,11 +1,11 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { runStep } from '../src/project/androidBuild.ts';
-import { describeFlow, describeFlows, flowsIn, inRun, MaestroEnv, maestroCommand, planTests, readJunit, readRunReport, stepLabel, testLines } from '../src/project/maestro.ts';
+import { describeFlow, describeFlows, deviceFolder, flowsIn, inRun, MaestroEnv, maestroCommand, planTests, readJunit, readRunReport, runTestSteps, saveScreenshots, stepLabel, testLines } from '../src/project/maestro.ts';
 import { parseProject, type Project } from '../src/project/project.ts';
 
 let dir: string;
@@ -49,6 +49,17 @@ describe('an app’s tests in fluxon.yaml', () => {
 
     expect(outside.problems.map((problem) => problem.code)).toContain('badPath');
     expect(missing.problems.map((problem) => [problem.code, problem.severity])).toContainEqual(['pathNotFound', 'warning']);
+  });
+
+  it('names where screenshots are saved, relative to the app’s root, which needn’t be there yet', () => {
+    put('client/.maestro/login.yaml');
+
+    const read = parseProject(yaml('fluxon: 1', 'name: Ink', 'apps:', ...Phone, '    screenshots: store-art/shots'), dir);
+    const outside = parseProject(yaml('fluxon: 1', 'name: Ink', 'apps:', ...Phone, '    screenshots: ../elsewhere'), dir);
+
+    expect(read.problems).toEqual([]);
+    expect(read.project?.apps[0]?.screenshots).toBe('client/store-art/shots');
+    expect(outside.problems.map((problem) => problem.code)).toContain('badPath');
   });
 });
 
@@ -118,11 +129,11 @@ describe('planning a run', () => {
 
     expect(plan.app.key).toBe('phone');
     expect(plan.flows).toEqual(['login.yaml']);
-    expect(plan.step.args.slice(0, 3)).toEqual(['--device', 'emulator-5554', 'test']);
-    expect(plan.step.args[3]).toBe(`"${join(dir, 'client', '.maestro')}"`);
-    expect(plan.step.args).toContain('junit');
-    expect(plan.step.args).toContain(`"${join(dir, 'out', 'report.xml')}"`);
-    expect(plan.step.env).toEqual(MaestroEnv);
+    expect(plan.steps[0]!.args.slice(0, 3)).toEqual(['--device', 'emulator-5554', 'test']);
+    expect(plan.steps[0]!.args[3]).toBe(`"${join(dir, 'client', '.maestro')}"`);
+    expect(plan.steps[0]!.args).toContain('junit');
+    expect(plan.steps[0]!.args).toContain(`"${join(dir, 'out', 'report.xml')}"`);
+    expect(plan.steps[0]!.env).toEqual(MaestroEnv);
     expect(plan.command).toBe('maestro --device emulator-5554 test client/.maestro');
   });
 
@@ -134,6 +145,59 @@ describe('planning a run', () => {
 
     expect('problem' in plan ? plan.problem : plan.flows).toEqual(['map.yaml']);
     expect('problem' in plan ? '' : plan.command).toBe('maestro --device emulator-5554 test client/.maestro/map.yaml');
+  });
+
+  it('runs on an iOS simulator through the Mac: the flows go there, the run’s files come back whatever happens', () => {
+    put('client/.maestro/login.yaml');
+    put('client/.maestro/my flow.yaml');
+
+    const both = project(...Phone.slice(0, 4), '    ios: { scheme: Ink, id: app.ink, team: ABCDE12345 }', '    tests: .maestro');
+    const udid = 'ED45A48B-341E-43E3-ACBA-D263035E5DFB';
+    const out = join(dir, 'tests', '2026-12-08T12-00-00-000-phone');
+    const plan = planTests(both, dir, { serial: udid, platform: 'ios', flow: 'my flow.yaml' }, { maestro: 'maestro', folder: out, host: 'mac' });
+
+    if ('problem' in plan) {
+      throw new Error(plan.problem);
+    }
+
+    const remote = '/tmp/fluxon-tests/2026-12-08T12-00-00-000-phone';
+
+    expect(plan.prepare).toBe(join(dir, 'tests'));
+    expect(plan.steps.map((step) => [step.command, step.always === true])).toEqual([
+      ['ssh', false],
+      ['scp', false],
+      ['ssh', false],
+      ['scp', true],
+      ['ssh', true],
+    ]);
+    expect(plan.steps[1]?.args.slice(-2)).toEqual([join(dir, 'client', '.maestro'), `mac:${remote}/flows`]);
+    expect(plan.steps[2]?.args.at(-1)).toContain(`'--device' '${udid}' 'test' '${remote}/flows/my flow.yaml'`);
+    expect(plan.steps[2]?.args.at(-1)).toContain('MAESTRO_CLI_NO_ANALYTICS=1');
+    // A driver an earlier run left on this simulator is stopped first, and only on this one.
+    expect(plan.steps[2]?.args.at(-1)).toContain(`pkill -f 'maestro-driver-ios-config.xctestrun -destination id=${udid}';`);
+    expect(plan.steps[3]?.args.slice(-2)).toEqual([`mac:${remote}/out`, out]);
+    expect(plan.steps[4]?.args.at(-1)).toBe(`rm -rf '${remote}'`);
+  });
+
+  it('refuses a simulator for an app with no iOS side', () => {
+    put('client/.maestro/login.yaml');
+
+    expect(planTests(project(...Phone), dir, { serial: 'ED45A48B-341E-43E3-ACBA-D263035E5DFB', platform: 'ios' }, { maestro: 'maestro', host: 'mac' })).toEqual({ problem: 'testsNoIos', app: 'phone' });
+  });
+
+  it('after a failure runs only the steps that must, and keeps the first failure’s code', async () => {
+    const ran: string[] = [];
+    const step = (label: string, always?: boolean) => ({ label, command: label, args: [], cwd: dir, ...(always ? { always } : {}) });
+    const codes: Record<string, number> = { maestro: 1, back: 2 };
+    const code = await runTestSteps([step('upload'), step('maestro'), step('skipped'), step('back', true), step('clean', true)], async (found) => {
+      ran.push(found.label);
+
+      return codes[found.label] ?? 0;
+    });
+
+    expect(ran).toEqual(['upload', 'maestro', 'back', 'clean']);
+    expect(code).toBe(1);
+    expect(await runTestSteps([step('a'), step('b', true)], async () => 0, () => true)).toBe(0);
   });
 
   it('says what stands in the way, before anything runs', () => {
@@ -240,6 +304,7 @@ describe("a run's report", () => {
           seconds: 23.8,
           folder: prefix,
           maestroLog: `${prefix}/logs/maestro.log`,
+          screenshots: [],
           steps: [
             { label: 'launchApp', status: 'passed', depth: 0, ms: 2867 },
             { label: 'tapOn: "Settings"', status: 'passed', depth: 0, ms: 410 },
@@ -267,6 +332,77 @@ describe("a run's report", () => {
     rmSync(join(dir, 'run/2026-12-03_082118'), { recursive: true });
     expect(readRunReport(join(dir, 'run'))?.flows[0]?.steps).toEqual([]);
     expect(readRunReport(join(dir, 'nowhere'))).toBeUndefined();
+  });
+
+  // As Maestro 2.13 laid out takeScreenshot (2026-12-08): <flow>/takeScreenshot/<name>.png, a TAKE_SCREENSHOT artifact.
+  const Taking = [
+    command({ applyConfigurationCommand: { config: { appId: 'app.ink', name: 'Store screenshots' } } }, { status: 'COMPLETED', duration: 0 }),
+    command({ launchAppCommand: { appId: 'app.ink' } }, { status: 'COMPLETED', duration: 2000 }),
+    command({ takeScreenshotCommand: { path: '01-list', optional: false } }, { status: 'COMPLETED', duration: 500, artifacts: [{ type: 'TAKE_SCREENSHOT', path: 'takeScreenshot/01-list.png' }] }),
+    command({ takeScreenshotCommand: { path: 'store/02-detail', optional: false } }, { status: 'COMPLETED', duration: 400, artifacts: [{ type: 'TAKE_SCREENSHOT', path: 'takeScreenshot/store/02-detail.png' }] }),
+    command({ takeScreenshotCommand: { path: 'gone', optional: false } }, { status: 'COMPLETED', duration: 400, artifacts: [{ type: 'TAKE_SCREENSHOT', path: 'takeScreenshot/gone.png' }] }),
+  ];
+  const TakingXml = `<testsuites><testsuite name="Test Suite" device="Pixel_10_Pro" tests="1" failures="0" time="5" timestamp="2026-12-08T07:41:03">
+<testcase id="Store screenshots" name="Store screenshots" file=".maestro\store.yaml" time="5" status="SUCCESS"/>
+</testsuite></testsuites>`;
+  const flowFolder = 'run/2026-12-08_074103/Store screenshots';
+
+  function takenRun(): void {
+    put('run/report.xml', TakingXml);
+    put(`${flowFolder}/commands.json`, JSON.stringify(Taking));
+    put(`${flowFolder}/takeScreenshot/01-list.png`, 'list');
+    put(`${flowFolder}/takeScreenshot/store/02-detail.png`, 'detail');
+  }
+
+  it('lists the screenshots a flow took, by the names it gave them, leaving out one that isn’t there', () => {
+    takenRun();
+
+    const flow = readRunReport(join(dir, 'run'))?.flows[0];
+    const prefix = '2026-12-08_074103/Store screenshots';
+
+    expect(flow?.steps.map((step) => step.label)).toEqual(['launchApp', 'takeScreenshot: "01-list"', 'takeScreenshot: "store/02-detail"', 'takeScreenshot: "gone"']);
+    expect(flow?.steps[1]?.taken).toBe(`${prefix}/takeScreenshot/01-list.png`);
+    expect(flow?.screenshots).toEqual([
+      { name: '01-list', path: `${prefix}/takeScreenshot/01-list.png` },
+      { name: 'store/02-detail', path: `${prefix}/takeScreenshot/store/02-detail.png` },
+    ]);
+  });
+
+  it('saves them in a folder for the device, keeping a name’s folders, and replaces the last run’s', () => {
+    takenRun();
+
+    const run = join(dir, 'run');
+    const report = readRunReport(run);
+
+    expect(report).toBeDefined();
+
+    put('saved/Pixel_10_Pro/01-list.png', 'old');
+
+    const written = saveScreenshots(run, report!, join(dir, 'saved'));
+
+    expect(written).toEqual([join(dir, 'saved', 'Pixel_10_Pro', '01-list.png'), join(dir, 'saved', 'Pixel_10_Pro', 'store', '02-detail.png')]);
+    expect(readFileSync(written[0]!, 'utf8')).toBe('list');
+    expect(readFileSync(written[1]!, 'utf8')).toBe('detail');
+  });
+
+  it('never writes outside the folder it was given', () => {
+    takenRun();
+
+    const run = join(dir, 'run');
+    const report = readRunReport(run)!;
+    const sneaky = { ...report, flows: report.flows.map((flow) => ({ ...flow, screenshots: [{ name: '../../escaped', path: flow.screenshots[0]!.path }] })) };
+
+    expect(saveScreenshots(run, sneaky, join(dir, 'saved'))).toEqual([]);
+    expect(existsSync(join(dir, 'escaped.png'))).toBe(false);
+  });
+
+  it('makes a folder name of any device name', () => {
+    expect(deviceFolder('Pixel_10_Pro')).toBe('Pixel_10_Pro');
+    expect(deviceFolder('192.168.1.20:5555')).toBe('192.168.1.20_5555');
+    expect(deviceFolder('../..')).toBe('_');
+    expect(deviceFolder(undefined)).toBe('device');
+    expect(deviceFolder('iPhone 17 Pro Max - iOS 26.5 - ED45A48B-341E-43E3-ACBA-D263035E5DFB')).toBe('iPhone 17 Pro Max');
+    expect(deviceFolder('iPad Pro 13-inch (M5) - iPadOS 26.5 - 511DA801-6876-4662-B16A-37AD052C02FC')).toBe('iPad Pro 13-inch _M5_');
   });
 
   it('words a command as a flow would write it', () => {
@@ -329,7 +465,7 @@ describe('a run, for real', () => {
     mkdirSync(out, { recursive: true });
 
     const lines: string[] = [];
-    const code = await runStep(plan.step, (line) => lines.push(line));
+    const code = await runStep(plan.steps[0]!, (line) => lines.push(line));
 
     expect(code).toBe(0);
     expect(lines).toContain('Running on emulator-5554');

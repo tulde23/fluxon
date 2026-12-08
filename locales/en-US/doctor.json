@@ -72,7 +72,11 @@
     },
     "macJava": {
       "label": "Java on the Mac",
-      "hint": "Needed only to build Android apps on the Mac (Build on: Mac or Auto). Install a JDK there: brew install openjdk@17."
+      "hint": "Needed to build Android apps on the Mac (Build on: Mac or Auto), and by Maestro to run tests on the iOS simulators. Install a JDK there: brew install openjdk@17."
+    },
+    "macMaestro": {
+      "label": "Maestro on the Mac",
+      "hint": "Runs the device tests on the Mac's iOS simulators: Fluxon copies the flows there and runs Maestro over ssh. Needed only by a project whose iOS app has tests. Install runs Maestro's installer on the Mac, into ~/.maestro. It needs Java on the Mac too (Java on the Mac, above)."
     },
     "maestro": {
       "label": "Maestro",

@@ -13,7 +13,7 @@ import type { InstallView } from './install.ts';
 export type CheckStatus = 'ok' | 'missing' | 'warn' | 'optional';
 
 /** Every check, in one place: the window's Install sends an id, and main accepts only these. */
-export const CheckIds = ['adb', 'emulator', 'avds', 'keylo', 'git', 'node', 'gh', 'flutter', 'maestro', 'ssh', 'xcode', 'simulators', 'macAdb', 'macRepo', 'macFlutter', 'macPods', 'macJava', 'macAndroidSdk'] as const;
+export const CheckIds = ['adb', 'emulator', 'avds', 'keylo', 'git', 'node', 'gh', 'flutter', 'maestro', 'ssh', 'xcode', 'simulators', 'macAdb', 'macRepo', 'macFlutter', 'macPods', 'macJava', 'macAndroidSdk', 'macMaestro'] as const;
 
 export type CheckId = (typeof CheckIds)[number];
 

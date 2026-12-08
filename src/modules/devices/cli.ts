@@ -6,10 +6,10 @@
 import { projectApps } from './projectApps.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type Project from '../../../locales/en-US/project.json';
 import { problemValues, runStep } from '../../project/androidBuild.ts';
-import { maestroCommand, planTests, readJunit, testLines } from '../../project/maestro.ts';
+import { deviceFolder, maestroCommand, planTests, readJunit, readRunReport, runTestSteps, saveScreenshots, testLines } from '../../project/maestro.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
 import { currentProject } from '../../engine/projectScope.ts';
 
@@ -701,17 +701,23 @@ const watchLinkCommand: CliCommand = {
  * The Tests tool's run (project/maestro.ts) in a terminal: the device by its id, the app
  * when more than one has tests, one flow with --flow. Maestro's output streams as it runs,
  * then each flow's result; the exit code is Maestro's, so a failed flow fails the command.
+ * --save-shots copies the screenshots the flows took (takeScreenshot) into the app's
+ * screenshots: folder, and --save-shots=<folder> into that one, a folder per device in it.
  */
 const testCommand: CliCommand = {
   name: 'test',
-  usage: 'test <id> [app] [--flow <file>]  run the app\'s Maestro flows (fluxon.yaml tests:) on a device',
+  usage: 'test <id> [app] [--flow <file>] [--save-shots[=<folder>]]  run the app\'s Maestro flows (fluxon.yaml tests:) on a device',
   run: (input) =>
     guarded(async () => {
-      const flowAt = input.indexOf('--flow');
-      const flow = flowAt === -1 ? undefined : input[flowAt + 1];
-      const [id, app, ...rest] = flowAt === -1 ? input : input.filter((_arg, index) => index !== flowAt && index !== flowAt + 1);
+      const saveAt = input.findIndex((arg) => arg === '--save-shots' || arg.startsWith('--save-shots='));
+      const saveArg = saveAt === -1 ? undefined : input[saveAt];
+      const saveTo = saveArg?.startsWith('--save-shots=') ? saveArg.slice('--save-shots='.length) : undefined;
+      const args = input.filter((_arg, index) => index !== saveAt);
+      const flowAt = args.indexOf('--flow');
+      const flow = flowAt === -1 ? undefined : args[flowAt + 1];
+      const [id, app, ...rest] = flowAt === -1 ? args : args.filter((_arg, index) => index !== flowAt && index !== flowAt + 1);
 
-      if (!id || rest.length > 0 || (flowAt !== -1 && !flow)) {
+      if (!id || rest.length > 0 || (flowAt !== -1 && !flow) || saveTo === '') {
         throw Usage;
       }
 
@@ -725,20 +731,40 @@ const testCommand: CliCommand = {
         throw new Error(file ? `${file} has problems: fluxon project lists them` : `There is no fluxon.yaml in ${process.cwd()} or above it`);
       }
 
-      if (target.platform !== 'android' || target.machine !== 'local' || !target.address) {
-        throw new Error(t('tests.androidOnly'));
+      // An Android device of this PC's, or an iOS simulator on the Mac, where Maestro runs over ssh.
+      const ios = target.platform === 'ios' && target.machine === 'mac' && target.kind === 'simulator';
+
+      if (!target.address || !(ios || (target.platform === 'android' && target.machine === 'local'))) {
+        throw new Error(t('tests.whereTestsRun'));
       }
 
-      const plan = planTests(project, dirname(file), { ...(app ? { app } : {}), serial: target.address, ...(flow ? { flow } : {}) }, { maestro: maestroCommand(process.env, homedir(), process.platform) });
+      const plan = planTests(
+        project,
+        dirname(file),
+        { ...(app ? { app } : {}), serial: target.address, ...(flow ? { flow } : {}), ...(ios ? { platform: 'ios' as const } : {}) },
+        { maestro: maestroCommand(process.env, homedir(), process.platform) },
+      );
 
       if ('problem' in plan) {
         throw new Error(projectWords(`build.${plan.problem}`, problemValues(plan)));
       }
 
-      mkdirSync(plan.folder, { recursive: true });
+      // Where screenshots go is settled before the run, so a run isn't spent to learn there's nowhere.
+      const shotsInto =
+        saveAt === -1 ? undefined : saveTo !== undefined ? resolve(saveTo) : plan.app.screenshots !== undefined ? join(dirname(file), plan.app.screenshots) : undefined;
+
+      if (saveAt !== -1 && shotsInto === undefined) {
+        throw new Error(t('cli.testShotsNoFolder', { app: plan.app.key }));
+      }
+
+      mkdirSync(plan.prepare, { recursive: true });
       console.error(t('cli.testStarting', { target: plan.command.split(' test ')[1] ?? plan.command, name: target.name }));
 
-      const code = await runStep(plan.step, (line) => console.log(line));
+      const code = await runTestSteps(plan.steps, (step) => {
+        console.error(`fluxon: ${step.label}`);
+
+        return runStep(step, (line) => console.log(line));
+      });
       let report: string | undefined;
 
       try {
@@ -755,6 +781,14 @@ const testCommand: CliCommand = {
 
       for (const line of testLines({ folder: plan.folder, cases: readJunit(report) })) {
         console.log(line);
+      }
+
+      const run = shotsInto !== undefined ? readRunReport(plan.folder) : undefined;
+
+      if (shotsInto !== undefined && run) {
+        const written = saveScreenshots(plan.folder, run, shotsInto);
+
+        console.log(written.length > 0 ? t('cli.testShotsSaved', { count: written.length, folder: join(shotsInto, deviceFolder(run.device)) }) : t('cli.testNoShots'));
       }
 
       return code;

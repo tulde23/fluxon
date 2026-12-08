@@ -396,9 +396,31 @@ for people; this file is the rules and the reasons behind them.
   (`quoted`); `MaestroEnv` turns off its first-run analytics question, which a job can't
   answer. The JUnit report and screenshots go to `testsFolder` (Fluxon's config folder,
   never the repository), `readJunit` reads it, and the job carries `tests` so the tool
-  shows each flow; `revealTests` opens only that job's folder. Android on this PC only so
-  far; iOS simulators on the Mac are next. Doctor's `maestro` check is needed only when an
-  app has tests, and looks in `~/.maestro/bin` as well as the PATH (`maestroCommand`).
+  shows each flow; `revealTests` opens only that job's folder. Doctor's `maestro` check is
+  needed only when an app has tests, and looks in `~/.maestro/bin` as well as the PATH
+  (`maestroCommand`).
+  - **iOS simulators run through the Mac** (2026-12-08): Maestro drives a simulator only
+    from the Mac it runs on, so `planTests` with `platform: 'ios'` makes five steps: clear a
+    folder of the run's own in the Mac's `/tmp/fluxon-tests/`, scp this PC's tests folder
+    there (the flows as they are here, not the Mac's checkout), run Maestro over ssh
+    (`MacMaestro`: Java found as `MacAndroidTools` finds it, put on the PATH, since
+    Homebrew's openjdk isn't linked; analytics off; `~/.maestro/bin` first), then **always**
+    scp its folder back to the run's folder and remove the Mac's copy. `always` steps run
+    after a failure (a failed flow is the common case), and the first failure's code stays
+    the run's (`runTestSteps`, and the same rule in the job loop). The copy back creates the
+    run's folder, so the plan's `prepare` is its parent. Doctor's `macMaestro` (and `macJava`
+    becoming needed) applies when an app with tests has an iOS side. Maestro's iOS driver
+    can lose its simulator ("Device became unreachable") and stay stuck until the simulator
+    restarts: that is Maestro, not the run's plumbing.
+  - **A flow's own screenshots** (2026-12-08): `takeScreenshot: <name>` lands in the run's
+    folder as `<stamp>/<flow>/takeScreenshot/<name>.png` (Maestro 2.13, checked on a real
+    run), a `TAKE_SCREENSHOT` artifact in commands.json, so `readRunReport` lists them per
+    flow (`screenshots`) beside a failure's `SCREENSHOT`. The Tests tool's Screenshots view
+    shows them; **saving is always asked for** (the tool's Save, or `fluxon test
+    --save-shots[=<folder>]`), never done by a run, since it overwrites files in the
+    repository. It goes to the app's `screenshots:` (relative to its root, needn't exist
+    yet) or a chosen folder, in a folder per device (`deviceFolder`, from report.xml's
+    `device`), every path through `inRun` so a name can't leave it.
 - **Help is a page of the tab too** (`HelpPage.tsx`, 2026-12-01): the **Help** tab at the
   bar's far end, or F1, opens it on the topic for what is on screen; Esc, F1 again or any
   module tab leaves it. Topics down the left (what Fluxon does, projects and tabs, each tab,

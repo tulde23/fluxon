@@ -175,6 +175,7 @@
     "testsUnknownApp": "fluxon.yaml has no app called {{app}}.",
     "testsNone": "{{app}} has no tests in fluxon.yaml. Name its Maestro flows' folder on it, as tests: .maestro.",
     "testsMissing": "The tests folder {{folder}} isn't there.",
+    "testsNoIos": "{{app}} has no iOS app in fluxon.yaml, so there's nothing of it on a simulator to test.",
     "testsNoFlows": "There are no flows in {{folder}}: Maestro runs the .yaml files in it.",
     "testsBadFlow": "There's no flow called {{flow}} in the app's tests folder.",
     "testsBadDevice": "That isn't a device Fluxon can test on.",

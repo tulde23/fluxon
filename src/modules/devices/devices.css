@@ -538,6 +538,34 @@ button.test-shot img {
   width: auto;
 }
 
+/* The Screenshots view: what saves them, then each one under the name its flow gave it. */
+.test-shots-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.test-shot-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.test-shot-grid li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.test-shot-grid button.test-shot img {
+  max-height: 240px;
+}
+
 .test-report-links {
   display: flex;
   gap: 14px;

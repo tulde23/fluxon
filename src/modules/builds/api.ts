@@ -33,6 +33,7 @@ export const BuildsChannels = {
   projectRecipes: 'builds:project-recipes',
   startProject: 'builds:start-project',
   revealTests: 'builds:reveal-tests',
+  saveTestShots: 'builds:save-test-shots',
   testReport: 'builds:test-report',
   testImage: 'builds:test-image',
   openTestFile: 'builds:open-test-file',
@@ -44,6 +45,12 @@ export const BuildsEvents = {
 } as const;
 
 /** Which code a machine would build. */
+/** Where a test run's screenshots were saved: the device's folder in the project, and how many. */
+export interface SavedShots {
+  readonly folder: string;
+  readonly count: number;
+}
+
 export interface CodeState {
   readonly machine: MachineId;
   readonly reachable: boolean;
@@ -113,7 +120,7 @@ export type ProjectRun =
   | { readonly kind: 'android'; readonly app: string; readonly variant: 'debug' | 'release' | 'bundle'; readonly options?: AndroidRunOptions; readonly on?: BuildOn }
   | { readonly kind: 'ios'; readonly app: string; readonly variant: IosRunVariant; readonly options?: IosRunOptions }
   | { readonly kind: 'recipe'; readonly name: string }
-  | { readonly kind: 'test'; readonly app?: string; readonly device: string; readonly flow?: string };
+  | { readonly kind: 'test'; readonly app?: string; readonly device: string; readonly flow?: string; readonly platform?: 'ios' };
 
 /** A test run's results (project/maestro.ts): each flow's, and where its report and screenshots are. */
 export interface TestResults {
@@ -285,6 +292,13 @@ export interface BuildsApi {
 
   /** Opens one of a test run's files (a log, a screenshot) in whatever opens it on this PC. */
   openTestFile(jobId: string, path: string): Promise<void>;
+
+  /**
+   * Copies the screenshots a test run's flows took into the project (maestro.ts
+   * `saveScreenshots`): the app's `screenshots:` folder, or one chosen in a dialog when it
+   * has none or `choose` is set. Null when the dialog was cancelled.
+   */
+  saveTestShots(jobId: string, choose: boolean): Promise<SavedShots | null>;
   jobs(): Promise<readonly JobWithLines[]>;
   /** Gradle and Kotlin daemons running on this PC, or null when they could not be listed. */
   gradleDaemons(): Promise<readonly GradleDaemon[] | null>;
@@ -316,6 +330,7 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   cancel: (jobId) => invoke(C.cancel, jobId) as Promise<void>,
   dismiss: (jobId) => invoke(C.dismiss, jobId) as Promise<void>,
   revealTests: (jobId) => invoke(C.revealTests, jobId) as Promise<void>,
+  saveTestShots: (jobId, choose) => invoke(C.saveTestShots, jobId, choose) as Promise<SavedShots | null>,
   testReport: (jobId) => invoke(C.testReport, jobId) as Promise<RunReport | null>,
   testImage: (jobId, path) => invoke(C.testImage, jobId, path) as Promise<string>,
   openTestFile: (jobId, path) => invoke(C.openTestFile, jobId, path) as Promise<void>,

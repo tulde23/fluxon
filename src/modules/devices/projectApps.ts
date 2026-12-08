@@ -106,7 +106,11 @@ export function projectApps(): { readonly apps: readonly DeviceApp[]; readonly e
     return none;
   }
 
-  const tests = project.apps.flatMap((app) => (app.tests === undefined ? [] : [{ app: app.key, folder: app.tests, flows: describeFlows(join(dir, app.tests)) }]));
+  const tests = project.apps.flatMap((app) =>
+    app.tests === undefined
+      ? []
+      : [{ app: app.key, folder: app.tests, flows: describeFlows(join(dir, app.tests)), ...(app.screenshots !== undefined ? { screenshots: app.screenshots } : {}) }],
+  );
 
   return { apps: project.apps.map((app) => deviceAppOf(app, dir, project.name)), extras: project.devices, tests, dir };
 }

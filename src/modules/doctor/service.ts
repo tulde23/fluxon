@@ -19,7 +19,7 @@ import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
 import { runStep } from '../../project/androidBuild.ts';
 import { type FlutterPin, flutterPin, macPinnedFlutter, pinnedFlutter } from '../../project/flutterSdk.ts';
 import { MacAndroidTools } from '../../project/macAndroid.ts';
-import { MaestroEnv, maestroCommand } from '../../project/maestro.ts';
+import { MacMaestro, MaestroEnv, maestroCommand } from '../../project/maestro.ts';
 import { listSimulators } from '../../engine/ios.ts';
 import { localEmulator } from '../../engine/sdk.ts';
 import { findKeylo, type KeyloFound } from '../../project/keylo.ts';
@@ -146,6 +146,9 @@ export interface ToolNeeds {
 
   /** An app with Maestro flows (`tests:`): the Tests tool and `fluxon test` run them here. */
   readonly maestro: boolean;
+
+  /** An app with Maestro flows and an iOS side: they run on the Mac's simulators, with Maestro and Java there. */
+  readonly macMaestro: boolean;
 }
 
 export function needsOf(apps: readonly { readonly framework: Framework; readonly ios?: unknown; readonly tests?: unknown }[]): ToolNeeds {
@@ -156,6 +159,7 @@ export function needsOf(apps: readonly { readonly framework: Framework; readonly
     macFlutter: flutter.some((app) => app.ios !== undefined),
     macPods: apps.some((app) => app.ios !== undefined && (app.framework === 'expo' || app.framework === 'react-native' || app.framework === 'flutter')),
     maestro: apps.some((app) => app.tests !== undefined),
+    macMaestro: apps.some((app) => app.tests !== undefined && app.ios !== undefined),
   };
 }
 
@@ -306,7 +310,7 @@ async function macChecks(needs: ToolNeeds, pin: FlutterPin | undefined): Promise
   // This project's own checkout (Settings → This project). One with none there is a
   // warning saying so (`hintNotSet`), never checked against another project's folder.
   const repoPath = macCheckout();
-  const [xcode, simulators, adb, repo, flutter, pods, android] = await Promise.all([
+  const [xcode, simulators, adb, repo, flutter, pods, android, maestro] = await Promise.all([
     runOn(machine, 'xcodebuild', ['-version'], { timeoutMs: 20_000 }),
     listSimulators().catch(() => null),
     adbVersion(machine),
@@ -324,6 +328,8 @@ async function macChecks(needs: ToolNeeds, pin: FlutterPin | undefined): Promise
         + `printf 'sdk=%s\\n' "$ANDROID_HOME"; [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME/licenses" ] && echo licenses=yes`,
       { timeoutMs: 30_000 },
     ),
+    // Maestro for the iOS simulators (maestro.ts MacMaestro), with the Java it runs on: a first run is slow.
+    runShellOnMac(`${MacMaestro} "$M" --version 2>/dev/null`, { timeoutMs: 90_000 }),
   ]);
   const androidOut = text(android);
   const java = /^java=.*?"?(\d+(?:\.\d+)*)/m.exec(androidOut)?.[1];
@@ -350,7 +356,9 @@ async function macChecks(needs: ToolNeeds, pin: FlutterPin | undefined): Promise
     flutterCheck(machine, 'macFlutter', flutter.code, text(flutter), needs.macFlutter, needs.macFlutter ? pin : undefined),
     toolCheck(machine, 'macPods', versionIn('pods', pods.code, text(pods)), needs.macPods),
     // Only an Android build on the Mac uses these, so their absence is never something to fix.
-    java ? { machine, id: 'macJava', status: 'ok', value: java } : { machine, id: 'macJava', status: 'optional' },
+    // Maestro runs on Java too, so tests on the simulators make it needed.
+    java ? { machine, id: 'macJava', status: 'ok', value: java } : { machine, id: 'macJava', status: needs.macMaestro ? 'missing' : 'optional' },
+    toolCheck(machine, 'macMaestro', maestro.code === 0 ? (/(\d+\.\d+\.\d+)/.exec(text(maestro))?.[1] ?? '') : undefined, needs.macMaestro),
     sdk && licensed ? { machine, id: 'macAndroidSdk', status: 'ok', value: sdk } : sdk ? { machine, id: 'macAndroidSdk', status: 'warn', value: sdk } : { machine, id: 'macAndroidSdk', status: 'optional' },
   ];
 }

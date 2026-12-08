@@ -89,6 +89,7 @@ const Pages: Partial<Record<CheckId, string>> = {
   macAdb: 'https://developer.android.com/tools/releases/platform-tools',
   macJava: 'https://formulae.brew.sh/formula/openjdk@17',
   macAndroidSdk: 'https://developer.android.com/studio#command-line-tools-only',
+  macMaestro: 'https://docs.maestro.dev/getting-started/installing-maestro',
 };
 
 const FvmPage = 'https://fvm.app/documentation/getting-started/installation';
@@ -152,7 +153,7 @@ export interface PinnedInstall {
 }
 
 /** The checks about the Mac, which are installed there. */
-const MacChecks: ReadonlySet<CheckId> = new Set(['ssh', 'xcode', 'simulators', 'macAdb', 'macRepo', 'macFlutter', 'macPods', 'macJava', 'macAndroidSdk']);
+const MacChecks: ReadonlySet<CheckId> = new Set(['ssh', 'xcode', 'simulators', 'macAdb', 'macRepo', 'macFlutter', 'macPods', 'macJava', 'macAndroidSdk', 'macMaestro']);
 
 /**
  * How to install what a check found missing, or undefined when nothing installs it (ssh,
@@ -184,6 +185,11 @@ export function installerFor(
     return pinned.localFvm
       ? { kind: 'run', machine: 'local', command: pinned.localFvm, args: ['install', pinned.version], fvm: true, ...(local.platform === 'win32' ? { shell: true } : {}) }
       : { kind: 'page', url: FvmPage };
+  }
+
+  // Maestro on the Mac, for iOS simulators: its own installer there, into ~/.maestro/bin.
+  if (id === 'macMaestro') {
+    return { kind: 'run', machine: 'mac', command: 'bash', args: ['-c', MaestroInstallUnix], shows: MaestroInstallUnix };
   }
 
   if (MacChecks.has(id)) {

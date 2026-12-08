@@ -9,7 +9,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type Project from '../../../locales/en-US/project.json';
 import { problemValues, runStep } from '../../project/androidBuild.ts';
-import { deviceFolder, maestroCommand, planTests, readJunit, readRunReport, saveScreenshots, testLines } from '../../project/maestro.ts';
+import { deviceFolder, maestroCommand, planTests, readJunit, readRunReport, runTestSteps, saveScreenshots, testLines } from '../../project/maestro.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
 import { currentProject } from '../../engine/projectScope.ts';
 
@@ -731,11 +731,19 @@ const testCommand: CliCommand = {
         throw new Error(file ? `${file} has problems: fluxon project lists them` : `There is no fluxon.yaml in ${process.cwd()} or above it`);
       }
 
-      if (target.platform !== 'android' || target.machine !== 'local' || !target.address) {
-        throw new Error(t('tests.androidOnly'));
+      // An Android device of this PC's, or an iOS simulator on the Mac, where Maestro runs over ssh.
+      const ios = target.platform === 'ios' && target.machine === 'mac' && target.kind === 'simulator';
+
+      if (!target.address || !(ios || (target.platform === 'android' && target.machine === 'local'))) {
+        throw new Error(t('tests.whereTestsRun'));
       }
 
-      const plan = planTests(project, dirname(file), { ...(app ? { app } : {}), serial: target.address, ...(flow ? { flow } : {}) }, { maestro: maestroCommand(process.env, homedir(), process.platform) });
+      const plan = planTests(
+        project,
+        dirname(file),
+        { ...(app ? { app } : {}), serial: target.address, ...(flow ? { flow } : {}), ...(ios ? { platform: 'ios' as const } : {}) },
+        { maestro: maestroCommand(process.env, homedir(), process.platform) },
+      );
 
       if ('problem' in plan) {
         throw new Error(projectWords(`build.${plan.problem}`, problemValues(plan)));
@@ -749,10 +757,14 @@ const testCommand: CliCommand = {
         throw new Error(t('cli.testShotsNoFolder', { app: plan.app.key }));
       }
 
-      mkdirSync(plan.folder, { recursive: true });
+      mkdirSync(plan.prepare, { recursive: true });
       console.error(t('cli.testStarting', { target: plan.command.split(' test ')[1] ?? plan.command, name: target.name }));
 
-      const code = await runStep(plan.step, (line) => console.log(line));
+      const code = await runTestSteps(plan.steps, (step) => {
+        console.error(`fluxon: ${step.label}`);
+
+        return runStep(step, (line) => console.log(line));
+      });
       let report: string | undefined;
 
       try {

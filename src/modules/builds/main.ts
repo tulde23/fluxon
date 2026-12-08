@@ -79,7 +79,7 @@ function projectRun(raw: unknown): ProjectRun {
   if (value?.kind === 'test' && typeof value.device === 'string' && SerialPattern.test(value.device) && (value.app === undefined || name(value.app))) {
     const flow = typeof value.flow === 'string' && value.flow.length <= 120 ? { flow: value.flow } : {};
 
-    return { kind: 'test', device: value.device, ...(value.app ? { app: value.app as string } : {}), ...flow };
+    return { kind: 'test', device: value.device, ...(value.app ? { app: value.app as string } : {}), ...flow, ...(value.platform === 'ios' ? { platform: 'ios' as const } : {}) };
   }
 
   throw new Error('Not a recipe in fluxon.yaml');

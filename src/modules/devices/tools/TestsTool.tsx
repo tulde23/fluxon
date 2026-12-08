@@ -22,12 +22,12 @@ type View = 'report' | 'shots' | 'log';
 
 /** Why this device can't run the project's tests yet, or null when it can. */
 function unavailable(device: ToolProps['device']): string | null {
-  if (device.platform !== 'android') {
-    return t('tests.androidOnly');
-  }
+  // An Android device of this PC's, or an iOS simulator on the Mac (Maestro runs there, over ssh).
+  const android = device.platform === 'android' && device.machine === 'local';
+  const simulator = device.platform === 'ios' && device.machine === 'mac' && device.kind === 'simulator';
 
-  if (device.machine !== 'local') {
-    return t('tests.thisPcOnly');
+  if (!android && !simulator) {
+    return t(device.platform === 'ios' ? 'tests.simulatorsOnly' : 'tests.thisPcOnly');
   }
 
   return device.state === 'running' && device.address ? null : t('reasons.notRunning');
@@ -171,7 +171,7 @@ export function TestsTool({ device, app, config }: ToolProps) {
   const start = (appKey: string, flow?: string) =>
     void run('start', async () => {
       if (serial) {
-        await window.fluxon.builds.startProject({ kind: 'test', app: appKey, device: serial, ...(flow ? { flow } : {}) });
+        await window.fluxon.builds.startProject({ kind: 'test', app: appKey, device: serial, ...(flow ? { flow } : {}), ...(device.platform === 'ios' ? { platform: 'ios' as const } : {}) });
       }
     });
 
@@ -262,7 +262,8 @@ export function TestsTool({ device, app, config }: ToolProps) {
       <div className="tests-list">
         {suites.map((suite) => {
           const appIds = [...new Set(suite.flows.flatMap((flow) => (flow.appId ? [flow.appId] : [])))];
-          const drivesThisApp = app?.android?.id !== undefined && appIds.includes(app.android.id);
+          const thisId = device.platform === 'ios' ? app?.ios?.id : app?.android?.id;
+          const drivesThisApp = thisId !== undefined && appIds.includes(thisId);
           const visible = suite.flows.filter(matches);
 
           return (

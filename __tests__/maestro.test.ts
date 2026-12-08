@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { runStep } from '../src/project/androidBuild.ts';
-import { describeFlow, describeFlows, deviceFolder, flowsIn, inRun, MaestroEnv, maestroCommand, planTests, readJunit, readRunReport, saveScreenshots, stepLabel, testLines } from '../src/project/maestro.ts';
+import { describeFlow, describeFlows, deviceFolder, flowsIn, inRun, MaestroEnv, maestroCommand, planTests, readJunit, readRunReport, runTestSteps, saveScreenshots, stepLabel, testLines } from '../src/project/maestro.ts';
 import { parseProject, type Project } from '../src/project/project.ts';
 
 let dir: string;
@@ -129,11 +129,11 @@ describe('planning a run', () => {
 
     expect(plan.app.key).toBe('phone');
     expect(plan.flows).toEqual(['login.yaml']);
-    expect(plan.step.args.slice(0, 3)).toEqual(['--device', 'emulator-5554', 'test']);
-    expect(plan.step.args[3]).toBe(`"${join(dir, 'client', '.maestro')}"`);
-    expect(plan.step.args).toContain('junit');
-    expect(plan.step.args).toContain(`"${join(dir, 'out', 'report.xml')}"`);
-    expect(plan.step.env).toEqual(MaestroEnv);
+    expect(plan.steps[0]!.args.slice(0, 3)).toEqual(['--device', 'emulator-5554', 'test']);
+    expect(plan.steps[0]!.args[3]).toBe(`"${join(dir, 'client', '.maestro')}"`);
+    expect(plan.steps[0]!.args).toContain('junit');
+    expect(plan.steps[0]!.args).toContain(`"${join(dir, 'out', 'report.xml')}"`);
+    expect(plan.steps[0]!.env).toEqual(MaestroEnv);
     expect(plan.command).toBe('maestro --device emulator-5554 test client/.maestro');
   });
 
@@ -145,6 +145,59 @@ describe('planning a run', () => {
 
     expect('problem' in plan ? plan.problem : plan.flows).toEqual(['map.yaml']);
     expect('problem' in plan ? '' : plan.command).toBe('maestro --device emulator-5554 test client/.maestro/map.yaml');
+  });
+
+  it('runs on an iOS simulator through the Mac: the flows go there, the run’s files come back whatever happens', () => {
+    put('client/.maestro/login.yaml');
+    put('client/.maestro/my flow.yaml');
+
+    const both = project(...Phone.slice(0, 4), '    ios: { scheme: Ink, id: app.ink, team: ABCDE12345 }', '    tests: .maestro');
+    const udid = 'ED45A48B-341E-43E3-ACBA-D263035E5DFB';
+    const out = join(dir, 'tests', '2026-12-08T12-00-00-000-phone');
+    const plan = planTests(both, dir, { serial: udid, platform: 'ios', flow: 'my flow.yaml' }, { maestro: 'maestro', folder: out, host: 'mac' });
+
+    if ('problem' in plan) {
+      throw new Error(plan.problem);
+    }
+
+    const remote = '/tmp/fluxon-tests/2026-12-08T12-00-00-000-phone';
+
+    expect(plan.prepare).toBe(join(dir, 'tests'));
+    expect(plan.steps.map((step) => [step.command, step.always === true])).toEqual([
+      ['ssh', false],
+      ['scp', false],
+      ['ssh', false],
+      ['scp', true],
+      ['ssh', true],
+    ]);
+    expect(plan.steps[1]?.args.slice(-2)).toEqual([join(dir, 'client', '.maestro'), `mac:${remote}/flows`]);
+    expect(plan.steps[2]?.args.at(-1)).toContain(`'--device' '${udid}' 'test' '${remote}/flows/my flow.yaml'`);
+    expect(plan.steps[2]?.args.at(-1)).toContain('MAESTRO_CLI_NO_ANALYTICS=1');
+    // A driver an earlier run left on this simulator is stopped first, and only on this one.
+    expect(plan.steps[2]?.args.at(-1)).toContain(`pkill -f 'maestro-driver-ios-config.xctestrun -destination id=${udid}';`);
+    expect(plan.steps[3]?.args.slice(-2)).toEqual([`mac:${remote}/out`, out]);
+    expect(plan.steps[4]?.args.at(-1)).toBe(`rm -rf '${remote}'`);
+  });
+
+  it('refuses a simulator for an app with no iOS side', () => {
+    put('client/.maestro/login.yaml');
+
+    expect(planTests(project(...Phone), dir, { serial: 'ED45A48B-341E-43E3-ACBA-D263035E5DFB', platform: 'ios' }, { maestro: 'maestro', host: 'mac' })).toEqual({ problem: 'testsNoIos', app: 'phone' });
+  });
+
+  it('after a failure runs only the steps that must, and keeps the first failure’s code', async () => {
+    const ran: string[] = [];
+    const step = (label: string, always?: boolean) => ({ label, command: label, args: [], cwd: dir, ...(always ? { always } : {}) });
+    const codes: Record<string, number> = { maestro: 1, back: 2 };
+    const code = await runTestSteps([step('upload'), step('maestro'), step('skipped'), step('back', true), step('clean', true)], async (found) => {
+      ran.push(found.label);
+
+      return codes[found.label] ?? 0;
+    });
+
+    expect(ran).toEqual(['upload', 'maestro', 'back', 'clean']);
+    expect(code).toBe(1);
+    expect(await runTestSteps([step('a'), step('b', true)], async () => 0, () => true)).toBe(0);
   });
 
   it('says what stands in the way, before anything runs', () => {
@@ -348,6 +401,8 @@ describe("a run's report", () => {
     expect(deviceFolder('192.168.1.20:5555')).toBe('192.168.1.20_5555');
     expect(deviceFolder('../..')).toBe('_');
     expect(deviceFolder(undefined)).toBe('device');
+    expect(deviceFolder('iPhone 17 Pro Max - iOS 26.5 - ED45A48B-341E-43E3-ACBA-D263035E5DFB')).toBe('iPhone 17 Pro Max');
+    expect(deviceFolder('iPad Pro 13-inch (M5) - iPadOS 26.5 - 511DA801-6876-4662-B16A-37AD052C02FC')).toBe('iPad Pro 13-inch _M5_');
   });
 
   it('words a command as a flow would write it', () => {
@@ -410,7 +465,7 @@ describe('a run, for real', () => {
     mkdirSync(out, { recursive: true });
 
     const lines: string[] = [];
-    const code = await runStep(plan.step, (line) => lines.push(line));
+    const code = await runStep(plan.steps[0]!, (line) => lines.push(line));
 
     expect(code).toBe(0);
     expect(lines).toContain('Running on emulator-5554');

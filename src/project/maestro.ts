@@ -31,7 +31,10 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 
+import { MacPath, macHost, SshOptions, shellQuote } from '../engine/exec.ts';
 import { settingsFile } from '../engine/settings.ts';
+import type { BuildStep } from './androidBuild.ts';
+import { MacAndroidTools } from './macAndroid.ts';
 import type { App, Project } from './project.ts';
 
 /** Maestro's first run asks whether to send analytics; a job can't answer, so it isn't asked. */
@@ -168,7 +171,11 @@ export type TestsProblem =
   | { readonly problem: 'testsMissing'; readonly folder: string }
   | { readonly problem: 'testsNoFlows'; readonly folder: string }
   | { readonly problem: 'testsBadFlow'; readonly flow: string }
-  | { readonly problem: 'testsBadDevice' };
+  | { readonly problem: 'testsBadDevice' }
+  | { readonly problem: 'testsNoIos'; readonly app: string };
+
+/** A step of a test run; one marked `always` runs even after one before it failed (fetching a run's files, cleaning up). */
+export type TestsRunStep = BuildStep & { readonly always?: boolean };
 
 export interface TestsPlan {
   readonly app: App;
@@ -178,7 +185,10 @@ export interface TestsPlan {
   readonly flows: readonly string[];
   readonly folder: string;
   readonly report: string;
-  readonly step: { readonly label: string; readonly command: string; readonly args: readonly string[]; readonly cwd: string; readonly shell: true; readonly env: Readonly<Record<string, string>> };
+
+  /** The folder to make before the steps run: the run's own, or for a run on the Mac its parent, since the copy back makes the run's. */
+  readonly prepare: string;
+  readonly steps: readonly TestsRunStep[];
 
   /** The command as the log's header shows it: never holds anything but paths and the serial. */
   readonly command: string;
@@ -188,15 +198,34 @@ export interface TestsPlan {
 const quoted = (value: string): string => (/\s/.test(value) ? `"${value}"` : value);
 
 /**
+ * What runs Maestro on the Mac, in a non-interactive ssh session that reads no profile:
+ * Java found as an Android build on the Mac finds it (`MacAndroidTools`: JAVA_HOME, else
+ * java_home, else Homebrew's openjdk, which isn't linked where macOS looks) and put first
+ * on the PATH, since Maestro needs Java 17 or later; the analytics question off; and
+ * Maestro from its installer's folder when it's there. `$M` is Maestro after it.
+ */
+export const MacMaestro =
+  `${MacPath} ${MacAndroidTools} [ -n "$JAVA_HOME" ] && export PATH="$JAVA_HOME/bin:$PATH"; `
+  + `${Object.entries(MaestroEnv).map(([key, value]) => `export ${key}=${value};`).join(' ')} `
+  + 'M="$HOME/.maestro/bin/maestro"; [ -x "$M" ] || M=maestro;';
+
+/**
  * Works out a test run before anything starts: which app (the one named, else the only one
- * with tests), its folder, the flow when one is named, and the step. `dir` is the folder
+ * with tests), its folder, the flow when one is named, and the steps. `dir` is the folder
  * holding fluxon.yaml.
+ *
+ * On an Android device of this PC's, one step: Maestro here. On an iOS simulator, which
+ * only the Mac can drive (2026-12-08), the run happens there: the tests folder is copied to
+ * a folder of the run's own in the Mac's /tmp (this PC's flows, as they are now, not the
+ * Mac's checkout), Maestro runs on the simulator, and its folder comes back here to the
+ * run's folder, whatever the result, before the Mac's copy is removed. So the report,
+ * screenshots and saving are the same either way.
  */
 export function planTests(
   project: Project,
   dir: string,
-  request: { readonly app?: string; readonly serial: string; readonly flow?: string },
-  tools: { readonly maestro: string; readonly folder?: string } = { maestro: 'maestro' },
+  request: { readonly app?: string; readonly serial: string; readonly flow?: string; readonly platform?: 'android' | 'ios' },
+  tools: { readonly maestro: string; readonly folder?: string; readonly host?: string } = { maestro: 'maestro' },
 ): TestsPlan | TestsProblem {
   if (!SerialPattern.test(request.serial)) {
     return { problem: 'testsBadDevice' };
@@ -229,20 +258,78 @@ export function planTests(
     return { problem: 'testsBadFlow', flow: request.flow };
   }
 
+  if (request.platform === 'ios' && !app.ios) {
+    return { problem: 'testsNoIos', app: app.key };
+  }
+
   const target = request.flow === undefined ? testsDir : join(testsDir, request.flow);
   const folder = tools.folder ?? testsFolder(app.key);
   const report = join(folder, 'report.xml');
+  const command = ['maestro', '--device', request.serial, 'test', inside(dir, target)].join(' ');
+  const base = { app, target, flows: request.flow === undefined ? flows : [request.flow], folder, report, command };
+
+  if (request.platform === 'ios') {
+    const host = tools.host ?? macHost();
+    // The run's folder's name is a time and an app key: nothing a shell or scp reads specially.
+    const remote = `/tmp/fluxon-tests/${folder.split(/[\\/]/).pop() ?? 'run'}`;
+    const remoteTarget = request.flow === undefined ? `${remote}/flows` : `${remote}/flows/${request.flow}`;
+    const ssh = (label: string, line: string, always?: boolean): TestsRunStep => ({ label, command: 'ssh', args: [...SshOptions, host, line], cwd: dir, ...(always ? { always } : {}) });
+    // A driver an earlier run left on this simulator (its xcodebuild outlives an ssh session
+    // that ended early) fights the new one, and Maestro then finds the device "unreachable".
+    // One run per device at a time (the job's workspace), so any driver on it is stale.
+    const run = [
+      MacMaestro,
+      `pkill -f ${shellQuote(`maestro-driver-ios-config.xctestrun -destination id=${request.serial}`)};`,
+      `cd ${shellQuote(remote)} &&`,
+      '"$M"',
+      ...['--device', request.serial, 'test', remoteTarget, '--format', 'junit', '--output', `${remote}/out/report.xml`, '--test-output-dir', `${remote}/out`].map(shellQuote),
+    ].join(' ');
+
+    return {
+      ...base,
+      prepare: dirname(folder),
+      steps: [
+        ssh('prepare the Mac', `rm -rf ${shellQuote(remote)} && mkdir -p ${shellQuote(remote)}`),
+        { label: 'copy the flows to the Mac', command: 'scp', args: ['-q', '-r', ...SshOptions, testsDir, `${host}:${remote}/flows`], cwd: dir },
+        ssh('maestro', run),
+        { label: "copy the run's files back", command: 'scp', args: ['-q', '-r', ...SshOptions, `${host}:${remote}/out`, folder], cwd: dir, always: true },
+        ssh('clean up the Mac', `rm -rf ${shellQuote(remote)}`, true),
+      ],
+    };
+  }
+
   const args = ['--device', request.serial, 'test', target, '--format', 'junit', '--output', report, '--test-output-dir', folder];
 
   return {
-    app,
-    target,
-    flows: request.flow === undefined ? flows : [request.flow],
-    folder,
-    report,
-    step: { label: 'maestro', command: tools.maestro, args: args.map(quoted), cwd: dirname(testsDir), shell: true, env: MaestroEnv },
-    command: ['maestro', '--device', request.serial, 'test', inside(dir, target)].join(' '),
+    ...base,
+    prepare: folder,
+    steps: [{ label: 'maestro', command: tools.maestro, args: args.map(quoted), cwd: dirname(testsDir), shell: true, env: MaestroEnv }],
   };
+}
+
+/**
+ * Runs a plan's steps in order, as a job and the CLI both do: after a step fails the rest
+ * are skipped except those marked `always`, and the first failure's code is the run's.
+ * `stopped` ends it between steps, `always` steps too.
+ */
+export async function runTestSteps(steps: readonly TestsRunStep[], run: (step: TestsRunStep) => Promise<number>, stopped: () => boolean = () => false): Promise<number> {
+  let code = 0;
+
+  for (const step of steps) {
+    if (stopped()) {
+      break;
+    }
+
+    if (code !== 0 && !step.always) {
+      continue;
+    }
+
+    const found = await run(step);
+
+    code = code === 0 ? found : code;
+  }
+
+  return code;
 }
 
 /** A path inside the project as fluxon.yaml would write it. */
@@ -543,9 +630,14 @@ export function readRunReport(folder: string): RunReport | undefined {
   };
 }
 
-/** A device's name as a folder: Maestro's name for it (an emulator's AVD, a phone's model), nothing a path could misread. */
+/**
+ * A device's name as a folder: Maestro's name for it (an emulator's AVD, a phone's model),
+ * nothing a path could misread. A simulator's comes as `iPhone 17 Pro Max - iOS 26.5 -
+ * <UDID>`, and only the model is kept, so the folder stays the same across iOS versions.
+ */
 export function deviceFolder(device: string | undefined): string {
-  const name = (device ?? '').replace(/[^A-Za-z0-9 ._-]+/g, '_').replace(/^[ .]+|[ .]+$/g, '');
+  const model = (device ?? '').replace(/^(.+?) - (?:iOS|iPadOS|watchOS|tvOS|visionOS) [\d.]+ - [0-9A-Fa-f-]{36}$/, '$1');
+  const name = model.replace(/[^A-Za-z0-9 ._-]+/g, '_').replace(/^[ .]+|[ .]+$/g, '');
 
   return name || 'device';
 }

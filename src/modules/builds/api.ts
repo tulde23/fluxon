@@ -120,7 +120,7 @@ export type ProjectRun =
   | { readonly kind: 'android'; readonly app: string; readonly variant: 'debug' | 'release' | 'bundle'; readonly options?: AndroidRunOptions; readonly on?: BuildOn }
   | { readonly kind: 'ios'; readonly app: string; readonly variant: IosRunVariant; readonly options?: IosRunOptions }
   | { readonly kind: 'recipe'; readonly name: string }
-  | { readonly kind: 'test'; readonly app?: string; readonly device: string; readonly flow?: string };
+  | { readonly kind: 'test'; readonly app?: string; readonly device: string; readonly flow?: string; readonly platform?: 'ios' };
 
 /** A test run's results (project/maestro.ts): each flow's, and where its report and screenshots are. */
 export interface TestResults {

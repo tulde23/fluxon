@@ -179,6 +179,27 @@ describe('planning a run', () => {
     expect(plan.steps[4]?.args.at(-1)).toBe(`rm -rf '${remote}'`);
   });
 
+  it('makes Face ID and Touch ID succeed on the simulator only when the app asks, for as long as the run lasts', () => {
+    put('client/.maestro/login.yaml');
+
+    const udid = 'ED45A48B-341E-43E3-ACBA-D263035E5DFB';
+    const app = (...extra: string[]) => project(...Phone.slice(0, 4), '    ios: { scheme: Ink, id: app.ink, team: ABCDE12345 }', '    tests: .maestro', ...extra);
+    const line = (from: Project) => {
+      const plan = planTests(from, dir, { serial: udid, platform: 'ios' }, { maestro: 'maestro', host: 'mac' });
+
+      return 'problem' in plan ? '' : (plan.steps[2]?.args.at(-1) ?? '');
+    };
+
+    expect(line(app())).not.toContain('BiometricKit');
+    expect(line(app('    biometrics: match'))).toContain(`xcrun simctl spawn '${udid}' notifyutil -p com.apple.BiometricKit_Sim.pearl.match`);
+    expect(line(app('    biometrics: match'))).toContain('while kill -0 $S');
+    expect(line(app('    biometrics: match')).indexOf('pkill')).toBeLessThan(line(app('    biometrics: match')).indexOf('BiometricKit'));
+
+    const wrong = parseProject(yaml('fluxon: 1', 'name: Ink', 'apps:', ...Phone, '    biometrics: always'), dir);
+
+    expect(wrong.problems.map((problem) => problem.code)).toContain('badBiometrics');
+  });
+
   it('refuses a simulator for an app with no iOS side', () => {
     put('client/.maestro/login.yaml');
 

@@ -280,6 +280,9 @@ export function planTests(
     const run = [
       MacMaestro,
       `pkill -f ${shellQuote(`maestro-driver-ios-config.xctestrun -destination id=${request.serial}`)};`,
+      // After pkill: a subshell carries this whole line, pattern included, and pkill spares
+      // only its own ancestors, so a loop started before it would be stopped by it.
+      ...(app.biometrics === 'match' ? [matchBiometrics(request.serial)] : []),
       `cd ${shellQuote(remote)} &&`,
       '"$M"',
       ...['--device', request.serial, 'test', remoteTarget, '--format', 'junit', '--output', `${remote}/out/report.xml`, '--test-output-dir', `${remote}/out`].map(shellQuote),
@@ -305,6 +308,21 @@ export function planTests(
     prepare: folder,
     steps: [{ label: 'maestro', command: tools.maestro, args: args.map(quoted), cwd: dirname(testsDir), shell: true, env: MaestroEnv }],
   };
+}
+
+/**
+ * The shell that makes a simulator's Face ID and Touch ID prompts succeed while the run lasts
+ * (fluxon.yaml `biometrics: match`, 2026-12-08): it enrolls them, then a loop beside Maestro
+ * presents a matching face and finger once a second, which iOS ignores while nothing is asking.
+ * The loop ends with the session's shell, whichever way it ends. `udid` is checked (SerialPattern).
+ */
+export function matchBiometrics(udid: string): string {
+  const notify = (args: string) => `xcrun simctl spawn ${shellQuote(udid)} notifyutil ${args}`;
+
+  return [
+    `${notify('-s com.apple.BiometricKit.enrollmentChanged 1')} >/dev/null 2>&1; ${notify('-p com.apple.BiometricKit.enrollmentChanged')} >/dev/null 2>&1;`,
+    `S=$$; ( while kill -0 $S 2>/dev/null; do ${notify('-p com.apple.BiometricKit_Sim.pearl.match')}; ${notify('-p com.apple.BiometricKit_Sim.fingerTouch.match')}; sleep 1; done ) >/dev/null 2>&1 &`,
+  ].join(' ');
 }
 
 /**

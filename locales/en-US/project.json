@@ -12,6 +12,7 @@
     "noApps": "There are no apps under \"apps\". Each app needs a name, its framework and its folder.",
     "badName": "\"{{name}}\" can't be a name. Use lowercase letters, digits and dashes, starting with a letter.",
     "badFramework": "\"{{found}}\" isn't a framework Fluxon builds. It builds: {{choices}}.",
+    "badBiometrics": "biometrics can only be match (Face ID and Touch ID prompts succeed during tests on an iOS simulator), not \"{{found}}\".",
     "noPlatform": "\"{{name}}\" has neither \"android\" nor \"ios\", so there's nothing to build.",
     "wrongPlatform": "A \"{{framework}}\" app has no \"{{platform}}\" build.",
     "badApplicationId": "\"{{found}}\" isn't an Android application id. It has two or more parts separated by dots, each starting with a letter, like com.example.app.",

@@ -139,6 +139,13 @@ export interface App {
    * Nothing is saved without asking: a run keeps them in Fluxon's own folder.
    */
   readonly screenshots?: string;
+
+  /**
+   * `match`: while its tests run on an iOS simulator, every Face ID and Touch ID prompt
+   * succeeds, as if the right face or finger were there (maestro.ts). Maestro can't answer
+   * them, and an app that unlocks with them can't be tested past its lock screen otherwise.
+   */
+  readonly biometrics?: 'match';
 }
 
 /**
@@ -194,6 +201,7 @@ export const ProblemCodes = [
   'noApps',
   'badName',
   'badFramework',
+  'badBiometrics',
   'noPlatform',
   'wrongPlatform',
   'badApplicationId',
@@ -666,7 +674,7 @@ function appOf(ctx: Context, key: string, keyNode: unknown, value: unknown): App
     return undefined;
   }
 
-  const fields = entries(ctx, map, ['framework', 'root', 'android', 'ios', 'tests', 'screenshots']);
+  const fields = entries(ctx, map, ['framework', 'root', 'android', 'ios', 'tests', 'screenshots', 'biometrics']);
   const framework = required(ctx, keyNode, fields, 'framework', (field) => {
     const found = stringOf(ctx, field);
 
@@ -716,6 +724,12 @@ function appOf(ctx: Context, key: string, keyNode: unknown, value: unknown): App
   const tests = fields.has('tests') ? pathOf(ctx, fields.get('tests'), root, true) : undefined;
   // A folder screenshots are saved into is made when they are, so it needn't be there yet.
   const screenshots = fields.has('screenshots') ? pathOf(ctx, fields.get('screenshots'), root, false) : undefined;
+  const biometricsField = fields.get('biometrics');
+  const biometricsValue = biometricsField ? stringOf(ctx, biometricsField) : undefined;
+
+  if (biometricsField && biometricsValue !== undefined && biometricsValue !== 'match') {
+    report(ctx, nodeOf(biometricsField), 'badBiometrics', { found: biometricsValue });
+  }
 
   return {
     key,
@@ -725,6 +739,7 @@ function appOf(ctx: Context, key: string, keyNode: unknown, value: unknown): App
     ...(ios ? { ios } : {}),
     ...(tests !== undefined ? { tests } : {}),
     ...(screenshots !== undefined ? { screenshots } : {}),
+    ...(biometricsValue === 'match' ? { biometrics: 'match' as const } : {}),
   };
 }
 

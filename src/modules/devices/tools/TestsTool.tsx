@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { InstalledApp } from '../../../engine/parse.ts';
-import type { FlowReport, FlowSummary, RunReport, TestStep } from '../../../project/maestro.ts';
+import type { FlowReport, FlowSummary, RunReport, TakenShot, TestStep } from '../../../project/maestro.ts';
 import type { Job, JobWithLines } from '../../builds/api.ts';
 import { FluxSpinner } from '../../../ui/FluxSpinner.tsx';
 import { Glyphs } from '../../../ui/glyphs.ts';
@@ -18,7 +18,7 @@ const MaestroDocs = 'https://docs.maestro.dev/';
 const Filters = ['all', 'failed', 'passed', 'notRun'] as const;
 type Filter = (typeof Filters)[number];
 
-type View = 'report' | 'log';
+type View = 'report' | 'shots' | 'log';
 
 /** Why this device can't run the project's tests yet, or null when it can. */
 function unavailable(device: ToolProps['device']): string | null {
@@ -46,7 +46,9 @@ const StepMarks: Record<TestStep['status'], string> = { passed: '✓', failed: '
  * the flows, which scroll (each with its name, purpose, steps, its file to read or open, and
  * its last result); and the last run, pinned, with Maestro's report laid out step by step
  * (a failure's error, explanation and screenshot) or the run's whole log, which streams while
- * it runs. A run is a job like a build, so the Builds tab lists it too.
+ * it runs. A run is a job like a build, so the Builds tab lists it too. A run whose flows took
+ * screenshots (`takeScreenshot`) has a third view, Screenshots, which saves them into the
+ * project (2026-12-08): the app's `screenshots:` folder, or one chosen.
  */
 export function TestsTool({ device, app, config }: ToolProps) {
   const suites = config?.tests ?? [];
@@ -190,6 +192,13 @@ export function TestsTool({ device, app, config }: ToolProps) {
       await window.fluxon.builds.openTestFile(job.id, path);
     });
 
+  const saveShots = (job: Job, choose: boolean) =>
+    void run('saveShots', async () => {
+      const saved = await window.fluxon.builds.saveTestShots(job.id, choose);
+
+      return saved ? t('tests.savedShots', { count: saved.count, folder: saved.folder }) : undefined;
+    });
+
   const edit = (appKey: string, file: string) =>
     void run('edit', async () => {
       await window.fluxon.devices.openFlow(appKey, file);
@@ -220,6 +229,7 @@ export function TestsTool({ device, app, config }: ToolProps) {
     );
   }
 
+  const shots = report ? report.flows.flatMap((flow) => flow.screenshots) : [];
   const words = query.trim().toLowerCase();
   const matches = (flow: FlowSummary): boolean => {
     const result = lastResult.get(flow.name);
@@ -367,9 +377,9 @@ export function TestsTool({ device, app, config }: ToolProps) {
                 </select>
               ) : null}
               <div className="segmented" role="radiogroup" aria-label={t('tests.view')}>
-                {(['report', 'log'] as const).map((id) => (
+                {(shots.length > 0 ? (['report', 'shots', 'log'] as const) : (['report', 'log'] as const)).map((id) => (
                   <button key={id} type="button" role="radio" aria-checked={view === id} className={view === id ? 'active' : undefined} onClick={() => setView(id)}>
-                    {t(`tests.views.${id}`)}
+                    {id === 'shots' ? t('tests.views.shots', { count: shots.length }) : t(`tests.views.${id}`)}
                   </button>
                 ))}
               </div>
@@ -387,6 +397,15 @@ export function TestsTool({ device, app, config }: ToolProps) {
                 </pre>
               ) : shownRun.status === 'running' ? (
                 <p className="muted small">{t('tests.reportAfter')}</p>
+              ) : view === 'shots' && shots.length > 0 ? (
+                <ShotsView
+                  job={shownRun}
+                  shots={shots}
+                  folder={suites.find((suite) => shownRun.run?.kind === 'test' && suite.app === shownRun.run.app)?.screenshots}
+                  busy={busy !== null}
+                  save={saveShots}
+                  openFile={openFile}
+                />
               ) : report === undefined ? (
                 <p className="muted small">{t('tests.checking')}</p>
               ) : report === null ? (
@@ -481,8 +500,49 @@ function FlowView({ job, flow, openFile }: { readonly job: Job; readonly flow: F
   );
 }
 
+/**
+ * The screenshots a run's flows took, each under the name its flow gave it, and saving them
+ * into the project: to the app's `screenshots:` folder when fluxon.yaml names one, or to a
+ * folder chosen. Either way they go in a folder for this device, so each device's stay apart.
+ */
+function ShotsView({
+  job,
+  shots,
+  folder,
+  busy,
+  save,
+  openFile,
+}: {
+  readonly job: Job;
+  readonly shots: readonly TakenShot[];
+  readonly folder: string | undefined;
+  readonly busy: boolean;
+  readonly save: (job: Job, choose: boolean) => void;
+  readonly openFile: (job: Job, path: string) => void;
+}) {
+  return (
+    <div className="test-shots">
+      <div className="test-shots-head">
+        {folder !== undefined ? (
+          <IconButton showLabel tone="primary" label={t('tests.saveShots', { folder })} hint={t('tests.saveShotsHint')} path={Glyphs.save} disabled={busy} onClick={() => save(job, false)} />
+        ) : null}
+        <IconButton showLabel label={t('tests.saveShotsTo')} hint={t('tests.saveShotsToHint')} path={Glyphs.folder} disabled={busy} onClick={() => save(job, true)} />
+        {folder === undefined ? <span className="muted small">{t('tests.shotsNoFolder')}</span> : null}
+      </div>
+      <ul className="test-shot-grid">
+        {shots.map((shot) => (
+          <li key={shot.path}>
+            <Screenshot job={job} path={shot.path} openFile={openFile} alt={shot.name} />
+            <span className="mono small">{shot.name}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** The screen as Maestro saw it at a step; a click opens it full size. */
-function Screenshot({ job, path, openFile }: { readonly job: Job; readonly path: string; readonly openFile: (job: Job, path: string) => void }) {
+function Screenshot({ job, path, openFile, alt }: { readonly job: Job; readonly path: string; readonly openFile: (job: Job, path: string) => void; readonly alt?: string }) {
   const [png, setPng] = useState<string | null>(null);
 
   useEffect(() => {
@@ -500,7 +560,7 @@ function Screenshot({ job, path, openFile }: { readonly job: Job; readonly path:
 
   return png ? (
     <button type="button" className="test-shot" title={t('tests.openShot')} onClick={() => openFile(job, path)}>
-      <img src={`data:image/png;base64,${png}`} alt={t('tests.shotAlt')} />
+      <img src={`data:image/png;base64,${png}`} alt={alt ?? t('tests.shotAlt')} />
     </button>
   ) : null;
 }

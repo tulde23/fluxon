@@ -41,6 +41,10 @@
     "captureFailedLine": "  Could not read {{part}}",
     "testStarting": "Running {{target}} on {{name}} with Maestro…",
     "testNoReport": "Maestro wrote no report, so there are no results to show. Its output above says why.",
+    "testShotsNoFolder": "{{app}} names no screenshots folder in fluxon.yaml. Add one (screenshots: store-art/screenshots), or say where: --save-shots=<folder>.",
+    "testShotsSaved": "fluxon: saved {{count}} screenshots to {{folder}}",
+    "testShotsSaved_one": "fluxon: saved 1 screenshot to {{folder}}",
+    "testNoShots": "fluxon: the flows took no screenshots, so none were saved. A flow takes one with takeScreenshot: <name>.",
     "locationHeading": "{{title}}",
     "locationLine": "  {{text}}",
     "locationEvent": "  {{at}}  {{who}}{{what}}",
@@ -351,6 +355,7 @@
     "view": "Show",
     "views": {
       "report": "Report",
+      "shots": "Screenshots ({{count}})",
       "log": "Log"
     },
     "files": "Maestro's files",
@@ -366,6 +371,13 @@
     "maestroLog": "Maestro's log",
     "deviceLog": "The device's log",
     "openShot": "Open full size",
+    "saveShots": "Save to {{folder}}",
+    "saveShotsHint": "Copies every screenshot this run's flows took into the folder fluxon.yaml names (screenshots:), in a folder for this device. A file with the same name is replaced.",
+    "saveShotsTo": "Save to…",
+    "saveShotsToHint": "Copies them into a folder you choose, in a folder for this device.",
+    "shotsNoFolder": "To save them to the same place each time, name a folder on the app in fluxon.yaml: screenshots: store-art/screenshots.",
+    "savedShots": "Saved {{count}} screenshots to {{folder}}.",
+    "savedShots_one": "Saved 1 screenshot to {{folder}}.",
     "shotAlt": "The screen when this step failed"
   },
   "diagnostics": {

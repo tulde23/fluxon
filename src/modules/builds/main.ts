@@ -4,7 +4,7 @@
  * refuses what does not fit. The password for signing passes through, once, to the
  * ssh session's stdin, and is never stored, logged or echoed.
  */
-import { shell } from 'electron';
+import { dialog, shell } from 'electron';
 
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
@@ -35,10 +35,15 @@ import {
   startPlannedJob,
   placementNote,
   testsFolderOf,
+  testAppOf,
 } from './service.ts';
 import { readFile } from 'node:fs/promises';
 
-import { inRun, readRunReport, SerialPattern } from '../../project/maestro.ts';
+import { deviceFolder, inRun, readRunReport, saveScreenshots, SerialPattern } from '../../project/maestro.ts';
+import { isAbsolute, join, relative, sep } from 'node:path';
+import { repoRoot } from '../../engine/repo.ts';
+import { ownerOf } from '../../main/owner.ts';
+import { ProjectFileName, readProject } from '../../project/project.ts';
 
 const t = createT(buildsText);
 const words = createT(projectText);
@@ -228,6 +233,43 @@ export const buildsMain: MainModule = {
       if (failed) {
         throw new Error(failed);
       }
+    });
+    // A run's screenshots into the project: the app's screenshots: folder, else one chosen.
+    ipc.handle(C.saveTestShots, async (event, jobId: unknown, choose: unknown) => {
+      const folder = typeof jobId === 'string' ? testsFolderOf(jobId) : undefined;
+      const report = folder ? readRunReport(folder) : undefined;
+
+      if (!folder || !report || report.flows.every((flow) => flow.screenshots.length === 0)) {
+        throw new Error(t('tests.noShots'));
+      }
+
+      const root = repoRoot();
+      const app = typeof jobId === 'string' ? testAppOf(jobId) : undefined;
+      const named = readProject(join(root, ProjectFileName)).project?.apps.find((candidate) => candidate.key === app)?.screenshots;
+      let destination = named !== undefined && choose !== true ? join(root, named) : undefined;
+
+      if (destination === undefined) {
+        const owner = ownerOf(event.sender);
+        const options: Electron.OpenDialogOptions = {
+          title: t('tests.saveShotsTitle'),
+          properties: ['openDirectory', 'createDirectory'],
+          defaultPath: named !== undefined ? join(root, named) : root,
+        };
+        const chosen = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+
+        if (chosen.canceled || !chosen.filePaths[0]) {
+          return null;
+        }
+
+        destination = chosen.filePaths[0];
+      }
+
+      const written = saveScreenshots(folder, report, destination);
+      const into = join(destination, deviceFolder(report.device));
+      const shown = relative(root, into);
+
+      // Inside the project it's said as fluxon.yaml would write it; anywhere else, whole.
+      return { folder: shown && !shown.startsWith('..') && !isAbsolute(shown) ? shown.split(sep).join('/') : into, count: written.length };
     });
     ipc.handle(C.dismiss, (_event, jobId: unknown) => {
       if (typeof jobId !== 'string') {

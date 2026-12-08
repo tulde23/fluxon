@@ -1,11 +1,11 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { runStep } from '../src/project/androidBuild.ts';
-import { describeFlow, describeFlows, flowsIn, inRun, MaestroEnv, maestroCommand, planTests, readJunit, readRunReport, stepLabel, testLines } from '../src/project/maestro.ts';
+import { describeFlow, describeFlows, deviceFolder, flowsIn, inRun, MaestroEnv, maestroCommand, planTests, readJunit, readRunReport, saveScreenshots, stepLabel, testLines } from '../src/project/maestro.ts';
 import { parseProject, type Project } from '../src/project/project.ts';
 
 let dir: string;
@@ -49,6 +49,17 @@ describe('an app’s tests in fluxon.yaml', () => {
 
     expect(outside.problems.map((problem) => problem.code)).toContain('badPath');
     expect(missing.problems.map((problem) => [problem.code, problem.severity])).toContainEqual(['pathNotFound', 'warning']);
+  });
+
+  it('names where screenshots are saved, relative to the app’s root, which needn’t be there yet', () => {
+    put('client/.maestro/login.yaml');
+
+    const read = parseProject(yaml('fluxon: 1', 'name: Ink', 'apps:', ...Phone, '    screenshots: store-art/shots'), dir);
+    const outside = parseProject(yaml('fluxon: 1', 'name: Ink', 'apps:', ...Phone, '    screenshots: ../elsewhere'), dir);
+
+    expect(read.problems).toEqual([]);
+    expect(read.project?.apps[0]?.screenshots).toBe('client/store-art/shots');
+    expect(outside.problems.map((problem) => problem.code)).toContain('badPath');
   });
 });
 
@@ -240,6 +251,7 @@ describe("a run's report", () => {
           seconds: 23.8,
           folder: prefix,
           maestroLog: `${prefix}/logs/maestro.log`,
+          screenshots: [],
           steps: [
             { label: 'launchApp', status: 'passed', depth: 0, ms: 2867 },
             { label: 'tapOn: "Settings"', status: 'passed', depth: 0, ms: 410 },
@@ -267,6 +279,75 @@ describe("a run's report", () => {
     rmSync(join(dir, 'run/2026-12-03_082118'), { recursive: true });
     expect(readRunReport(join(dir, 'run'))?.flows[0]?.steps).toEqual([]);
     expect(readRunReport(join(dir, 'nowhere'))).toBeUndefined();
+  });
+
+  // As Maestro 2.13 laid out takeScreenshot (2026-12-08): <flow>/takeScreenshot/<name>.png, a TAKE_SCREENSHOT artifact.
+  const Taking = [
+    command({ applyConfigurationCommand: { config: { appId: 'app.ink', name: 'Store screenshots' } } }, { status: 'COMPLETED', duration: 0 }),
+    command({ launchAppCommand: { appId: 'app.ink' } }, { status: 'COMPLETED', duration: 2000 }),
+    command({ takeScreenshotCommand: { path: '01-list', optional: false } }, { status: 'COMPLETED', duration: 500, artifacts: [{ type: 'TAKE_SCREENSHOT', path: 'takeScreenshot/01-list.png' }] }),
+    command({ takeScreenshotCommand: { path: 'store/02-detail', optional: false } }, { status: 'COMPLETED', duration: 400, artifacts: [{ type: 'TAKE_SCREENSHOT', path: 'takeScreenshot/store/02-detail.png' }] }),
+    command({ takeScreenshotCommand: { path: 'gone', optional: false } }, { status: 'COMPLETED', duration: 400, artifacts: [{ type: 'TAKE_SCREENSHOT', path: 'takeScreenshot/gone.png' }] }),
+  ];
+  const TakingXml = `<testsuites><testsuite name="Test Suite" device="Pixel_10_Pro" tests="1" failures="0" time="5" timestamp="2026-12-08T07:41:03">
+<testcase id="Store screenshots" name="Store screenshots" file=".maestro\store.yaml" time="5" status="SUCCESS"/>
+</testsuite></testsuites>`;
+  const flowFolder = 'run/2026-12-08_074103/Store screenshots';
+
+  function takenRun(): void {
+    put('run/report.xml', TakingXml);
+    put(`${flowFolder}/commands.json`, JSON.stringify(Taking));
+    put(`${flowFolder}/takeScreenshot/01-list.png`, 'list');
+    put(`${flowFolder}/takeScreenshot/store/02-detail.png`, 'detail');
+  }
+
+  it('lists the screenshots a flow took, by the names it gave them, leaving out one that isn’t there', () => {
+    takenRun();
+
+    const flow = readRunReport(join(dir, 'run'))?.flows[0];
+    const prefix = '2026-12-08_074103/Store screenshots';
+
+    expect(flow?.steps.map((step) => step.label)).toEqual(['launchApp', 'takeScreenshot: "01-list"', 'takeScreenshot: "store/02-detail"', 'takeScreenshot: "gone"']);
+    expect(flow?.steps[1]?.taken).toBe(`${prefix}/takeScreenshot/01-list.png`);
+    expect(flow?.screenshots).toEqual([
+      { name: '01-list', path: `${prefix}/takeScreenshot/01-list.png` },
+      { name: 'store/02-detail', path: `${prefix}/takeScreenshot/store/02-detail.png` },
+    ]);
+  });
+
+  it('saves them in a folder for the device, keeping a name’s folders, and replaces the last run’s', () => {
+    takenRun();
+
+    const run = join(dir, 'run');
+    const report = readRunReport(run);
+
+    expect(report).toBeDefined();
+
+    put('saved/Pixel_10_Pro/01-list.png', 'old');
+
+    const written = saveScreenshots(run, report!, join(dir, 'saved'));
+
+    expect(written).toEqual([join(dir, 'saved', 'Pixel_10_Pro', '01-list.png'), join(dir, 'saved', 'Pixel_10_Pro', 'store', '02-detail.png')]);
+    expect(readFileSync(written[0]!, 'utf8')).toBe('list');
+    expect(readFileSync(written[1]!, 'utf8')).toBe('detail');
+  });
+
+  it('never writes outside the folder it was given', () => {
+    takenRun();
+
+    const run = join(dir, 'run');
+    const report = readRunReport(run)!;
+    const sneaky = { ...report, flows: report.flows.map((flow) => ({ ...flow, screenshots: [{ name: '../../escaped', path: flow.screenshots[0]!.path }] })) };
+
+    expect(saveScreenshots(run, sneaky, join(dir, 'saved'))).toEqual([]);
+    expect(existsSync(join(dir, 'escaped.png'))).toBe(false);
+  });
+
+  it('makes a folder name of any device name', () => {
+    expect(deviceFolder('Pixel_10_Pro')).toBe('Pixel_10_Pro');
+    expect(deviceFolder('192.168.1.20:5555')).toBe('192.168.1.20_5555');
+    expect(deviceFolder('../..')).toBe('_');
+    expect(deviceFolder(undefined)).toBe('device');
   });
 
   it('words a command as a flow would write it', () => {

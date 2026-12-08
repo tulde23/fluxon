@@ -248,8 +248,11 @@ export interface TripProgress {
 export interface DevicesConfig {
   readonly apps: readonly DeviceApp[];
 
-  /** Each app's Maestro flows (fluxon.yaml `tests:`): its key, the folder, and each flow in it, described (maestro.ts). */
-  readonly tests: readonly { readonly app: string; readonly folder: string; readonly flows: readonly FlowSummary[] }[];
+  /**
+   * Each app's Maestro flows (fluxon.yaml `tests:`): its key, the folder, and each flow in it,
+   * described (maestro.ts); and where its flows' screenshots are saved (`screenshots:`), if it says.
+   */
+  readonly tests: readonly { readonly app: string; readonly folder: string; readonly flows: readonly FlowSummary[]; readonly screenshots?: string }[];
   readonly links: readonly { readonly name: string; readonly url: string }[];
   readonly pushes: readonly string[];
   readonly typing: readonly string[];

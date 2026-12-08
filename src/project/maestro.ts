@@ -18,10 +18,17 @@
  *   question off. On Windows Maestro is a batch file, which only a shell runs, so the step
  *   runs in one, each argument quoted.
  *
+ * SCREENSHOTS (2026-12-08)
+ *   A flow's `takeScreenshot: <name>` lands in the run's folder too, as Maestro 2.13 lays it
+ *   out: `<stamp>/<flow>/takeScreenshot/<name>.png`, named in commands.json as a
+ *   TAKE_SCREENSHOT artifact. The report lists them per flow, and `saveScreenshots` copies
+ *   them into the project when asked (the app's `screenshots:` folder, or one chosen), a
+ *   folder per device, so a flow that walks through the app makes its store screenshots.
+ *
  * Runs under the CLI's type stripping, like the rest of project/: Node built-ins only,
  * erasable TypeScript only.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 
 import { settingsFile } from '../engine/settings.ts';
@@ -298,6 +305,15 @@ export interface TestStep {
 
   /** The screenshot Maestro took at this step, relative to the run's folder. */
   readonly screenshot?: string;
+
+  /** The screenshot this step took (`takeScreenshot`), relative to the run's folder. */
+  readonly taken?: string;
+}
+
+/** A screenshot a flow took: the name it gave it (`01-list`, `store/02-detail`), and where it is in the run's folder. */
+export interface TakenShot {
+  readonly name: string;
+  readonly path: string;
 }
 
 /** One flow of a run: its result, from the JUnit report, and its steps and files, from its own folder. */
@@ -308,6 +324,9 @@ export interface FlowReport extends TestCase {
   readonly folder?: string;
   readonly maestroLog?: string;
   readonly deviceLog?: string;
+
+  /** The screenshots it took, in the order it took them. */
+  readonly screenshots: readonly TakenShot[];
 }
 
 /** A whole run, as the Tests tool lays it out. */
@@ -343,7 +362,7 @@ const Spoken: Record<string, string> = {
 };
 
 /** The first of these a command holds, searched a few levels down: what it acts on. */
-const Subjects = ['textRegex', 'text', 'idRegex', 'link', 'appId', 'sourceDescription'];
+const Subjects = ['textRegex', 'text', 'idRegex', 'link', 'appId', 'sourceDescription', 'path'];
 
 function subjectOf(value: unknown, depth = 0): string | undefined {
   if (!value || typeof value !== 'object' || depth > 4) {
@@ -412,6 +431,7 @@ export function readSteps(records: readonly CommandRecord[], prefix: string): Te
 
     const meta = record.metadata ?? {};
     const shot = meta.artifacts?.find((artifact) => artifact.type === 'SCREENSHOT')?.path;
+    const taken = meta.artifacts?.find((artifact) => artifact.type === 'TAKE_SCREENSHOT')?.path;
 
     return [
       {
@@ -422,8 +442,22 @@ export function readSteps(records: readonly CommandRecord[], prefix: string): Te
         ...(meta.error?.message ? { error: meta.error.message } : {}),
         ...(meta.error?.debugMessage ? { detail: meta.error.debugMessage } : {}),
         ...(shot ? { screenshot: `${prefix}/${shot}` } : {}),
+        ...(taken ? { taken: `${prefix}/${taken}` } : {}),
       },
     ];
+  });
+}
+
+/** The screenshots a flow's steps took, each named as its flow named it. */
+export function takenShots(steps: readonly TestStep[]): TakenShot[] {
+  return steps.flatMap((step) => {
+    if (!step.taken) {
+      return [];
+    }
+
+    const name = step.taken.replace(/^.*?\/takeScreenshot\//, '').replace(/\.png$/i, '');
+
+    return [{ name, path: step.taken }];
   });
 }
 
@@ -485,14 +519,16 @@ export function readRunReport(folder: string): RunReport | undefined {
     const own = folders.find((candidate) => candidate.name === found.name) ?? (file ? folders.find((candidate) => candidate.file === file) : undefined);
 
     if (!own) {
-      return { ...found, steps: [] };
+      return { ...found, steps: [], screenshots: [] };
     }
 
     const has = (path: string) => existsSync(join(folder, own.prefix, path));
+    const steps = readSteps(own.records, own.prefix);
 
     return {
       ...found,
-      steps: readSteps(own.records, own.prefix),
+      steps,
+      screenshots: takenShots(steps).filter((shot) => existsSync(join(folder, shot.path))),
       folder: own.prefix,
       ...(has('logs/maestro.log') ? { maestroLog: `${own.prefix}/logs/maestro.log` } : {}),
       ...(has('logs/device-logcat.txt') ? { deviceLog: `${own.prefix}/logs/device-logcat.txt` } : {}),
@@ -505,6 +541,39 @@ export function readRunReport(folder: string): RunReport | undefined {
     ...(Number.isFinite(seconds) && attribute(suite, 'time') !== undefined ? { seconds } : {}),
     flows,
   };
+}
+
+/** A device's name as a folder: Maestro's name for it (an emulator's AVD, a phone's model), nothing a path could misread. */
+export function deviceFolder(device: string | undefined): string {
+  const name = (device ?? '').replace(/[^A-Za-z0-9 ._-]+/g, '_').replace(/^[ .]+|[ .]+$/g, '');
+
+  return name || 'device';
+}
+
+/**
+ * Copies a run's screenshots into `destination`, under a folder named for the device
+ * (`deviceFolder`), each as `<name>.png`: a second device's never replace the first's,
+ * and a run again on the same device replaces its last. A name with folders in it keeps
+ * them; one that would leave the destination is skipped. Returns the files written.
+ */
+export function saveScreenshots(runFolder: string, report: RunReport, destination: string): string[] {
+  const into = join(destination, deviceFolder(report.device));
+  const written: string[] = [];
+
+  for (const shot of report.flows.flatMap((flow) => flow.screenshots)) {
+    const from = inRun(runFolder, shot.path);
+    const to = inRun(into, `${shot.name}.png`);
+
+    if (!from || !to || !existsSync(from)) {
+      continue;
+    }
+
+    mkdirSync(dirname(to), { recursive: true });
+    copyFileSync(from, to);
+    written.push(to);
+  }
+
+  return written;
 }
 
 /** A path inside a run's folder, from the report, made whole; undefined when it would leave the folder. */

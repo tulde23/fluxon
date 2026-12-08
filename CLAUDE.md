@@ -399,6 +399,15 @@ for people; this file is the rules and the reasons behind them.
   shows each flow; `revealTests` opens only that job's folder. Android on this PC only so
   far; iOS simulators on the Mac are next. Doctor's `maestro` check is needed only when an
   app has tests, and looks in `~/.maestro/bin` as well as the PATH (`maestroCommand`).
+  - **A flow's own screenshots** (2026-12-08): `takeScreenshot: <name>` lands in the run's
+    folder as `<stamp>/<flow>/takeScreenshot/<name>.png` (Maestro 2.13, checked on a real
+    run), a `TAKE_SCREENSHOT` artifact in commands.json, so `readRunReport` lists them per
+    flow (`screenshots`) beside a failure's `SCREENSHOT`. The Tests tool's Screenshots view
+    shows them; **saving is always asked for** (the tool's Save, or `fluxon test
+    --save-shots[=<folder>]`), never done by a run, since it overwrites files in the
+    repository. It goes to the app's `screenshots:` (relative to its root, needn't exist
+    yet) or a chosen folder, in a folder per device (`deviceFolder`, from report.xml's
+    `device`), every path through `inRun` so a name can't leave it.
 - **Help is a page of the tab too** (`HelpPage.tsx`, 2026-12-01): the **Help** tab at the
   bar's far end, or F1, opens it on the topic for what is on screen; Esc, F1 again or any
   module tab leaves it. Topics down the left (what Fluxon does, projects and tabs, each tab,

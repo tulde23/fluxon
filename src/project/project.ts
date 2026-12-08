@@ -131,6 +131,14 @@ export interface App {
    * and `fluxon test` run them.
    */
   readonly tests?: string;
+
+  /**
+   * Where the screenshots its flows take (`takeScreenshot`) are saved when asked, relative
+   * to the folder holding fluxon.yaml once read: written relative to the app's root, as
+   * `screenshots: store-art/screenshots`. Each device's go in a folder of their own there.
+   * Nothing is saved without asking: a run keeps them in Fluxon's own folder.
+   */
+  readonly screenshots?: string;
 }
 
 /**
@@ -658,7 +666,7 @@ function appOf(ctx: Context, key: string, keyNode: unknown, value: unknown): App
     return undefined;
   }
 
-  const fields = entries(ctx, map, ['framework', 'root', 'android', 'ios', 'tests']);
+  const fields = entries(ctx, map, ['framework', 'root', 'android', 'ios', 'tests', 'screenshots']);
   const framework = required(ctx, keyNode, fields, 'framework', (field) => {
     const found = stringOf(ctx, field);
 
@@ -706,8 +714,18 @@ function appOf(ctx: Context, key: string, keyNode: unknown, value: unknown): App
   }
 
   const tests = fields.has('tests') ? pathOf(ctx, fields.get('tests'), root, true) : undefined;
+  // A folder screenshots are saved into is made when they are, so it needn't be there yet.
+  const screenshots = fields.has('screenshots') ? pathOf(ctx, fields.get('screenshots'), root, false) : undefined;
 
-  return { key, framework, root, ...(android ? { android } : {}), ...(ios ? { ios } : {}), ...(tests !== undefined ? { tests } : {}) };
+  return {
+    key,
+    framework,
+    root,
+    ...(android ? { android } : {}),
+    ...(ios ? { ios } : {}),
+    ...(tests !== undefined ? { tests } : {}),
+    ...(screenshots !== undefined ? { screenshots } : {}),
+  };
 }
 
 /**

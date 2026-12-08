@@ -411,7 +411,14 @@ for people; this file is the rules and the reasons behind them.
     run's folder, so the plan's `prepare` is its parent. Doctor's `macMaestro` (and `macJava`
     becoming needed) applies when an app with tests has an iOS side. Maestro's iOS driver
     can lose its simulator ("Device became unreachable") and stay stuck until the simulator
-    restarts: that is Maestro, not the run's plumbing.
+    restarts: that is Maestro, not the run's plumbing. So each run first stops any Maestro
+    driver on its simulator (`pkill -f` on the driver's xctestrun and the UDID).
+  - **`biometrics: match`** (an app's, 2026-12-08, `matchBiometrics`): Maestro can't answer
+    Face ID or Touch ID, so an app that unlocks with them could never be tested past its lock
+    screen. The run enrolls the simulator, and a loop beside Maestro posts BiometricKit_Sim's
+    face and finger match once a second while the session's shell lives (`kill -0 $S`). It
+    starts after the pkill: macOS pkill spares only its ancestors, and the loop's subshell
+    carries the pattern in its command line, so it would be stopped by it.
   - **A flow's own screenshots** (2026-12-08): `takeScreenshot: <name>` lands in the run's
     folder as `<stamp>/<flow>/takeScreenshot/<name>.png` (Maestro 2.13, checked on a real
     run), a `TAKE_SCREENSHOT` artifact in commands.json, so `readRunReport` lists them per

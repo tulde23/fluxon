@@ -74,6 +74,29 @@ describe('pushing a version code main has never had (push-build-number.cjs file)
     expect(readFileSync(join(pc, 'app.json'), 'utf8')).toContain('"versionCode": 3,');
   });
 
+  it('discards the bump and catches up with main though a hook changed another file (Keylo, 2026-12-09)', () => {
+    // A generated file the build hook rewrites, and main moved on since this checkout pulled.
+    writeFileSync(join(pc, 'generated.h'), 'one\n');
+    git(pc, 'add', 'generated.h');
+    git(pc, 'commit', '--quiet', '-m', 'Generated');
+    git(pc, 'push', '--quiet', 'origin', 'main');
+    const other = join(root, 'other');
+    git(root, 'clone', '--quiet', origin, other);
+    writeFileSync(join(other, 'later.txt'), 'later\n');
+    git(other, 'add', 'later.txt');
+    git(other, 'commit', '--quiet', '-m', 'Later');
+    git(other, 'push', '--quiet', 'origin', 'main');
+    writeFileSync(join(pc, 'generated.h'), 'two\n');
+
+    const result = spawnSync('node', [Script, 'file', pc, 'app.json', 'expo'], { cwd: pc, env: Env, encoding: 'utf8' });
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(git(pc, 'rev-parse', 'HEAD')).toBe(git(pc, 'rev-parse', 'origin/main'));
+    expect(git(pc, 'status', '--porcelain', '--untracked-files=no')).toBe('M generated.h');
+    expect(JSON.parse(readFileSync(join(pc, 'app.json'), 'utf8')).expo.android.versionCode).toBe(3);
+  });
+
   it('says there is nothing to push when main already has that number', () => {
     expect(spawnSync('node', [Script, 'file', pc, 'app.json', 'expo'], { cwd: pc, env: Env, encoding: 'utf8' }).status).toBe(0);
 

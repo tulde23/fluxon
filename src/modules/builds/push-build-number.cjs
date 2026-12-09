@@ -141,25 +141,32 @@ function reconcileMain() {
   /*
    * The bump left uncommitted, as an Android build leaves it. Discarded, or the move
    * below refuses ("Entry '<the version file>' not uptodate") and the next pull stops the
-   * same way. Only when it is the one changed file and nothing anybody wrote is lost:
-   * either it is exactly what main holds, or it is exactly this build's own bump on
-   * top of the commit checked out, and main has that number or a later one.
+   * same way. Only when nothing anybody wrote in it is lost: either it is exactly what
+   * main holds, or it is exactly this build's own bump on top of the commit checked
+   * out, and main has that number or a later one.
    *
    * The second case is the one that matters when both apps are built at once. On
    * 2026-10-03 the iOS release pushed build 45 while the Android bundle was building,
    * so main's app.json differed from this checkout's in the iOS line as well, the
    * first test failed, and the move refused.
+   *
+   * Other changed files don't stop it: only this file is discarded, and `reset --keep`
+   * below keeps every other change, refusing only where main changed the same file.
+   * Until 2026-12-09 this needed the version file to be the only change, and a build
+   * hook almost always leaves another: Keylo's Rust step rewrote a generated header,
+   * identical but for its line endings, which git counts as modified on Windows, so
+   * every Keylo bundle left app.json's bump behind and the next pull stopped on it.
    */
-  const dirty = git('status', '--porcelain', '--untracked-files=no');
+  const dirty = git('diff', 'HEAD', '--name-only').split('\n');
 
-  if (dirty === `M ${versionFile}` || dirty === ` M ${versionFile}`) {
+  if (dirty.includes(versionFile)) {
     const normal = (text) => text.replace(/\r\n/g, '\n').trimEnd();
     const local = normal(fs.readFileSync(localPath(), 'utf8'));
     const main = normal(git('show', `origin/main:${versionFile}`));
     const ownBump = normal(withNumber(git('show', `HEAD:${versionFile}`), uploaded));
 
     if (local === main || (local === ownBump && buildNumber(main) >= uploaded)) {
-      git('checkout', '--', versionFile);
+      git('checkout', 'HEAD', '--', versionFile);
     }
   }
 

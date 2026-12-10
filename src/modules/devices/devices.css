@@ -1418,43 +1418,67 @@ button.push-kind.active {
   font-weight: 500;
 }
 
+/* The tools: two joined bars of equal buttons, their group names in a column beside. */
 .tool-tabs {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 12px;
 }
 
 .tool-tab-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
+  display: contents;
 }
 
-.tool-tab-group {
-  width: 76px;
+.tool-tab-group.field-label {
+  margin: 0;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tool-tab-bar {
+  display: flex;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  overflow: hidden;
 }
 
 .tool-tab {
-  padding: 7px 10px;
-  border: none;
-  border-radius: 6px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 7px 6px;
+  border: 0;
+  border-radius: 0;
   background: none;
   color: var(--muted);
   font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tool-tab + .tool-tab {
+  border-left: 1px solid var(--line-strong);
 }
 
 .tool-tab:hover:not(:disabled):not(.active) {
   color: var(--text);
+  background: var(--raised);
 }
 
 .tool-tab.active {
   background: var(--raised);
-  color: var(--text);
+  color: var(--primary);
+  font-weight: 500;
+  box-shadow: inset 0 -2px 0 var(--primary);
 }
 
 .tool-tab:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
 /* The App tool, in board 6's order. */

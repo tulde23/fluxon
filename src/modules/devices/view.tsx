@@ -905,6 +905,7 @@ function Devices() {
               {ToolGroups.map((group) => (
                 <div key={group.id} className="tool-tab-row">
                   <span className="field-label tool-tab-group">{t(`toolGroups.${group.id}`)}</span>
+                  <div className="tool-tab-bar">
                   {group.tools.map((id) => {
                     const off = unavailableTool(id, chosen);
 
@@ -925,6 +926,7 @@ function Devices() {
                       </button>
                     );
                   })}
+                  </div>
                 </div>
               ))}
             </div>

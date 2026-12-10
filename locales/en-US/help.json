@@ -15,6 +15,7 @@
   "tabs": {
     "builds": "Build, sign and upload the project's apps on this PC and the Mac, from its fluxon.yaml.",
     "devices": "Every emulator, simulator, phone and watch: its live screen, and tools to install, log, move and test it.",
+    "tests": "The app's Maestro flows on many devices at once, with recordings, history and the flows that are flaky.",
     "doctor": "Checks each machine's tools and says what's missing and how to fix it.",
     "github": "The repository's Actions runs and open pull requests.",
     "settings": "This project's Mac checkout, keys and project file, and the app's own settings and updates."
@@ -24,125 +25,354 @@
       "title": "What Fluxon does",
       "lead": "One window for a mobile project's builds and devices, across this PC and a Mac.",
       "points": {
-        "one": { "term": "Builds on both machines", "text": "Android builds run on this PC, or on the Mac when you choose it or this PC is busy; iOS builds run on the Mac over ssh. Each is signed with the keys fluxon.yaml names, and can go straight to Play or TestFlight." },
-        "two": { "term": "Every device in one list", "text": "Android emulators and phones here, iOS and watchOS simulators on the Mac, and Wear OS watches. Boot one and its screen shows, with tools beside it." },
-        "three": { "term": "A tab per project", "text": "Open several repositories at once. Devices, machines and the build queue are shared by every tab." },
-        "four": { "term": "The same in a terminal", "text": "Everything the window does is a fluxon command too, and an MCP server lets Claude Code drive it." },
-        "five": { "term": "Keys stay in Keylo", "text": "Fluxon stores no secret. Signing keys, store keys and the Mac's keychain password live in Keylo, which Fluxon needs installed." }
+        "one": {
+          "term": "Builds on both machines",
+          "text": "Android builds run on this PC, or on the Mac when you choose it or this PC is busy; iOS builds run on the Mac over ssh. Each is signed with the keys fluxon.yaml names, and can go straight to Play or TestFlight."
+        },
+        "two": {
+          "term": "Every device in one list",
+          "text": "Android emulators and phones here, iOS and watchOS simulators on the Mac, and Wear OS watches. Boot one and its screen shows, with tools beside it."
+        },
+        "three": {
+          "term": "A tab per project",
+          "text": "Open several repositories at once. Devices, machines and the build queue are shared by every tab."
+        },
+        "four": {
+          "term": "The same in a terminal",
+          "text": "Everything the window does is a fluxon command too, and an MCP server lets Claude Code drive it."
+        },
+        "five": {
+          "term": "Keys stay in Keylo",
+          "text": "Fluxon stores no secret. Signing keys, store keys and the Mac's keychain password live in Keylo, which Fluxon needs installed."
+        }
       }
     },
     "projects": {
       "title": "Projects and tabs",
       "lead": "A project is a repository with a fluxon.yaml. Each opens in a tab of its own.",
       "points": {
-        "open": { "term": "Opening one", "text": "The + on the tab strip opens a New tab with Open folder, your recent projects and your pinned ones. A project that's already open is shown instead of opened twice." },
-        "pin": { "term": "Pinned projects", "text": "Pin a recent project to keep it in Pinned, beside Recent, however long since you opened it. Unpin puts it back in Recent. The X beside a recent project takes it off the list; its folder is untouched, and opening it again brings it back." },
-        "new": { "term": "A new project", "text": "New project on a New tab makes an app from scratch: Expo, React Native, Flutter, or native Android or iOS. Fluxon runs the framework's own generator, or its own template for a native app, then writes the fluxon.yaml, makes the first commit on main, and can create the GitHub repository and push to it. fluxon new does the same in a terminal." },
-        "setup": { "term": "A folder with no fluxon.yaml", "text": "Opens onto six setup steps: the apps found, the Mac, keys, versions, devices, and a review. Nothing is written until the last step." },
-        "branch": { "term": "The branch bar", "text": "Under the tabs: the checkout's branch, what's changed, and Pull and Switch. Right-click a project's tab for the same from anywhere." },
-        "status": { "term": "The status bar", "text": "Along the bottom: whether this PC and the Mac answer and hold the same commit, devices running, Metro, and what's building." },
-        "rings": { "term": "Build rings", "text": "A tab with a build running shows a turning ring. When it finishes while you're on another tab, that tab's dot turns green, or red if it failed." },
-        "restore": { "term": "Next time", "text": "The tabs you had open come back when Fluxon starts again, and after an update." }
+        "open": {
+          "term": "Opening one",
+          "text": "The + on the tab strip opens a New tab with Open folder, your recent projects and your pinned ones. A project that's already open is shown instead of opened twice."
+        },
+        "pin": {
+          "term": "Pinned projects",
+          "text": "Pin a recent project to keep it in Pinned, beside Recent, however long since you opened it. Unpin puts it back in Recent. The X beside a recent project takes it off the list; its folder is untouched, and opening it again brings it back."
+        },
+        "new": {
+          "term": "A new project",
+          "text": "New project on a New tab makes an app from scratch: Expo, React Native, Flutter, or native Android or iOS. Fluxon runs the framework's own generator, or its own template for a native app, then writes the fluxon.yaml, makes the first commit on main, and can create the GitHub repository and push to it. fluxon new does the same in a terminal."
+        },
+        "setup": {
+          "term": "A folder with no fluxon.yaml",
+          "text": "Opens onto six setup steps: the apps found, the Mac, keys, versions, devices, and a review. Nothing is written until the last step."
+        },
+        "branch": {
+          "term": "The branch bar",
+          "text": "Under the tabs: the checkout's branch, what's changed, and Pull and Switch. Right-click a project's tab for the same from anywhere."
+        },
+        "status": {
+          "term": "The status bar",
+          "text": "Along the bottom: whether this PC and the Mac answer and hold the same commit, devices running, Metro, and what's building."
+        },
+        "rings": {
+          "term": "Build rings",
+          "text": "A tab with a build running shows a turning ring. When it finishes while you're on another tab, that tab's dot turns green, or red if it failed."
+        },
+        "restore": {
+          "term": "Next time",
+          "text": "The tabs you had open come back when Fluxon starts again, and after an update."
+        }
       }
     },
     "builds": {
       "title": "Builds",
       "lead": "The project's builds, from its fluxon.yaml, on whichever machine builds them.",
       "points": {
-        "android": { "term": "Android", "text": "A card per app: Debug APK (loads JavaScript from Metro), Release APK (signed, installs directly) and App Bundle (what Play takes), with Upload to send it to Play internal testing." },
-        "buildOn": { "term": "Build on: This PC, Mac or Auto", "text": "When the project has a checkout on the Mac, each Android card chooses where its builds run, and remembers it. Mac builds there, then copies the APK or bundle back to this PC, into the folder a build here uses, so the Devices tab installs it on this PC's emulators and phones. Auto builds on the Mac only when this PC is busy (its processor over 75%, under 4 GB of memory free, or another Android build running), and the log says which and why. fluxon build ... --on mac or --on auto does the same." },
-        "macCode": { "term": "What the Mac builds", "text": "The Mac builds the commit this PC is on, so commit and push first: Fluxon moves the Mac's checkout onto this PC's branch (fast-forward only) and refuses to build anything else. Uncommitted changes here, unpushed commits, or changes left in the Mac's checkout stop a Mac build with the reason; Auto builds here instead." },
-        "macKeys": { "term": "Keys and releases on the Mac", "text": "The version code, the signer check, the Play upload and the push still run on this PC. The upload key goes to the Mac over ssh for that one build, into a folder only you can read, and is deleted when it ends; it's never a command-line argument. The Mac needs Java and the Android SDK, which Doctor checks and installs." },
-        "ios": { "term": "iOS", "text": "Built on the Mac: Simulator Debug, Simulator Release (runs without Metro) and TestFlight, which archives, exports and uploads. The Mac's keychain is unlocked with the password from Keylo, or one you type, never stored." },
-        "recipes": { "term": "Recipes", "text": "The project's own commands from fluxon.yaml's recipes, run like any build." },
-        "console": { "term": "The console", "text": "Output streams in as it runs. Problems only hides everything but warnings and errors; Copy takes the lot." },
-        "versions": { "term": "Versions", "text": "Set version raises the version people see in every file that keeps one. Each release build takes the next build number, one more than the stores' highest or the file's, as fluxon.yaml says." },
-        "queue": { "term": "Side by side", "text": "Builds run at once unless they'd build in the same place; then one waits. Closing a tab never stops its build." },
-        "code": { "term": "Pull and refresh", "text": "Brings this PC and the Mac up to date, each on its own branch, and warns when they'd build different code." }
+        "android": {
+          "term": "Android",
+          "text": "A card per app: Debug APK (loads JavaScript from Metro), Release APK (signed, installs directly) and App Bundle (what Play takes), with Upload to send it to Play internal testing."
+        },
+        "buildOn": {
+          "term": "Build on: This PC, Mac or Auto",
+          "text": "When the project has a checkout on the Mac, each Android card chooses where its builds run, and remembers it. Mac builds there, then copies the APK or bundle back to this PC, into the folder a build here uses, so the Devices tab installs it on this PC's emulators and phones. Auto builds on the Mac only when this PC is busy (its processor over 75%, under 4 GB of memory free, or another Android build running), and the log says which and why. fluxon build ... --on mac or --on auto does the same."
+        },
+        "macCode": {
+          "term": "What the Mac builds",
+          "text": "The Mac builds the commit this PC is on, so commit and push first: Fluxon moves the Mac's checkout onto this PC's branch (fast-forward only) and refuses to build anything else. Uncommitted changes here, unpushed commits, or changes left in the Mac's checkout stop a Mac build with the reason; Auto builds here instead."
+        },
+        "macKeys": {
+          "term": "Keys and releases on the Mac",
+          "text": "The version code, the signer check, the Play upload and the push still run on this PC. The upload key goes to the Mac over ssh for that one build, into a folder only you can read, and is deleted when it ends; it's never a command-line argument. The Mac needs Java and the Android SDK, which Doctor checks and installs."
+        },
+        "ios": {
+          "term": "iOS",
+          "text": "Built on the Mac: Simulator Debug, Simulator Release (runs without Metro) and TestFlight, which archives, exports and uploads. The Mac's keychain is unlocked with the password from Keylo, or one you type, never stored."
+        },
+        "recipes": {
+          "term": "Recipes",
+          "text": "The project's own commands from fluxon.yaml's recipes, run like any build."
+        },
+        "console": {
+          "term": "The console",
+          "text": "Output streams in as it runs. Problems only hides everything but warnings and errors; Copy takes the lot."
+        },
+        "versions": {
+          "term": "Versions",
+          "text": "Set version raises the version people see in every file that keeps one. Each release build takes the next build number, one more than the stores' highest or the file's, as fluxon.yaml says."
+        },
+        "queue": {
+          "term": "Side by side",
+          "text": "Builds run at once unless they'd build in the same place; then one waits. Closing a tab never stops its build."
+        },
+        "code": {
+          "term": "Pull and refresh",
+          "text": "Brings this PC and the Mac up to date, each on its own branch, and warns when they'd build different code."
+        },
+        "lanes": {
+          "term": "Running, History and Outputs",
+          "text": "Each build is a lane on the right with its newest line; choose one to see its console. History keeps every build of the project across restarts: a fluxon.yaml build starts again with Build again, and a bundle that built and didn't upload offers Upload again while Fluxon still holds it. Outputs lists the APKs on this PC that Devices can install, and the last release."
+        }
       }
     },
     "devices": {
       "title": "Devices",
-      "lead": "Pick a device on the left; its live screen is in the middle and seven tools are on the right.",
+      "lead": "Every device is down the left. The chosen one's live screen is in the middle, with its recent captures under it, and its tools are on the right in two groups: the app, and the world around it.",
       "points": {
-        "screen": { "term": "The screen", "text": "Boot and wait, shut down, take a screenshot or record a video. Click an Android screen to tap it, and type into it from the box underneath. Live keeps it refreshing." },
-        "app": { "term": "App", "text": "What's installed and where it came from; install the newest build that fits; launch, stop, clear data, uninstall, or crash it on purpose." },
-        "logs": { "term": "Logs", "text": "Android's logcat or iOS's log stream in colored columns: the app's lines or the whole device's, by level and by text. Pause, copy, or save what's shown to Downloads." },
-        "location": { "term": "Location", "text": "Put the device at a point on the map, or send it on a trip along real roads by car or on foot, at a speed you choose." },
-        "links": { "term": "Links", "text": "Open a link on the device as if tapped in another app, and see whether Android trusts the app's link claim." },
-        "conditions": { "term": "Conditions", "text": "Airplane mode, battery level, light or dark, Doze, and how much log the device keeps." },
-        "push": { "term": "Push", "text": "Send a notification to an iOS simulator, from a sample or the project's own payloads, to see how it looks and where a tap goes." },
-        "diagnostics": { "term": "Diagnostics", "text": "Why the app last stopped, who is using location and GPS, which phone a watch is paired to, and crash reports." },
-        "tests": { "term": "Tests", "text": "Run the app's Maestro flows on an Android device of this PC's or an iOS simulator on the Mac: all of them, or one. Flows are YAML files that tap, type and check what's on screen; the app's tests: folder in fluxon.yaml holds them. A run tests whatever build is installed. Its log streams in the tool, then Maestro's report shows each flow step by step, with why a step failed and the screenshot taken then. Filter the flows by name or last result, read a flow's YAML, or open it in your editor. A flow's takeScreenshot steps show under Screenshots, and Save copies them into the app's screenshots: folder, or one you choose, a folder per device. fluxon test <id> [app] [--flow <file>] [--save-shots] does the same." },
-        "wireless": { "term": "Watches over Wi-Fi", "text": "Pair and connect a Wear OS watch for debugging without a cable." }
+        "screen": {
+          "term": "The screen",
+          "text": "Boot and wait, shut down, take a screenshot or record a video; both are kept in Captures, and a recording keeps the taps, keys and typing sent through Fluxon as steps. Click an Android screen to tap it, and type into it from the box underneath. Live keeps it refreshing."
+        },
+        "app": {
+          "term": "App",
+          "text": "What's installed and where it came from; install the newest build that fits; launch, stop, clear data, uninstall, or crash it on purpose."
+        },
+        "logs": {
+          "term": "Logs",
+          "text": "Android's logcat or iOS's log stream in colored columns: the app's lines or the whole device's, by level and by text. Pause, copy, or save what's shown to Downloads."
+        },
+        "location": {
+          "term": "Location",
+          "text": "Put the device at a point on the map, or send it on a trip along real roads by car or on foot, at a speed you choose."
+        },
+        "links": {
+          "term": "Links",
+          "text": "Open a link on the device as if tapped in another app, and see whether Android trusts the app's link claim."
+        },
+        "conditions": {
+          "term": "Conditions",
+          "text": "Airplane mode, battery level, light or dark, Doze, and how much log the device keeps."
+        },
+        "push": {
+          "term": "Push",
+          "text": "Send a notification to an iOS simulator, from a sample or the project's own payloads, to see how it looks and where a tap goes."
+        },
+        "diagnostics": {
+          "term": "Diagnostics",
+          "text": "Why the app last stopped, who is using location and GPS, which phone a watch is paired to, and crash reports."
+        },
+        "testsShortcut": {
+          "term": "Tests",
+          "text": "Tests is a tab of its own now; Tests at the bottom of the tools opens it with this device chosen."
+        },
+        "wireless": {
+          "term": "Watches over Wi-Fi",
+          "text": "Pair and connect a Wear OS watch for debugging without a cable."
+        }
+      }
+    },
+    "tests": {
+      "title": "Tests",
+      "lead": "The app's Maestro flows down the side, the devices that can run them across, and each flow's last result on each device.",
+      "points": {
+        "flows": {
+          "term": "Flows",
+          "text": "Each app's tests: folder in fluxon.yaml holds its flows, YAML files that tap, type and check what's on screen. Find one by name or step, narrow them by a tag (a flow's tags: line), read one, or open it in your editor."
+        },
+        "run": {
+          "term": "Running",
+          "text": "Tick flows (none ticked runs them all, or those tagged), tick devices, and Run starts a run on each device at once: Android devices of this PC's and iOS simulators on the Mac. Before it can install the newest build, clear the app's data, and retry a failed flow once. Each run is a job, so Builds lists it too."
+        },
+        "results": {
+          "term": "Results",
+          "text": "A cell is a flow's last result on that device: passed, failed, flaky or not run. A finished run opens to Maestro's report, step by step, with why a step failed and the screenshot taken then; its log; and the screenshots its flows took, which Save copies into the app's screenshots: folder."
+        },
+        "video": {
+          "term": "Recordings",
+          "text": "Record the screen keeps a run's video on failure or always. It plays beside the run's steps on one timeline: a step jumps the video to it, a frame saves as a screenshot, and Make a walkthrough turns a stretch of it into a captioned video or a step-by-step page. Recordings stay in Fluxon's folder for 14 days unless kept."
+        },
+        "history": {
+          "term": "History and flaky flows",
+          "text": "Every run kept on this PC, the terminal's too, with its device, commit and result. A flow that passed and failed on the same commit and device, or passed only on a retry, is listed as flaky. fluxon tests [flaky] says the same in a terminal."
+        },
+        "captures": {
+          "term": "Captures",
+          "text": "Every screenshot, recording and walkthrough, by hand on Devices or by tests, in one place: keep, rename, show in folder or delete. Nothing uploads."
+        }
       }
     },
     "doctor": {
       "title": "Doctor",
       "lead": "What each machine has, and what it's missing.",
       "points": {
-        "pc": { "term": "This PC", "text": "adb, the Android emulator, its virtual devices, Keylo, git, Node.js, the GitHub CLI and Flutter." },
-        "mac": { "term": "The Mac", "text": "ssh without a password prompt, Xcode, simulator runtimes, the Android tools, the project's checkout there, Flutter, CocoaPods, and Java and the Android SDK for Android builds there." },
-        "needed": { "term": "Not needed", "text": "Flutter and CocoaPods count as missing only when the open project has an app that uses them. Otherwise they show as not needed, so you know before you make one." },
-        "fix": { "term": "Fixing", "text": "Each missing thing says how to install or set it. Install runs winget on this PC, with the installer in its own window, or Homebrew on the Mac, after asking and showing the command; Download page opens the official page for the rest. Checks run again once it finishes, and every run finds what was installed since Fluxon started, however it was installed." },
-        "pinned": { "term": "A pinned Flutter", "text": "When the project pins its Flutter version with FVM (.fvmrc), Doctor checks for that version on each machine, not the Flutter on the PATH, and Install runs fvm install for it. Builds use only that version, and stop with a message when it isn't installed." }
+        "pc": {
+          "term": "This PC",
+          "text": "adb, the Android emulator, its virtual devices, Keylo, git, Node.js, the GitHub CLI and Flutter."
+        },
+        "mac": {
+          "term": "The Mac",
+          "text": "ssh without a password prompt, Xcode, simulator runtimes, the Android tools, the project's checkout there, Flutter, CocoaPods, and Java and the Android SDK for Android builds there."
+        },
+        "needed": {
+          "term": "Not needed",
+          "text": "Flutter and CocoaPods count as missing only when the open project has an app that uses them. Otherwise they show as not needed, so you know before you make one."
+        },
+        "fix": {
+          "term": "Fixing",
+          "text": "Each missing thing says how to install or set it. Install runs winget on this PC, with the installer in its own window, or Homebrew on the Mac, after asking and showing the command; Download page opens the official page for the rest. Checks run again once it finishes, and every run finds what was installed since Fluxon started, however it was installed."
+        },
+        "pinned": {
+          "term": "A pinned Flutter",
+          "text": "When the project pins its Flutter version with FVM (.fvmrc), Doctor checks for that version on each machine, not the Flutter on the PATH, and Install runs fvm install for it. Builds use only that version, and stop with a message when it isn't installed."
+        }
       }
     },
     "github": {
       "title": "GitHub",
       "lead": "The repository on GitHub, through the GitHub CLI (gh).",
       "points": {
-        "runs": { "term": "Runs", "text": "The Actions runs, a page at a time: filter them, open one on GitHub, or select several and delete them." },
-        "prs": { "term": "Pull requests", "text": "The open ones, with their checks and whether they can merge, and Merge." },
-        "account": { "term": "Which account", "text": "gh must be installed and signed in. With more than one account, choose the one that can see the repository in Settings → This project." }
+        "runs": {
+          "term": "Runs",
+          "text": "The Actions runs, a page at a time: filter them, open one on GitHub, or select several and delete them."
+        },
+        "prs": {
+          "term": "Pull requests",
+          "text": "The open ones, with their checks and whether they can merge, and Merge."
+        },
+        "account": {
+          "term": "Which account",
+          "text": "gh must be installed and signed in. With more than one account, choose the one that can see the repository in Settings → This project."
+        }
       }
     },
     "settings": {
       "title": "Settings",
       "lead": "Opened by the Settings tab on the right of the bar. Esc goes back.",
       "points": {
-        "project": { "term": "This project", "text": "Its checkout on the Mac, which only a project has: without one, its Mac steps say how to set it. And its GitHub account, when it shouldn't use the app's. Kept for you, never in fluxon.yaml." },
-        "keys": { "term": "Keys", "text": "Each signing and store key the project names, and whether Keylo has it, with Add to Keylo for one that's missing." },
-        "file": { "term": "Project file", "text": "fluxon.yaml in an editor that checks it as you type. It saves only when there are no errors." },
-        "app": { "term": "Android, Mac and GitHub", "text": "The Android SDK folder, the Mac's ssh host, and the GitHub account a project uses when it doesn't set its own. The Mac checkout is only ever a project's, under This project." },
-        "about": { "term": "About", "text": "The version, Check for updates, and Update and restart." }
+        "project": {
+          "term": "This project",
+          "text": "Its checkout on the Mac, which only a project has: without one, its Mac steps say how to set it. And its GitHub account, when it shouldn't use the app's. Kept for you, never in fluxon.yaml."
+        },
+        "keys": {
+          "term": "Keys",
+          "text": "Each signing and store key the project names, and whether Keylo has it, with Add to Keylo for one that's missing."
+        },
+        "file": {
+          "term": "Project file",
+          "text": "fluxon.yaml in an editor that checks it as you type. It saves only when there are no errors."
+        },
+        "app": {
+          "term": "Android, Mac and GitHub",
+          "text": "The Android SDK folder, the Mac's ssh host, and the GitHub account a project uses when it doesn't set its own. The Mac checkout is only ever a project's, under This project."
+        },
+        "about": {
+          "term": "About",
+          "text": "The version, Check for updates, and Update and restart."
+        }
       }
     },
     "projectFile": {
       "title": "fluxon.yaml",
       "lead": "The file at the top of the repository that tells Fluxon about the project. Commit it with the rest.",
       "points": {
-        "apps": { "term": "apps", "text": "Each app: its folder, Android application id and signing, iOS scheme, bundle id and team, and where its store keys are." },
-        "versions": { "term": "versions", "text": "Which file holds the version people see, and where build numbers come from." },
-        "recipes": { "term": "recipes", "text": "The project's own commands, shown in Builds." },
-        "devices": { "term": "devices", "text": "Links, notification payloads and things to type, offered by the Devices tools." },
-        "secrets": { "term": "No secrets", "text": "A key is named by where it's kept: keylo:<name>, env:<VARIABLE> or file:<path>. Never its value." },
-        "init": { "term": "Making one", "text": "Open a folder without one for the setup steps, or run fluxon init. fluxon project checks it." }
+        "apps": {
+          "term": "apps",
+          "text": "Each app: its folder, Android application id and signing, iOS scheme, bundle id and team, and where its store keys are."
+        },
+        "versions": {
+          "term": "versions",
+          "text": "Which file holds the version people see, and where build numbers come from."
+        },
+        "recipes": {
+          "term": "recipes",
+          "text": "The project's own commands, shown in Builds."
+        },
+        "devices": {
+          "term": "devices",
+          "text": "Links, notification payloads and things to type, offered by the Devices tools."
+        },
+        "secrets": {
+          "term": "No secrets",
+          "text": "A key is named by where it's kept: keylo:<name>, env:<VARIABLE> or file:<path>. Never its value."
+        },
+        "init": {
+          "term": "Making one",
+          "text": "Open a folder without one for the setup steps, or run fluxon init. fluxon project checks it."
+        }
       }
     },
     "cli": {
       "title": "Command line and Claude",
       "lead": "Every tab's commands also run in a terminal, as fluxon <command>.",
       "points": {
-        "path": { "term": "Where it is", "text": "The installer puts fluxon on your PATH, for any terminal opened after the install." },
-        "examples": { "term": "A few", "text": "fluxon devices, fluxon boot <id>, fluxon shot <id>, fluxon build android release, fluxon doctor, fluxon new android \"Field Notes\", fluxon ui. Add --json for output a script can read." },
-        "shared": { "term": "One set of settings", "text": "The window and the terminal share the settings file, so a change in one applies to the other." },
-        "project": { "term": "Which project", "text": "The one whose folder you run it in, with its own Mac checkout from This project, or the one --project <folder> names. Outside any project it uses the last one opened, and says so." },
-        "mcp": { "term": "Claude Code", "text": "fluxon mcp --add-to-claude registers Fluxon as an MCP server, so Claude can list devices, take screenshots, read logs and run builds. Anything that leaves the machine still needs your approval." }
+        "path": {
+          "term": "Where it is",
+          "text": "The installer puts fluxon on your PATH, for any terminal opened after the install."
+        },
+        "examples": {
+          "term": "A few",
+          "text": "fluxon devices, fluxon boot <id>, fluxon shot <id>, fluxon build android release, fluxon doctor, fluxon new android \"Field Notes\", fluxon ui. Add --json for output a script can read."
+        },
+        "shared": {
+          "term": "One set of settings",
+          "text": "The window and the terminal share the settings file, so a change in one applies to the other."
+        },
+        "project": {
+          "term": "Which project",
+          "text": "The one whose folder you run it in, with its own Mac checkout from This project, or the one --project <folder> names. Outside any project it uses the last one opened, and says so."
+        },
+        "mcp": {
+          "term": "Claude Code",
+          "text": "fluxon mcp --add-to-claude registers Fluxon as an MCP server, so Claude can list devices, take screenshots, read logs and run builds. Anything that leaves the machine still needs your approval."
+        }
       }
     },
     "shortcuts": {
       "title": "Keyboard shortcuts",
       "lead": "Tabs work as a browser's do.",
       "keys": {
-        "help": { "keys": "F1", "text": "Open or close this help" },
-        "back": { "keys": "Esc", "text": "Leave Help or Settings" },
-        "new": { "keys": "{{mod}}+T", "text": "New tab" },
-        "close": { "keys": "{{mod}}+W", "text": "Close the tab (or middle-click it)" },
-        "reopen": { "keys": "{{mod}}+Shift+T", "text": "Reopen the last closed tab" },
-        "next": { "keys": "{{mod}}+Tab", "text": "Next tab (also {{mod}}+Page Down)" },
-        "previous": { "keys": "{{mod}}+Shift+Tab", "text": "Previous tab (also {{mod}}+Page Up)" },
-        "number": { "keys": "{{mod}}+1 … 8", "text": "Go to that tab; {{mod}}+9 for the last" }
+        "help": {
+          "keys": "F1",
+          "text": "Open or close this help"
+        },
+        "back": {
+          "keys": "Esc",
+          "text": "Leave Help or Settings"
+        },
+        "new": {
+          "keys": "{{mod}}+T",
+          "text": "New tab"
+        },
+        "close": {
+          "keys": "{{mod}}+W",
+          "text": "Close the tab (or middle-click it)"
+        },
+        "reopen": {
+          "keys": "{{mod}}+Shift+T",
+          "text": "Reopen the last closed tab"
+        },
+        "next": {
+          "keys": "{{mod}}+Tab",
+          "text": "Next tab (also {{mod}}+Page Down)"
+        },
+        "previous": {
+          "keys": "{{mod}}+Shift+Tab",
+          "text": "Previous tab (also {{mod}}+Page Up)"
+        },
+        "number": {
+          "keys": "{{mod}}+1 … 8",
+          "text": "Go to that tab; {{mod}}+9 for the last"
+        }
       }
     }
   }

@@ -1,9 +1,5 @@
 {
   "title": "Builds",
-  "tests": {
-    "noShots": "This run took no screenshots. A flow takes one with takeScreenshot: <name>.",
-    "saveShotsTitle": "Save the run's screenshots in"
-  },
   "code": {
     "refresh": "Pull and refresh",
     "refreshHint": "Fetches and fast-forwards this PC and the Mac, each on its own branch. It never merges or rebases: conflicts and uncommitted changes in the way are reported below the bar.",
@@ -212,7 +208,10 @@
     "androidTitle": "{{app}} · Android",
     "buildOn": {
       "label": "Build on",
-      "local": { "label": "This PC", "hint": "Builds here." },
+      "local": {
+        "label": "This PC",
+        "hint": "Builds here."
+      },
       "mac": {
         "label": "Mac",
         "hint": "Builds on the Mac, in this project's checkout there, then copies the APK or bundle here, so it installs on this PC's emulators and phones. The Mac builds what's committed and pushed."
@@ -288,5 +287,39 @@
       "uploadNoKey": "Upload to App Store Connect: fluxon.yaml names no App Store Connect key for this app yet (appStore: ...)",
       "push": "Push the new build number to main once it all works"
     }
+  },
+  "sideViews": {
+    "label": "Show",
+    "build": "Build",
+    "history": "History",
+    "outputs": "Outputs"
+  },
+  "history": {
+    "intro": "Every build of this project, kept on this PC across restarts. Test runs are in the Tests tab.",
+    "empty": "No builds yet.",
+    "state": {
+      "succeeded": "Built",
+      "failed": "Failed",
+      "cancelled": "Stopped",
+      "running": "Running"
+    },
+    "took": "took {{time}}",
+    "open": "Show its log",
+    "openHint": "Its log is held while Fluxon is open; after a restart only the result is kept.",
+    "again": "Build again",
+    "againHint": "Starts the same build, with the same options, from fluxon.yaml.",
+    "upload": "Upload again",
+    "uploadHint": "Sends the bundle this build left in dist/ to Play, without building it again."
+  },
+  "outputs": {
+    "intro": "What the last builds left on this PC: the APKs Devices can install, and the last release.",
+    "empty": "No builds on this PC yet.",
+    "phone": "phone",
+    "watch": "watch",
+    "release": "Release {{version}} · {{commit}}",
+    "dirty": "built with uncommitted changes"
+  },
+  "lanes": {
+    "label": "Builds running and recent"
   }
 }

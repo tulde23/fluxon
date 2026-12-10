@@ -248,331 +248,6 @@ button.sample-chip:hover {
 }
 
 /*
- * The Tests tool (TestsTool.tsx): what it does and a filter, then each app's flows (what
- * they run against, and each flow's result, name, purpose, steps and file), then the run.
- */
-.tests-intro p + p {
-  margin-top: 4px;
-}
-
-.test-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 16px;
-  margin: 0;
-  font-size: 13px;
-}
-
-.test-facts dt {
-  color: var(--muted);
-}
-
-.test-facts dd {
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.test-flows {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.test-flows > li {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 0;
-  border-top: 1px solid var(--line);
-}
-
-.test-flows > li:last-child {
-  border-bottom: 1px solid var(--line);
-}
-
-.test-flow-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.test-flow-name {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-/* Under the name, clear of the mark; `.test-flows` outranks `.tool p`, which zeroes a p's margins. */
-.test-flows .test-flow-about,
-.test-flows .test-message,
-.test-flows .test-steps,
-.test-flows .test-yaml {
-  margin-left: 22px;
-}
-
-.test-mark {
-  width: 14px;
-  flex: none;
-  text-align: center;
-  font-weight: 700;
-  color: var(--muted);
-}
-
-.test-flows .passed .test-mark {
-  color: var(--ok);
-}
-
-.test-flows .failed .test-mark,
-.test-message {
-  color: var(--danger);
-}
-
-.test-message {
-  overflow-wrap: anywhere;
-}
-
-.test-steps {
-  margin-top: 2px;
-  margin-bottom: 0;
-  padding-left: 20px;
-  color: var(--muted);
-}
-
-.test-steps li {
-  overflow-wrap: anywhere;
-}
-
-.test-yaml {
-  margin-top: 4px;
-  margin-bottom: 0;
-  max-height: 320px;
-  overflow: auto;
-  padding: 10px 12px;
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 12px;
-  line-height: 1.45;
-  white-space: pre;
-}
-
-/*
- * The tool's three parts fill the panel's height: the intro and filter at the top, the
- * flows scrolling between, and the run pinned to the bottom, up to just over half the
- * height, its report or log scrolling inside it.
- */
-.tool.tests {
-  height: 100%;
-  min-height: 0;
-  gap: 12px;
-}
-
-.tests-top {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.tests-filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.tests-filter .field {
-  flex: 1 1 200px;
-}
-
-.tests-list {
-  flex: 1 1 auto;
-  min-height: 120px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding-right: 4px;
-}
-
-.tests-list section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.tests-suite-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.tests-run {
-  flex: 0 1 auto;
-  max-height: 55%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-
-.tests-run-head {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.tests-run-title {
-  flex: 1 1 200px;
-  min-width: 0;
-}
-
-.tests-run-pick {
-  width: auto;
-  max-width: 220px;
-}
-
-.tests-run-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.test-running {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.test-log {
-  margin: 0;
-  max-height: none;
-  min-height: 120px;
-}
-
-/* Maestro's report, laid out (ReportView): a flow per fold, a failed one open. */
-.test-report {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.test-report-flow {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 6px 10px;
-}
-
-.test-report-flow > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-}
-
-.test-report-flow.passed > summary .test-mark,
-.test-report-steps .step-passed .test-mark {
-  color: var(--ok);
-}
-
-.test-report-flow.failed > summary .test-mark,
-.test-report-steps .step-failed .test-mark {
-  color: var(--danger);
-}
-
-.test-report-steps {
-  margin: 8px 0 4px;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.test-report-step {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.test-report-step .mono {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 12px;
-}
-
-.test-report-steps .test-message,
-.test-report-steps .test-detail,
-.test-report-steps .test-shot {
-  margin: 2px 0 4px 22px;
-}
-
-.test-detail {
-  white-space: pre-wrap;
-}
-
-button.test-shot {
-  display: block;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: none;
-  cursor: zoom-in;
-  overflow: hidden;
-}
-
-button.test-shot img {
-  display: block;
-  max-height: 280px;
-  width: auto;
-}
-
-/* The Screenshots view: what saves them, then each one under the name its flow gave it. */
-.test-shots-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.test-shot-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.test-shot-grid li {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.test-shot-grid button.test-shot img {
-  max-height: 240px;
-}
-
-.test-report-links {
-  display: flex;
-  gap: 14px;
-  padding: 2px 0 4px;
-}
-
-/*
  * A bar of actions joined edge to edge (the App tab's Control). Shared borders collapse
  * by a pixel; whatever follows `.bar-spacer` stands alone at the far end.
  */
@@ -1431,4 +1106,134 @@ button.push-kind.active {
 
 .crash-image {
   color: var(--code-key);
+}
+
+/*
+ * The Devices redesign (2026-12-10): every device down the left, the screen in the middle
+ * with the device's recent captures under it, and the tools in two named groups.
+ */
+.devices-bar-name {
+  font-size: 14px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 10px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.device-list section ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.device-list-machine {
+  margin: 0 0 4px 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.device-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+}
+
+.device-row.running {
+  color: var(--text);
+}
+
+.device-row:hover {
+  background: var(--raised);
+}
+
+.device-row.chosen {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+/* A real phone is never mistaken for an emulator: issue #75. */
+.device-row.physical .device-row-name {
+  color: var(--warn);
+}
+
+.device-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.device-row-name {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-captures {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px 12px;
+  border-top: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.recent-capture {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 64px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--console-bg);
+  color: var(--muted);
+  overflow: hidden;
+}
+
+.recent-capture img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.recent-capture.kind-video {
+  color: var(--accent);
+}
+
+.tool-rail-group {
+  margin: 4px 0 2px;
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.tool-tab.tool-shortcut {
+  color: var(--primary);
 }

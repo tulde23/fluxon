@@ -3,7 +3,6 @@
  */
 import type { Transport } from '../../shared/module.ts';
 import type { MachineId } from '../../shared/types.ts';
-import type { RunReport } from '../../project/maestro.ts';
 import type { PullReport } from './pull.ts';
 import type { BuiltBundle, RecipeId, RecipeOptions } from './recipes.ts';
 
@@ -32,11 +31,7 @@ export const BuildsChannels = {
   setVersion: 'builds:set-version',
   projectRecipes: 'builds:project-recipes',
   startProject: 'builds:start-project',
-  revealTests: 'builds:reveal-tests',
-  saveTestShots: 'builds:save-test-shots',
-  testReport: 'builds:test-report',
-  testImage: 'builds:test-image',
-  openTestFile: 'builds:open-test-file',
+  history: 'builds:history',
 } as const;
 
 /** Build output, a stream. A job's changes are the `job.changed` application event. */
@@ -45,11 +40,6 @@ export const BuildsEvents = {
 } as const;
 
 /** Which code a machine would build. */
-/** Where a test run's screenshots were saved: the device's folder in the project, and how many. */
-export interface SavedShots {
-  readonly folder: string;
-  readonly count: number;
-}
 
 export interface CodeState {
   readonly machine: MachineId;
@@ -120,12 +110,37 @@ export type ProjectRun =
   | { readonly kind: 'android'; readonly app: string; readonly variant: 'debug' | 'release' | 'bundle'; readonly options?: AndroidRunOptions; readonly on?: BuildOn }
   | { readonly kind: 'ios'; readonly app: string; readonly variant: IosRunVariant; readonly options?: IosRunOptions }
   | { readonly kind: 'recipe'; readonly name: string }
-  | { readonly kind: 'test'; readonly app?: string; readonly device: string; readonly flow?: string; readonly platform?: 'ios' };
+  | {
+      readonly kind: 'test';
+      readonly app?: string;
+      readonly device: string;
+      readonly flow?: string;
+      readonly platform?: 'ios';
+
+      /** Several flows by file, or only those with these tags (2026-12-10); the whole folder when neither. */
+      readonly flows?: readonly string[];
+      readonly tags?: readonly string[];
+
+      /** Run a failed flow once more; one that passes then is flaky (maestro.ts `withRetry`). */
+      readonly retry?: boolean;
+
+      /** Clear the app's data before the run (Android: `pm clear`). */
+      readonly clearState?: boolean;
+
+      /** Record the device's screen while it runs: keep the video only when a flow failed, or always. */
+      readonly record?: 'failed' | 'all';
+
+      /** The device's name as the window knows it, for the run's history. */
+      readonly name?: string;
+    };
 
 /** A test run's results (project/maestro.ts): each flow's, and where its report and screenshots are. */
 export interface TestResults {
   readonly folder: string;
-  readonly cases: readonly { readonly name: string; readonly ok: boolean; readonly message?: string; readonly seconds?: number }[];
+  readonly cases: readonly { readonly name: string; readonly ok: boolean; readonly message?: string; readonly seconds?: number; readonly flaky?: boolean }[];
+
+  /** Whether the run kept a recording of the device's screen (its folder's `recording/`). */
+  readonly recording?: boolean;
 }
 
 /** A job's recipe: one of `orb`'s (recipes.ts), or `fluxon` for one run from `fluxon.yaml`. */
@@ -281,25 +296,10 @@ export interface BuildsApi {
   /** Forgets a finished job, so its closed tab does not come back on a reload. */
   dismiss(jobId: string): Promise<void>;
 
-  /** Opens the folder holding a test run's report and screenshots: that job's, and no other folder. */
-  revealTests(jobId: string): Promise<void>;
-
-  /** A test run's report, laid out (maestro.ts `readRunReport`): null when Maestro wrote none. */
-  testReport(jobId: string): Promise<RunReport | null>;
-
-  /** One of a test run's screenshots, as base64 PNG: a path from its report, inside its folder. */
-  testImage(jobId: string, path: string): Promise<string>;
-
-  /** Opens one of a test run's files (a log, a screenshot) in whatever opens it on this PC. */
-  openTestFile(jobId: string, path: string): Promise<void>;
-
-  /**
-   * Copies the screenshots a test run's flows took into the project (maestro.ts
-   * `saveScreenshots`): the app's `screenshots:` folder, or one chosen in a dialog when it
-   * has none or `choose` is set. Null when the dialog was cancelled.
-   */
-  saveTestShots(jobId: string, choose: boolean): Promise<SavedShots | null>;
   jobs(): Promise<readonly JobWithLines[]>;
+
+  /** This project's finished builds, newest first, kept across restarts (history.ts). */
+  history(): Promise<readonly Job[]>;
   /** Gradle and Kotlin daemons running on this PC, or null when they could not be listed. */
   gradleDaemons(): Promise<readonly GradleDaemon[] | null>;
   /** Stops the chosen ones; refused while a build on this PC is running. The number stopped. */
@@ -329,12 +329,8 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   uploadAgain: (jobId) => invoke(C.uploadAgain, jobId) as Promise<Job>,
   cancel: (jobId) => invoke(C.cancel, jobId) as Promise<void>,
   dismiss: (jobId) => invoke(C.dismiss, jobId) as Promise<void>,
-  revealTests: (jobId) => invoke(C.revealTests, jobId) as Promise<void>,
-  saveTestShots: (jobId, choose) => invoke(C.saveTestShots, jobId, choose) as Promise<SavedShots | null>,
-  testReport: (jobId) => invoke(C.testReport, jobId) as Promise<RunReport | null>,
-  testImage: (jobId, path) => invoke(C.testImage, jobId, path) as Promise<string>,
-  openTestFile: (jobId, path) => invoke(C.openTestFile, jobId, path) as Promise<void>,
   jobs: () => invoke(C.jobs) as Promise<readonly JobWithLines[]>,
+  history: () => invoke(C.history) as Promise<readonly Job[]>,
   gradleDaemons: () => invoke(C.gradleDaemons) as Promise<readonly GradleDaemon[] | null>,
   stopGradle: (pids) => invoke(C.stopGradle, pids) as Promise<number>,
   artifacts: () => invoke(C.artifacts) as Promise<Artifacts | null>,

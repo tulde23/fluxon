@@ -16,6 +16,7 @@ import { recordAppLaunch } from '../engine/appLaunch.ts';
 import { subscribe } from '../engine/events.ts';
 import { AppEventChannel } from '../shared/events.ts';
 import { ModuleIds } from '../shared/module.ts';
+import { registerMediaScheme, serveMedia } from './media.ts';
 import { MainModules } from './modules.ts';
 import { registerNewProjectHandlers } from './newProject.ts';
 import { registerSetupHandlers } from './setup.ts';
@@ -27,10 +28,15 @@ const Icon = join(__dirname, '..', '..', 'assets', 'icon.png');
 // One Fluxon process however many tabs: a second launch hands its arguments to this
 // one ('second-instance' in windows.ts) and quits, so two processes never run builds or
 // own a device at once.
+// Before ready, as Electron requires: the scheme recordings play from (media.ts).
+registerMediaScheme();
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   void app.whenReady().then(() => {
+    serveMedia();
+
     // macOS takes the Dock icon from the app bundle, not the window; this is Electron's.
     app.dock?.setIcon(Icon);
 

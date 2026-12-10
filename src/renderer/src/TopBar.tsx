@@ -56,13 +56,13 @@ export function TopBar({ project, active, settingsOpen, helpOpen, onChoose, onOp
         })}
       </nav>
       ) : null}
-      {/* Settings is a page of the tab, opened and left by the gear (settings/view.tsx). */}
-      {/* Named like the module tabs beside it, icon and word, and marked the same way when open. */}
+      {/* Settings is a page of the tab (settings/view.tsx), at the bar's right end beside Help: the app's, not a module's. */}
+      {/* Named like the module tabs, icon and word, and marked the same way when open. */}
       <button type="button" className={settingsOpen ? 'tab topbar-settings active' : 'tab topbar-settings'} aria-pressed={settingsOpen} onClick={onOpenSettings} data-tip={Views.settings.title} data-tip-hint={help('tabs.settings')} aria-description={help('tabs.settings')}>
         {Views.settings.icon}
         <span>{Views.settings.title}</span>
       </button>
-      {/* Help, at the bar's far end: what every tab does, and the keys (HelpPage.tsx). F1 opens it too. */}
+      {/* Help, last: what every tab does, and the keys (HelpPage.tsx). F1 opens it too. */}
       <button type="button" className={helpOpen ? 'tab topbar-help active' : 'tab topbar-help'} aria-pressed={helpOpen} onClick={onOpenHelp} data-tip={help('button')} data-tip-hint={help('buttonHint')} aria-description={help('buttonHint')}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d={HelpGlyph} />

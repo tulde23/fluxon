@@ -508,3 +508,109 @@
   color: var(--on-primary);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
 }
+
+/*
+ * The Builds redesign (2026-12-10): the jobs are lanes, one a row, the chosen one's console
+ * below; a running lane shows its newest line. The side panel switches between building,
+ * the history kept across restarts (history.ts) and what the builds left on this PC.
+ */
+.console-tabs.console-lanes {
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px;
+  max-height: 34%;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.console-lanes .console-tab {
+  max-width: none;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.console-lanes .console-tab:has(.tab-dot.running) {
+  border-left-color: var(--primary);
+}
+
+.console-lanes .console-tab:has(.tab-dot.failed) {
+  border-left-color: var(--danger);
+}
+
+.console-lanes .console-tab.selected {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.console-lanes .tab-name {
+  flex: none;
+  max-width: 260px;
+  color: var(--text);
+}
+
+.tab-machine {
+  flex: none;
+}
+
+.tab-line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-lanes .tab-time {
+  margin-left: auto;
+}
+
+.builds-views {
+  align-self: flex-start;
+  margin-bottom: 10px;
+}
+
+.build-history ul,
+.build-outputs ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.build-history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-top: 1px solid var(--line);
+}
+
+.build-history-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.build-output-row {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 4px;
+  border-top: 1px solid var(--line);
+}
+
+.build-output-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.builds-build {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

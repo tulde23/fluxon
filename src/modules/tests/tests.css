@@ -1,0 +1,687 @@
+/*
+ * A run's report, flows and screenshots (moved from Devices' Tests tool, 2026-12-10).
+ */
+.tests-intro p + p {
+  margin-top: 4px;
+}
+
+.test-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.test-facts dt {
+  color: var(--muted);
+}
+
+.test-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.test-flows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.test-flows > li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.test-flows > li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.test-flow-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.test-flow-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Under the name, clear of the mark; `.test-flows` outranks `.tool p`, which zeroes a p's margins. */
+.test-flows .test-flow-about,
+.test-flows .test-message,
+.test-flows .test-steps,
+.test-flows .test-yaml {
+  margin-left: 22px;
+}
+
+.test-mark {
+  width: 14px;
+  flex: none;
+  text-align: center;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.test-flows .passed .test-mark {
+  color: var(--ok);
+}
+
+.test-flows .failed .test-mark,
+.test-message {
+  color: var(--danger);
+}
+
+.test-message {
+  overflow-wrap: anywhere;
+}
+
+.test-steps {
+  margin-top: 2px;
+  margin-bottom: 0;
+  padding-left: 20px;
+  color: var(--muted);
+}
+
+.test-steps li {
+  overflow-wrap: anywhere;
+}
+
+.test-yaml {
+  margin-top: 4px;
+  margin-bottom: 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: 10px 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+/*
+ * The tool's three parts fill the panel's height: the intro and filter at the top, the
+ * flows scrolling between, and the run pinned to the bottom, up to just over half the
+ * height, its report or log scrolling inside it.
+ */
+.tool.tests {
+  height: 100%;
+  min-height: 0;
+  gap: 12px;
+}
+
+.tests-top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tests-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tests-filter .field {
+  flex: 1 1 200px;
+}
+
+.tests-list {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 4px;
+}
+
+.tests-list section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tests-suite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tests-run {
+  flex: 0 1 auto;
+  max-height: 55%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.tests-run-head {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tests-run-title {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.tests-run-pick {
+  width: auto;
+  max-width: 220px;
+}
+
+.tests-run-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.test-running {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.test-log {
+  margin: 0;
+  max-height: none;
+  min-height: 120px;
+}
+
+/* Maestro's report, laid out (ReportView): a flow per fold, a failed one open. */
+.test-report {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.test-report-flow {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+.test-report-flow > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.test-report-flow.passed > summary .test-mark,
+.test-report-steps .step-passed .test-mark {
+  color: var(--ok);
+}
+
+.test-report-flow.failed > summary .test-mark,
+.test-report-steps .step-failed .test-mark {
+  color: var(--danger);
+}
+
+.test-report-steps {
+  margin: 8px 0 4px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.test-report-step {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.test-report-step .mono {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.test-report-steps .test-message,
+.test-report-steps .test-detail,
+.test-report-steps .test-shot {
+  margin: 2px 0 4px 22px;
+}
+
+.test-detail {
+  white-space: pre-wrap;
+}
+
+button.test-shot {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+button.test-shot img {
+  display: block;
+  max-height: 280px;
+  width: auto;
+}
+
+/* The Screenshots view: what saves them, then each one under the name its flow gave it. */
+.test-shots-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.test-shot-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.test-shot-grid li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.test-shot-grid button.test-shot img {
+  max-height: 240px;
+}
+
+.test-report-links {
+  display: flex;
+  gap: 14px;
+  padding: 2px 0 4px;
+}
+
+/* The Tests tab (tests/view.tsx, 2026-12-10). */
+.tests-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  padding: 14px 18px;
+  overflow: auto;
+}
+
+.tests-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.tests-setup {
+  max-width: 720px;
+}
+
+.tests-matrix-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+  min-height: 0;
+}
+
+.tests-matrix-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tests-filter {
+  flex-wrap: wrap;
+}
+
+.tests-filter h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.tests-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 11px;
+  margin-left: 6px;
+}
+
+button.chip {
+  margin-left: 0;
+  cursor: pointer;
+}
+
+.chip.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.chip.warn {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+}
+
+.platform-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+
+.platform-dot.android {
+  background: var(--android);
+}
+
+.platform-dot.ios {
+  background: var(--apple);
+}
+
+.tests-matrix-scroll {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.tests-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.tests-matrix th,
+.tests-matrix td {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+  vertical-align: top;
+  text-align: left;
+  font-weight: normal;
+}
+
+.tests-matrix thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 1;
+}
+
+.tests-matrix tr.picked > th {
+  background: var(--primary-soft);
+}
+
+.tests-flow-col {
+  min-width: 280px;
+}
+
+.tests-device-col {
+  width: 110px;
+  text-align: center;
+}
+
+.tests-device-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tests-device-name {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tests-flow-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tests-flow-name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.tests-flow-about {
+  margin: 4px 0 0 26px;
+}
+
+.tests-tag {
+  margin-left: 6px;
+  color: var(--primary);
+}
+
+.tests-cell {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.tests-result {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 13px;
+  padding: 0;
+}
+
+.tests-result.result-passed {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+}
+
+.tests-result.result-failed {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.tests-result.result-flaky {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+}
+
+.tests-result.result-running {
+  border-color: var(--primary);
+}
+
+.tests-run-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  align-self: start;
+  position: sticky;
+  top: 0;
+}
+
+.tests-run-panel h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.tests-run-what {
+  margin: 0;
+  color: var(--primary);
+}
+
+.tests-run-devices {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tests-run-devices li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.tests-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tests-lane {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--primary);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.tests-lane-line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.tests-history {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+}
+
+.tests-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+.tests-history-table th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: normal;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 4px 8px;
+}
+
+.tests-history-table td {
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+}
+
+.tests-history-table tr.clickable {
+  cursor: pointer;
+}
+
+.tests-history-table tr.clickable:hover td {
+  background: var(--raised);
+}
+
+.tests-flaky {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  align-self: start;
+}
+
+.tests-flaky h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.tests-flaky ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tests-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.tests-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tests-detail-body {
+  min-height: 0;
+}
+
+@media (max-width: 1000px) {
+  .tests-matrix-page,
+  .tests-history {
+    grid-template-columns: 1fr;
+  }
+}

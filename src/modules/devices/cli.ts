@@ -9,7 +9,9 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type Project from '../../../locales/en-US/project.json';
 import { problemValues, runStep } from '../../project/androidBuild.ts';
-import { deviceFolder, maestroCommand, planTests, readJunit, readRunReport, runTestSteps, saveScreenshots, testLines } from '../../project/maestro.ts';
+import { describeFlows, deviceFolder, maestroCommand, planTests, readJunit, readRunReport, type RecordWhen, runTestSteps, saveScreenshots, type TestCase, testLines, type TestsPlan, withRetry } from '../../project/maestro.ts';
+import { dropRecording, startRunRecording } from '../../engine/runRecorder.ts';
+import { shortCommit, writeRunRecord } from '../builds/service.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
 import { currentProject } from '../../engine/projectScope.ts';
 
@@ -706,18 +708,46 @@ const watchLinkCommand: CliCommand = {
  */
 const testCommand: CliCommand = {
   name: 'test',
-  usage: 'test <id> [app] [--flow <file>] [--save-shots[=<folder>]]  run the app\'s Maestro flows (fluxon.yaml tests:) on a device',
+  usage: 'test <id> [app] [--flow <file>]... [--tag <tag>]... [--retry] [--video[=failed]] [--save-shots[=<folder>]]  run the app\'s Maestro flows (fluxon.yaml tests:) on a device',
   run: (input) =>
     guarded(async () => {
       const saveAt = input.findIndex((arg) => arg === '--save-shots' || arg.startsWith('--save-shots='));
       const saveArg = saveAt === -1 ? undefined : input[saveAt];
       const saveTo = saveArg?.startsWith('--save-shots=') ? saveArg.slice('--save-shots='.length) : undefined;
-      const args = input.filter((_arg, index) => index !== saveAt);
-      const flowAt = args.indexOf('--flow');
-      const flow = flowAt === -1 ? undefined : args[flowAt + 1];
-      const [id, app, ...rest] = flowAt === -1 ? args : args.filter((_arg, index) => index !== flowAt && index !== flowAt + 1);
+      const videoArg = input.find((arg) => arg === '--video' || arg.startsWith('--video='));
+      const record: RecordWhen = videoArg === undefined ? 'off' : videoArg === '--video=failed' ? 'failed' : videoArg === '--video' || videoArg === '--video=all' ? 'all' : 'off';
+      const retry = input.includes('--retry');
 
-      if (!id || rest.length > 0 || (flowAt !== -1 && !flow) || saveTo === '') {
+      if (videoArg !== undefined && record === 'off') {
+        throw Usage;
+      }
+
+      // --flow and --tag may each come more than once; what's left is the device and the app.
+      const flows: string[] = [];
+      const tags: string[] = [];
+      const words: string[] = [];
+      const rest0 = input.filter((arg, index) => index !== saveAt && arg !== videoArg && arg !== '--retry');
+
+      for (let index = 0; index < rest0.length; index += 1) {
+        const arg = rest0[index]!;
+
+        if (arg === '--flow' || arg === '--tag') {
+          const value = rest0[index + 1];
+
+          if (!value || value.startsWith('--')) {
+            throw Usage;
+          }
+
+          (arg === '--flow' ? flows : tags).push(value);
+          index += 1;
+        } else {
+          words.push(arg);
+        }
+      }
+
+      const [id, app, ...rest] = words;
+
+      if (!id || rest.length > 0 || saveTo === '') {
         throw Usage;
       }
 
@@ -738,11 +768,20 @@ const testCommand: CliCommand = {
         throw new Error(t('tests.whereTestsRun'));
       }
 
+      const maestro = maestroCommand(process.env, homedir(), process.platform);
+      const request = {
+        ...(app ? { app } : {}),
+        serial: target.address,
+        ...(flows.length > 0 ? { flows } : {}),
+        ...(tags.length > 0 ? { tags } : {}),
+        ...(ios ? { platform: 'ios' as const } : {}),
+        ...(record !== 'off' ? { record } : {}),
+      };
       const plan = planTests(
         project,
         dirname(file),
-        { ...(app ? { app } : {}), serial: target.address, ...(flow ? { flow } : {}), ...(ios ? { platform: 'ios' as const } : {}) },
-        { maestro: maestroCommand(process.env, homedir(), process.platform) },
+        request,
+        { maestro },
       );
 
       if ('problem' in plan) {
@@ -760,27 +799,95 @@ const testCommand: CliCommand = {
       mkdirSync(plan.prepare, { recursive: true });
       console.error(t('cli.testStarting', { target: plan.command.split(' test ')[1] ?? plan.command, name: target.name }));
 
-      const code = await runTestSteps(plan.steps, (step) => {
-        console.error(`fluxon: ${step.label}`);
+      const startedAt = new Date().toISOString();
+      const commit = await shortCommit(dirname(file));
+      const steps = (current: TestsPlan) =>
+        runTestSteps(current.steps, (step) => {
+          console.error(`fluxon: ${step.label}`);
 
-        return runStep(step, (line) => console.log(line));
-      });
-      let report: string | undefined;
+          return runStep(step, (line) => console.log(line));
+        });
+      const readCases = (current: TestsPlan): TestCase[] | undefined => {
+        try {
+          return readJunit(readFileSync(current.report, 'utf8'));
+        } catch {
+          return undefined;
+        }
+      };
 
-      try {
-        report = readFileSync(plan.report, 'utf8');
-      } catch {
-        report = undefined;
+      // The screen while it runs, when asked: kept on a failure or always (engine/runRecorder.ts).
+      const recorder = plan.recording
+        ? await startRunRecording({ machine: target.machine, platform: target.platform, serial: target.address }, plan.recording.folder).catch((error: Error) => {
+            console.error(`fluxon: not recording: ${error.message}`);
+
+            return undefined;
+          })
+        : undefined;
+      let code = await steps(plan);
+      const recorded = recorder ? await recorder.stop().catch(() => undefined) : undefined;
+      let cases = readCases(plan);
+
+      // Each failed flow once more: one that passes then is flaky, and the run passes.
+      if (cases && retry && cases.some((found) => !found.ok)) {
+        const files = Object.fromEntries(describeFlows(join(dirname(file), plan.app.tests ?? '')).map((flow) => [flow.name, flow.file]));
+        const failed = cases.filter((found) => !found.ok).flatMap((found) => (files[found.name] ? [files[found.name]!] : []));
+        const again = failed.length > 0 ? planTests(project, dirname(file), { ...request, flows: failed, record: undefined }, { maestro, folder: `${plan.folder}-retry` }) : undefined;
+
+        if (again && !('problem' in again)) {
+          console.error(`fluxon: retrying ${failed.length === 1 ? 'the failed flow' : `the ${failed.length} failed flows`} once`);
+          mkdirSync(again.prepare, { recursive: true });
+          await steps(again);
+
+          const retried = readCases(again);
+
+          if (retried) {
+            cases = withRetry(cases, retried);
+            code = cases.every((found) => found.ok) ? 0 : code;
+          }
+        }
       }
 
-      if (report === undefined) {
+      const keep = recorded !== undefined && (record === 'all' || (cases?.some((found) => !found.ok || found.flaky) ?? true));
+
+      if (recorded && !keep && plan.recording) {
+        dropRecording(plan.recording.folder);
+      }
+
+      // The Tests tab's history reads this, so a terminal's run is there beside the window's.
+      writeRunRecord(
+        plan.folder,
+        {
+          id: `cli-${startedAt}`,
+          project: dirname(file),
+          app: plan.app.key,
+          serial: target.address,
+          platform: ios ? 'ios' : 'android',
+          deviceName: target.name,
+          ...(flows.length > 0 ? { flows } : {}),
+          ...(tags.length > 0 ? { tags } : {}),
+          ...(commit ? { commit } : {}),
+          from: 'cli',
+          status: code === 0 ? 'succeeded' : 'failed',
+          startedAt,
+          endedAt: new Date().toISOString(),
+          cases: cases ?? [],
+          recording: keep,
+        },
+        (line) => console.error(line),
+      );
+
+      if (cases === undefined) {
         console.error(t('cli.testNoReport'));
 
         return code === 0 ? 1 : code;
       }
 
-      for (const line of testLines({ folder: plan.folder, cases: readJunit(report) })) {
+      for (const line of testLines({ folder: plan.folder, cases })) {
         console.log(line);
+      }
+
+      if (keep && plan.recording) {
+        console.log(`fluxon: recording kept in ${plan.recording.folder}`);
       }
 
       const run = shotsInto !== undefined ? readRunReport(plan.folder) : undefined;

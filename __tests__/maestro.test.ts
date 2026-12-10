@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { runStep } from '../src/project/androidBuild.ts';
-import { describeFlow, describeFlows, deviceFolder, flowsIn, inRun, MaestroEnv, maestroCommand, planTests, readJunit, readRunReport, runTestSteps, saveScreenshots, stepLabel, testLines } from '../src/project/maestro.ts';
+import { describeFlow, describeFlows, deviceFolder, flowsIn, inRun, MaestroEnv, maestroCommand, planTests, readJunit, readRunReport, runTestSteps, saveScreenshots, stepLabel, testLines, withRetry } from '../src/project/maestro.ts';
 import { parseProject, type Project } from '../src/project/project.ts';
 
 let dir: string;
@@ -100,13 +100,21 @@ describe('what a flow says about itself', () => {
       name: 'Settings lists the account',
       description: 'Settings opens and lists the account and the permissions.',
       appId: 'app.ink',
+      tags: ['smoke'],
       steps: ['launchApp', 'extendedWaitUntil', 'tapOn: "Settings"', 'assertVisible: "Account"'],
       text: Flow,
     });
   });
 
+  it('reads its tags as a list under the key too, and leaves out any a run could not name', () => {
+    const listed = describeFlow('trip.yaml', ['appId: app.ink', 'tags:', '  - smoke', '  - "trips"', '  - not ok;', 'name: Trip', '---', '- launchApp'].join('\n'));
+
+    expect(listed.tags).toEqual(['smoke', 'trips']);
+    expect(listed.name).toBe('Trip');
+  });
+
   it('is named by its file when it has no name, and is all steps when it has no ---', () => {
-    expect(describeFlow('login.yml', '- launchApp\r\n- tapOn: Sign in\r\n')).toEqual({ file: 'login.yml', name: 'login', steps: ['launchApp', 'tapOn: Sign in'], text: '- launchApp\r\n- tapOn: Sign in\r\n' });
+    expect(describeFlow('login.yml', '- launchApp\r\n- tapOn: Sign in\r\n')).toEqual({ file: 'login.yml', name: 'login', tags: [], steps: ['launchApp', 'tapOn: Sign in'], text: '- launchApp\r\n- tapOn: Sign in\r\n' });
   });
 
   it('reads every flow in a folder', () => {
@@ -145,6 +153,32 @@ describe('planning a run', () => {
 
     expect('problem' in plan ? plan.problem : plan.flows).toEqual(['map.yaml']);
     expect('problem' in plan ? '' : plan.command).toBe('maestro --device emulator-5554 test client/.maestro/map.yaml');
+  });
+
+  it('runs several flows, in the folder’s order, and only those with a tag when asked', () => {
+    put('client/.maestro/login.yaml');
+    put('client/.maestro/map.yaml');
+    put('client/.maestro/trip.yaml');
+
+    const plan = planTests(project(...Phone), dir, { serial: 'emulator-5554', flows: ['trip.yaml', 'login.yaml'], tags: ['smoke'] }, { maestro: 'maestro', folder: join(dir, 'out') });
+
+    if ('problem' in plan) {
+      throw new Error(plan.problem);
+    }
+
+    expect(plan.flows).toEqual(['login.yaml', 'trip.yaml']);
+    expect(plan.command).toBe('maestro --device emulator-5554 test client/.maestro/login.yaml client/.maestro/trip.yaml --include-tags=smoke');
+    expect(plan.recording).toBeUndefined();
+    expect(planTests(project(...Phone), dir, { serial: 'emulator-5554', tags: ['a;b'] }, { maestro: 'maestro' })).toEqual({ problem: 'testsBadTag', tag: 'a;b' });
+    expect(planTests(project(...Phone), dir, { serial: 'emulator-5554', flows: ['nope.yaml'] }, { maestro: 'maestro' })).toEqual({ problem: 'testsBadFlow', flow: 'nope.yaml' });
+  });
+
+  it('records into the run’s own folder when asked, keeping it on a failure or always', () => {
+    put('client/.maestro/login.yaml');
+
+    const plan = planTests(project(...Phone), dir, { serial: 'emulator-5554', record: 'failed' }, { maestro: 'maestro', folder: join(dir, 'out') });
+
+    expect('problem' in plan ? undefined : plan.recording).toEqual({ folder: join(dir, 'out', 'recording'), keep: 'failed' });
   });
 
   it('runs on an iOS simulator through the Mac: the flows go there, the run’s files come back whatever happens', () => {
@@ -272,6 +306,25 @@ describe("reading Maestro's report", () => {
     expect(readJunit('not a report')).toEqual([]);
   });
 
+  it('folds a retry in: passed the second time is passed and flaky, failed twice keeps the retry’s reason', () => {
+    const first = [
+      { name: 'a', ok: true, seconds: 1 },
+      { name: 'b', ok: false, message: 'first' },
+      { name: 'c', ok: false, message: 'first' },
+    ];
+    const retry = [
+      { name: 'b', ok: true, seconds: 2 },
+      { name: 'c', ok: false, message: 'second' },
+    ];
+
+    expect(withRetry(first, retry)).toEqual([
+      { name: 'a', ok: true, seconds: 1 },
+      { name: 'b', ok: true, seconds: 2, flaky: true },
+      { name: 'c', ok: false, message: 'second' },
+    ]);
+    expect(testLines({ folder: 'x', cases: [{ name: 'b', ok: true, flaky: true }] })[0]).toBe('fluxon: passed on retry b');
+  });
+
   it('ends the log with each flow, the count and where the screenshots are', () => {
     expect(testLines({ folder: 'C:\\out', cases: readJunit(Report) })).toEqual([
       'fluxon: passed login (5.2 s)',
@@ -289,7 +342,7 @@ describe("a run's report", () => {
   const Commands = [
     command({ defineVariablesCommand: { env: { MAESTRO_FILENAME: 'zz-fail' } } }, { status: 'COMPLETED', duration: 3 }),
     command({ applyConfigurationCommand: { config: { appId: 'app.ink', name: 'A deliberate failure' } } }, { status: 'COMPLETED', duration: 0 }),
-    command({ launchAppCommand: { appId: 'app.ink' } }, { status: 'COMPLETED', duration: 2867 }),
+    command({ launchAppCommand: { appId: 'app.ink' } }, { status: 'COMPLETED', duration: 2867, timestamp: 1764750078000 }),
     command({ tapOnElementCommand: { selector: { textRegex: 'Settings' } } }, { status: 'COMPLETED', duration: 410 }),
     command(
       { assertConditionCommand: { condition: { visible: { textRegex: 'Nothing called this' } } } },
@@ -327,7 +380,7 @@ describe("a run's report", () => {
           maestroLog: `${prefix}/logs/maestro.log`,
           screenshots: [],
           steps: [
-            { label: 'launchApp', status: 'passed', depth: 0, ms: 2867 },
+            { label: 'launchApp', status: 'passed', depth: 0, ms: 2867, at: 1764750078000 },
             { label: 'tapOn: "Settings"', status: 'passed', depth: 0, ms: 410 },
             {
               label: 'assertVisible: "Nothing called this"',

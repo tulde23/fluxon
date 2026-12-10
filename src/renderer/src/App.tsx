@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { type ModuleId, ModuleIds } from '../../shared/module.ts';
 import { ConfirmLayer } from '../../ui/Confirm.tsx';
+import { onOpenModule } from '../../ui/navigate.ts';
 import { PopoverLayer } from '../../ui/Popover.tsx';
 import { SettingsPage, type SettingsSection } from '../../modules/settings/view.tsx';
 import { HelpPage, type HelpTopic, HelpTopics } from './HelpPage.tsx';
@@ -95,6 +96,9 @@ export function App() {
     setHelp(inHelp ? null : helpFor());
     setSettings(null);
   };
+
+  // Another tab's screen asking for a module (ui/navigate.ts): Devices opening Tests for a device.
+  useEffect(() => onOpenModule((request) => choose(request.id)));
 
   // F1 opens Help from anywhere in the tab, and closes it again.
   useEffect(() => {

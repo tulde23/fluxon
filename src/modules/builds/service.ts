@@ -13,7 +13,9 @@ import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planA
 import { type IosPlan, type IosPlanProblem, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
 import { type BusyReason, busyReason, cpuBusy, macAndroidScript, MacAndroidTools, macOutput, missesEmulator, OutputMarker, AbiMarker, type PcLoad, SigningFiles } from '../../project/macAndroid.ts';
 import { findKeylo } from '../../project/keylo.ts';
-import { maestroCommand, planTests, readJunit, testLines, type TestsProblem } from '../../project/maestro.ts';
+import { describeFlows, maestroCommand, planTests, readJunit, type RecordWhen, type TestCase, testLines, type TestsPlan, type TestsProblem, withRetry } from '../../project/maestro.ts';
+import { adbPath } from '../../engine/android.ts';
+import { dropRecording, type RunRecorder, startRunRecording } from '../../engine/runRecorder.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
 import { currentVersion, type VersionEdit, versionEdits, versionIn } from '../../project/versionFiles.ts';
 import { currentProject } from '../../engine/projectScope.ts';
@@ -1216,7 +1218,69 @@ export interface PlannedJob {
   readonly placement?: Placement;
 
   /** A test run: where Maestro writes its report and screenshots, read when it ends. */
-  readonly tests?: { readonly folder: string; readonly report: string };
+  readonly tests?: PlannedTests;
+}
+
+/** A test run's own parts of a planned job (2026-12-10): its report, and what happens around Maestro. */
+export interface PlannedTests {
+  readonly folder: string;
+  readonly report: string;
+
+  /** The device, for recording its screen. */
+  readonly device?: { readonly machine: MachineId; readonly platform: 'android' | 'ios'; readonly serial: string };
+
+  /** Where its video goes, and whether it's kept when every flow passed. */
+  readonly recording?: { readonly folder: string; readonly keep: RecordWhen };
+
+  /** Plans a second run of the flows that failed, by file, into a folder of its own; absent when no retry was asked for. */
+  readonly retry?: (files: readonly string[]) => TestsPlan | TestsProblem;
+
+  /** Each flow's file, by the name Maestro's report gives it: which files a retry runs. */
+  readonly files?: Readonly<Record<string, string>>;
+
+  /** What the run's history keeps beside its results (`run.json`). */
+  readonly record?: Omit<RunRecord, 'id' | 'status' | 'startedAt' | 'endedAt' | 'cases' | 'recording'>;
+}
+
+/**
+ * A test run as its folder remembers it, `run.json` (2026-12-10): the Tests tab's history reads
+ * these, so a run is still there after Fluxon restarts, and a run from the CLI is there too.
+ */
+export interface RunRecord {
+  readonly id: string;
+  readonly project: string;
+  readonly app: string;
+  readonly serial: string;
+  readonly platform: 'android' | 'ios';
+  readonly deviceName?: string;
+  readonly flows?: readonly string[];
+  readonly tags?: readonly string[];
+  readonly commit?: string;
+  readonly from: 'window' | 'cli';
+  readonly status: Job['status'];
+  readonly startedAt: string;
+  readonly endedAt?: string;
+  readonly cases: readonly TestCase[];
+  readonly recording: boolean;
+}
+
+export const RunRecordFile = 'run.json';
+
+/** Writes a run's `run.json` into its folder; a failure to is said in the log, never thrown. */
+export function writeRunRecord(folder: string, record: RunRecord, push: (line: string) => void): void {
+  try {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, RunRecordFile), JSON.stringify(record, null, 2));
+  } catch (error) {
+    push(`fluxon: couldn't keep this run in the history: ${(error as Error).message}`);
+  }
+}
+
+/** This checkout's commit, short, or undefined when git can't say. */
+export async function shortCommit(root: string): Promise<string | undefined> {
+  const found = await run('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { timeoutMs: 10_000 });
+
+  return found.code === 0 ? text(found).trim() || undefined : undefined;
 }
 
 /**
@@ -1293,11 +1357,15 @@ export async function planProjectJob(
   if (request.kind === 'test') {
     await refreshWindowsEnv();
 
+    const project = read.project;
+    const dir = dirname(file);
+    const maestro = maestroCommand(process.env, homedir(), process.platform);
+    const base = { ...(request.app ? { app: request.app } : {}), serial: request.device, ...(request.platform ? { platform: request.platform } : {}) };
     const plan = planTests(
-      read.project,
-      dirname(file),
-      { ...(request.app ? { app: request.app } : {}), serial: request.device, ...(request.flow ? { flow: request.flow } : {}), ...(request.platform ? { platform: request.platform } : {}) },
-      { maestro: maestroCommand(process.env, homedir(), process.platform) },
+      project,
+      dir,
+      { ...base, ...(request.flow ? { flow: request.flow } : {}), ...(request.flows ? { flows: request.flows } : {}), ...(request.tags ? { tags: request.tags } : {}), ...(request.record ? { record: request.record } : {}) },
+      { maestro },
     );
 
     if ('problem' in plan) {
@@ -1306,13 +1374,44 @@ export async function planProjectJob(
 
     mkdirSync(plan.prepare, { recursive: true });
 
+    const platform = request.platform === 'ios' ? 'ios' : 'android';
+    const machine: MachineId = platform === 'ios' ? 'mac' : 'local';
+    // `pm clear` on this PC's Android device; a simulator has no such thing, and its flows clear state themselves.
+    const clear =
+      request.clearState && platform === 'android' && plan.app.android
+        ? [{ label: "clear the app's data", command: adbPath('local'), args: ['-s', request.device, 'shell', 'pm', 'clear', plan.app.android.id], cwd: dir }]
+        : [];
+    const testsDir = plan.app.tests !== undefined ? join(dir, plan.app.tests) : undefined;
+    const files = testsDir ? Object.fromEntries(describeFlows(testsDir).map((flow) => [flow.name, flow.file])) : {};
+    const app = plan.app.key;
+    const commit = await shortCommit(root);
+
     return {
-      run: { ...request, app: plan.app.key },
-      machine: request.platform === 'ios' ? 'mac' : 'local',
+      run: { ...request, app },
+      machine,
       command: plan.command,
-      steps: plan.steps,
+      steps: [...clear, ...plan.steps],
       workspaces: [`test:${request.device}`],
-      tests: { folder: plan.folder, report: plan.report },
+      tests: {
+        folder: plan.folder,
+        report: plan.report,
+        device: { machine, platform, serial: request.device },
+        ...(plan.recording ? { recording: plan.recording } : {}),
+        // A sibling folder, so a simulator's retry has a /tmp folder of its own on the Mac too.
+        ...(request.retry ? { retry: (only: readonly string[]) => planTests(project, dir, { ...base, app, flows: only }, { maestro, folder: `${plan.folder}-retry` }) } : {}),
+        files,
+        record: {
+          project: root,
+          app,
+          serial: request.device,
+          platform,
+          ...(request.name ? { deviceName: request.name } : {}),
+          ...(request.flows ? { flows: request.flows } : request.flow ? { flows: [request.flow] } : {}),
+          ...(request.tags ? { tags: request.tags } : {}),
+          ...(commit ? { commit } : {}),
+          from: 'window',
+        },
+      },
     };
   }
 
@@ -1357,18 +1456,6 @@ export function testResults(tests: { readonly folder: string; readonly report: s
   } catch {
     return undefined;
   }
-}
-
-/** Where a finished test run keeps its report: only a job that ran tests has one. */
-export function testsFolderOf(jobId: string): string | undefined {
-  return jobs.get(jobId)?.job.tests?.folder;
-}
-
-/** The app a test run tested, by its key in fluxon.yaml. */
-export function testAppOf(jobId: string): string | undefined {
-  const run = jobs.get(jobId)?.job.run;
-
-  return run?.kind === 'test' ? run.app : undefined;
 }
 
 /** What `runIosJob` reports to, and asks, while it runs: the window's job, or the CLI. */
@@ -1648,6 +1735,18 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
   void (async () => {
     const started = Date.now();
     let code = 0;
+    const tests = planned.tests;
+    let recorder: RunRecorder | undefined;
+
+    // The screen, recorded for as long as Maestro runs: a failure to start is said, and the run goes on.
+    if (tests?.recording && tests.device) {
+      try {
+        recorder = await startRunRecording(tests.device, tests.recording.folder);
+        push('fluxon: recording the screen');
+      } catch (error) {
+        push(`fluxon: couldn't record the screen: ${(error as Error).message}`);
+      }
+    }
 
     for (const current of planned.steps) {
       if (entry.cancelled) {
@@ -1666,19 +1765,81 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
       code = code === 0 ? found : code;
     }
 
+    const recorded = recorder ? await recorder.stop().catch(() => undefined) : undefined;
+
     // A test run fails when a flow does; either way its report says which, flow by flow.
-    if (planned.tests && !entry.cancelled) {
-      const results = testResults(planned.tests);
+    if (tests && !entry.cancelled) {
+      let results = testResults(tests);
+
+      // Each failed flow once more, in a run of its own: one that passes then was flaky, and the run passes.
+      const failed = results?.cases.filter((found) => !found.ok).map((found) => tests.files?.[found.name]).filter((found): found is string => found !== undefined) ?? [];
+
+      if (results && tests.retry && failed.length > 0) {
+        const again = tests.retry(failed);
+
+        if ('problem' in again) {
+          push(`fluxon: couldn't retry: ${again.problem}`);
+        } else {
+          push(`fluxon: retrying ${failed.length === 1 ? 'the failed flow' : `the ${failed.length} failed flows`} once`);
+          mkdirSync(again.prepare, { recursive: true });
+
+          let retryCode = 0;
+
+          for (const current of again.steps) {
+            if (entry.cancelled || (retryCode !== 0 && !current.always)) {
+              continue;
+            }
+
+            push(`fluxon: ${current.label}`);
+            const found = await step(current);
+            retryCode = retryCode === 0 ? found : retryCode;
+          }
+
+          const retried = testResults({ folder: again.folder, report: again.report });
+
+          if (retried) {
+            results = { ...results, cases: withRetry(results.cases, retried.cases) };
+            code = results.cases.every((found) => found.ok) ? 0 : code;
+          }
+        }
+      }
+
+      // Kept only on a failure when that's what was asked: a flaky flow counts, since it's what one would watch.
+      const keep = recorded !== undefined && (tests.recording?.keep === 'all' || (results?.cases.some((found) => !found.ok || found.flaky) ?? true));
+
+      if (recorded && !keep && tests.recording) {
+        dropRecording(tests.recording.folder);
+      }
 
       if (results) {
+        results = { ...results, ...(keep ? { recording: true } : {}) };
         entry.job = { ...entry.job, tests: results };
 
         for (const line of testLines(results)) {
           push(line);
         }
       } else {
-        push(`fluxon: Maestro wrote no report to ${planned.tests.report}`);
+        push(`fluxon: Maestro wrote no report to ${tests.report}`);
       }
+
+      if (tests.record) {
+        writeRunRecord(
+          tests.folder,
+          {
+            ...tests.record,
+            id: job.id,
+            status: entry.cancelled ? 'cancelled' : code === 0 ? 'succeeded' : 'failed',
+            startedAt: job.startedAt,
+            endedAt: new Date().toISOString(),
+            cases: results?.cases ?? [],
+            recording: keep,
+          },
+          push,
+        );
+      }
+    } else if (tests?.recording && recorded) {
+      // Cancelled: nothing to watch it beside.
+      dropRecording(tests.recording.folder);
     }
 
     if (code === 0 && planned.android && !entry.cancelled) {

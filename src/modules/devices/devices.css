@@ -1254,12 +1254,19 @@ button.push-kind.active {
   font-weight: 600;
 }
 
+/* A card beside the screen, as wide as a short paragraph reads well, never the rest of the row. */
 .on-screen {
-  flex: 1 1 200px;
-  min-width: 0;
+  flex: 0 1 340px;
+  min-width: 220px;
+  max-width: 360px;
+  align-self: flex-start;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
 }
 
 .on-screen p {

@@ -78,8 +78,26 @@ function projectRun(raw: unknown): ProjectRun {
   // A device by its adb serial, and a flow by its file name: maestro.ts checks both again.
   if (value?.kind === 'test' && typeof value.device === 'string' && SerialPattern.test(value.device) && (value.app === undefined || name(value.app))) {
     const flow = typeof value.flow === 'string' && value.flow.length <= 120 ? { flow: value.flow } : {};
+    // Lists of short strings only; maestro.ts holds each flow to the folder's and each tag to TagPattern.
+    const strings = (field: unknown, most: number): string[] | undefined =>
+      Array.isArray(field) && field.length > 0 && field.length <= most && field.every((each) => typeof each === 'string' && each.length > 0 && each.length <= 120) ? (field as string[]) : undefined;
+    const flows = strings(value.flows, 500);
+    const tags = strings(value.tags, 20);
+    const shown = typeof value.name === 'string' ? value.name.replace(/[^\p{L}\p{N} ._()-]+/gu, '').slice(0, 80) : '';
 
-    return { kind: 'test', device: value.device, ...(value.app ? { app: value.app as string } : {}), ...flow, ...(value.platform === 'ios' ? { platform: 'ios' as const } : {}) };
+    return {
+      kind: 'test',
+      device: value.device,
+      ...(value.app ? { app: value.app as string } : {}),
+      ...flow,
+      ...(value.platform === 'ios' ? { platform: 'ios' as const } : {}),
+      ...(flows ? { flows } : {}),
+      ...(tags ? { tags } : {}),
+      ...(value.retry === true ? { retry: true } : {}),
+      ...(value.clearState === true ? { clearState: true } : {}),
+      ...(value.record === 'failed' || value.record === 'all' ? { record: value.record } : {}),
+      ...(shown ? { name: shown } : {}),
+    };
   }
 
   throw new Error('Not a recipe in fluxon.yaml');

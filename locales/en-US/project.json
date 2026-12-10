@@ -180,6 +180,7 @@
     "testsNoFlows": "There are no flows in {{folder}}: Maestro runs the .yaml files in it.",
     "testsBadFlow": "There's no flow called {{flow}} in the app's tests folder.",
     "testsBadDevice": "That isn't a device Fluxon can test on.",
+    "testsBadTag": "{{tag}} isn't a tag a run can name: letters, digits, dots, dashes and underscores only.",
     "noMacCheckout": "This runs on the Mac, and this project has no checkout there yet. Set where it is in Settings, under This project, or with \"fluxon settings project set macRepo <path>\" in the project's folder.",
     "noVersionFile": "Fluxon can't find where \"{{app}}\" keeps its version code: an Expo app's app.json, a Flutter app's pubspec.yaml, or its Gradle module's build.gradle. An app.config.js isn't edited.",
     "noPlayKey": "fluxon.yaml names no Play key for \"{{app}}\", so the bundle can't be uploaded. Add play: { key: keylo:<name> } under its android, or \"fluxon keys import\" to save one to Keylo.",

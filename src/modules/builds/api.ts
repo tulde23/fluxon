@@ -120,12 +120,37 @@ export type ProjectRun =
   | { readonly kind: 'android'; readonly app: string; readonly variant: 'debug' | 'release' | 'bundle'; readonly options?: AndroidRunOptions; readonly on?: BuildOn }
   | { readonly kind: 'ios'; readonly app: string; readonly variant: IosRunVariant; readonly options?: IosRunOptions }
   | { readonly kind: 'recipe'; readonly name: string }
-  | { readonly kind: 'test'; readonly app?: string; readonly device: string; readonly flow?: string; readonly platform?: 'ios' };
+  | {
+      readonly kind: 'test';
+      readonly app?: string;
+      readonly device: string;
+      readonly flow?: string;
+      readonly platform?: 'ios';
+
+      /** Several flows by file, or only those with these tags (2026-12-10); the whole folder when neither. */
+      readonly flows?: readonly string[];
+      readonly tags?: readonly string[];
+
+      /** Run a failed flow once more; one that passes then is flaky (maestro.ts `withRetry`). */
+      readonly retry?: boolean;
+
+      /** Clear the app's data before the run (Android: `pm clear`). */
+      readonly clearState?: boolean;
+
+      /** Record the device's screen while it runs: keep the video only when a flow failed, or always. */
+      readonly record?: 'failed' | 'all';
+
+      /** The device's name as the window knows it, for the run's history. */
+      readonly name?: string;
+    };
 
 /** A test run's results (project/maestro.ts): each flow's, and where its report and screenshots are. */
 export interface TestResults {
   readonly folder: string;
-  readonly cases: readonly { readonly name: string; readonly ok: boolean; readonly message?: string; readonly seconds?: number }[];
+  readonly cases: readonly { readonly name: string; readonly ok: boolean; readonly message?: string; readonly seconds?: number; readonly flaky?: boolean }[];
+
+  /** Whether the run kept a recording of the device's screen (its folder's `recording/`). */
+  readonly recording?: boolean;
 }
 
 /** A job's recipe: one of `orb`'s (recipes.ts), or `fluxon` for one run from `fluxon.yaml`. */

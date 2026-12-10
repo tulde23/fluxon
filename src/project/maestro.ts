@@ -85,6 +85,9 @@ export interface FlowSummary {
   readonly description?: string;
   readonly appId?: string;
 
+  /** Its \`tags:\`, as Maestro reads them for \`--include-tags\`: a list under the key, or \`[a, b]\` on its line. */
+  readonly tags: readonly string[];
+
   /** Its top-level steps, one line each: \`launchApp\`, \`tapOn: "Settings"\`, \`extendedWaitUntil\`. */
   readonly steps: readonly string[];
 
@@ -133,6 +136,7 @@ export function describeFlow(file: string, text: string): FlowSummary {
     return step ? [(step.endsWith(':') ? step.slice(0, -1) : step).slice(0, 100)] : [];
   });
   const description = comments.join(' ').replace(/\s+/g, ' ').trim();
+  const tags = readTags(header);
   const name = field('name');
   const appId = field('appId');
 
@@ -141,9 +145,29 @@ export function describeFlow(file: string, text: string): FlowSummary {
     name: name ?? file.replace(/\.ya?ml$/i, ''),
     ...(description ? { description } : {}),
     ...(appId ? { appId } : {}),
+    tags,
     steps,
     text: text.length > FlowTextLimit ? `${text.slice(0, FlowTextLimit)}\n…` : text,
   };
+}
+
+/** A tag as a run may name it: what Maestro's --include-tags takes, and nothing a shell reads. */
+export const TagPattern = /^[A-Za-z0-9._-]{1,40}$/;
+
+/** A flow config's \`tags:\`, inline (\`tags: [smoke, slow]\`) or as a list under it; anything not a plain tag is left out. */
+function readTags(header: readonly string[]): string[] {
+  const at = header.findIndex((line) => /^tags:/.test(line));
+
+  if (at === -1) {
+    return [];
+  }
+
+  const inline = /^tags:\s*\[(.*)\]\s*$/.exec(header[at] ?? '')?.[1];
+  const raw = inline !== undefined
+    ? inline.split(',')
+    : header.slice(at + 1).filter((_line, index, rest) => rest.slice(0, index + 1).every((line) => /^\s+-\s+/.test(line))).map((line) => line.replace(/^\s+-\s+/, ''));
+
+  return [...new Set(raw.map(unquote).filter((tag) => TagPattern.test(tag)))];
 }
 
 /** Each flow in a tests folder, described; a file that can't be read is left out. */
@@ -171,6 +195,7 @@ export type TestsProblem =
   | { readonly problem: 'testsMissing'; readonly folder: string }
   | { readonly problem: 'testsNoFlows'; readonly folder: string }
   | { readonly problem: 'testsBadFlow'; readonly flow: string }
+  | { readonly problem: 'testsBadTag'; readonly tag: string }
   | { readonly problem: 'testsBadDevice' }
   | { readonly problem: 'testsNoIos'; readonly app: string };
 
@@ -192,6 +217,30 @@ export interface TestsPlan {
 
   /** The command as the log's header shows it: never holds anything but paths and the serial. */
   readonly command: string;
+
+  /** Where the device's recording goes when one is asked for: the run's own folder. */
+  readonly recording?: { readonly folder: string; readonly keep: RecordWhen };
+}
+
+/** When a run keeps its video (2026-12-10): never, only when a flow failed, or always. */
+export const RecordWhens = ['off', 'failed', 'all'] as const;
+export type RecordWhen = (typeof RecordWhens)[number];
+
+/** What a run is asked for: the app, the device, and which of its flows (all, some by file, or by tag). */
+export interface TestsRequest {
+  readonly app?: string;
+  readonly serial: string;
+
+  /** One flow, as the Devices tool and \`fluxon test --flow\` name it. */
+  readonly flow?: string;
+
+  /** Several flows, by file; the whole folder when absent. */
+  readonly flows?: readonly string[];
+
+  /** Only the flows with one of these tags (Maestro's --include-tags). */
+  readonly tags?: readonly string[];
+  readonly platform?: 'android' | 'ios';
+  readonly record?: RecordWhen;
 }
 
 /** A shell argument: quoted when it holds a space. Paths and serials here never hold a quote. */
@@ -224,7 +273,7 @@ export const MacMaestro =
 export function planTests(
   project: Project,
   dir: string,
-  request: { readonly app?: string; readonly serial: string; readonly flow?: string; readonly platform?: 'android' | 'ios' },
+  request: TestsRequest,
   tools: { readonly maestro: string; readonly folder?: string; readonly host?: string } = { maestro: 'maestro' },
 ): TestsPlan | TestsProblem {
   if (!SerialPattern.test(request.serial)) {
@@ -254,25 +303,47 @@ export function planTests(
     return { problem: 'testsNoFlows', folder: app.tests };
   }
 
-  if (request.flow !== undefined && !flows.includes(request.flow)) {
-    return { problem: 'testsBadFlow', flow: request.flow };
+  const chosen = [...(request.flow !== undefined ? [request.flow] : []), ...(request.flows ?? [])];
+  const unknown = chosen.find((flow) => !flows.includes(flow));
+
+  if (unknown !== undefined) {
+    return { problem: 'testsBadFlow', flow: unknown };
+  }
+
+  const badTag = (request.tags ?? []).find((tag) => !TagPattern.test(tag));
+
+  if (badTag !== undefined) {
+    return { problem: 'testsBadTag', tag: badTag };
   }
 
   if (request.platform === 'ios' && !app.ios) {
     return { problem: 'testsNoIos', app: app.key };
   }
 
-  const target = request.flow === undefined ? testsDir : join(testsDir, request.flow);
+  // Every flow the folder has, unless some are named: each named one, once, in the folder's order.
+  const picked = chosen.length === 0 ? [] : flows.filter((flow) => chosen.includes(flow));
+  const targets = picked.length === 0 ? [testsDir] : picked.map((flow) => join(testsDir, flow));
+  const target = targets[0] ?? testsDir;
+  const tagArgs = (request.tags ?? []).length > 0 ? [`--include-tags=${(request.tags ?? []).join(',')}`] : [];
   const folder = tools.folder ?? testsFolder(app.key);
   const report = join(folder, 'report.xml');
-  const command = ['maestro', '--device', request.serial, 'test', inside(dir, target)].join(' ');
-  const base = { app, target, flows: request.flow === undefined ? flows : [request.flow], folder, report, command };
+  const command = ['maestro', '--device', request.serial, 'test', ...targets.map((each) => inside(dir, each)), ...tagArgs].join(' ');
+  const record = request.record ?? 'off';
+  const base = {
+    app,
+    target,
+    flows: picked.length === 0 ? flows : picked,
+    folder,
+    report,
+    command,
+    ...(record === 'off' ? {} : { recording: { folder: join(folder, 'recording'), keep: record } }),
+  };
 
   if (request.platform === 'ios') {
     const host = tools.host ?? macHost();
     // The run's folder's name is a time and an app key: nothing a shell or scp reads specially.
     const remote = `/tmp/fluxon-tests/${folder.split(/[\\/]/).pop() ?? 'run'}`;
-    const remoteTarget = request.flow === undefined ? `${remote}/flows` : `${remote}/flows/${request.flow}`;
+    const remoteTargets = picked.length === 0 ? [`${remote}/flows`] : picked.map((flow) => `${remote}/flows/${flow}`);
     const ssh = (label: string, line: string, always?: boolean): TestsRunStep => ({ label, command: 'ssh', args: [...SshOptions, host, line], cwd: dir, ...(always ? { always } : {}) });
     // A driver an earlier run left on this simulator (its xcodebuild outlives an ssh session
     // that ended early) fights the new one, and Maestro then finds the device "unreachable".
@@ -285,7 +356,7 @@ export function planTests(
       ...(app.biometrics === 'match' ? [matchBiometrics(request.serial)] : []),
       `cd ${shellQuote(remote)} &&`,
       '"$M"',
-      ...['--device', request.serial, 'test', remoteTarget, '--format', 'junit', '--output', `${remote}/out/report.xml`, '--test-output-dir', `${remote}/out`].map(shellQuote),
+      ...['--device', request.serial, 'test', ...remoteTargets, ...tagArgs, '--format', 'junit', '--output', `${remote}/out/report.xml`, '--test-output-dir', `${remote}/out`].map(shellQuote),
     ].join(' ');
 
     return {
@@ -301,7 +372,7 @@ export function planTests(
     };
   }
 
-  const args = ['--device', request.serial, 'test', target, '--format', 'junit', '--output', report, '--test-output-dir', folder];
+  const args = ['--device', request.serial, 'test', ...targets, ...tagArgs, '--format', 'junit', '--output', report, '--test-output-dir', folder];
 
   return {
     ...base,
@@ -365,7 +436,7 @@ export function testLines(results: { readonly folder: string; readonly cases: re
   const failed = results.cases.filter((found) => !found.ok).length;
 
   return [
-    ...results.cases.map((found) => `fluxon: ${found.ok ? 'passed' : 'FAILED'} ${found.name}${found.seconds !== undefined ? ` (${found.seconds.toFixed(1)} s)` : ''}${found.message ? `: ${found.message}` : ''}`),
+    ...results.cases.map((found) => `fluxon: ${found.ok ? (found.flaky ? 'passed on retry' : 'passed') : 'FAILED'} ${found.name}${found.seconds !== undefined ? ` (${found.seconds.toFixed(1)} s)` : ''}${found.message ? `: ${found.message}` : ''}`),
     `fluxon: ${results.cases.length - failed} of ${results.cases.length} flows passed`,
     `fluxon: report and screenshots in ${results.folder}`,
   ];
@@ -379,6 +450,25 @@ export interface TestCase {
   /** Why it failed, as Maestro said it: the step that couldn't be done. */
   readonly message?: string;
   readonly seconds?: number;
+
+  /** Failed, then passed when run again in the same job (a retry): passed, but not to be trusted. */
+  readonly flaky?: boolean;
+}
+
+/**
+ * A run's results with its retry's folded in (2026-12-10): a flow that failed and then passed
+ * on the retry is passed and flaky; one that failed both times keeps the retry's word on why.
+ */
+export function withRetry(first: readonly TestCase[], retry: readonly TestCase[]): TestCase[] {
+  return first.map((found) => {
+    const again = found.ok ? undefined : retry.find((other) => other.name === found.name);
+
+    if (!again) {
+      return found;
+    }
+
+    return again.ok ? { ...again, flaky: true } : { ...again, ...(again.message ?? found.message ? { message: again.message ?? found.message } : {}) };
+  });
 }
 
 const Entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -400,6 +490,9 @@ export interface TestStep {
   readonly label: string;
   readonly status: 'passed' | 'failed' | 'skipped' | 'warned' | 'other';
   readonly ms?: number;
+
+  /** When it started, in milliseconds since 1970 on the clock of the machine Maestro ran on: where it falls in the run's video. */
+  readonly at?: number;
 
   /** How deep in nested flows (runFlow, repeat): 0 for the flow's own steps. */
   readonly depth: number;
@@ -519,6 +612,7 @@ interface CommandRecord {
   readonly metadata?: {
     readonly status?: string;
     readonly duration?: number;
+    readonly timestamp?: number;
     readonly depth?: number;
     readonly error?: { readonly message?: string; readonly debugMessage?: string };
     readonly artifacts?: readonly { readonly type?: string; readonly path?: string }[];
@@ -544,6 +638,7 @@ export function readSteps(records: readonly CommandRecord[], prefix: string): Te
         status: StatusOf[meta.status ?? ''] ?? 'other',
         depth: meta.depth ?? 0,
         ...(typeof meta.duration === 'number' ? { ms: meta.duration } : {}),
+        ...(typeof meta.timestamp === 'number' ? { at: meta.timestamp } : {}),
         ...(meta.error?.message ? { error: meta.error.message } : {}),
         ...(meta.error?.debugMessage ? { detail: meta.error.debugMessage } : {}),
         ...(shot ? { screenshot: `${prefix}/${shot}` } : {}),

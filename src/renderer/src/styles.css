@@ -126,13 +126,14 @@ h2 {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
-/* The cog at the bar's far end: Settings, a dialog rather than a tab. */
 /*
- * Settings, right after the modules: a tab like theirs (.tab), which opens its page. The
- * bar spaces its parts 10px apart and the tabs 4px, so it steps back the difference.
+ * Settings, at the bar's right end beside Help (2026-12-10): a tab like the modules' (.tab)
+ * that opens its page, but the app's rather than a module, so it stands apart from them.
+ * Its margin pushes it and Help to the end; the bar spaces its parts 10px apart and the
+ * tabs 4px, so Help steps back the difference (help.css).
  */
 .topbar-settings {
-  margin-left: -6px;
+  margin-left: auto;
   align-self: stretch;
 }
 

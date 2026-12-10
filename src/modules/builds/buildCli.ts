@@ -16,7 +16,9 @@ import { dirname, join } from 'node:path';
 import type ProjectText from '../../../locales/en-US/project.json';
 import { type AndroidVariant, AndroidVariants, planAndroidBuild, problemValues, runAndroidBuild, runStep } from '../../project/androidBuild.ts';
 import { currentProject } from '../../engine/projectScope.ts';
-import { type BuildOn, BuildOnIds } from './api.ts';
+import { type BuildOn, BuildOnIds, type Job, type ProjectRun } from './api.ts';
+import { recordBuild } from './history.ts';
+import { currentVersion, versionEdits } from '../../project/versionFiles.ts';
 import { placeAndroid, placementNote, runAndroidOnMac } from './service.ts';
 import { IosVariants, type IosVariant, iosCommand, planIosBuild } from '../../project/iosBuild.ts';
 import { findKeylo } from '../../project/keylo.ts';
@@ -89,11 +91,91 @@ async function buildIos(dir: string, project: Project, app: string | undefined, 
   return code === 0 ? 0 : 1;
 }
 
+/** Where the build being run went, for its history entry: Auto decides only once it's placed. */
+let placedOn: 'local' | 'mac' | undefined;
+
+/**
+ * Runs `fluxon build` and keeps it in Builds' history (history.ts) as the window's builds are,
+ * marked as from a terminal: its lines are collected as they print, and nothing else changes.
+ */
+async function runRecorded(input: string[]): Promise<number> {
+  const lines: string[] = [];
+  const log = console.log;
+  const error = console.error;
+  const keep = (args: unknown[]) => lines.push(...args.map(String).join(' ').split('\n'));
+  const startedAt = new Date().toISOString();
+
+  placedOn = undefined;
+  console.log = (...args: unknown[]) => {
+    keep(args);
+    log(...args);
+  };
+  console.error = (...args: unknown[]) => {
+    keep(args);
+    error(...args);
+  };
+
+  let code = 1;
+
+  try {
+    code = await runBuild(input);
+  } finally {
+    console.log = log;
+    console.error = error;
+  }
+
+  const onAt = input.indexOf('--on');
+  const on = onAt === -1 ? 'local' : input[onAt + 1];
+  const flags = new Set(['--clean', '--prebuild', '--bump', '--upload', '--push']);
+  const parsed = buildWords(input.filter((arg, index) => !flags.has(arg) && (onAt === -1 || (index !== onAt && index !== onAt + 1))));
+  const root = currentProject()?.root;
+
+  // Only a build that got as far as running: a usage error or a missing project is no build.
+  if (!parsed || !root || lines.length < 2) {
+    return code;
+  }
+
+  const options = Object.fromEntries(['prebuild', 'bump', 'upload', 'push'].filter((id) => input.includes(`--${id}`)).map((id) => [id, true]));
+  const run: ProjectRun =
+    parsed.platform === 'ios'
+      ? { kind: 'ios', app: parsed.app ?? '', variant: parsed.variant as IosVariant, options }
+      : { kind: 'android', app: parsed.app ?? '', variant: parsed.variant as AndroidVariant, options, ...(on === 'local' ? {} : { on: on as BuildOn }) };
+  const job: Job = {
+    id: randomUUID(),
+    recipe: 'fluxon',
+    run,
+    project: root,
+    machine: parsed.platform === 'ios' ? 'mac' : (placedOn ?? 'local'),
+    command: `fluxon build ${input.join(' ')}`,
+    status: code === 0 ? 'succeeded' : 'failed',
+    startedAt,
+    endedAt: new Date().toISOString(),
+    exitCode: code,
+  };
+  let version: string | undefined;
+
+  try {
+    const file = join(root, ProjectFileName);
+
+    version = currentVersion(versionEdits(readProject(file).project, root), root);
+  } catch {
+    version = undefined;
+  }
+
+  recordBuild(job, lines, { from: 'cli', ...(version ? { version } : {}) });
+
+  return code;
+}
+
 export const build: CliCommand = {
   name: 'build',
   usage:
     'build [app] <android|ios> <variant> [--clean] [--prebuild] [--bump] [--upload] [--push] [--on local|mac|auto]   build an app as fluxon.yaml describes it: android debug|release|bundle, ios simulator|simulator-release|testflight; a bundle or a TestFlight build can take its number from the store, be uploaded and have its number pushed to main; --on builds Android on the Mac, or there when this PC is busy (auto)',
-  async run(input) {
+  run: (input) => runRecorded([...input]),
+};
+
+async function runBuild(input: readonly string[]): Promise<number> {
+  {
     // `--on <where>`, then the flags, then the words.
     const onAt = input.indexOf('--on');
     const on = onAt === -1 ? 'local' : input[onAt + 1];
@@ -146,6 +228,8 @@ export const build: CliCommand = {
 
       return 1;
     }
+
+    placedOn = placement.on;
 
     const plan = await planAndroidBuild(read.project, dirname(file), app, variant as AndroidVariant, {
       clean,
@@ -207,5 +291,5 @@ export const build: CliCommand = {
     console.log(result.outputs.length > 0 ? t('build.built', { file: result.outputs[0] ?? '' }) : t('build.noOutput', { folder: plan.outputDir }));
 
     return 0;
-  },
-};
+  }
+}

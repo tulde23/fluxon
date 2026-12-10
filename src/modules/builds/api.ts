@@ -32,6 +32,9 @@ export const BuildsChannels = {
   projectRecipes: 'builds:project-recipes',
   startProject: 'builds:start-project',
   history: 'builds:history',
+  historyLog: 'builds:history-log',
+  outputs: 'builds:outputs',
+  revealOutput: 'builds:reveal-output',
 } as const;
 
 /** Build output, a stream. A job's changes are the `job.changed` application event. */
@@ -132,6 +135,15 @@ export type ProjectRun =
 
       /** The device's name as the window knows it, for the run's history. */
       readonly name?: string;
+
+      /** The runs started together, one per device (the Tests tab's Run view); a run alone has none. */
+      readonly batch?: string;
+
+      /** A screenshot of every step, cut from the recording by the player: needs `record: 'all'`. */
+      readonly stepShots?: boolean;
+
+      /** Face ID and Touch ID pass on a simulator for this run, over the app's `biometrics:`. */
+      readonly biometrics?: boolean;
     };
 
 /** A test run's results (project/maestro.ts): each flow's, and where its report and screenshots are. */
@@ -218,6 +230,63 @@ export interface Job {
   readonly tests?: TestResults;
 }
 
+/**
+ * What a finished build's log said, kept with it in the history (history.ts `summarize`,
+ * 2026-12-10), so the History table can say more than the exit code: which version and code
+ * it built, whether Auto sent it to the Mac, whether it went to a store and its number to
+ * main, and why an upload was refused. Read from Fluxon's own lines; anything not said is absent.
+ */
+export interface BuildSummary {
+  /** Where it was started: this window, or `fluxon build` in a terminal. */
+  readonly from?: 'window' | 'cli';
+
+  /** The app version in the checkout when it finished (`versions.marketing`). */
+  readonly version?: string;
+
+  /** The version code (Android) or build number (iOS) it set or kept. */
+  readonly number?: string;
+
+  /** Started as Auto, so the machine was chosen for it. */
+  readonly auto?: boolean;
+
+  /** The store track it reached: a Play track, or `testflight`. */
+  readonly uploaded?: string;
+
+  /** Its number was pushed to main (or main already had it). */
+  readonly pushed?: boolean;
+
+  /** Why an upload didn't go: Play's or App Store Connect's own words. */
+  readonly refused?: string;
+
+  /** Its steps, as Fluxon announced them, in order. */
+  readonly steps?: readonly string[];
+
+  /** Whether its log was kept on disk (the newest builds' are). */
+  readonly log?: boolean;
+}
+
+/** The builds whose whole log is kept on disk, newest first (history.ts): a log can be 20,000 lines. */
+export const LogsKept = 40;
+
+/** A build as the history keeps it: the job, and what its log said. */
+export type HistoryBuild = Job & { readonly summary?: BuildSummary };
+
+/**
+ * A file a build made, as the History view's Outputs list shows it: an APK or a simulator
+ * build Devices would offer (and to which running devices), or a Play bundle in `dist/`.
+ */
+export interface BuildOutput {
+  /** Its path on the machine that holds it: what Install and Show in folder name. */
+  readonly id: string;
+  readonly file: string;
+  readonly machine: MachineId;
+  readonly platform: 'android' | 'ios';
+  readonly kind: 'apk' | 'aab' | 'app';
+  readonly formFactor?: string;
+  readonly modified: string;
+  readonly needsMetro?: boolean;
+}
+
 /** A Gradle or Kotlin daemon on this PC. Threads and start time are Windows only. */
 export interface GradleDaemon {
   readonly pid: number;
@@ -299,7 +368,16 @@ export interface BuildsApi {
   jobs(): Promise<readonly JobWithLines[]>;
 
   /** This project's finished builds, newest first, kept across restarts (history.ts). */
-  history(): Promise<readonly Job[]>;
+  history(): Promise<readonly HistoryBuild[]>;
+
+  /** A finished build's log as the console kept it, or null when it wasn't kept. */
+  historyLog(jobId: string): Promise<readonly string[] | null>;
+
+  /** The Play bundles builds left in `dist/` (APKs and simulator builds come from Devices' list). */
+  outputs(): Promise<readonly BuildOutput[]>;
+
+  /** Opens the folder holding a build's output on this PC: only a file a build made. */
+  revealOutput(file: string): Promise<void>;
   /** Gradle and Kotlin daemons running on this PC, or null when they could not be listed. */
   gradleDaemons(): Promise<readonly GradleDaemon[] | null>;
   /** Stops the chosen ones; refused while a build on this PC is running. The number stopped. */
@@ -330,7 +408,10 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   cancel: (jobId) => invoke(C.cancel, jobId) as Promise<void>,
   dismiss: (jobId) => invoke(C.dismiss, jobId) as Promise<void>,
   jobs: () => invoke(C.jobs) as Promise<readonly JobWithLines[]>,
-  history: () => invoke(C.history) as Promise<readonly Job[]>,
+  history: () => invoke(C.history) as Promise<readonly HistoryBuild[]>,
+  historyLog: (jobId) => invoke(C.historyLog, jobId) as Promise<readonly string[] | null>,
+  outputs: () => invoke(C.outputs) as Promise<readonly BuildOutput[]>,
+  revealOutput: (file) => invoke(C.revealOutput, file) as Promise<void>,
   gradleDaemons: () => invoke(C.gradleDaemons) as Promise<readonly GradleDaemon[] | null>,
   stopGradle: (pids) => invoke(C.stopGradle, pids) as Promise<number>,
   artifacts: () => invoke(C.artifacts) as Promise<Artifacts | null>,
@@ -340,6 +421,19 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   startProject: (run, password) => invoke(C.startProject, run, password) as Promise<Job>,
   onOutput: (listener) => on(BuildsEvents.output, (payload) => listener(payload as OutputBatch)),
 });
+
+/**
+ * One of Fluxon's step lines: `fluxon: gradle`, `fluxon: hook beforeBuild` in a job, or
+ * `── gradle` as `fluxon build` prints it in a terminal; never a sentence.
+ */
+const StepLine = /^(?:fluxon:|──) ([\w@./+()-]+(?: [\w@./+()$-]+){0,4})$/;
+
+/** The step a log line announces, or undefined: what a lane and the History table call "step". */
+export function stepName(line: string): string | undefined {
+  const found = StepLine.exec(line.trim());
+
+  return found && !found[1]!.endsWith('.') ? found[1] : undefined;
+}
 
 /** A commit id as people read it: the first seven characters, the same on every machine. */
 export const shortCommit = (commit: string | undefined): string => (commit ? commit.slice(0, 7) : '?');

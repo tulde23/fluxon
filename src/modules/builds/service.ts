@@ -1262,6 +1262,12 @@ export interface RunRecord {
   readonly endedAt?: string;
   readonly cases: readonly TestCase[];
   readonly recording: boolean;
+
+  /** The runs started together, one per device; absent for a run started alone. */
+  readonly batch?: string;
+
+  /** Whether the player should offer a screenshot of every step (cut from the recording). */
+  readonly stepShots?: boolean;
 }
 
 export const RunRecordFile = 'run.json';
@@ -1364,7 +1370,14 @@ export async function planProjectJob(
     const plan = planTests(
       project,
       dir,
-      { ...base, ...(request.flow ? { flow: request.flow } : {}), ...(request.flows ? { flows: request.flows } : {}), ...(request.tags ? { tags: request.tags } : {}), ...(request.record ? { record: request.record } : {}) },
+      {
+        ...base,
+        ...(request.flow ? { flow: request.flow } : {}),
+        ...(request.flows ? { flows: request.flows } : {}),
+        ...(request.tags ? { tags: request.tags } : {}),
+        ...(request.record ? { record: request.record } : {}),
+        ...(request.biometrics !== undefined ? { biometrics: request.biometrics } : {}),
+      },
       { maestro },
     );
 
@@ -1410,6 +1423,8 @@ export async function planProjectJob(
           ...(request.tags ? { tags: request.tags } : {}),
           ...(commit ? { commit } : {}),
           from: 'window',
+          ...(request.batch ? { batch: request.batch } : {}),
+          ...(request.stepShots && request.record === 'all' ? { stepShots: true } : {}),
         },
       },
     };

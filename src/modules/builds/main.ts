@@ -5,11 +5,19 @@
  * ssh session's stdin, and is never stored, logged or echoed.
  */
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { shell } from 'electron';
+
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
 import { on, publish } from '../../engine/events.ts';
 import { repoRoot } from '../../engine/repo.ts';
-import { buildHistory, recordBuild } from './history.ts';
+import { buildHistory, historyLog, recordBuild } from './history.ts';
+import { buildOutputs, isBuildOutput } from './outputs.ts';
+import { ProjectFileName, readProject } from '../../project/project.ts';
+import { currentVersion, versionEdits } from '../../project/versionFiles.ts';
 import type { MainModule } from '../../shared/module.ts';
 import projectText from '../../../locales/en-US/project.json';
 import { AndroidRunOptionIds, type BuildOn, BuildOnIds, BuildsChannels as C, BuildsEvents, IosRunOptionIds, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
@@ -41,6 +49,33 @@ import { SerialPattern } from '../../project/maestro.ts';
 
 const t = createT(buildsText);
 const words = createT(projectText);
+
+/** A project's app version as its checkout holds it now, read by its folder (no window's scope here). */
+function versionAt(root: string | undefined): string | undefined {
+  if (!root) {
+    return undefined;
+  }
+
+  try {
+    const file = join(root, ProjectFileName);
+
+    return currentVersion(versionEdits(existsSync(file) ? readProject(file).project : undefined, root), root);
+  } catch {
+    return undefined;
+  }
+}
+
+/** A finished build into the history, with its log as main holds it and the checkout's version. */
+function recordFinished(job: Job): void {
+  if (job.status === 'running' || job.run?.kind === 'test') {
+    return;
+  }
+
+  const lines = listJobs().find((held) => held.id === job.id)?.lines ?? [];
+  const version = versionAt(job.project);
+
+  recordBuild(job, lines, { from: 'window', ...(version ? { version } : {}) });
+}
 
 /** What the window may ask to run from fluxon.yaml: checked here, as every value from it is. */
 function projectRun(raw: unknown): ProjectRun {
@@ -91,6 +126,9 @@ function projectRun(raw: unknown): ProjectRun {
       ...(value.clearState === true ? { clearState: true } : {}),
       ...(value.record === 'failed' || value.record === 'all' ? { record: value.record } : {}),
       ...(shown ? { name: shown } : {}),
+      ...(typeof value.batch === 'string' && /^[A-Za-z0-9-]{1,40}$/.test(value.batch) ? { batch: value.batch } : {}),
+      ...(value.stepShots === true && value.record === 'all' ? { stepShots: true } : {}),
+      ...(typeof value.biometrics === 'boolean' ? { biometrics: value.biometrics } : {}),
     };
   }
 
@@ -120,7 +158,7 @@ function options(value: unknown): RecipeOptions {
 export const buildsMain: MainModule = {
   register(ipc, emit) {
     // Every finished build into the history, whoever started it in this process.
-    on('job.changed', recordBuild);
+    on('job.changed', recordFinished);
     ipc.handle(C.code, () => allCode());
     ipc.handle(C.gradleDaemons, () => gradleDaemons());
     ipc.handle(C.stopGradle, (_event, pids: unknown) =>
@@ -220,6 +258,16 @@ export const buildsMain: MainModule = {
       }
 
       return buildHistory(project);
+    });
+    ipc.handle(C.historyLog, (_event, jobId: unknown) => (typeof jobId === 'string' ? historyLog(jobId) : null));
+    ipc.handle(C.outputs, () => buildOutputs());
+    // Only a file a build made, on this PC: the same list Outputs shows, checked again here.
+    ipc.handle(C.revealOutput, (_event, file: unknown) => {
+      if (typeof file !== 'string' || file.length > 1024 || !isBuildOutput(file)) {
+        throw new Error('Not a build output');
+      }
+
+      shell.showItemInFolder(file);
     });
     ipc.handle(C.artifacts, () => artifacts());
     ipc.handle(C.suggestTag, () => suggestTag());

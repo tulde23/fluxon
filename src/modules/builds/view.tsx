@@ -1,17 +1,54 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
-import { message, type ModuleView } from '../../ui/module.ts';
+import { askConfirm } from '../../ui/Confirm.tsx';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
+import { message, type ModuleView } from '../../ui/module.ts';
 import { isOwnJob, windowProject } from '../../ui/project.ts';
 import { common } from '../../ui/text.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
-import type { CodeState, Job, ProjectRun, PullReport, TagSuggestion } from './api.ts';
-import { askConfirm } from '../../ui/Confirm.tsx';
-import { isOrbRecipe, PasswordNeeded, shortCommit } from './api.ts';
-import { ProjectRecipesPanel, projectJobTitle, projectPlatforms, useProjectRecipes, type BuildPlatform } from './ProjectRecipes.tsx';
+import {
+  type AndroidRunOptions,
+  type BuildOn,
+  type CodeState,
+  type HistoryBuild,
+  type IosRunOptions,
+  type IosRunVariant,
+  isOrbRecipe,
+  type Job,
+  PasswordNeeded,
+  type ProjectRun,
+  type PullReport,
+  shortCommit,
+  type TagSuggestion,
+} from './api.ts';
+import { HistoryPage } from './BuildsSide.tsx';
+import { appendLines, emptyLog, logOf, problemsOnly as onlyProblems } from './consoleLog.ts';
+import { clock, ConsoleChunkView, hhmm, jobTitle, lastLine, stepOf, type ViewJob, whenShort } from './consoleView.tsx';
+import { PasswordDialog } from './PasswordDialog.tsx';
+import {
+  AndroidOption,
+  androidLine,
+  type AndroidApp,
+  holds,
+  IosOption,
+  iosLine,
+  type IosApp,
+  iosVariantDefaults,
+  iosVariantOptions,
+  iosVariantsFor,
+  projectJobTitle,
+  rememberBuildOn,
+  rememberedBuildOn,
+  StepOption,
+  useProjectRecipes,
+  type Variant,
+  variantDefaults,
+  variantOptions,
+  Variants,
+} from './ProjectRecipes.tsx';
 import {
   type BuiltBundle,
   compareAppVersions,
@@ -26,129 +63,99 @@ import {
   Recipes,
   uploadRecipeFor,
 } from './recipes.ts';
-import { appendLines, emptyLog, logOf, problemsOnly as onlyProblems, type ConsoleChunk, type ConsoleLog } from './consoleLog.ts';
-import { BuildHistory, BuildOutputs } from './BuildsSide.tsx';
-import { PasswordDialog } from './PasswordDialog.tsx';
 import { VersionDialog } from './VersionDialog.tsx';
 import './builds.css';
 
 const t = createT(buildsText);
 
-/** A job as the window holds it: its lines are a chunked log (consoleLog.ts), not an array. */
-type ViewJob = Job & { readonly log: ConsoleLog };
-
-/**
- * One chunk of a console. Memoised on the chunk, which never changes once full, so a
- * batch re-renders only the last one; `content-visibility` in builds.css lets the
- * browser skip laying out and painting the chunks scrolled out of view.
- */
-const ConsoleChunkView = memo(function ConsoleChunkView({ chunk }: { chunk: ConsoleChunk }) {
-  return (
-    <div className="console-chunk">
-      {chunk.lines.map((line, index) => (
-        <div key={index} className={`console-line tone-${line.tone}`}>
-          {line.head ? (
-            <>
-              <span className="step-head">{line.text.slice(0, line.head)}</span>
-              <span className="step-rest">{line.text.slice(line.head)}</span>
-            </>
-          ) : (
-            line.text
-          )}
-        </div>
-      ))}
-    </div>
-  );
-});
-
-/** A running lane's newest line, so each build says where it is without opening its console. */
-const lastLine = (log: ConsoleLog): string => {
-  for (let chunk = log.chunks.length - 1; chunk >= 0; chunk -= 1) {
-    const lines = log.chunks[chunk]!.lines;
-
-    for (let index = lines.length - 1; index >= 0; index -= 1) {
-      const text = lines[index]!.text.trim();
-
-      if (text) {
-        return text.length > 140 ? `${text.slice(0, 140)}…` : text;
-      }
-    }
-  }
-
-  return '';
-};
-
-const elapsed = (from: string, to?: string) => {
-  const seconds = Math.max(0, Math.round(((to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000));
-  const minutes = Math.floor(seconds / 60);
-
-  return minutes > 0 ? `${minutes}m ${String(seconds % 60).padStart(2, '0')}s` : `${seconds}s`;
-};
-
-/**
- * Build on either machine, and watch it happen.
- *
- * Every recipe is an `orb` command (recipes.ts); this screen chooses one, shows the
- * exact command, and streams its output into a console that follows the newest line.
- * Builds that share no checkout run side by side, each in its own tab (`Workspace`).
- * Above the recipes, which code each machine holds, because an iOS build builds
- * whatever the Mac has checked out, and that is often not what this PC has.
- */
 /**
  * Recipes that stay in the code and in `orb`, but are not offered on this page
- * (2026-10-08). Sync is the Code bar's button. The GitHub release is no longer how a
+ * (2026-10-08). Sync is the Code strip's button. The GitHub release is no longer how a
  * build is shared. Prebuild and Pods run inside TestFlight whenever the build number
- * moved, which is every release, and inside the simulator builds unless "Skip prebuild"
- * is ticked; after a native change at the same number, `orb ios prebuild` in a terminal
- * is still the way.
+ * moved, and inside the simulator builds unless "Skip prebuild" is ticked. Upload again
+ * sends a bundle a failed job built, so it is a button on that job and never a row.
  */
-const Hidden: ReadonlySet<RecipeId> = new Set([
-  'syncMac',
-  'androidRelease',
-  'iosPrebuild',
-  'iosPods',
-  // Upload again sends a bundle a failed job built, so it is a button on that job's
-  // console and never a row: on its own it would have nothing to send.
-  'androidUploadAgain',
-  'androidWearUploadAgain',
-]);
+const Hidden: ReadonlySet<RecipeId> = new Set(['syncMac', 'androidRelease', 'iosPrebuild', 'iosPods', 'androidUploadAgain', 'androidWearUploadAgain']);
 
-/** Where the side column's open platform tab is remembered. */
-const PlatformKey = 'fluxon.builds.platform';
+/** What the left column can choose: an app's variant from fluxon.yaml, one of its recipes, or one of orb's. */
+type Choice =
+  | { readonly kind: 'android'; readonly app: string; readonly variant: Variant }
+  | { readonly kind: 'ios'; readonly app: string; readonly variant: IosRunVariant }
+  | { readonly kind: 'recipe'; readonly name: string }
+  | { readonly kind: 'orb'; readonly id: RecipeId };
 
+const keyOf = (choice: Choice): string => JSON.stringify(choice);
+
+/** Whether a job is a build of what the row chooses: the newest one gives the row its status. */
+function isOf(job: Job, choice: Choice): boolean {
+  switch (choice.kind) {
+    case 'orb':
+      return job.recipe === choice.id;
+    case 'recipe':
+      return job.run?.kind === 'recipe' && job.run.name === choice.name;
+    case 'android':
+      return job.run?.kind === 'android' && job.run.app === choice.app && job.run.variant === choice.variant;
+    case 'ios':
+      return job.run?.kind === 'ios' && job.run.app === choice.app && job.run.variant === choice.variant;
+  }
+}
+
+/** Where the chosen row is remembered, per project: a convenience, so browser storage. */
+const ChoiceKey = 'fluxon.builds.choice';
+
+/**
+ * Build on either machine, and watch it happen (board 8, 2026-12-10): the same three columns
+ * as Tests. What to build down the left, grouped by app; what's running in the middle, a lane
+ * per job and the chosen lane's console under them, full width so Gradle's long lines stay
+ * readable; the chosen recipe's options on the right with one Build button. Above it all,
+ * which code each machine holds, because an iOS build builds whatever the Mac has checked
+ * out. History and outputs is a page of its own (BuildsSide.tsx). Unchanged underneath: the
+ * job queue and its workspaces, the chunked console, the keychain dialog.
+ */
 function Builds() {
   const [code, setCode] = useState<readonly CodeState[] | null>(null);
   const [codeBusy, setCodeBusy] = useState<'refresh' | 'match' | 'pull' | null>(null);
   const [pulls, setPulls] = useState<readonly PullReport[] | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<ViewJob[]>([]);
+  const [history, setHistory] = useState<readonly HistoryBuild[]>([]);
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<RecipeId | null>(null);
-  // Pruning the release a new one replaces is the usual case, so it starts ticked.
+  const [page, setPage] = useState<'build' | 'history'>('build');
+  const [choice, setChoice] = useState<Choice | null>(() => {
+    try {
+      const kept = localStorage.getItem(ChoiceKey);
+
+      return kept ? (JSON.parse(kept) as Choice) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  // orb's recipes: what each has ticked. Pruning the release a new one replaces is the usual
+  // case; TestFlight and Play refuse a number they have seen, and main has to know which.
   const [options, setOptions] = useState<Partial<Record<RecipeId, RecipeOptions>>>({
     androidRelease: { pruneOld: true },
-
-    // TestFlight refuses a number it has seen, and main has to know which one was used.
     iosRelease: { pushBuildNumber: true },
-
-    // Play refuses a versionCode it has accepted, and only after the upload; and main
-    // has to know which one was used, the same as TestFlight's build number.
     androidBundle: { bump: true, pushBuildNumber: true },
     androidWearBundle: { bump: true, pushBuildNumber: true },
   });
+
+  // fluxon.yaml's rows: what each has ticked, by its key, and where each app's Android builds run.
+  const [chosen, setChosen] = useState<Record<string, AndroidRunOptions & IosRunOptions>>({});
+  const [buildOn, setBuildOn] = useState<Record<string, BuildOn>>({});
   const [suggestion, setSuggestion] = useState<TagSuggestion | 'loading' | { error: string }>('loading');
-  // The signing recipe waiting on the password dialog (PasswordDialog.tsx); never the password.
+
+  // The signing recipe, or fluxon.yaml TestFlight build, waiting on the password dialog; never the password.
   const [askingPassword, setAskingPassword] = useState<RecipeId | null>(null);
-  // A fluxon.yaml TestFlight build waiting on the same dialog (ProjectRecipes.tsx).
   const [askingRun, setAskingRun] = useState<ProjectRun | null>(null);
-  const [runError, setRunError] = useState<string | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [raisingVersion, setRaisingVersion] = useState(false);
-  const [formError, setFormError] = useState<{ recipe: RecipeId; text: string } | null>(null);
   const [againError, setAgainError] = useState<{ jobId: string; text: string } | null>(null);
   const [follow, setFollow] = useState(true);
-  const [sideView, setSideView] = useState<'build' | 'history' | 'outputs'>('build');
   const [problemsOnly, setProblemsOnly] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'log' | 'command' | null>(null);
   const [, setTick] = useState(0);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -165,13 +172,10 @@ function Builds() {
     }
   }, []);
 
-  // A pull or a branch switch from the project switcher moves this checkout: show it.
+  // A pull or a branch switch from the project bar moves this checkout: show it.
   useAppEvent('checkout.changed', () => void refreshCode());
 
-  /**
-   * The next tag, from the newest published release. It fills the tag field only when
-   * that is empty, so a tag somebody typed is never replaced behind their back.
-   */
+  /** The next tag, from the newest published release; fills the tag field only when it is empty. */
   const refreshSuggestion = useCallback(async () => {
     setSuggestion('loading');
 
@@ -179,14 +183,14 @@ function Builds() {
       const found = await window.fluxon.builds.suggestTag();
 
       setSuggestion(found);
-      setOptions((current) =>
-        current.androidRelease?.tag || !found.next
-          ? current
-          : { ...current, androidRelease: { ...current.androidRelease, tag: found.next } },
-      );
+      setOptions((current) => (current.androidRelease?.tag || !found.next ? current : { ...current, androidRelease: { ...current.androidRelease, tag: found.next } }));
     } catch (error) {
       setSuggestion({ error: message(error) });
     }
+  }, []);
+
+  const loadHistory = useCallback(() => {
+    window.fluxon.builds.history().then(setHistory, () => undefined);
   }, []);
 
   // This window's project: the queue is every project's, and this tab shows its own jobs.
@@ -195,6 +199,7 @@ function Builds() {
   useEffect(() => {
     void refreshCode();
     void refreshSuggestion();
+    loadHistory();
     void windowProject()
       .then((project) => {
         projectRoot.current = project?.root;
@@ -209,12 +214,10 @@ function Builds() {
       });
 
     const offOutput = window.fluxon.builds.onOutput((batch) =>
-      setJobs((current) =>
-        current.map((job) => (job.id === batch.jobId ? { ...job, log: appendLines(job.log, batch.lines) } : job)),
-      ),
+      setJobs((current) => current.map((job) => (job.id === batch.jobId ? { ...job, log: appendLines(job.log, batch.lines) } : job))),
     );
     const offJob = window.fluxon.events.on('job.changed', (job: Job) => {
-      if (!isOwnJob(job, projectRoot.current)) {
+      if (!isOwnJob(job, projectRoot.current) || job.run?.kind === 'test') {
         return;
       }
 
@@ -226,14 +229,12 @@ function Builds() {
           : [...current, { ...job, log: emptyLog }],
       );
 
-      // A new job with no tab chosen gets chosen; one started beside a tab being read
-      // does not pull the view away from it (start() selects its own).
+      // A new job with no lane chosen gets chosen; one started beside a lane being read doesn't pull the view away.
       setSelectedJob((current) => current ?? job.id);
 
       if (job.status !== 'running') {
-        // What a finished build changes here: the Mac's checkout. (The APKs it made are
-        // offered on Devices -> App; the card listing them here went on 2026-10-08.)
         void refreshCode();
+        loadHistory();
 
         if (job.recipe === 'androidRelease') {
           setOptions((current) => ({ ...current, androidRelease: { ...current.androidRelease, tag: '' } }));
@@ -246,70 +247,14 @@ function Builds() {
       offOutput();
       offJob();
     };
-  }, [refreshCode, refreshSuggestion]);
+  }, [refreshCode, refreshSuggestion, loadHistory]);
 
-  const job = jobs.find((candidate) => candidate.id === selectedJob) ?? null;
+  // Test runs are jobs too, but the Tests tab is theirs.
+  const builds = jobs.filter((each) => each.run?.kind !== 'test');
+  const job = builds.find((candidate) => candidate.id === selectedJob) ?? null;
+  const anyRunning = builds.some((candidate) => candidate.status === 'running');
 
-  /** The running job a recipe would have to wait for, the same rule main enforces. */
-  const blocker = (recipe: RecipeId) =>
-    jobs.find((candidate) => candidate.status === 'running' && (isOrbRecipe(candidate.recipe) ? conflicts(candidate.recipe, recipe) : false));
-  const macBusy = jobs.some((candidate) => candidate.status === 'running' && (isOrbRecipe(candidate.recipe) ? Recipes[candidate.recipe].uses.includes('mac') : candidate.machine === 'mac'));
-
-  // orb's recipes are Orbit's: offered only in a project that has orb (ProjectRecipes.tsx).
-  const { recipes: projectRecipes, error: projectError, orb } = useProjectRecipes();
-
-  /*
-   * iOS and Android as two tabs at the top of the side column (2026-11-30), each showing
-   * only its own sections, where the column used to be every card in one long scroll.
-   * A project that builds for one platform has the one tab. The choice is remembered for
-   * the next window; a remembered platform this project doesn't build falls to the first.
-   */
-  const platforms = projectPlatforms(projectRecipes, orb);
-  const [chosenPlatform, setChosenPlatform] = useState<BuildPlatform | null>(() => {
-    try {
-      const kept = localStorage.getItem(PlatformKey);
-
-      return kept === 'ios' || kept === 'android' ? kept : null;
-    } catch {
-      return null;
-    }
-  });
-  const platform = chosenPlatform && platforms.includes(chosenPlatform) ? chosenPlatform : platforms[0];
-
-  /*
-   * A platform fluxon.yaml builds shows only the yaml's cards, none of orb's rows
-   * (2026-11-30): its Android and iOS builds do what orb's did, and both at once read as
-   * the same builds twice. orb's rows stay for a platform the yaml doesn't build yet, and
-   * for a yaml with problems, so a broken file never leaves nothing to run.
-   */
-  const yamlBuilds = (group: BuildPlatform) =>
-    projectRecipes !== null &&
-    projectRecipes.file !== null &&
-    projectRecipes.problems === 0 &&
-    projectRecipes.apps.some((app) => (group === 'android' ? app.android : app.ios));
-  const choosePlatform = (next: BuildPlatform) => {
-    setChosenPlatform(next);
-
-    try {
-      localStorage.setItem(PlatformKey, next);
-    } catch {
-      // Only a convenience: the tab still switches.
-    }
-  };
-
-  /** A closed tab hands the view to its neighbour, the way a browser does. */
-  const close = (id: string) => {
-    const at = jobs.findIndex((candidate) => candidate.id === id);
-    const rest = jobs.filter((candidate) => candidate.id !== id);
-
-    setJobs(rest);
-    setSelectedJob((current) => (current === id ? (rest[Math.min(at, rest.length - 1)]?.id ?? null) : current));
-    void window.fluxon.builds.dismiss(id);
-  };
-
-  const anyRunning = jobs.some((candidate) => candidate.status === 'running');
-
-  // Every running tab shows its time, not only the one on screen.
+  // Every running lane shows its time, not only the one on screen.
   useEffect(() => {
     if (!anyRunning) {
       return;
@@ -328,36 +273,96 @@ function Builds() {
     }
   }, [shown.count, follow, selectedJob]);
 
+  /** The running job an orb recipe would have to wait for, the same rule main enforces. */
+  const blocker = (recipe: RecipeId) => builds.find((candidate) => candidate.status === 'running' && (isOrbRecipe(candidate.recipe) ? conflicts(candidate.recipe, recipe) : false));
+  const macBusy = builds.some((candidate) => candidate.status === 'running' && (isOrbRecipe(candidate.recipe) ? Recipes[candidate.recipe].uses.includes('mac') : candidate.machine === 'mac'));
+
+  // orb's recipes are Orbit's: offered only in a project that has orb.
+  const { recipes: projectRecipes, error: projectError, orb } = useProjectRecipes();
+  const yamlReady = projectRecipes !== null && projectRecipes.file !== null && projectRecipes.problems === 0;
+
+  /*
+   * A platform fluxon.yaml builds shows none of orb's rows (2026-11-30): its builds do what
+   * orb's did, and both at once read as the same builds twice. orb's rows stay for a platform
+   * the yaml doesn't build yet, and for a yaml with problems, so a broken file never leaves
+   * nothing to run.
+   */
+  const yamlBuilds = (group: 'android' | 'ios') => yamlReady && (projectRecipes?.apps.some((app) => (group === 'android' ? app.android : app.ios)) ?? false);
+  const orbGroups = orb === false ? [] : (['android', 'ios'] as const).filter((group) => !yamlBuilds(group));
+
+  // Every row the left column offers, in its order: the first is chosen when nothing (or a gone row) is.
+  const rows: Choice[] = useMemo(() => {
+    const yaml: Choice[] = yamlReady
+      ? (projectRecipes?.apps ?? []).flatMap((app): Choice[] => [
+          ...(app.android ? Variants.map((variant): Choice => ({ kind: 'android', app: app.key, variant })) : []),
+          ...(app.ios ? iosVariantsFor(app.framework).map((variant): Choice => ({ kind: 'ios', app: app.key, variant })) : []),
+        ])
+      : [];
+    const own: Choice[] = yamlReady ? (projectRecipes?.recipes ?? []).map((recipe): Choice => ({ kind: 'recipe', name: recipe.name })) : [];
+    const orbs: Choice[] = orbGroups.flatMap((group) => RecipeIds.filter((id) => Recipes[id].group === group && !Hidden.has(id)).map((id): Choice => ({ kind: 'orb', id })));
+
+    return [...yaml, ...own, ...orbs];
+  }, [projectRecipes, yamlReady, orbGroups.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const current = choice && rows.some((row) => keyOf(row) === keyOf(choice)) ? choice : (rows[0] ?? null);
+  const choose = (next: Choice) => {
+    setChoice(next);
+    setStartError(null);
+
+    try {
+      localStorage.setItem(ChoiceKey, JSON.stringify(next));
+    } catch {
+      // Only a convenience: the row is still chosen.
+    }
+  };
+
+  /** A row's status: building now, or when its newest build ended and how. */
+  const statusOf = (row: Choice): { readonly text: string; readonly tone: string } | null => {
+    if (builds.some((each) => each.status === 'running' && isOf(each, row))) {
+      return { text: t('what.building'), tone: 'running' };
+    }
+
+    const known = new Set(history.map((each) => each.id));
+    const last = [...builds.filter((each) => !known.has(each.id)), ...history]
+      .filter((each) => each.status !== 'running' && each.status !== 'cancelled' && isOf(each, row))
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+
+    if (!last?.endedAt) {
+      return null;
+    }
+
+    return last.status === 'succeeded' ? { text: t('what.lastOk', { time: whenShort(last.endedAt) }), tone: 'ok' } : { text: t('what.lastFailed', { time: whenShort(last.endedAt) }), tone: 'bad' };
+  };
+
   const optionsFor = (recipe: RecipeId) => options[recipe] ?? {};
-  const setOption = (recipe: RecipeId, change: Partial<RecipeOptions>) =>
-    setOptions((current) => ({ ...current, [recipe]: { ...current[recipe], ...change } }));
+  const setOption = (recipe: RecipeId, change: Partial<RecipeOptions>) => setOptions((now) => ({ ...now, [recipe]: { ...now[recipe], ...change } }));
+
+  const started = (found: Job) => {
+    setSelectedJob(found.id);
+    setFollow(true);
+  };
 
   /**
-   * Runs a recipe. One that signs on the Mac asks for the password first, in a dialog,
+   * Runs an orb recipe. One that signs on the Mac asks for the password first, in a dialog,
    * and comes back here with it; the password is passed on once and kept nowhere.
    */
-  const start = async (recipe: RecipeId, password?: string) => {
+  const startOrb = async (recipe: RecipeId, password?: string) => {
     const spec = Recipes[recipe];
-    const chosen = optionsFor(recipe);
+    const picked = optionsFor(recipe);
 
-    setFormError(null);
+    setStartError(null);
 
-    if (spec.needsTag && !(chosen.tag && isTag(chosen.tag))) {
-      setExpanded(recipe);
-      setFormError({ recipe, text: t('tagInvalid') });
+    if (spec.needsTag && !(picked.tag && isTag(picked.tag))) {
+      setStartError(t('tagInvalid'));
 
       return;
     }
 
-    // The release a prune deletes is the one the suggestion was made from, named in the
-    // form beside the checkbox, never worked out afresh after the build.
+    // The release a prune deletes is the one the suggestion was made from, named beside the checkbox.
     const previous = recipe === 'androidRelease' && typeof suggestion === 'object' && 'repo' in suggestion ? suggestion.latest : undefined;
 
     try {
-      const started = await window.fluxon.builds.start(recipe, { ...chosen, previous }, spec.needsKeychain ? password : undefined);
-
-      setSelectedJob(started.id);
-      setFollow(true);
+      started(await window.fluxon.builds.start(recipe, { ...picked, previous }, spec.needsKeychain ? password : undefined));
     } catch (error) {
       // Keylo doesn't have the Mac's password (or the identity check was declined): ask.
       if (spec.needsKeychain && !password && message(error).includes(PasswordNeeded)) {
@@ -366,8 +371,32 @@ function Builds() {
         return;
       }
 
-      setExpanded(recipe);
-      setFormError({ recipe, text: message(error) });
+      setStartError(message(error));
+    }
+  };
+
+  /** Runs one of fluxon.yaml's builds; starting reads the signing keys from Keylo, which can wait on Windows Hello. */
+  const startRun = async (run: ProjectRun) => {
+    if (starting) {
+      return;
+    }
+
+    setStartError(null);
+    setStarting(true);
+    const timer = setTimeout(() => setSlow(true), 800);
+
+    try {
+      started(await window.fluxon.builds.startProject(run));
+    } catch (caught) {
+      if (run.kind === 'ios' && message(caught).includes(PasswordNeeded)) {
+        setAskingRun(run);
+      } else {
+        setStartError(message(caught));
+      }
+    } finally {
+      clearTimeout(timer);
+      setStarting(false);
+      setSlow(false);
     }
   };
 
@@ -376,16 +405,13 @@ function Builds() {
     setAgainError(null);
 
     try {
-      const started = await window.fluxon.builds.uploadAgain(from.id);
-
-      setSelectedJob(started.id);
-      setFollow(true);
+      started(await window.fluxon.builds.uploadAgain(from.id));
     } catch (error) {
       setAgainError({ jobId: from.id, text: message(error) });
     }
   };
 
-  /** The bar's Pull and refresh: fetch and fast-forward both machines, then read them again. */
+  /** The strip's Pull and refresh: fetch and fast-forward both machines, then read them again. */
   const pullCode = async () => {
     setCodeBusy('pull');
     setCodeError(null);
@@ -415,7 +441,7 @@ function Builds() {
     try {
       const next = await window.fluxon.builds.discardAndPull(report.machine, files);
 
-      setPulls((current) => current?.map((other) => (other.machine === next.machine ? next : other)) ?? [next]);
+      setPulls((now) => now?.map((other) => (other.machine === next.machine ? next : other)) ?? [next]);
       setCode(await window.fluxon.builds.code());
     } catch (error) {
       setCodeError(message(error));
@@ -431,7 +457,7 @@ function Builds() {
     try {
       const mac = await window.fluxon.builds.matchMac();
 
-      setCode((current) => current?.map((state) => (state.machine === 'mac' ? mac : state)) ?? null);
+      setCode((now) => now?.map((state) => (state.machine === 'mac' ? mac : state)) ?? null);
     } catch (error) {
       setCodeError(message(error));
     } finally {
@@ -439,338 +465,294 @@ function Builds() {
     }
   };
 
-  const copy = async () => {
-    if (job) {
-      await navigator.clipboard.writeText(shown.chunks.flatMap((chunk) => chunk.lines.map((line) => line.text)).join('\n'));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    }
+  const copyText = async (text: string, what: 'log' | 'command') => {
+    await navigator.clipboard.writeText(text);
+    setCopied(what);
+    setTimeout(() => setCopied(null), 1500);
+  };
+
+  /** A closed lane hands the view to its neighbour, the way a browser tab does. */
+  const close = (id: string) => {
+    const at = builds.findIndex((candidate) => candidate.id === id);
+    const rest = builds.filter((candidate) => candidate.id !== id);
+
+    setJobs((now) => now.filter((candidate) => candidate.id !== id));
+    setSelectedJob((now) => (now === id ? (rest[Math.min(at, rest.length - 1)]?.id ?? null) : now));
+    void window.fluxon.builds.dismiss(id);
   };
 
   const local = code?.find((state) => state.machine === 'local');
   const mac = code?.find((state) => state.machine === 'mac');
-  const differs = local?.commit && mac?.commit && (local.commit !== mac.commit || local.branch !== mac.branch);
+  const differs = Boolean(local?.commit && mac?.commit && (local.commit !== mac.commit || local.branch !== mac.branch));
+
   // The version to raise from: the higher of the two checkouts', so neither is offered a step back.
   const version = [local?.version, mac?.version]
     .filter((found): found is string => found !== undefined && isAppVersion(found))
     .sort(compareAppVersions)
     .at(-1);
 
-  return (
-    <div className="builds">
-      <div className="builds-side">
-        <div className="segmented builds-views" role="radiogroup" aria-label={t('sideViews.label')}>
-          {(['build', 'history', 'outputs'] as const).map((id) => (
-            <button key={id} type="button" role="radio" aria-checked={sideView === id} className={sideView === id ? 'active' : undefined} onClick={() => setSideView(id)}>
-              {t(`sideViews.${id}`)}
-            </button>
-          ))}
-        </div>
-        {sideView === 'history' ? (
-          <BuildHistory
-            held={new Set(jobs.map((job) => job.id))}
-            onOpen={setSelectedJob}
-            onStarted={(started) => {
-              setSelectedJob(started.id);
-              setFollow(true);
-            }}
-          />
-        ) : null}
-        {sideView === 'outputs' ? <BuildOutputs /> : null}
-        <div className="builds-build" hidden={sideView !== 'build'}>
-        {platforms.length > 0 && (
-          <div className="platform-tabs" role="tablist" aria-label={t('platforms.label')}>
-            {platforms.map((each) => (
-              <button key={each} type="button" role="tab" aria-selected={platform === each} className={platform === each ? 'active' : undefined} onClick={() => choosePlatform(each)}>
-                {t(`platforms.${each}`)}
-              </button>
-            ))}
-          </div>
-        )}
-        <ProjectRecipesPanel
-          recipes={projectRecipes}
-          loadError={projectError}
-          platform={platform}
-          jobs={jobs}
-          onStarted={(started) => {
-            setSelectedJob(started.id);
-            setFollow(true);
-          }}
-          onNeedsPassword={(run) => {
-            setRunError(null);
-            setAskingRun(run);
-          }}
-        />
-        {runError && <p className="problem small">{runError}</p>}
-        {orb !== false && (['android', 'ios'] as const).filter((group) => group === platform && !yamlBuilds(group)).map((group) => (
-          /*
-            One line per recipe (2026-10-08): its name and ▶ to run. Clicking the row
-            opens it, showing the description and the options when there are any. The
-            description under every name made the column a wall of text that had to be
-            scrolled to reach iOS; an ⓘ to hover was tried and read as doing nothing.
-          */
-          <section key={group} className="card recipes">
-            <h3>{t(`groups.${group}`)}</h3>
-            <p className="muted small orb-note">{t('yaml.orbNote')}</p>
-            {RecipeIds.filter((id) => Recipes[id].group === group && !Hidden.has(id)).map((id) => {
-              const spec = Recipes[id];
-              const hasForm = spec.options.length > 0 || spec.needsTag;
-              const waitingFor = blocker(id);
-              const busy = waitingFor !== undefined;
-              const chosen = optionsFor(id);
-              let preview = '';
+  const hourAgo = Date.now() - 3600 * 1000;
+  const finishedThisHour = new Set([...builds, ...history].filter((each) => each.status !== 'running' && each.endedAt && Date.parse(each.endedAt) >= hourAgo).map((each) => each.id)).size;
+  const building = builds.filter((each) => each.status === 'running').length;
 
-              try {
-                preview = `orb ${orbArgs(id, chosen).join(' ')}`;
-              } catch {
-                preview = `orb ${orbArgs(id === 'androidRelease' ? 'androidBoth' : id).join(' ')} …`;
-              }
+  // Lanes: running first, then the newest finished.
+  const lanes = [...builds].sort((a, b) => (a.status === 'running') !== (b.status === 'running') ? (a.status === 'running' ? -1 : 1) : b.startedAt.localeCompare(a.startedAt));
 
-              return (
-                <div key={id} className={expanded === id ? 'recipe open' : 'recipe'}>
-                  <div className="recipe-row">
-                    <button
-                      className="recipe-toggle"
-                      onClick={() => setExpanded(expanded === id ? null : id)}
-                      aria-expanded={expanded === id}
-                      data-tip={t(`recipes.${id}.label`)}
-                    >
-                      <svg className="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d={expanded === id ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} />
-                      </svg>
-                      <svg className={`recipe-icon ${group}`} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d={RecipeGlyphs[id]} />
-                      </svg>
-                      <span className="name">{t(`recipes.${id}.label`)}</span>
-                      {hasForm && <span className="has-options small muted">{t('hasOptions')}</span>}
-                    </button>
-                    <IconButton
-                      tone="primary"
-                      label={busy ? t('busy') : t('runRecipe', { recipe: t(`recipes.${id}.label`) })}
-                      hint={waitingFor ? t('busyHint', { command: waitingFor.command }) : preview}
-                      disabled={busy}
-                      onClick={() => void start(id)}
-                      path={Glyphs.run}
-                    />
-                  </div>
-                  {expanded === id && (
-                    <div className="recipe-form">
-                      <p className="muted small">{t(`recipes.${id}.hint`)}</p>
-                      {spec.needsTag && (
-                        <label className="stack">
-                          <span className="small muted">{t('tag')}</span>
-                          <input className="field mono" placeholder={t('tagPlaceholder')} value={chosen.tag ?? ''} onChange={(event) => setOption(id, { tag: event.target.value.trim() })} />
-                          <ReleaseNote
-                            suggestion={suggestion}
-                            tag={chosen.tag}
-                            onUse={(tag) => setOption(id, { tag })}
-                          />
-                        </label>
-                      )}
-                      {spec.options.map((option: OptionId) => {
-                        const latest = typeof suggestion === 'object' && 'repo' in suggestion ? suggestion.latest : undefined;
+  const strip = (
+    <div className="builds-strip">
+      <span className="builds-label">{t('strip.code')}</span>
+      {code?.map((state) => {
+        const isMac = state.machine === 'mac';
+        const parts = state.reachable
+          ? [
+              common(`machines.${state.machine}`),
+              state.branch ?? '?',
+              shortCommit(state.commit),
+              ...(isMac ? [] : state.version ? [state.version] : []),
+              ...(isMac && state.version && state.version !== local?.version ? [state.version] : []),
+            ]
+          : [common(`machines.${state.machine}`), t('strip.unreachable')];
 
-                        if (option === 'pruneOld' && !latest) {
-                          return (
-                            <p key={option} className="muted small">
-                              {t('release.pruneNothing')}
-                            </p>
-                          );
-                        }
-
-                        return (
-                          <label key={option} className="toggle">
-                            <input type="checkbox" checked={chosen[option] === true} onChange={(event) => setOption(id, { [option]: event.target.checked })} />
-                            {option === 'pruneOld' && latest ? t('release.pruneNamed', { tag: latest }) : t(`options.${option}`)}
-                          </label>
-                        );
-                      })}
-                      <code className="address block">{preview}</code>
-                      {formError?.recipe === id && <p className="problem small">{formError.text}</p>}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </section>
-        ))}
-        </div>
-      </div>
-
-      <div className="console">
-        {jobs.length > 0 && (
-          <div className="console-tabs console-lanes" role="tablist" aria-label={t('lanes.label')}>
-            {jobs.map((candidate) => (
-              <div
-                key={candidate.id}
-                role="tab"
-                tabIndex={0}
-                aria-selected={candidate.id === selectedJob}
-                className={candidate.id === selectedJob ? 'console-tab selected' : 'console-tab'}
-                data-tip={`${common(`machines.${candidate.machine}`)} · ${candidate.command}`}
-                onClick={() => setSelectedJob(candidate.id)}
-                onKeyDown={(event) => (event.key === 'Enter' || event.key === ' ') && setSelectedJob(candidate.id)}
-              >
-                <span className={`tab-dot ${candidate.status}`} aria-label={t(`console.state.${candidate.status}`)} />
-                <span className="tab-name">{isOrbRecipe(candidate.recipe) ? t(`recipes.${candidate.recipe}.label`) : projectJobTitle(candidate.run)}</span>
-                <span className="tab-machine muted small">{common(`machines.${candidate.machine}`)}</span>
-                {candidate.status === 'running' ? <span className="tab-line mono small muted">{lastLine(candidate.log)}</span> : null}
-                <span className="tab-time muted">{elapsed(candidate.startedAt, candidate.endedAt)}</span>
-                {candidate.status !== 'running' && (
-                  <button
-                    className="tab-close"
-                    aria-label={t('console.close')}
-                    data-tip={t('console.close')}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      close(candidate.id);
-                    }}
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-        {/*
-          Which code each machine would build, in the console's toolbar (2026-10-08). It was
-          a card above the recipes; up here it shares one bar with the console's own controls,
-          and the recipes start at the top. The status bar says it in a few words everywhere.
-        */}
-        <div className="console-bar code-bar">
-          {code?.map((state) => (
-            <span key={state.machine} className="code-chip" data-tip={state.subject}>
-              <strong>{common(`machines.${state.machine}`)}</strong>
-              {state.reachable ? (
-                <>
-                  <code className="branch">{t('code.branch', { branch: state.branch ?? '?', commit: shortCommit(state.commit) })}</code>
-                  {state.version && <code className="branch">{t('version.chip', { version: state.version })}</code>}
-                  <span className={state.dirty ? 'warn-text small' : 'muted small'}>
-                    {state.dirty ? t('code.dirty', { count: state.dirty }) : t('code.clean')}
-                    {state.machine === 'local' && state.unpushed === null && ` · ${t('code.noUpstream')}`}
-                    {state.machine === 'local' && (state.unpushed ?? 0) > 0 && ` · ${t('code.unpushed', { count: state.unpushed ?? 0 })}`}
-                  </span>
-                </>
-              ) : (
-                <span className="problem small">{t('code.unreachable', { error: state.error ?? '' })}</span>
-              )}
-            </span>
-          ))}
-          {/* Only with a Mac checkout to compare: a project without one builds here alone. */}
-          {code && mac && (
-            <span className={differs ? 'warn-text small' : 'muted small'}>{differs ? t('code.differs') : t('code.same')}</span>
-          )}
-          {differs && (
-            <>
-              <IconButton
-                tone="primary"
-                label={codeBusy === 'match' ? t('code.matching') : t('code.match')}
-                hint={t('code.matchHint')}
-                disabled={codeBusy !== null || macBusy}
-                onClick={() => void matchMac()}
-                path={Glyphs.branch}
-              />
-              <IconButton
-                label={t('code.sync')}
-                hint={t('code.syncHint')}
-                disabled={blocker('syncMac') !== undefined}
-                onClick={() => void start('syncMac')}
-                path={Glyphs.upload}
-              />
-            </>
-          )}
-          {version && (
-            <IconButton
-              label={t('version.raise')}
-              hint={anyRunning ? t('version.busyHint', { command: jobs.find((candidate) => candidate.status === 'running')?.command ?? '' }) : t('version.raiseHint')}
-              disabled={codeBusy !== null || anyRunning}
-              onClick={() => setRaisingVersion(true)}
-              path={Glyphs.version}
-            />
-          )}
-          {codeError && <span className="problem small">{common('error', { error: codeError })}</span>}
-          <IconButton
-            label={codeBusy === 'pull' ? t('code.pulling') : t('code.refresh')}
-            hint={t('code.refreshHint')}
-            disabled={codeBusy !== null}
-            onClick={() => void pullCode()}
-            path={Glyphs.refresh}
-          />
-          <span className="spacer" />
-          <label className="toggle">
-            <input type="checkbox" checked={problemsOnly} onChange={(event) => setProblemsOnly(event.target.checked)} />
-            {t('console.problems')}
-          </label>
-          <label className="toggle">
-            <input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} />
-            {t('console.follow')}
-          </label>
-          <IconButton
-            label={copied ? t('console.copied') : t('console.copy')}
-            disabled={!job}
-            onClick={() => void copy()}
-            path={copied ? Glyphs.copied : Glyphs.copy}
-            pressed={copied}
-          />
-          {job?.status === 'running' && (
-            <IconButton tone="danger" label={t('console.cancel')} path={Glyphs.stop} onClick={() => void window.fluxon.builds.cancel(job.id)} />
-          )}
-        </div>
-        {/* What the last Pull and refresh did on each machine, until the next one. */}
-        {pulls && (
-          <div className="console-bar pull-notes">
-            {pulls.map((report) => (
-              <span key={report.machine} className={`pull-note ${pullTone(report)}`}>
-                {pullWords(report)}
-                {report.outcome === 'blocked' && !report.detail && (report.blockers?.length ?? 0) > 0 && (
-                  <IconButton
-                    tone="danger"
-                    showLabel
-                    label={t('pull.discard')}
-                    hint={t('pull.discardHint')}
-                    disabled={codeBusy !== null}
-                    onClick={() => void discardAndPull(report)}
-                    path={Glyphs.erase}
-                  />
-                )}
+        return (
+          <span key={state.machine} className={isMac && differs ? 'builds-code-chip differs' : 'builds-code-chip'} data-tip={state.reachable ? state.subject : state.error} data-tip-hint={isMac && differs ? t('strip.differsHint') : undefined}>
+            <span className={`dot ${state.reachable ? 'ok' : 'bad'}`} aria-hidden="true" />
+            {parts.map((part, index) => (
+              <span key={index} className={index === 2 ? 'mono' : undefined}>
+                {index > 0 ? '\u00a0· ' : ''}
+                {part}
               </span>
             ))}
-            <IconButton label={t('pull.dismiss')} path={Glyphs.close} onClick={() => setPulls(null)} />
-          </div>
-        )}
-        {/* The chosen build's command and how it stands, only while there is one. */}
-        {job && (
-          <div className="console-bar">
-            <code className="console-command">{common(`machines.${job.machine}`)} · {job.command}</code>
-            <span className={`job-status ${job.status}`}>
-              {t(`console.status.${job.status}`, { elapsed: elapsed(job.startedAt, job.endedAt), code: job.exitCode ?? '?' })}
-            </span>
-            {job.status === 'failed' && job.bundle && (
-              <AgainButton bundle={job.bundle} waitingFor={blocker(uploadRecipeFor(job.bundle.form))} onClick={() => void uploadAgain(job)} />
-            )}
-            {againError?.jobId === job.id && <span className="problem small">{againError.text}</span>}
-          </div>
-        )}
-        <div
-          className="console-lines"
-          onWheel={(event) => {
-            // Scrolling up to read is a request to stop following, as in a terminal.
-            if (event.deltaY < 0) {
-              setFollow(false);
-            }
+            {isMac && state.reachable ? <span className={differs ? 'warn-text' : undefined}> · {differs ? t('strip.differs') : t('strip.same')}</span> : null}
+            {state.reachable && (state.dirty ?? 0) > 0 ? <span className="warn-text small"> · {t('strip.uncommitted', { count: state.dirty ?? 0 })}</span> : null}
+            {!isMac && state.unpushed === null ? <span className="muted small"> · {t('code.noUpstream')}</span> : null}
+            {!isMac && (state.unpushed ?? 0) > 0 ? <span className="muted small"> · {t('code.unpushed', { count: state.unpushed ?? 0 })}</span> : null}
+          </span>
+        );
+      })}
+      {differs ? (
+        <>
+          <IconButton tone="primary" label={codeBusy === 'match' ? t('code.matching') : t('code.match')} hint={t('code.matchHint')} disabled={codeBusy !== null || macBusy} onClick={() => void matchMac()} path={Glyphs.branch} />
+          <IconButton label={t('code.sync')} hint={t('code.syncHint')} disabled={blocker('syncMac') !== undefined} onClick={() => void startOrb('syncMac')} path={Glyphs.upload} />
+        </>
+      ) : null}
+      <IconButton label={codeBusy === 'pull' ? t('code.pulling') : t('code.refresh')} hint={t('code.refreshHint')} disabled={codeBusy !== null} spinning={codeBusy === 'pull'} onClick={() => void pullCode()} path={Glyphs.download} />
+      {version ? (
+        <IconButton
+          label={t('version.raise')}
+          hint={anyRunning ? t('version.busyHint', { command: builds.find((candidate) => candidate.status === 'running')?.command ?? '' }) : t('version.raiseHint')}
+          disabled={codeBusy !== null || anyRunning}
+          onClick={() => setRaisingVersion(true)}
+          path={Glyphs.version}
+        />
+      ) : null}
+      {codeError ? <span className="problem small">{common('error', { error: codeError })}</span> : null}
+      <span className="spacer" />
+      {page === 'build' ? (
+        <button type="button" className="link small" onClick={() => setPage('history')}>
+          {t('strip.history')}
+        </button>
+      ) : null}
+    </div>
+  );
+
+  const pullNotes = pulls ? (
+    <div className="builds-pulls">
+      {pulls.map((report) => (
+        <span key={report.machine} className={`pull-note ${pullTone(report)}`}>
+          {pullWords(report)}
+          {report.outcome === 'blocked' && !report.detail && (report.blockers?.length ?? 0) > 0 ? (
+            <IconButton tone="danger" showLabel label={t('pull.discard')} hint={t('pull.discardHint')} disabled={codeBusy !== null} onClick={() => void discardAndPull(report)} path={Glyphs.erase} />
+          ) : null}
+        </span>
+      ))}
+      <IconButton label={t('pull.dismiss')} path={Glyphs.close} onClick={() => setPulls(null)} />
+    </div>
+  ) : null;
+
+  return (
+    <div className="builds">
+      {/* History and outputs is a page of its own, as board 9 draws it: no code strip above it. */}
+      {page === 'build' ? strip : null}
+      {page === 'build' ? pullNotes : null}
+
+      {page === 'history' ? (
+        <HistoryPage
+          jobs={builds}
+          onBack={() => setPage('build')}
+          onStarted={(found) => {
+            started(found);
+            setPage('build');
           }}
-        >
-          {!job && <p className="muted">{t('console.empty')}</p>}
-          {job && problemsOnly && shown.count === 0 && <p className="muted">{t('console.noProblems')}</p>}
-          {shown.chunks.map((chunk) => (
-            <ConsoleChunkView key={chunk.seq} chunk={chunk} />
-          ))}
-          <div ref={bottom} />
+        />
+      ) : (
+        <div className="builds-cols">
+          <aside className="builds-what" aria-label={t('what.label')}>
+            {projectError ? <p className="problem small">{projectError}</p> : null}
+            {projectRecipes && (!projectRecipes.file || projectRecipes.problems > 0) ? (
+              <p className="muted small builds-what-note">{projectRecipes.file ? t('yaml.problems', { count: projectRecipes.problems }) : t('yaml.none')}</p>
+            ) : null}
+
+            {yamlReady
+              ? projectRecipes?.apps.map((app) => (
+                  <div key={app.key} className="builds-app">
+                    <div className="builds-app-head">
+                      <span className="strong">{app.key}</span>
+                      <span className="muted small">{frameworkName(app.framework)}</span>
+                    </div>
+                    {app.android ? (
+                      <>
+                        <div className="builds-label builds-sub">{t('what.platforms.android')}</div>
+                        {Variants.map((variant) => (
+                          <Row key={variant} row={{ kind: 'android', app: app.key, variant }} platform="android" label={t(`yaml.variants.${variant}.label`)} current={current} status={statusOf} onChoose={choose} />
+                        ))}
+                      </>
+                    ) : null}
+                    {app.ios ? (
+                      <>
+                        <div className="builds-label builds-sub">{t('what.platforms.ios')}</div>
+                        {iosVariantsFor(app.framework).map((variant) => (
+                          <Row key={variant} row={{ kind: 'ios', app: app.key, variant }} platform="ios" label={t(`yaml.iosVariants.${variant}.label`)} current={current} status={statusOf} onChoose={choose} />
+                        ))}
+                      </>
+                    ) : null}
+                  </div>
+                ))
+              : null}
+
+            {yamlReady && (projectRecipes?.recipes.length ?? 0) > 0 ? (
+              <div className="builds-app">
+                <div className="builds-label builds-sub">{t('what.recipes')}</div>
+                {projectRecipes?.recipes.map((recipe) => (
+                  <Row key={recipe.name} row={{ kind: 'recipe', name: recipe.name }} platform={recipe.platform} label={recipe.name} current={current} status={statusOf} onChoose={choose} />
+                ))}
+              </div>
+            ) : null}
+
+            {orbGroups.length > 0 ? (
+              <div className="builds-app">
+                <div className="builds-app-head">
+                  <span className="strong">{t('what.orb')}</span>
+                  <span className="muted small">{t('yaml.orbNote')}</span>
+                </div>
+                {orbGroups.map((group) => (
+                  <div key={group}>
+                    <div className="builds-label builds-sub">{t(`what.platforms.${group}`)}</div>
+                    {RecipeIds.filter((id) => Recipes[id].group === group && !Hidden.has(id)).map((id) => (
+                      <Row key={id} row={{ kind: 'orb', id }} platform={group} label={t(`recipes.${id}.label`)} current={current} status={statusOf} onChoose={choose} />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            <p className="muted small builds-what-note">{t('what.note')}</p>
+          </aside>
+
+          <main className="builds-running">
+            <div className="builds-running-head">
+              <h1>{t('running.title')}</h1>
+              <span className="muted small">{t('running.count', { building, finished: finishedThisHour })}</span>
+            </div>
+            {lanes.length === 0 ? <p className="muted small">{t('running.none')}</p> : null}
+            {lanes.length > 0 ? (
+              <div className="builds-lanes" role="listbox" aria-label={t('running.lanes')}>
+                {lanes.map((lane) => (
+                  <Lane key={lane.id} lane={lane} selected={lane.id === selectedJob} onSelect={() => setSelectedJob(lane.id)} onClose={() => close(lane.id)} />
+                ))}
+              </div>
+            ) : null}
+
+            <section className="builds-console" aria-label={job ? jobTitle(job) : t('console.empty')}>
+              <div className="builds-console-head">
+                {job ? (
+                  <>
+                    <strong>{jobTitle(job)}</strong>
+                    <span className="muted small">{whereOf(job)}</span>
+                    <span className={`job-status ${job.status}`}>{t(`console.status.${job.status}`, { elapsed: clock(job.startedAt, job.endedAt), code: job.exitCode ?? '?' })}</span>
+                    {job.status === 'failed' && job.bundle ? <AgainButton bundle={job.bundle} waitingFor={blocker(uploadRecipeFor(job.bundle.form))} onClick={() => void uploadAgain(job)} /> : null}
+                    {againError?.jobId === job.id ? <span className="problem small">{againError.text}</span> : null}
+                  </>
+                ) : null}
+                <span className="spacer" />
+                <label className="toggle small">
+                  <input type="checkbox" checked={problemsOnly} onChange={(event) => setProblemsOnly(event.target.checked)} />
+                  {t('console.problems')}
+                </label>
+                <label className="toggle small">
+                  <input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} />
+                  {t('console.follow')}
+                </label>
+                <IconButton
+                  label={copied === 'log' ? t('console.copied') : t('console.copy')}
+                  disabled={!job}
+                  onClick={() => void copyText(shown.chunks.flatMap((chunk) => chunk.lines.map((line) => line.text)).join('\n'), 'log')}
+                  path={copied === 'log' ? Glyphs.copied : Glyphs.copy}
+                  pressed={copied === 'log'}
+                />
+                {job?.status === 'running' ? <IconButton tone="danger" label={t('console.cancel')} path={Glyphs.stop} onClick={() => void window.fluxon.builds.cancel(job.id)} /> : null}
+              </div>
+              <div
+                className="console-lines"
+                onWheel={(event) => {
+                  // Scrolling up to read is a request to stop following, as in a terminal.
+                  if (event.deltaY < 0) {
+                    setFollow(false);
+                  }
+                }}
+              >
+                {!job ? <p className="muted">{t('console.empty')}</p> : null}
+                {job && problemsOnly && shown.count === 0 ? <p className="muted">{t('console.noProblems')}</p> : null}
+                {shown.chunks.map((chunk) => (
+                  <ConsoleChunkView key={chunk.seq} chunk={chunk} />
+                ))}
+                <div ref={bottom} />
+              </div>
+              {job ? (
+                <div className="console-foot muted small">
+                  <code className="console-command">{common(`machines.${job.machine}`)} · {job.command}</code>
+                  <span className="spacer" />
+                  {t('console.lines', { count: job.log.count })}
+                </div>
+              ) : null}
+            </section>
+          </main>
+
+          <aside className="builds-options" aria-label={current ? titleOf(current) : t('chosen.none')}>
+            {current ? (
+              <Options
+                choice={current}
+                recipes={projectRecipes}
+                builds={builds}
+                history={history}
+                version={local?.version}
+                orbOptions={optionsFor}
+                setOrbOption={setOption}
+                suggestion={suggestion}
+                chosen={chosen}
+                setChosen={setChosen}
+                buildOn={buildOn}
+                setBuildOn={setBuildOn}
+                blocker={blocker}
+                starting={starting}
+                copied={copied === 'command'}
+                onCopy={(text) => void copyText(text, 'command')}
+                onRunOrb={(id) => void startOrb(id)}
+                onRun={(run) => void startRun(run)}
+              />
+            ) : (
+              <p className="muted small">{t('chosen.none')}</p>
+            )}
+            {startError ? <p className="problem small">{startError}</p> : null}
+            {starting && slow ? (
+              <p className="muted small" role="status">
+                {t('startingKeylo')}
+              </p>
+            ) : null}
+          </aside>
         </div>
-        {job && <div className="console-foot muted small">{t('console.lines', { count: job.log.count })}</div>}
-      </div>
-      {askingPassword && (
+      )}
+
+      {askingPassword ? (
         <PasswordDialog
           title={t('passwordTitle', { recipe: t(`recipes.${askingPassword}.label`) })}
           onCancel={() => setAskingPassword(null)}
@@ -778,11 +760,11 @@ function Builds() {
             const recipe = askingPassword;
 
             setAskingPassword(null);
-            void start(recipe, password);
+            void startOrb(recipe, password);
           }}
         />
-      )}
-      {askingRun && (
+      ) : null}
+      {askingRun ? (
         <PasswordDialog
           title={t('passwordTitle', { recipe: projectJobTitle(askingRun) })}
           onCancel={() => setAskingRun(null)}
@@ -790,17 +772,11 @@ function Builds() {
             const run = askingRun;
 
             setAskingRun(null);
-            window.fluxon.builds.startProject(run, password).then(
-              (started) => {
-                setSelectedJob(started.id);
-                setFollow(true);
-              },
-              (error: unknown) => setRunError(message(error)),
-            );
+            window.fluxon.builds.startProject(run, password).then(started, (error: unknown) => setStartError(message(error)));
           }}
         />
-      )}
-      {raisingVersion && version && (
+      ) : null}
+      {raisingVersion && version ? (
         <VersionDialog
           current={version}
           onClose={(changed) => {
@@ -811,7 +787,332 @@ function Builds() {
             }
           }}
         />
-      )}
+      ) : null}
+    </div>
+  );
+}
+
+/** A framework as people name it: Expo, React Native, Flutter; one Fluxon doesn't know is shown as written. */
+const Frameworks = ['expo', 'react-native', 'flutter', 'android', 'ios'] as const;
+const frameworkName = (framework: string): string =>
+  (Frameworks as readonly string[]).includes(framework) ? t(`what.frameworks.${framework as (typeof Frameworks)[number]}`) : framework;
+
+/** A row's name, as its options panel titles it: `phone · App Bundle`, a recipe's name, orb's label. */
+function titleOf(choice: Choice): string {
+  switch (choice.kind) {
+    case 'android':
+      return t('yaml.jobAndroid', { app: choice.app, variant: t(`yaml.variants.${choice.variant}.label`) });
+    case 'ios':
+      return t('yaml.jobIos', { app: choice.app, variant: t(`yaml.iosVariants.${choice.variant}.label`) });
+    case 'recipe':
+      return choice.name;
+    case 'orb':
+      return t(`recipes.${choice.id}.label`);
+  }
+}
+
+/** Where a job runs and the step it's on: `This PC · step 3 · gradle`. */
+function whereOf(job: ViewJob): string {
+  const machine = common(`machines.${job.machine}`);
+  const step = stepOf(job.log);
+
+  return step.last ? t('running.where', { machine, step: t('running.step', { count: step.count, step: step.last }) }) : machine;
+}
+
+/** One row of the left column: a square in its platform's colour, its name, and how it stands. */
+function Row({
+  row,
+  platform,
+  label,
+  current,
+  status,
+  onChoose,
+}: {
+  readonly row: Choice;
+  readonly platform: 'android' | 'ios';
+  readonly label: string;
+  readonly current: Choice | null;
+  readonly status: (row: Choice) => { readonly text: string; readonly tone: string } | null;
+  readonly onChoose: (row: Choice) => void;
+}) {
+  const selected = current !== null && keyOf(current) === keyOf(row);
+  const said = status(row);
+
+  return (
+    <button type="button" className={selected ? 'builds-row selected' : 'builds-row'} aria-current={selected ? 'true' : undefined} onClick={() => onChoose(row)}>
+      <span className={`platform-square ${platform}`} aria-hidden="true" />
+      <span className="builds-row-name">{label}</span>
+      {said ? <span className={`builds-row-status ${said.tone}`}>{said.text}</span> : null}
+    </button>
+  );
+}
+
+/** A job as a lane: its state, name and time, where and which step, a bar, and its newest line. */
+function Lane({ lane, selected, onSelect, onClose }: { readonly lane: ViewJob; readonly selected: boolean; readonly onSelect: () => void; readonly onClose: () => void }) {
+  const line = lastLine(lane.log);
+
+  return (
+    <div
+      role="option"
+      tabIndex={0}
+      aria-selected={selected}
+      className={`builds-lane ${lane.status}${selected ? ' selected' : ''}`}
+      onClick={onSelect}
+      onKeyDown={(event) => (event.key === 'Enter' || event.key === ' ') && onSelect()}
+    >
+      <span className="builds-lane-top">
+        <span className={`tab-dot ${lane.status}`} aria-label={t(`console.state.${lane.status}`)} />
+        <span className="strong builds-lane-name">{jobTitle(lane)}</span>
+        <span className="muted small builds-lane-time">{clock(lane.startedAt, lane.endedAt)}</span>
+        {lane.status !== 'running' ? (
+          <button
+            type="button"
+            className="tab-close"
+            aria-label={t('running.close')}
+            data-tip={t('running.close')}
+            onClick={(event) => {
+              event.stopPropagation();
+              onClose();
+            }}
+          >
+            ×
+          </button>
+        ) : null}
+      </span>
+      <span className="muted small builds-lane-where">{lane.status === 'running' ? whereOf(lane) : `${common(`machines.${lane.machine}`)} · ${t(`console.state.${lane.status}`)} · ${lane.endedAt ? hhmm(lane.endedAt) : ''}`}</span>
+      <span className={`builds-bar ${lane.status}`} aria-hidden="true">
+        <span />
+      </span>
+      <span className="mono small builds-lane-line">{line}</span>
+    </div>
+  );
+}
+
+/**
+ * The chosen row's options and its Build button (board 8's right column): what it makes, where
+ * an Android build runs, the steps it takes, the key it signs with and the version it builds,
+ * whether it's building now, and the same build as a command to copy.
+ */
+function Options({
+  choice,
+  recipes,
+  builds,
+  history,
+  version,
+  orbOptions,
+  setOrbOption,
+  suggestion,
+  chosen,
+  setChosen,
+  buildOn,
+  setBuildOn,
+  blocker,
+  starting,
+  copied,
+  onCopy,
+  onRunOrb,
+  onRun,
+}: {
+  readonly choice: Choice;
+  readonly recipes: ReturnType<typeof useProjectRecipes>['recipes'];
+  readonly builds: readonly ViewJob[];
+  readonly history: readonly HistoryBuild[];
+  readonly version: string | undefined;
+  readonly orbOptions: (recipe: RecipeId) => RecipeOptions;
+  readonly setOrbOption: (recipe: RecipeId, change: Partial<RecipeOptions>) => void;
+  readonly suggestion: TagSuggestion | 'loading' | { error: string };
+  readonly chosen: Record<string, AndroidRunOptions & IosRunOptions>;
+  readonly setChosen: (change: (now: Record<string, AndroidRunOptions & IosRunOptions>) => Record<string, AndroidRunOptions & IosRunOptions>) => void;
+  readonly buildOn: Record<string, BuildOn>;
+  readonly setBuildOn: (change: (now: Record<string, BuildOn>) => Record<string, BuildOn>) => void;
+  readonly blocker: (recipe: RecipeId) => Job | undefined;
+  readonly starting: boolean;
+  readonly copied: boolean;
+  readonly onCopy: (text: string) => void;
+  readonly onRunOrb: (id: RecipeId) => void;
+  readonly onRun: (run: ProjectRun) => void;
+}) {
+  const key = keyOf(choice);
+  const title = titleOf(choice);
+  const running = builds.find((each) => each.status === 'running' && isOf(each, choice));
+
+  // The number the newest build of this row set or kept, from what its log said.
+  const lastNumber = history.find((each) => isOf(each, choice) && each.summary?.number)?.summary?.number;
+
+  let hint = '';
+  let body: ReactNode = null;
+  let info: ReactNode = null;
+  let line = '';
+  let run: ProjectRun | undefined;
+  let waitingFor: Job | undefined;
+  let copyLabel = t('chosen.copy');
+
+  if (choice.kind === 'android') {
+    const app = recipes?.apps.find((each) => each.key === choice.app);
+    const android = app?.android as AndroidApp | undefined;
+
+    if (app && android) {
+      const offered = variantOptions(choice.variant, app.framework);
+      const options = chosen[key] ?? variantDefaults(choice.variant, app.framework, android.track);
+      const on: BuildOn = recipes?.mac ? (buildOn[app.key] ?? rememberedBuildOn(recipes.file ?? '', app.key)) : 'local';
+      const place = (next: BuildOn) => {
+        rememberBuildOn(recipes?.file ?? '', app.key, next);
+        setBuildOn((now) => ({ ...now, [app.key]: next }));
+      };
+
+      hint = t(`yaml.variants.${choice.variant}.hint`);
+      run = { kind: 'android', app: app.key, variant: choice.variant, ...(offered.length > 0 ? { options } : {}), ...(on === 'local' ? {} : { on }) };
+      line = androidLine(app.key, choice.variant, offered.length > 0 ? options : {}, on);
+      body = (
+        <>
+          {recipes?.mac ? (
+            <div className="builds-field">
+              <span className="builds-label">{t('chosen.buildOn')}</span>
+              <div className="builds-seg wide" role="radiogroup" aria-label={t('chosen.buildOn')}>
+                {(['auto', 'local', 'mac'] as const).map((where) => (
+                  <button
+                    key={where}
+                    type="button"
+                    role="radio"
+                    aria-checked={on === where}
+                    className={on === where ? 'active' : undefined}
+                    data-tip={t(`yaml.buildOn.${where}.label`)}
+                    data-tip-hint={t(`yaml.buildOn.${where}.hint`)}
+                    onClick={() => on !== where && place(where)}
+                  >
+                    {t(`yaml.buildOn.${where}.label`)}
+                  </button>
+                ))}
+              </div>
+              <span className="muted small">{t('chosen.buildOnNote')}</span>
+            </div>
+          ) : null}
+          {offered.length > 0 ? (
+            <fieldset className="builds-steps">
+              <legend className="builds-label">{t('chosen.steps')}</legend>
+              {offered.map((option) => (
+                <AndroidOption key={option} option={option} android={android} checked={options[option] === true} onChange={(value) => setChosen((now) => ({ ...now, [key]: { ...options, [option]: value } }))} />
+              ))}
+            </fieldset>
+          ) : null}
+        </>
+      );
+      info = (
+        <>
+          <span>{android.signer === 'keylo' ? t('yaml.signer.keylo', { key: android.key ?? '' }) : t(`yaml.signer.${android.signer}`)}</span>
+          {version || lastNumber ? (
+            <span>{[version ? t('chosen.version', { version }) : '', lastNumber ? t('chosen.lastCode', { number: lastNumber }) : ''].filter(Boolean).join(' · ')}</span>
+          ) : null}
+        </>
+      );
+    }
+  } else if (choice.kind === 'ios') {
+    const app = recipes?.apps.find((each) => each.key === choice.app);
+    const ios = app?.ios as IosApp | undefined;
+
+    if (app && ios) {
+      const offered = iosVariantOptions(choice.variant, app.framework);
+      const options = chosen[key] ?? iosVariantDefaults(choice.variant, app.framework, ios.key !== 'none');
+
+      hint = t(`yaml.iosVariants.${choice.variant}.hint`);
+      run = { kind: 'ios', app: app.key, variant: choice.variant, ...(offered.length > 0 ? { options } : {}) };
+      line = iosLine(app.key, choice.variant, offered.length > 0 ? options : {});
+      body =
+        offered.length > 0 ? (
+          <fieldset className="builds-steps">
+            <legend className="builds-label">{t('chosen.steps')}</legend>
+            {offered.map((option) => (
+              <IosOption key={option} option={option} ios={ios} checked={options[option] === true} onChange={(value) => setChosen((now) => ({ ...now, [key]: { ...options, [option]: value } }))} />
+            ))}
+          </fieldset>
+        ) : null;
+      info = (
+        <>
+          <span>{t('chosen.onMac')}</span>
+          {choice.variant === 'testflight' ? <span>{ios.key === 'keylo' ? t('yaml.appStore.keylo', { key: ios.keyName ?? '' }) : t(`yaml.appStore.${ios.key === 'parts' ? 'parts' : 'none'}`)}</span> : null}
+          {version || lastNumber ? (
+            <span>{[version ? t('chosen.version', { version }) : '', lastNumber ? t('chosen.lastBuild', { number: lastNumber }) : ''].filter(Boolean).join(' · ')}</span>
+          ) : null}
+        </>
+      );
+    }
+  } else if (choice.kind === 'recipe') {
+    const recipe = recipes?.recipes.find((each) => each.name === choice.name);
+
+    if (recipe) {
+      run = { kind: 'recipe', name: recipe.name };
+      hint = t('chosen.recipe', { run: recipe.run });
+      line = recipe.run;
+      copyLabel = t('chosen.copyOther');
+      info = <span>{recipe.platform === 'ios' ? t('yaml.onMac') : t('yaml.onThisPc')}</span>;
+    }
+  } else {
+    const spec = Recipes[choice.id];
+    const picked = orbOptions(choice.id);
+    const latest = typeof suggestion === 'object' && 'repo' in suggestion ? suggestion.latest : undefined;
+
+    hint = t(`recipes.${choice.id}.hint`);
+    waitingFor = blocker(choice.id);
+    copyLabel = t('chosen.copyOther');
+
+    try {
+      line = `orb ${orbArgs(choice.id, picked).join(' ')}`;
+    } catch {
+      line = `orb ${orbArgs(choice.id === 'androidRelease' ? 'androidBoth' : choice.id).join(' ')} …`;
+    }
+
+    body = (
+      <>
+        {spec.needsTag ? (
+          <label className="stack">
+            <span className="builds-label">{t('tag')}</span>
+            <input className="field mono" placeholder={t('tagPlaceholder')} value={picked.tag ?? ''} onChange={(event) => setOrbOption(choice.id, { tag: event.target.value.trim() })} />
+            <ReleaseNote suggestion={suggestion} tag={picked.tag} onUse={(tag) => setOrbOption(choice.id, { tag })} />
+          </label>
+        ) : null}
+        {spec.options.length > 0 ? (
+          <fieldset className="builds-steps">
+            <legend className="builds-label">{t('chosen.steps')}</legend>
+            {spec.options.map((option: OptionId) =>
+              option === 'pruneOld' && !latest ? (
+                <p key={option} className="muted small">
+                  {t('release.pruneNothing')}
+                </p>
+              ) : (
+                <StepOption key={option} checked={picked[option] === true} label={option === 'pruneOld' && latest ? t('release.pruneNamed', { tag: latest }) : t(`options.${option}`)} onChange={(value) => setOrbOption(choice.id, { [option]: value })} />
+              ),
+            )}
+          </fieldset>
+        ) : null}
+      </>
+    );
+  }
+
+  const busy = running !== undefined || waitingFor !== undefined || (run !== undefined && builds.some((each) => holds(each, run as ProjectRun)));
+
+  return (
+    <div className="builds-options-body">
+      <div>
+        <h2>{title}</h2>
+        {hint ? <p className="muted small">{hint}</p> : null}
+      </div>
+      {body}
+      {info ? <div className="builds-info small">{info}</div> : null}
+      <div className="builds-options-foot">
+        {running ? <span className="muted small">{t('chosen.building', { time: hhmm(running.startedAt) })}</span> : null}
+        {!running && waitingFor ? <span className="muted small">{t('chosen.waiting', { command: waitingFor.command })}</span> : null}
+        <IconButton
+          showLabel
+          tone="primary"
+          label={starting ? t('starting') : t('chosen.build', { recipe: title })}
+          hint={line}
+          path={Glyphs.run}
+          disabled={busy || starting || (choice.kind !== 'orb' && run === undefined)}
+          spinning={starting}
+          onClick={() => (choice.kind === 'orb' ? onRunOrb(choice.id) : run && onRun(run))}
+        />
+        {line ? <IconButton showLabel label={copied ? t('chosen.copied') : copyLabel} hint={line} path={copied ? Glyphs.copied : Glyphs.copy} pressed={copied} onClick={() => onCopy(line)} /> : null}
+      </div>
     </div>
   );
 }
@@ -820,36 +1121,16 @@ function Builds() {
  * Upload again, on a Play bundle job whose bundle was built and whose upload failed
  * (2026-10-13: `Play refused: fetch failed`, twice). It sends that file as it is, as a
  * new job, and pushes the version code afterwards when the failed job had been asked to.
- * Waits, like a recipe's ▶, while something holds the same checkout.
+ * Waits, like Build, while something holds the same checkout.
  */
-function AgainButton({
-  bundle,
-  waitingFor,
-  onClick,
-}: {
-  readonly bundle: BuiltBundle;
-  readonly waitingFor?: Job;
-  readonly onClick: () => void;
-}) {
-  const hint = waitingFor
-    ? t('busyHint', { command: waitingFor.command })
-    : t(bundle.pushBuildNumber ? 'again.hintPush' : 'again.hint', { file: bundle.file });
+function AgainButton({ bundle, waitingFor, onClick }: { readonly bundle: BuiltBundle; readonly waitingFor?: Job; readonly onClick: () => void }) {
+  const hint = waitingFor ? t('busyHint', { command: waitingFor.command }) : t(bundle.pushBuildNumber ? 'again.hintPush' : 'again.hint', { file: bundle.file });
 
-  return (
-    <IconButton tone="primary" label={t('again.button')} hint={hint} path={Glyphs.upload} disabled={waitingFor !== undefined} onClick={onClick} />
-  );
+  return <IconButton showLabel tone="primary" label={t('again.button')} hint={hint} path={Glyphs.upload} disabled={waitingFor !== undefined} onClick={onClick} />;
 }
 
 /** Where the suggested tag came from, and a way back to it after editing. */
-function ReleaseNote({
-  suggestion,
-  tag,
-  onUse,
-}: {
-  suggestion: TagSuggestion | 'loading' | { error: string };
-  tag?: string;
-  onUse: (tag: string) => void;
-}) {
+function ReleaseNote({ suggestion, tag, onUse }: { suggestion: TagSuggestion | 'loading' | { error: string }; tag?: string; onUse: (tag: string) => void }) {
   if (suggestion === 'loading') {
     return <span className="small muted">{t('release.checking')}</span>;
   }
@@ -865,11 +1146,11 @@ function ReleaseNote({
   return (
     <span className="small muted row">
       {t('release.latest', { tag: suggestion.latest })}
-      {suggestion.next && tag !== suggestion.next && (
+      {suggestion.next && tag !== suggestion.next ? (
         <button className="link" onClick={() => onUse(suggestion.next ?? '')}>
           {t('release.use', { tag: suggestion.next })}
         </button>
-      )}
+      ) : null}
     </span>
   );
 }
@@ -883,38 +1164,6 @@ const Icon = (
     <path d="M12 9V7l3-3" />
   </svg>
 );
-
-/*
- * What each recipe makes, as a picture beside its name (2026-10-08): a phone, a watch,
- * both, a bug for the debug build, a package for a Play bundle, a laptop for the
- * simulator, brackets for the watch sources and a paper plane for TestFlight. Coloured
- * by platform in the CSS. Every recipe has one, hidden or not, so a new recipe without
- * a picture fails the typecheck.
- */
-const Phone = 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2';
-const Watch = 'M9 2h6l1 4H8zM9 22h6l1-4H8zM8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z';
-const Package = 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8';
-const Laptop = 'M4 5h16v10H4zM2 19h20';
-
-const RecipeGlyphs: Record<RecipeId, string> = {
-  androidPhone: Phone,
-  androidWatch: Watch,
-  androidBoth: 'M4 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM17 9h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM18 6h2M18 18h2',
-  androidDebug: 'M8 6a4 4 0 0 1 8 0M7 9h10v6a5 5 0 0 1-10 0zM12 9v11M3 13h4M17 13h4M4 7l3 2M20 7l-3 2M4 19l3-2M20 19l-3-2',
-  androidBundle: Package,
-  androidWearBundle: 'M17 8 10 4 3 8v7l7 4 7-4zM3 8l7 4 7-4M10 12v7M19 12h3v6h-3z',
-  // An arrow up out of a box: a bundle already made, sent again.
-  androidUploadAgain: 'M12 14V3M7 8l5-5 5 5M3 12v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7',
-  androidWearUploadAgain: 'M12 14V3M7 8l5-5 5 5M3 12v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7',
-  androidRelease: Package,
-  syncMac: 'M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
-  iosPrebuild: 'M12 2 2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
-  iosPods: Package,
-  iosSimulator: Laptop,
-  iosSimulatorRelease: 'M4 5h16v10H4zM2 19h20M13 7l-3 4h4l-3 4',
-  iosWatch: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
-  iosRelease: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
-};
 
 /** Plain for what went as hoped; warn for what needs a person. */
 function pullTone(report: PullReport): string {
@@ -943,13 +1192,9 @@ function pullWords(report: PullReport): string {
         return t('pull.divergedUnknown', { machine, branch, ahead, behind, detail: report.detail });
       }
 
-      return (report.conflicts?.length ?? 0) > 0
-        ? t('pull.divergedConflicts', { machine, branch, ahead, behind, files: files(report.conflicts) })
-        : t('pull.divergedClean', { machine, branch, ahead, behind });
+      return (report.conflicts?.length ?? 0) > 0 ? t('pull.divergedConflicts', { machine, branch, ahead, behind, files: files(report.conflicts) }) : t('pull.divergedClean', { machine, branch, ahead, behind });
     case 'blocked':
-      return report.detail
-        ? t('pull.changed', { machine })
-        : t('pull.blocked', { machine, commits: commits(behind), files: files(report.blockers) });
+      return report.detail ? t('pull.changed', { machine }) : t('pull.blocked', { machine, commits: commits(behind), files: files(report.blockers) });
     case 'noUpstream':
       return t('pull.noUpstream', { machine, branch });
     case 'detached':

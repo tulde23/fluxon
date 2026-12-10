@@ -2,44 +2,26 @@ import { useCallback, useEffect, useState } from 'react';
 
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
-import { Glyphs } from '../../ui/glyphs.ts';
-import { IconButton } from '../../ui/IconButton.tsx';
 import { message } from '../../ui/module.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
-import { type AndroidRunOptions, type BuildOn, BuildOnIds, type IosRunOptions, type IosRunVariant, type Job, PasswordNeeded, type ProjectRecipes as Recipes, type ProjectRun } from './api.ts';
+import { type AndroidRunOptions, type BuildOn, BuildOnIds, type IosRunOptions, type IosRunVariant, type Job, type ProjectRecipes as Recipes, type ProjectRun } from './api.ts';
 
 const t = createT(buildsText);
 
-/** One run's identity, to tell which ▶ is starting. */
-const runKey = (run: ProjectRun): string => JSON.stringify(run);
+export const Variants = ['debug', 'release', 'bundle'] as const;
 
-const Variants = ['debug', 'release', 'bundle'] as const;
+export type Variant = (typeof Variants)[number];
 
-type Variant = (typeof Variants)[number];
-
-/** Each variant's mark beside its name, drawn like orb's rows: a bug, an install arrow, a package for Play. */
-const VariantGlyphs: Record<Variant, string> = {
-  debug: 'M8 6a4 4 0 0 1 8 0M7 9h10v6a5 5 0 0 1-10 0zM12 9v11M3 13h4M17 13h4M4 7l3 2M20 7l-3 2M4 19l3-2M20 19l-3-2',
-  release: 'M12 3v12M7 10l5 5 5-5M4 21h16',
-  bundle: 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
-};
-type AndroidApp = NonNullable<Recipes['apps'][number]['android']>;
-type IosApp = NonNullable<Recipes['apps'][number]['ios']>;
-type OptionId = keyof AndroidRunOptions;
-type IosOptionId = keyof IosRunOptions;
+export type AndroidApp = NonNullable<Recipes['apps'][number]['android']>;
+export type IosApp = NonNullable<Recipes['apps'][number]['ios']>;
+export type OptionId = keyof AndroidRunOptions;
+export type IosOptionId = keyof IosRunOptions;
 
 /** An app's iOS builds (2026-11-30): Debug and Release for the Simulator, and TestFlight. */
 const IosVariants: readonly IosRunVariant[] = ['simulator', 'simulator-release', 'testflight'];
 
 /** The iOS variants an app offers: Flutter builds Release only for a device, so no Release Simulator build. */
 export const iosVariantsFor = (framework: string): readonly IosRunVariant[] => (framework === 'flutter' ? IosVariants.filter((variant) => variant !== 'simulator-release') : IosVariants);
-
-/** orb's iOS marks: a laptop for the Simulator, with a bolt for Release, a paper plane for TestFlight. */
-const IosGlyphs: Record<IosRunVariant, string> = {
-  simulator: 'M4 5h16v10H4zM2 19h20',
-  'simulator-release': 'M4 5h16v10H4zM2 19h20M13 7l-3 4h4l-3 4',
-  testflight: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
-};
 
 /** An iOS variant's options: a prebuild for an Expo app's Simulator builds (TestFlight always prebuilds), the release ones for TestFlight. */
 export function iosVariantOptions(variant: IosRunVariant, framework: string): IosOptionId[] {
@@ -107,7 +89,7 @@ export function rememberedBuildOn(file: string, app: string): BuildOn {
   }
 }
 
-function rememberBuildOn(file: string, app: string, on: BuildOn): void {
+export function rememberBuildOn(file: string, app: string, on: BuildOn): void {
   try {
     localStorage.setItem(buildOnKey(file, app), on);
   } catch {
@@ -131,7 +113,7 @@ export function projectJobTitle(run: ProjectRun | undefined): string {
 }
 
 /** Whether a running job holds what `run` would build: the same app's Android, or the same recipe. */
-const holds = (job: Job, run: ProjectRun): boolean =>
+export const holds = (job: Job, run: ProjectRun): boolean =>
   job.status === 'running' &&
   job.run !== undefined &&
   (run.kind === 'android'
@@ -197,324 +179,34 @@ export function useProjectRecipes() {
 }
 
 /**
- * The project's own builds, from its `fluxon.yaml` (2026-11-24), at the top of the Builds
- * tab: an Android card per app (a debug APK, a release APK, an App Bundle for Play), each
- * built by Fluxon itself, and the project's `recipes`. Only `platform`'s are shown, the
- * tab the side column has open. A project with no `fluxon.yaml`, or one with errors, is
- * told how to fix that whichever tab is open; `orb`'s recipes below it are Orbit's alone.
+ * One step on an Android build's options, as the board draws it: what it does, and under it
+ * when or why. Uploading needs a Play key in fluxon.yaml, so without one it can't be ticked
+ * and says what to add; raising the code says whether Play is asked as well.
  */
-export function ProjectRecipesPanel({
-  recipes,
-  loadError,
-  platform,
-  jobs,
-  onStarted,
-  onNeedsPassword,
-}: {
-  readonly recipes: Recipes | null;
-  readonly loadError: string | null;
-  readonly platform: BuildPlatform | undefined;
-  readonly jobs: readonly Job[];
-  readonly onStarted: (job: Job) => void;
-
-  /** A TestFlight build that needs the Mac's password, which Keylo doesn't hold: the window asks. */
-  readonly onNeedsPassword: (run: ProjectRun) => void;
-}) {
-  const [error, setError] = useState<string | null>(null);
-
-  // The run being started, and whether it's taken long enough to say why: starting reads the
-  // signing keys from Keylo, which can wait on Windows Hello (or Touch ID) behind this window.
-  const [starting, setStarting] = useState<string | null>(null);
-  const [slow, setSlow] = useState(false);
-
-  // Which row is open, and what each row has ticked, by `<app>/<variant>` (`ios:` before an iOS one).
-  const [open, setOpen] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<Record<string, AndroidRunOptions & IosRunOptions>>({});
-  const [buildOn, setBuildOn] = useState<Record<string, BuildOn>>({});
-
-  const start = async (run: ProjectRun) => {
-    if (starting) {
-      return;
-    }
-
-    setError(null);
-    setStarting(runKey(run));
-    const timer = setTimeout(() => setSlow(true), 800);
-
-    try {
-      onStarted(await window.fluxon.builds.startProject(run));
-    } catch (caught) {
-      if (run.kind === 'ios' && message(caught).includes(PasswordNeeded)) {
-        onNeedsPassword(run);
-
-        return;
-      }
-
-      setError(message(caught));
-    } finally {
-      clearTimeout(timer);
-      setStarting(null);
-      setSlow(false);
-    }
-  };
-
-  if (!recipes) {
-    return loadError ? <p className="problem small">{loadError}</p> : null;
-  }
-
-  if (!recipes.file || recipes.problems > 0) {
-    return (
-      <section className="card recipes project-recipes">
-        <h3>{t('yaml.title')}</h3>
-        <p className="muted small">{recipes.file ? t('yaml.problems', { count: recipes.problems }) : t('yaml.none')}</p>
-      </section>
-    );
-  }
-
-  const android = platform === 'android' ? recipes.apps.filter((app) => app.android) : [];
-  const ios = platform === 'ios' ? recipes.apps.filter((app) => app.ios) : [];
-  const own = recipes.recipes.filter((recipe) => recipe.platform === platform);
-
-  return (
-    <>
-      {android.map((app) => {
-        // Only a project with a checkout on the Mac can build there.
-        const on: BuildOn = recipes.mac ? (buildOn[app.key] ?? rememberedBuildOn(recipes.file ?? '', app.key)) : 'local';
-        const place = (next: BuildOn) => {
-          rememberBuildOn(recipes.file ?? '', app.key, next);
-          setBuildOn((current) => ({ ...current, [app.key]: next }));
-        };
-
-        return (
-          <section key={app.key} className="card recipes project-recipes">
-            <div className="android-head">
-              <h3>{t('yaml.androidTitle', { app: app.key })}</h3>
-              {recipes.mac && (
-                <div className="build-on" role="radiogroup" aria-label={t('yaml.buildOn.label')}>
-                  {BuildOnIds.map((where) => (
-                    <button
-                      key={where}
-                      type="button"
-                      role="radio"
-                      aria-checked={on === where}
-                      className={on === where ? 'active' : undefined}
-                      data-tip={t(`yaml.buildOn.${where}.label`)}
-                      data-tip-hint={t(`yaml.buildOn.${where}.hint`)}
-                      onClick={() => on !== where && place(where)}
-                    >
-                      {t(`yaml.buildOn.${where}.label`)}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            {Variants.map((variant) => {
-              const id = `${app.key}/${variant}`;
-              const offered = variantOptions(variant, app.framework);
-              const options = chosen[id] ?? variantDefaults(variant, app.framework, app.android?.track);
-              const run: ProjectRun = { kind: 'android', app: app.key, variant, ...(offered.length > 0 ? { options } : {}), ...(on === 'local' ? {} : { on }) };
-              const busy = jobs.some((job) => holds(job, run));
-              const label = t(`yaml.variants.${variant}.label`);
-              const icon = (
-                <svg className="recipe-icon android" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d={VariantGlyphs[variant]} />
-                </svg>
-              );
-              const line = androidLine(app.key, variant, offered.length > 0 ? options : {}, on);
-              const expanded = open === id;
-              const set = (option: OptionId, on: boolean) => setChosen((current) => ({ ...current, [id]: { ...options, [option]: on } }));
-
-              return (
-                <div key={variant} className={expanded ? 'recipe open' : 'recipe'}>
-                  <div className="recipe-row">
-                    {offered.length > 0 ? (
-                      <button className="recipe-toggle" onClick={() => setOpen(expanded ? null : id)} aria-expanded={expanded} data-tip={label}>
-                        <svg className="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d={expanded ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} />
-                        </svg>
-                        {icon}
-                        <span className="name">{label}</span>
-                        <span className="has-options small muted">{t('hasOptions')}</span>
-                      </button>
-                    ) : (
-                      <span className="recipe-toggle static">
-                        {icon}
-                        <span className="name">{label}</span>
-                      </span>
-                    )}
-                    <IconButton
-                      tone="primary"
-                      label={starting === runKey(run) ? t('starting') : busy ? t('busy') : t('runRecipe', { recipe: label })}
-                      hint={`${t(`yaml.variants.${variant}.hint`)} ${line}`}
-                      disabled={busy || starting !== null}
-                      spinning={starting === runKey(run)}
-                      onClick={() => void start(run)}
-                      path={Glyphs.run}
-                    />
-                  </div>
-                  {expanded && (
-                    <div className="recipe-form">
-                      <p className="muted small">{t(`yaml.variants.${variant}.hint`)}</p>
-                      {offered.map((option) => (
-                        <AndroidOption key={option} option={option} android={app.android as AndroidApp} checked={options[option] === true} onChange={(on) => set(option, on)} />
-                      ))}
-                      <code className="address block">{line}</code>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            {app.android && (
-              <p className="muted small project-signer">
-                {app.android.signer === 'keylo' ? t('yaml.signer.keylo', { key: app.android.key ?? '' }) : t(`yaml.signer.${app.android.signer}`)}
-              </p>
-            )}
-          </section>
-        );
-      })}
-
-      {ios.map((app) => (
-        <section key={app.key} className="card recipes project-recipes">
-          <h3>{t('yaml.iosTitle', { app: app.key })}</h3>
-          {iosVariantsFor(app.framework).map((variant) => {
-            const target = app.ios as IosApp;
-            const id = `ios:${app.key}/${variant}`;
-            const offered = iosVariantOptions(variant, app.framework);
-            const options = chosen[id] ?? iosVariantDefaults(variant, app.framework, target.key !== 'none');
-            const run: ProjectRun = { kind: 'ios', app: app.key, variant, ...(offered.length > 0 ? { options } : {}) };
-            const busy = jobs.some((job) => holds(job, run));
-            const label = t(`yaml.iosVariants.${variant}.label`);
-            const icon = (
-              <svg className="recipe-icon ios" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d={IosGlyphs[variant]} />
-              </svg>
-            );
-            const line = iosLine(app.key, variant, offered.length > 0 ? options : {});
-            const expanded = open === id;
-            const set = (option: IosOptionId, on: boolean) => setChosen((current) => ({ ...current, [id]: { ...options, [option]: on } }));
-
-            return (
-              <div key={variant} className={expanded ? 'recipe open' : 'recipe'}>
-                <div className="recipe-row">
-                  {offered.length > 0 ? (
-                    <button className="recipe-toggle" onClick={() => setOpen(expanded ? null : id)} aria-expanded={expanded} data-tip={label}>
-                      <svg className="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d={expanded ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} />
-                      </svg>
-                      {icon}
-                      <span className="name">{label}</span>
-                      <span className="has-options small muted">{t('hasOptions')}</span>
-                    </button>
-                  ) : (
-                    <span className="recipe-toggle static">
-                      {icon}
-                      <span className="name">{label}</span>
-                    </span>
-                  )}
-                  <IconButton
-                    tone="primary"
-                    label={starting === runKey(run) ? t('starting') : busy ? t('busy') : t('runRecipe', { recipe: label })}
-                    hint={`${t(`yaml.iosVariants.${variant}.hint`)} ${line}`}
-                    disabled={busy || starting !== null}
-                    spinning={starting === runKey(run)}
-                    onClick={() => void start(run)}
-                    path={Glyphs.run}
-                  />
-                </div>
-                {expanded && (
-                  <div className="recipe-form">
-                    <p className="muted small">{t(`yaml.iosVariants.${variant}.hint`)}</p>
-                    {offered.map((option) => (
-                      <IosOption key={option} option={option} ios={target} checked={options[option] === true} onChange={(on) => set(option, on)} />
-                    ))}
-                    <code className="address block">{line}</code>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          <p className="muted small project-signer">
-            {app.ios?.key === 'keylo' ? t('yaml.appStore.keylo', { key: app.ios.keyName ?? '' }) : t(`yaml.appStore.${app.ios?.key === 'parts' ? 'parts' : 'none'}`)}
-          </p>
-        </section>
-      ))}
-
-      {own.length > 0 && (
-        <section className="card recipes project-recipes">
-          <h3>{t('yaml.recipesTitle')}</h3>
-          {own.map((recipe) => {
-            const run: ProjectRun = { kind: 'recipe', name: recipe.name };
-            const busy = jobs.some((job) => holds(job, run));
-
-            return (
-              <div key={recipe.name} className="recipe">
-                <div className="recipe-row">
-                  <span className="recipe-toggle static">
-                    <span className="name">{recipe.name}</span>
-                    <span className="has-options small muted">{recipe.platform === 'ios' ? t('yaml.onMac') : t('yaml.onThisPc')}</span>
-                  </span>
-                  <IconButton
-                    tone="primary"
-                    label={starting === runKey(run) ? t('starting') : busy ? t('busy') : t('runRecipe', { recipe: recipe.name })}
-                    hint={recipe.run}
-                    disabled={busy || starting !== null}
-                    spinning={starting === runKey(run)}
-                    onClick={() => void start(run)}
-                    path={Glyphs.run}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </section>
-      )}
-
-      {error && <p className="problem small">{error}</p>}
-      {starting && slow && <p className="muted small" role="status">{t('startingKeylo')}</p>}
-    </>
-  );
-}
-
-/**
- * One option on an Android row. Uploading needs a Play key in fluxon.yaml, so without one
- * it can't be ticked and says what to add; the version code says where it comes from.
- */
-function AndroidOption({ option, android, checked, onChange }: { readonly option: OptionId; readonly android: AndroidApp; readonly checked: boolean; readonly onChange: (on: boolean) => void }) {
+export function AndroidOption({ option, android, checked, onChange }: { readonly option: OptionId; readonly android: AndroidApp; readonly checked: boolean; readonly onChange: (on: boolean) => void }) {
   const noPlay = option === 'upload' && !android.track;
-  const words =
-    option === 'upload'
-      ? android.track
-        ? t('yaml.options.upload', { track: android.track })
-        : t('yaml.options.uploadNoKey')
-      : option === 'bump'
-        ? t(android.storeNumbers && android.track ? 'yaml.options.bumpStore' : 'yaml.options.bump')
-        : t(`yaml.options.${option}`);
+  const id = option === 'upload' ? (noPlay ? 'uploadNoKey' : 'upload') : option === 'bump' && android.storeNumbers && android.track ? 'bumpStore' : option;
 
-  return (
-    <label className={noPlay ? 'toggle disabled' : 'toggle'}>
-      <input type="checkbox" checked={checked && !noPlay} disabled={noPlay} onChange={(event) => onChange(event.target.checked)} />
-      {words}
-    </label>
-  );
+  return <StepOption checked={checked && !noPlay} disabled={noPlay} label={t(`steps.android.${id}.label`, { track: android.track ?? '' })} hint={t(`steps.android.${id}.hint`)} onChange={onChange} />;
 }
 
-/**
- * One option on an iOS row. Uploading needs an App Store Connect key in fluxon.yaml, so
- * without one it can't be ticked and says what to add.
- */
-function IosOption({ option, ios, checked, onChange }: { readonly option: IosOptionId; readonly ios: IosApp; readonly checked: boolean; readonly onChange: (on: boolean) => void }) {
+/** One step on an iOS build's options. Uploading needs an App Store Connect key in fluxon.yaml. */
+export function IosOption({ option, ios, checked, onChange }: { readonly option: IosOptionId; readonly ios: IosApp; readonly checked: boolean; readonly onChange: (on: boolean) => void }) {
   const noKey = option === 'upload' && ios.key === 'none';
-  const words =
-    option === 'upload'
-      ? t(noKey ? 'yaml.iosOptions.uploadNoKey' : 'yaml.iosOptions.upload')
-      : option === 'bump'
-        ? t(ios.storeNumbers ? 'yaml.iosOptions.bumpStore' : 'yaml.iosOptions.bump')
-        : t(`yaml.iosOptions.${option}`);
+  const id = option === 'upload' ? (noKey ? 'uploadNoKey' : 'upload') : option === 'bump' && ios.storeNumbers ? 'bumpStore' : option;
 
+  return <StepOption checked={checked && !noKey} disabled={noKey} label={t(`steps.ios.${id}.label`)} hint={t(`steps.ios.${id}.hint`)} onChange={onChange} />;
+}
+
+/** A tick with its words and, under them, the smaller line saying when or why. */
+export function StepOption({ checked, disabled, label, hint, onChange }: { readonly checked: boolean; readonly disabled?: boolean; readonly label: string; readonly hint?: string; readonly onChange: (on: boolean) => void }) {
   return (
-    <label className={noKey ? 'toggle disabled' : 'toggle'}>
-      <input type="checkbox" checked={checked && !noKey} disabled={noKey} onChange={(event) => onChange(event.target.checked)} />
-      {words}
+    <label className={disabled ? 'build-step disabled' : 'build-step'}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+      <span>
+        {label}
+        {hint ? <span className="build-step-hint">{hint}</span> : null}
+      </span>
     </label>
   );
 }

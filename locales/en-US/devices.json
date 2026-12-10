@@ -13,7 +13,10 @@
     "capturing": "Capturing…",
     "keepRefreshing": "Keep refreshing",
     "shutdown": "Shut down",
-    "shuttingDown": "Shutting down…"
+    "shuttingDown": "Shutting down…",
+    "screenshotHint": "Takes a fresh picture of the screen and keeps it in the captures library.",
+    "live": "Live",
+    "liveHint": "Takes a new screenshot every two seconds."
   },
   "cli": {
     "machineHeading": "{{machine}}",
@@ -54,7 +57,11 @@
     "empty": "Choose a device to see its screen.",
     "off": "{{name}} is off. Boot it to see its screen.",
     "unavailable": "{{name}} is {{state}}, so its screen cannot be read.",
-    "alt": "Screen of {{name}}"
+    "alt": "Screen of {{name}}",
+    "onTitle": "On the screen",
+    "explain": "Click to tap, drag to swipe, type to send text. While recording, each tap is marked as a step, so the recording can become a walkthrough.",
+    "explainIos": "A simulator's screen is shown here; tap and type on it in Simulator on the Mac. While recording, the recording goes into the captures library.",
+    "rec": "REC"
   },
   "fab": {
     "download": "Download this screenshot",
@@ -75,7 +82,8 @@
     "typePlaceholder": "Type into the device…",
     "typeHint": "Types into whichever field has focus on the device, as if on its keyboard: tap the field in the screenshot first. A sample below fills this box; Send types it.",
     "samples": "Samples",
-    "send": "Send"
+    "send": "Send",
+    "rotate": "Rotate"
   },
   "tabs": {
     "app": "App",
@@ -93,7 +101,9 @@
     "simulatorOnly": "iOS simulators only.",
     "batteryVirtualOnly": "Emulators and simulators only: on a real device the level {{app}} reports would be faked, and anyone it tells would get a real low-battery alert.",
     "virtualOnly": "Emulators and simulators only: a real device's position comes from its own GPS.",
-    "localOnly": "Only for devices on this PC, where the Android builds are."
+    "localOnly": "Only for devices on this PC, where the Android builds are.",
+    "simulatorOnlyShort": "Simulators only",
+    "virtualOnlyShort": "Emulators and simulators only"
   },
   "app": {
     "notInstalled": "{{app}} is not installed.",
@@ -146,7 +156,8 @@
     "done": "Done: {{action}}.",
     "needsMetro": "needs Metro",
     "noMetro": "no Metro needed",
-    "refreshBuilds": "Look for new builds"
+    "refreshBuilds": "Look for new builds",
+    "buildLabel": "Build"
   },
   "logs": {
     "title": "Logs",
@@ -509,7 +520,8 @@
     "appMissingHere": "No {{app}} on this device"
   },
   "panel": {
-    "resize": "Drag to resize. Double-click to reset."
+    "resize": "Drag to resize. Double-click to reset.",
+    "tools": "Tools"
   },
   "wireless": {
     "open": "Connect a watch",
@@ -573,7 +585,13 @@
     "opening": "Opening {{app}} on Metro…",
     "notReady": "Metro did not answer within {{seconds}} seconds. Its output below says why.",
     "stop": "Stop Metro",
-    "connected": "Connected: the app is opening on Metro. Edits now appear by hot reload."
+    "connected": "Connected: the app is opening on Metro. Edits now appear by hot reload.",
+    "serving": "Serving on 8081",
+    "startedHere": "started here",
+    "startedElsewhere": "started elsewhere",
+    "reverseSet": "adb reverse set",
+    "notServing": "Not running",
+    "label": "Metro"
   },
   "noApp": "This tab's project names no app for this device in its fluxon.yaml.",
   "theApp": "the app",
@@ -588,8 +606,10 @@
       "home": "Home",
       "recents": "Recents",
       "enter": "Enter",
-      "delete": "Delete"
-    }
+      "delete": "Delete",
+      "rotate": "Rotate"
+    },
+    "swipe": "Swiped"
   },
   "toolGroups": {
     "app": "The app",
@@ -598,21 +618,72 @@
   "testsShortcut": {
     "short": "Tests",
     "label": "Run this device's tests",
-    "hint": "Opens the Tests tab with this device chosen: the app's flows, their results here, and Run."
+    "hint": "Opens the Tests tab with this device chosen: the app's flows, their results here, and Run.",
+    "sub": "{{app}} · {{count}} flows",
+    "sub_one": "{{app}} · 1 flow",
+    "last": "last {{time}}: {{passed}} ✓ {{flaky}} ~",
+    "lastFailed": "last {{time}}: {{passed}} ✓ {{failed}} ✗ {{flaky}} ~",
+    "notRun": "not run here yet"
   },
   "list": {
     "title": "Devices",
-    "find": "Find a device"
+    "find": "Find a device",
+    "connectWatch": "Connect a watch",
+    "note": "The same list Tests ticks devices from. Physical devices are in amber.",
+    "kinds": {
+      "emulator": "emulator",
+      "simulator": "simulator",
+      "phone": "phone",
+      "watch": "watch"
+    },
+    "links": {
+      "usb": "USB",
+      "wifi": "Wi-Fi"
+    },
+    "states": {
+      "running": "running",
+      "booted": "booted",
+      "shutdown": "off",
+      "booting": "booting",
+      "offline": "offline",
+      "unauthorized": "not allowed"
+    }
   },
   "recent": {
-    "title": "Recent captures",
-    "none": "None yet: Screenshot's download or Record keeps one.",
-    "all": "All captures",
+    "title": "Captured on this device",
+    "none": "Nothing yet: a screenshot, a recording or a test run with video lands here.",
+    "all": "All captures →",
     "kinds": {
-      "video": "Video",
-      "screenshot": "Picture",
-      "walkthrough": "Walkthrough",
-      "folder": "Capture"
-    }
+      "video": "video",
+      "screenshot": "screenshot",
+      "walkthrough": "walkthrough",
+      "folder": "capture folder"
+    },
+    "sub": "by hand and by tests",
+    "back": "← {{name}}",
+    "from": {
+      "hand": "by hand",
+      "test": "test"
+    },
+    "kept": "kept"
+  },
+  "meta": {
+    "sources": {
+      "play": "Play",
+      "adbDebug": "debug",
+      "adbRelease": "release",
+      "other": "",
+      "simulator": "",
+      "unknown": ""
+    },
+    "app": "{{app}} {{version}}",
+    "appVariant": "{{app}} {{version}} ({{variant}})",
+    "notInstalled": "{{app}} not installed"
+  },
+  "recording": {
+    "card": "Recording · {{elapsed}} · {{count}} taps",
+    "card_one": "Recording · {{elapsed}} · 1 tap",
+    "limit": "Stops at {{minutes}} minutes, screenrecord's own limit.",
+    "limitIos": "Runs until you stop it."
   }
 }

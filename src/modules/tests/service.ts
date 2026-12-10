@@ -6,13 +6,15 @@
  * A run is named by its folder's name and nothing else: every call checks the name and finds
  * the folder itself, so the window can never point at another path.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { mediaUrl, runFolders, testsRoot, updateCapture } from '../../engine/captures.ts';
+import { run } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { RecordingFile, type Recording } from '../../engine/runRecorder.ts';
 import { readRunReport, type RunReport } from '../../project/maestro.ts';
+import { ProjectFileName, readProject } from '../../project/project.ts';
 import { projectApps } from '../devices/projectApps.ts';
 import type { RunRecording, Suite, TestRun } from './api.ts';
 
@@ -24,12 +26,19 @@ export const HistoryLimit = 300;
 
 /** The tab's project's suites: each app with `tests:`, its flows, and which platforms it has. */
 export function suites(): Suite[] {
-  const { apps, tests } = projectApps();
+  const { apps, tests, dir } = projectApps();
+  const declared = dir ? readProject(join(dir, ProjectFileName)).project?.apps : undefined;
 
   return tests.map((suite) => {
     const app = apps.find((candidate) => candidate.key === suite.app);
 
-    return { ...suite, android: app?.android !== undefined, ios: app?.ios !== undefined };
+    return {
+      ...suite,
+      android: app?.android !== undefined,
+      ios: app?.ios !== undefined,
+      watch: app?.watch === true,
+      biometrics: declared?.find((candidate) => candidate.key === suite.app)?.biometrics === 'match',
+    };
   });
 }
 
@@ -62,6 +71,8 @@ export function history(project: string | undefined = currentRoot()): TestRun[] 
         cases: Array.isArray(raw.cases) ? raw.cases : [],
         recording: raw.recording === true && existsSync(join(testsRoot(), name, 'recording')),
         ...(raw.kept ? { kept: true } : {}),
+        ...(typeof raw.batch === 'string' && raw.batch ? { batch: raw.batch } : {}),
+        ...(raw.stepShots === true ? { stepShots: true } : {}),
       };
     });
 }
@@ -113,4 +124,94 @@ export function keep(runId: unknown, kept: boolean): void {
   if (runFolder(runId)) {
     updateCapture(`run:${runId as string}`, { kept });
   }
+}
+
+/** A new flow's file name, from the name it was given: letters, digits and dashes only. */
+export function flowFileName(name: string): string | undefined {
+  const slug = name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+
+  return slug ? `${slug}.yaml` : undefined;
+}
+
+/** A new flow's text: its top comment (Fluxon shows its first paragraph), the app's id, and one step. */
+export function flowTemplate(name: string, appId: string): string {
+  // No quote or backslash: the tab reads the name line as it stands, without unescaping it.
+  const shown = name.replace(/[\r\n]+/g, ' ').replace(/["\\]/g, '').trim();
+
+  return [
+    '# Say here, in a sentence or two, what this flow checks: the Tests tab shows this paragraph beside it.',
+    `appId: ${appId}`,
+    `name: ${JSON.stringify(shown)}`,
+    '# tags: [smoke]',
+    '---',
+    '- launchApp',
+    '',
+  ].join('\n');
+}
+
+/**
+ * Writes a new flow into an app's tests folder, never over a file that's there (`wx`);
+ * returns its path. Only an app with tests, and a name that makes a file name.
+ */
+export function newFlow(appKey: unknown, name: unknown): string {
+  const { apps, tests, dir } = projectApps();
+  const suite = typeof appKey === 'string' ? tests.find((each) => each.app === appKey) : undefined;
+  const app = apps.find((each) => each.key === suite?.app);
+  const file = typeof name === 'string' && name.length <= 80 ? flowFileName(name) : undefined;
+
+  if (!suite || !app || !dir || !file) {
+    throw new Error('Not a flow name for an app with tests');
+  }
+
+  const appId = app.android?.id ?? app.ios?.id ?? 'com.example.app';
+  const folder = join(dir, suite.folder);
+  const path = join(folder, file);
+
+  mkdirSync(folder, { recursive: true });
+
+  try {
+    writeFileSync(path, flowTemplate(name as string, appId), { flag: 'wx' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error(`${suite.folder}/${file} is there already`);
+    }
+
+    throw error;
+  }
+
+  return path;
+}
+
+/** A commit as a page may name one: hex only, so it can't be an option or a range. */
+export const CommitPattern = /^[0-9a-f]{4,40}$/;
+
+/** The commits after `from` up to `to`, newest first, as `git log --oneline` gives them; at most 50. */
+export async function compare(from: unknown, to: unknown): Promise<{ hash: string; subject: string }[]> {
+  if (typeof from !== 'string' || typeof to !== 'string' || !CommitPattern.test(from) || !CommitPattern.test(to)) {
+    throw new Error('Not a commit');
+  }
+
+  const root = currentRoot();
+
+  if (!root) {
+    throw new Error('No project');
+  }
+
+  const found = await run('git', ['-C', root, 'log', '--oneline', '--no-decorate', '-n', '50', `${from}..${to}`], { timeoutMs: 15_000 });
+
+  if (found.code !== 0) {
+    throw new Error(found.stderr.trim() || `git log ${from}..${to} failed`);
+  }
+
+  return found.stdout
+    .toString('utf8')
+    .split(/\r?\n/)
+    .map((line) => /^([0-9a-f]+) (.*)$/.exec(line.trim()))
+    .filter((match): match is RegExpExecArray => match !== null)
+    .map((match) => ({ hash: match[1]!, subject: match[2]! }));
 }

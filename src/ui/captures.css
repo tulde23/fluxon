@@ -1,20 +1,52 @@
-/* The captures library (CapturesLibrary.tsx): filters, the list by day, the chosen capture. */
+/* The captures library (CapturesLibrary.tsx): filters, the captures by day, the chosen one. */
+.captures-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.captures-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.captures-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.captures-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.captures-find .field {
+  width: 220px;
+}
+
 .captures {
+  flex: 1;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1.4fr);
-  gap: 16px;
+  grid-template-columns: 220px minmax(0, 1fr) minmax(300px, 360px);
   min-height: 0;
 }
 
 .captures-filters {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-
-.captures-filters h3 {
-  margin: 0 0 4px;
-  font-size: 14px;
+  gap: 18px;
+  padding: 16px;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  overflow: auto;
 }
 
 .captures-filters fieldset {
@@ -23,25 +55,49 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 
-.captures-field {
+.captures-filters legend {
+  margin-bottom: 8px;
+}
+
+.captures-check {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.captures-check .muted {
+  margin-left: auto;
+}
+
+.captures-where {
+  margin: auto 0 0;
+  line-height: 1.5;
 }
 
 .captures-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
+  padding: 16px 20px;
   min-width: 0;
   overflow: auto;
 }
 
-.captures-list h4 {
-  margin: 0 0 6px;
+.captures-day {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.captures-day h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .captures-grid {
@@ -49,21 +105,22 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 12px;
 }
 
 .capture-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
   width: 100%;
-  padding: 8px;
+  padding: 0;
   text-align: left;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
   color: var(--text);
+  overflow: hidden;
+  font: inherit;
 }
 
 .capture-card:hover {
@@ -72,83 +129,173 @@
 
 .capture-card.chosen {
   border-color: var(--primary);
-  background: var(--primary-soft);
 }
 
 .capture-thumb {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   height: 96px;
-  border-radius: 6px;
   background: var(--console-bg);
   color: var(--muted);
   overflow: hidden;
 }
 
-.capture-thumb img {
-  max-height: 100%;
-  max-width: 100%;
+.capture-thumb img,
+.capture-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
 }
 
 .capture-thumb.kind-video {
   color: var(--accent);
 }
 
+.capture-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--console-bg) 85%, transparent);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.capture-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
 .capture-name {
   font-size: 13px;
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.capture-tags .chip:first-child {
-  margin-left: 0;
+.capture-tag.tone-danger {
+  color: var(--danger);
 }
 
-.chip.source-test {
+.capture-tag.tone-warn {
+  color: var(--warn);
+}
+
+.capture-tag.tone-ok {
+  color: var(--ok);
+}
+
+.capture-tag.tone-primary {
   color: var(--primary);
 }
 
+.capture-tag.tone-muted {
+  color: var(--muted);
+}
+
+/* The chosen capture, down the right. */
 .capture-detail {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 14px;
+  padding: 16px;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
   min-width: 0;
+  overflow: auto;
 }
 
-.capture-detail-head {
+.capture-detail h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.capture-detail p {
+  margin: 0;
+}
+
+.capture-preview {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  height: 300px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--console-bg);
+  color: var(--muted);
+  overflow: hidden;
 }
 
-.capture-rename {
-  flex: 1;
-  min-width: 0;
-}
-
-.capture-picture {
+.capture-preview img,
+.capture-preview video {
   max-width: 100%;
-  max-height: 70vh;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  align-self: flex-start;
+  max-height: 100%;
+  border-radius: 12px;
 }
 
-.captures-none {
-  align-self: start;
+.capture-play {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
-/* The player inside the narrow detail column stacks its parts. */
-.capture-detail .player,
-.capture-detail .player-main {
-  grid-template-columns: 1fr;
+.capture-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
 }
 
-.capture-detail .walkthrough {
-  grid-column: 1;
-  grid-row: auto;
+.capture-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.6;
+}
+
+.capture-step-word {
+  color: var(--text);
+}
+
+.capture-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.capture-actions > .icon-button.labelled {
+  justify-content: center;
+}
+
+.capture-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.captures-player {
+  min-height: 0;
+  overflow: auto;
 }
 
 @media (max-width: 1200px) {
@@ -156,8 +303,9 @@
     grid-template-columns: 200px minmax(0, 1fr);
   }
 
-  .capture-detail,
-  .captures-none {
+  .capture-detail {
     grid-column: 1 / -1;
+    border-left: 0;
+    border-top: 1px solid var(--line);
   }
 }

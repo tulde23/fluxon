@@ -399,6 +399,18 @@ for people; this file is the rules and the reasons behind them.
   shows each flow; `revealTests` opens only that job's folder. Doctor's `maestro` check is
   needed only when an app has tests, and looks in `~/.maestro/bin` as well as the PATH
   (`maestroCommand`).
+  - **The tab is the canvas's boards 1-5 and 7** (2026-12-10, `FlowsPage`, `RunView`,
+    `HistoryPage`, `model.ts` pure): flows down the side and devices across; a run panel
+    whose devices include off emulators and simulators (booted and waited for first) and
+    greyed ones with the reason. **A run is a batch**: every device started together shares
+    a `batch` id (request, job, `run.json`; checked `^[A-Za-z0-9-]{1,40}$`), and History,
+    the Run view and the status bar's "Tests: last run" count batches; a run without one is
+    its own. Per-run overrides ride on the request: `biometrics` (else the app's
+    `biometrics:`), `stepShots` (only with `record: 'all'`: Maestro has no per-step
+    screenshot, so the player cuts each step's picture from the video). Live lane progress
+    is parsed from Maestro's console (`parseProgress`), then corrected from the report.
+    Flaky judgement and its explanations are computed from the runs, never stored.
+    Compare with last pass is `git log` between two commits checked as hex in main.
   - **iOS simulators run through the Mac** (2026-12-08): Maestro drives a simulator only
     from the Mac it runs on, so `planTests` with `platform: 'ios'` makes five steps: clear a
     folder of the run's own in the Mac's `/tmp/fluxon-tests/`, scp this PC's tests folder
@@ -834,6 +846,13 @@ for people; this file is the rules and the reasons behind them.
   debug build chosen or installed, or Metro already running: Metro beside a Play or
   release build did nothing. Metro runs as its own process rather than a build job and
   stops when fluxon quits; Stop Metro is offered only for one started here.
+- **The Builds page is boards 8 and 9** (2026-12-10): a code strip (a chip per machine),
+  what to build grouped **by app**, not platform, lanes of current jobs over the console,
+  and the chosen recipe's options with one Build button and "Copy as a fluxon command".
+  History and outputs is its own page: `builds-history.json` records a summary read from
+  Fluxon's own log lines (version, code, where, auto, uploaded, pushed), keeps the newest
+  40 builds' logs on disk, and records `fluxon build` from a terminal too. Outputs are
+  re-found by main before Show in folder opens one. The earlier layout follows.
 - **The Builds page is a compact list beside the console** (2026-10-08): one row per
   recipe with a platform-coloured icon; clicking the row opens its description and
   options, ▶ runs it. Which code each machine holds is the console's top bar, with the

@@ -23,7 +23,7 @@ import { askConfirm } from '../../../ui/Confirm.tsx';
  * ask on any device: both sign Orbit out and forget the installation id, which then
  * registers as a new device.
  */
-export function AppTool({ device, caps, tick, app }: ToolProps) {
+export function AppTool({ device, caps, tick, app, onAppInfo }: ToolProps) {
   const [info, setInfo] = useState<InstalledApp | null | undefined>(undefined);
   const [builds, setBuilds] = useState<readonly Build[]>([]);
   const [buildId, setBuildId] = useState('');
@@ -35,8 +35,12 @@ export function AppTool({ device, caps, tick, app }: ToolProps) {
     }
 
     setInfo(undefined);
-    setInfo(await window.fluxon.devices.appInfo(device.id).catch(() => null));
-  }, [device.id, caps.info]);
+
+    const found = await window.fluxon.devices.appInfo(device.id).catch(() => null);
+
+    setInfo(found);
+    onAppInfo?.(found);
+  }, [device.id, caps.info]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /*
    * The builds on disk, re-read on demand and whenever a build job finishes.
@@ -147,78 +151,26 @@ export function AppTool({ device, caps, tick, app }: ToolProps) {
   const installing = useInstallConsole(device.id, busy === 'install');
 
   const chosenBuild = builds.find((build) => build.id === buildId);
+  const debug = useDebug({
+    device,
+    enabled: caps.metro && app?.android?.metro === true,
+    debugBuildChosen: chosenBuild?.needsMetro === true,
+    debugInstalled: info?.source === 'adbDebug' && device.formFactor === 'phone',
+    installFirst: chosenBuild?.needsMetro && info?.source !== 'adbDebug' ? installForDebug : null,
+  });
 
+  /*
+   * Board 6's order (2026-12-10): the build and what to do with it first, Install and Run
+   * debug build side by side; the everyday actions as one bar, Uninstall apart at its far
+   * end so it cannot be reached by sliding off its neighbour (2026-10-14); a key that will
+   * be refused as an amber box; Metro as one line. What is installed is named in the
+   * screen's header, and here in a line under it all, with where it came from.
+   */
   return (
-    <div className="tool">
-      <section>
-        <h3>{t('app.installedHeading')}</h3>
-        <Gate device={device} caps={caps} need="info">
-          {info === undefined ? (
-            <p className="muted small">{t('app.checking')}</p>
-          ) : info === null ? (
-            <p className="lead">{t('app.notInstalled')}</p>
-          ) : (
-            <dl className="facts">
-              <dt>{t('app.version')}</dt>
-              <dd>{info.version ?? t('app.unknownValue')}</dd>
-              <dt>{t('app.buildNumber')}</dt>
-              <dd>{info.build ?? t('app.unknownValue')}</dd>
-              <dt>{t('app.source')}</dt>
-              <dd>{t(`app.sources.${info.source ?? 'unknown'}`, { installer: info.installer ?? '' })}</dd>
-              {info.updated && (
-                <>
-                  <dt>{t('app.updated')}</dt>
-                  <dd>{info.updated}</dd>
-                </>
-              )}
-            </dl>
-          )}
-        </Gate>
-      </section>
-
-      <section>
-        <h3>{t('app.controlHeading')}</h3>
-        {/*
-          One bar, the everyday actions joined and Uninstall alone at the far end, so it
-          cannot be reached by sliding off the button beside it (2026-10-14).
-        */}
-        <Gate device={device} caps={caps} need="launch">
-          <div className="button-bar" role="toolbar" aria-label={t('app.controlHeading')}>
-            <IconButton showLabel tone="primary" label={t('app.launch')} path={Glyphs.run} disabled={busy !== null} onClick={() => void act('launch')} />
-            <IconButton showLabel label={t('app.stop')} path={Glyphs.stop} disabled={busy !== null} onClick={() => void act('stop')} />
-            {caps.clear && (
-              <IconButton
-                showLabel
-                label={t('app.clear')}
-                hint={t('app.clearHint')}
-                path={Glyphs.erase}
-                disabled={busy !== null}
-                onClick={() => void act('clear', t('app.confirmClear', { name: device.name }))}
-              />
-            )}
-            {caps.crash && (
-              <IconButton showLabel label={t('app.kill')} hint={t('app.crashHint')} path={Glyphs.crash} disabled={busy !== null} onClick={() => void act('crash')} />
-            )}
-            {caps.uninstall && (
-              <>
-                <span className="bar-spacer" />
-                <IconButton
-                  showLabel
-                  tone="danger"
-                  label={t('app.uninstall')}
-                  path={Glyphs.trash}
-                  disabled={busy !== null}
-                  onClick={() => void act('uninstall', t('app.confirmUninstall', { name: device.name }))}
-                />
-              </>
-            )}
-          </div>
-        </Gate>
-      </section>
-
-      <section>
-        <h3>{t('app.installHeading')}</h3>
-        <Gate device={device} caps={caps} need="install">
+    <div className="tool app-tool">
+      <Gate device={device} caps={caps} need="install">
+        <div className="app-build">
+          <span className="field-label">{t('app.buildLabel')}</span>
           {builds.length === 0 ? (
             // Says which kind of build this device takes, since the list holds only those
             // (fit.ts): a phone APK beside a watch is not offered, so it is not missing.
@@ -227,44 +179,84 @@ export function AppTool({ device, caps, tick, app }: ToolProps) {
               <IconButton label={t('app.refreshBuilds')} path={Glyphs.refresh} onClick={() => void loadBuilds()} />
             </div>
           ) : (
+            <div className="row">
+              <BuildPicker builds={builds} value={buildId} onChange={setBuildId} />
+              <IconButton label={t('app.refreshBuilds')} path={Glyphs.refresh} onClick={() => void loadBuilds()} />
+            </div>
+          )}
+        </div>
+        {builds.length > 0 || debug.runButton ? (
+          <div className="app-main-actions">
+            {builds.length > 0 ? (
+              <IconButton
+                showLabel
+                tone="primary"
+                label={busy === 'install' ? t('app.installing') : t('app.install')}
+                hint={device.kind === 'physical' ? t('app.installHintPhysical') : chosenBuild?.needsMetro ? t('app.installHintMetro') : t('app.installHint')}
+                path={Glyphs.install}
+                disabled={busy !== null || !buildId}
+                onClick={() => void installChosen()}
+              />
+            ) : null}
+            {debug.runButton}
+          </div>
+        ) : null}
+        {installing && <InstallConsole state={installing} />}
+      </Gate>
+
+      <Gate device={device} caps={caps} need="launch">
+        <div className="button-bar" role="toolbar" aria-label={t('app.controlHeading')}>
+          <IconButton showLabel label={t('app.launch')} path={Glyphs.run} disabled={busy !== null} onClick={() => void act('launch')} />
+          <IconButton showLabel label={t('app.stop')} path={Glyphs.stop} disabled={busy !== null} onClick={() => void act('stop')} />
+          {caps.clear && (
+            <IconButton
+              showLabel
+              label={t('app.clear')}
+              hint={t('app.clearHint')}
+              path={Glyphs.erase}
+              disabled={busy !== null}
+              onClick={() => void act('clear', t('app.confirmClear', { name: device.name }))}
+            />
+          )}
+          {caps.crash && <IconButton showLabel label={t('app.kill')} hint={t('app.crashHint')} path={Glyphs.crash} disabled={busy !== null} onClick={() => void act('crash')} />}
+          {caps.uninstall && (
             <>
-              <div className="row">
-                <BuildPicker builds={builds} value={buildId} onChange={setBuildId} />
-                <IconButton label={t('app.refreshBuilds')} path={Glyphs.refresh} onClick={() => void loadBuilds()} />
-              </div>
-              <div className="row wrap">
-                <IconButton
-                  showLabel
-                  tone="primary"
-                  label={busy === 'install' ? t('app.installing') : t('app.install')}
-                  hint={device.kind === 'physical' ? t('app.installHintPhysical') : chosenBuild?.needsMetro ? t('app.installHintMetro') : t('app.installHint')}
-                  path={Glyphs.install}
-                  disabled={busy !== null || !buildId}
-                  onClick={() => void installChosen()}
-                />
-              </div>
-              {sameKey === false && <p className="warn small">{t('app.differentKey')}</p>}
-              {installing && <InstallConsole state={installing} />}
+              <span className="bar-spacer" />
+              <IconButton
+                showLabel
+                tone="danger"
+                label={t('app.uninstall')}
+                path={Glyphs.trash}
+                disabled={busy !== null}
+                onClick={() => void act('uninstall', t('app.confirmUninstall', { name: device.name }))}
+              />
             </>
           )}
-        </Gate>
-      </section>
+        </div>
+      </Gate>
 
-      {/*
-        Only for an app whose debug build loads its JavaScript from Metro (Expo, React
-        Native). A Flutter or native debug build is a build like any other: Install runs it,
-        and offering Metro for it ended in "isn't an Expo app" (go-mobile, 2026-12-03).
-      */}
-      {caps.metro && app?.android?.metro === true && (
-        <DebugSection
-          device={device}
-          debugBuildChosen={chosenBuild?.needsMetro === true}
-          debugInstalled={info?.source === 'adbDebug' && device.formFactor === 'phone'}
-          installFirst={chosenBuild?.needsMetro && info?.source !== 'adbDebug' ? installForDebug : null}
-        />
-      )}
+      {sameKey === false && <p className="amber-box small">{t('app.differentKey')}</p>}
+
+      {debug.section}
+
+      {caps.info ? (
+        <p className="muted small app-installed">
+          {info === undefined
+            ? t('app.checking')
+            : info === null
+              ? t('app.notInstalled')
+              : [
+                  t(`app.sources.${info.source ?? 'unknown'}`, { installer: info.installer ?? '' }),
+                  info.build ? `${t('app.buildNumber')} ${info.build}` : '',
+                  info.updated ? `${t('app.updated')} ${info.updated}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+        </p>
+      ) : null}
 
       <Outcome error={error} status={status} />
+      {debug.outcome}
     </div>
   );
 }
@@ -391,19 +383,22 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * running and may want stopping. A Metro started in a terminal is used as it is, but
  * only one started here can be stopped.
  */
-function DebugSection({
+function useDebug({
   device,
+  enabled,
   debugBuildChosen,
   debugInstalled,
   installFirst,
 }: {
   device: ToolProps['device'];
+  enabled: boolean;
   debugBuildChosen: boolean;
   debugInstalled: boolean;
   installFirst: (() => Promise<boolean>) | null;
-}) {
+}): { runButton: React.ReactNode; section: React.ReactNode; outcome: React.ReactNode } {
   const [metro, setMetro] = useState<MetroStatus | null>(null);
   const [lines, setLines] = useState<string[]>([]);
+  const [reversed, setReversed] = useState(false);
   const { busy, error, status, run, setStatus } = useAction();
 
   const refresh = useCallback(async () => {
@@ -415,7 +410,13 @@ function DebugSection({
     return found;
   }, []);
 
+  useEffect(() => setReversed(false), [device.id]);
+
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
     void refresh();
 
     const timer = setInterval(() => void refresh(), 5_000);
@@ -427,10 +428,10 @@ function DebugSection({
       offLines();
       offEnd();
     };
-  }, [refresh]);
+  }, [refresh, enabled]);
 
-  if (!debugBuildChosen && !debugInstalled && !metro?.running) {
-    return null;
+  if (!enabled || (!debugBuildChosen && !debugInstalled && !metro?.running)) {
+    return { runButton: null, section: null, outcome: null };
   }
 
   const runDebug = () =>
@@ -459,28 +460,35 @@ function DebugSection({
 
       setStatus(t('metro.opening'));
       await window.fluxon.devices.metroConnect(device.id, true);
+      setReversed(true);
 
       return t('metro.connected');
     });
 
-  const state = !metro ? t('metro.checking') : metro.running ? (metro.ours ? t('metro.runningHere') : t('metro.runningElsewhere')) : t('metro.stopped');
+  const runButton =
+    debugBuildChosen || debugInstalled ? (
+      <IconButton
+        showLabel
+        label={busy === 'run' ? t('metro.runningDebug') : t('metro.run')}
+        hint={installFirst ? t('metro.runHintInstall') : t('metro.runHint')}
+        path={Glyphs.run}
+        disabled={busy !== null}
+        onClick={runDebug}
+      />
+    ) : null;
 
-  return (
-    <section>
-      <h3>{t('metro.title')}</h3>
-      <p className={metro?.running ? 'ok small' : 'muted small'}>{state}</p>
-      <div className="button-bar" role="toolbar" aria-label={t('metro.title')}>
-        {(debugBuildChosen || debugInstalled) && (
-          <IconButton
-            tone="primary"
-            showLabel
-            label={busy === 'run' ? t('metro.runningDebug') : t('metro.run')}
-            hint={installFirst ? t('metro.runHintInstall') : t('metro.runHint')}
-            path={Glyphs.run}
-            disabled={busy !== null}
-            onClick={runDebug}
-          />
-        )}
+  const section = (
+    <section className="metro-row-section" aria-label={t('metro.title')}>
+      <span className="field-label">{t('metro.label')}</span>
+      <div className="metro-row small">
+        <span className={metro?.running ? 'state-dot on ok' : 'state-dot'} aria-hidden="true" />
+        <span className="metro-state">{!metro ? t('metro.checking') : metro.running ? t('metro.serving') : t('metro.notServing')}</span>
+        {metro?.running ? (
+          <span className="muted">
+            {[metro.ours ? t('metro.startedHere') : t('metro.startedElsewhere'), reversed ? t('metro.reverseSet') : ''].filter(Boolean).map((part) => ` · ${part}`)}
+          </span>
+        ) : null}
+        <span className="spacer" />
         {metro?.ours && (
           <IconButton
             showLabel
@@ -500,7 +508,8 @@ function DebugSection({
           ))}
         </div>
       )}
-      <Outcome error={error} status={status} />
     </section>
   );
+
+  return { runButton, section, outcome: <Outcome error={error} status={status} /> };
 }

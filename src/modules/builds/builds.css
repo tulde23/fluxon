@@ -1,254 +1,400 @@
+/*
+ * The Builds tab (board 8, 2026-12-10): the Code strip across the top, then three columns as
+ * Tests has them: what to build by app, the lanes and the chosen lane's console, and the
+ * chosen row's options with one Build button. History and outputs (board 9) is a page of its
+ * own under the same strip. Colours only through the tokens in styles.css.
+ */
 .builds {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(260px, 320px) 1fr;
-}
-
-.builds-side {
-  min-height: 0;
-  overflow-y: auto;
-  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  border-right: 1px solid var(--line);
 }
 
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-
-/* Not uppercased: these headings name products, and "iOS" must not become "IOS". */
-.card h3 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--muted);
-}
-
-.card p {
-  margin: 0;
-}
-
-/* Name and status on one line, then the whole branch beneath: names run long. */
-.code-line {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  column-gap: 8px;
-  row-gap: 2px;
-}
-
-.code-line .branch {
-  grid-column: 1 / -1;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.warn-text {
-  color: var(--warn);
-}
-
-.recipe {
-  padding: 3px 0;
-}
-
-.recipes {
-  gap: 2px;
-}
-
-.recipes h3 {
-  margin-bottom: 4px;
-}
-
-/* The row opens on a click anywhere but ▶; ▶ runs. */
-.recipe-row {
-  display: grid;
-  grid-template-columns: 1fr 30px;
-  align-items: center;
-  gap: 6px;
-}
-
-.recipe-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 30px;
-  padding: 0 6px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
+.builds .strong {
   font-weight: 600;
-  text-align: left;
-  border-radius: 5px;
 }
 
-.recipe-toggle:hover {
-  background: var(--raised);
-}
-
-.recipe-toggle .chevron {
-  flex: none;
-  color: var(--muted);
-}
-
-.recipe-toggle .name {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.recipe-toggle .has-options {
-  margin-left: auto;
-  font-weight: 400;
-}
-
-.recipe:first-of-type {
-  border-top: 0;
-}
-
-.icon-toggle {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
+.builds .link {
   padding: 0;
-  background: var(--raised);
-  color: var(--muted);
-  border-radius: 6px;
-}
-
-.recipe-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 10px;
-  background: var(--bg);
-  border-radius: 6px;
-}
-
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.address.block {
-  display: block;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-.console {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.console-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-/* One tab per job, oldest first, scrolling sideways rather than wrapping. */
-.console-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 6px 8px 0;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--line);
-}
-
-.console-tab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  max-width: 260px;
-  padding: 6px 8px 6px 10px;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-  font-size: 12px;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
   cursor: pointer;
+  text-decoration: none;
+}
+
+.builds .link:hover {
+  text-decoration: underline;
+}
+
+/* Small capitals over a group: "Code", "Android", "Steps", "Build on". */
+.builds-label {
+  font-size: 11px;
   color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
-.console-tab:hover {
-  color: inherit;
-}
-
-.console-tab.selected {
-  background: var(--console-bg);
-  border-color: var(--line);
-  color: inherit;
-}
-
-.tab-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tab-time {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.tab-dot {
+.platform-square {
   flex: none;
   width: 8px;
   height: 8px;
+  border-radius: 2px;
+  background: var(--muted);
+}
+
+.platform-square.android {
+  background: var(--android);
+}
+
+.platform-square.ios {
+  background: var(--apple);
+}
+
+/* ── The Code strip ─────────────────────────────────────────────────────── */
+.builds-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.builds-code-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.builds-code-chip.differs {
+  border-color: var(--warn);
+}
+
+.builds-code-chip .dot {
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
   border-radius: 50%;
   background: var(--muted);
 }
 
-.tab-dot.running {
-  background: var(--primary);
-  animation: tab-pulse 1.2s ease-in-out infinite;
-}
-
-.tab-dot.succeeded {
+.builds-code-chip .dot.ok {
   background: var(--ok);
 }
 
-.tab-dot.failed {
+.builds-code-chip .dot.bad {
   background: var(--danger);
 }
 
-.tab-dot.cancelled {
+.builds-pulls {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 6px 20px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pull-note.good {
+  color: var(--ok);
+}
+
+/* ── Three columns ──────────────────────────────────────────────────────── */
+.builds-cols {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(220px, 260px) minmax(0, 1fr) minmax(280px, 360px);
+}
+
+.builds-what,
+.builds-options {
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--surface);
+}
+
+.builds-what {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 10px;
+  border-right: 1px solid var(--line);
+}
+
+.builds-app {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.builds-app-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 10px 6px;
+}
+
+.builds-sub {
+  padding: 6px 10px 4px;
+}
+
+.builds-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.builds-row:hover {
+  background: var(--raised);
+}
+
+.builds-row.selected {
+  background: var(--primary-soft);
+}
+
+.builds-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.builds-row-status {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.builds-row-status.running {
+  color: var(--primary);
+}
+
+.builds-row-status.ok {
+  color: var(--ok);
+}
+
+.builds-row-status.bad {
+  color: var(--danger);
+}
+
+.builds-what-note {
+  margin: 0;
+  padding: 0 10px;
+  line-height: 1.5;
+}
+
+.builds-what-note:last-child {
+  margin-top: auto;
+}
+
+/* ── Running: the lanes and the console ─────────────────────────────────── */
+.builds-running {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 20px;
+}
+
+.builds-running-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.builds-running-head h1,
+.builds-page-head h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.builds-lanes {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 32%;
+  overflow-y: auto;
+}
+
+.builds-lane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.builds-lane:hover {
+  border-color: var(--line-strong);
+}
+
+.builds-lane.selected {
+  border-color: var(--primary);
+}
+
+.builds-lane-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.builds-lane-name,
+.builds-lane-where,
+.builds-lane-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.builds-lane-time {
+  margin-left: auto;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.builds-lane-line {
+  color: var(--console-text);
+}
+
+/* The lane's bar: a sweep while it runs (no step count to fill it by), then full in its result's colour. */
+.builds-bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.builds-bar > span {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: var(--muted);
+}
+
+.builds-bar.running > span {
+  right: auto;
+  width: 35%;
+  background: var(--primary);
+  animation: builds-sweep 1.6s ease-in-out infinite;
+}
+
+.builds-bar.succeeded > span {
+  background: var(--ok);
+}
+
+.builds-bar.failed > span {
+  background: var(--danger);
+}
+
+.builds-bar.cancelled > span {
   background: var(--warn);
 }
 
-@keyframes tab-pulse {
-  50% {
-    opacity: 0.35;
+@keyframes builds-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(290%);
   }
 }
 
-.tab-close {
-  flex: none;
-  padding: 0 4px;
-  border: none;
-  background: none;
-  color: inherit;
-  font-size: 14px;
-  line-height: 1;
-  cursor: pointer;
+@media (prefers-reduced-motion: reduce) {
+  .builds-bar.running > span {
+    width: 100%;
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+.builds-console,
+.builds-history-log {
+  flex: 1;
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--console-bg);
+}
+
+.builds-console-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.console-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.job-status {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.job-status.running {
+  color: var(--primary);
+}
+
+.job-status.succeeded {
+  color: var(--ok);
+}
+
+.job-status.failed {
+  color: var(--danger);
+}
+
+.job-status.cancelled {
+  color: var(--warn);
 }
 
 .console-command {
@@ -350,267 +496,448 @@
   border-top: 1px solid var(--line);
 }
 
-/* Option labels wrap here: one names a release, and the panel is narrow. */
-.recipe-form .toggle {
-  align-items: flex-start;
-  white-space: normal;
+.tab-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
 }
 
-.recipe-form .toggle input {
+.tab-dot.running {
+  background: var(--primary);
+  animation: tab-pulse 1.2s ease-in-out infinite;
+}
+
+.tab-dot.succeeded {
+  background: var(--ok);
+}
+
+.tab-dot.failed {
+  background: var(--danger);
+}
+
+.tab-dot.cancelled {
+  background: var(--warn);
+}
+
+@keyframes tab-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.tab-close {
+  flex: none;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* ── The chosen row's options ────────────────────────────────────────── */
+.builds-options {
+  padding: 16px;
+  border-left: 1px solid var(--line);
+}
+
+.builds-options-body {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.builds-options-body h2,
+.builds-outputs h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.builds-options-body p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.builds-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.builds-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.builds-steps legend {
+  margin-bottom: 8px;
+}
+
+.build-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.build-step input {
   margin-top: 3px;
 }
 
-/* An option that can't be had yet (an upload with no Play key) says why, dimmed. */
-.recipe-form .toggle.disabled {
+.build-step.disabled {
   color: var(--muted);
-}
-
-.apk {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-/* Which code each machine would build, above the console's own controls. */
-.code-bar {
-  flex-wrap: wrap;
-  row-gap: 6px;
-  background: var(--bar);
-}
-
-.code-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.code-chip + .code-chip {
-  padding-left: 12px;
-  border-left: 1px solid var(--line);
-}
-
-/* The picture of what a recipe makes, in its platform's colour. */
-.recipe-icon {
-  flex: none;
-}
-
-.recipe-icon.android {
-  color: var(--android);
-}
-
-.recipe-icon.ios {
-  color: var(--apple);
-}
-
-/* What the last Pull and refresh did, one sentence per machine. */
-.pull-notes {
-  flex-wrap: wrap;
-  row-gap: 6px;
-  font-size: 12px;
-}
-
-.pull-note {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.pull-note + .pull-note {
-  padding-left: 12px;
-  border-left: 1px solid var(--line);
-}
-
-/* fluxon.yaml's recipes (ProjectRecipes.tsx): a row's name isn't a toggle, since there's no form to open. */
-.recipe-toggle.static {
-  flex: 1;
   cursor: default;
 }
 
-/* An Android card's title, with where its builds run beside it (2026-12-02). */
-.android-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.build-on {
-  display: inline-flex;
-  flex: none;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.build-on button {
-  padding: 3px 9px;
-  border-radius: 0;
-  border-left: 1px solid var(--line);
-  background: var(--raised);
-  color: var(--muted);
+.build-step-hint {
+  display: block;
   font-size: 12px;
-}
-
-.build-on button:first-child {
-  border-left: 0;
-}
-
-.build-on button.active {
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-
-.project-signer {
-  margin: 6px 6px 0;
-  line-height: 1.4;
-}
-
-.orb-note {
-  margin: -4px 6px 6px;
-}
-
-/*
- * iOS and Android, one tab each at the top of the side column (2026-11-30). The open one
- * is filled like a run button and the other is plain text on the column, so which one is
- * showing reads at a glance; tinting both the same family made them look alike.
- */
-.platform-tabs {
-  display: flex;
-  flex: none;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-}
-
-.platform-tabs button {
-  flex: 1;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
 }
 
-.platform-tabs button:hover:not(.active) {
-  background: var(--raised);
-  color: var(--text);
-}
-
-.platform-tabs button.active {
-  background: var(--primary);
-  color: var(--on-primary);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
-}
-
-/*
- * The Builds redesign (2026-12-10): the jobs are lanes, one a row, the chosen one's console
- * below; a running lane shows its newest line. The side panel switches between building,
- * the history kept across restarts (history.ts) and what the builds left on this PC.
- */
-.console-tabs.console-lanes {
-  flex-direction: column;
-  gap: 3px;
-  padding: 8px;
-  max-height: 34%;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-.console-lanes .console-tab {
-  max-width: none;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--surface);
-}
-
-.console-lanes .console-tab:has(.tab-dot.running) {
-  border-left-color: var(--primary);
-}
-
-.console-lanes .console-tab:has(.tab-dot.failed) {
-  border-left-color: var(--danger);
-}
-
-.console-lanes .console-tab.selected {
-  background: var(--primary-soft);
-  border-color: var(--primary);
-}
-
-.console-lanes .tab-name {
-  flex: none;
-  max-width: 260px;
-  color: var(--text);
-}
-
-.tab-machine {
-  flex: none;
-}
-
-.tab-line {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.console-lanes .tab-time {
-  margin-left: auto;
-}
-
-.builds-views {
-  align-self: flex-start;
-  margin-bottom: 10px;
-}
-
-.build-history ul,
-.build-outputs ul {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
+.builds-info {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--muted);
+  line-height: 1.6;
 }
 
-.build-history-row {
+.builds-options-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The two buttons at the foot are the panel's width, Build the taller. */
+.builds-options-foot > .icon-button {
+  justify-content: center;
+  width: 100%;
+}
+
+.builds-options-foot > .icon-button.primary {
+  min-height: 40px;
+  font-weight: 600;
+}
+
+/* A segmented choice: Build on, and the History page's filter. */
+.builds-seg {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.builds-seg.wide {
+  display: flex;
+}
+
+.builds-seg button {
+  flex: 1;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.builds-seg button.active {
+  background: var(--raised);
+  color: var(--text);
+}
+
+/* ── History and outputs ────────────────────────────────────────────── */
+.builds-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.builds-page-head {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 4px;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.builds-page-head .link {
+  font-size: 12px;
+}
+
+.builds-page-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.builds-table-wrap {
+  flex: 999 1 640px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow-x: auto;
+}
+
+.builds-pad {
+  margin: 0;
+  padding: 12px;
+}
+
+.builds-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+
+.builds-table th,
+.builds-table td {
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.builds-table thead th {
+  border-top: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.builds-table tbody tr {
+  cursor: pointer;
+}
+
+.builds-table tbody tr:hover,
+.builds-table tbody tr.running {
+  background: var(--raised);
+}
+
+.builds-table tbody tr.selected {
+  background: var(--primary-soft);
+}
+
+.builds-result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.builds-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.builds-chip.running {
+  color: var(--primary);
+}
+
+.builds-chip.ok {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  color: var(--code-good);
+}
+
+.builds-chip.bad {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: var(--code-bad);
+}
+
+.builds-table-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 12px;
   border-top: 1px solid var(--line);
 }
 
-.build-history-text {
+.builds-history-log {
+  min-height: 320px;
+  max-height: 60vh;
+  margin: 0 12px 12px;
+}
+
+.builds-outputs {
+  flex: 1 1 340px;
+  max-width: 400px;
   display: flex;
   flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.builds-outputs p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.builds-output {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.builds-output-head,
+.builds-output-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.builds-output-name {
   flex: 1;
   min-width: 0;
-}
-
-.build-output-row {
-  display: flex;
-  flex-direction: column;
-  padding: 6px 4px;
-  border-top: 1px solid var(--line);
-}
-
-.build-output-file {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.builds-build {
+.builds-output-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Install on…'s list of the running devices the build fits, under its button. */
+.builds-menu-host {
+  position: relative;
+}
+
+.builds-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
+}
+
+.builds-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.builds-menu button:hover {
+  background: var(--primary-soft);
+}
+
+/* ── Shared with other tabs (cards, stacked fields) ───────────────────── */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+/* Not uppercased: these headings name products, and "iOS" must not become "IOS". */
+.card h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.card p {
+  margin: 0;
+}
+
+.warn-text {
+  color: var(--warn);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.address.block {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+
+/* The chosen recipe's name, as the board writes it: not the small capitals of a section heading. */
+.builds-options-body h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+}
+
+.builds-outputs h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+}
+
+.builds-seg button {
+  white-space: nowrap;
 }

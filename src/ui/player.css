@@ -1,69 +1,179 @@
-/* The recording player and walkthrough maker (RecordingPlayer.tsx): Tests and Captures share it. */
-.player {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
+/* The recording player and walkthrough maker (RecordingPlayer.tsx), as a page: Tests and Captures share it. */
+.player-page {
+  display: flex;
+  flex-direction: column;
   gap: 16px;
   min-height: 0;
 }
 
-.player-main {
+.player-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.player-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* A segmented choice: the device, which screenshots. */
+.fx-seg {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.fx-seg button {
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+}
+
+.fx-seg button + button {
+  border-left: 1px solid var(--line);
+}
+
+.fx-seg button.active {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.fx-seg button:disabled {
+  opacity: 0.5;
+}
+
+.player {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  gap: 16px;
+  align-items: start;
   min-height: 0;
 }
 
-.player-stage {
-  position: relative;
+.player-left {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.player-main {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
   align-items: flex-start;
+}
+
+/* The device, framed: the video inside a phone's outline, the step's caption over its top. */
+.player-phone {
+  flex: none;
+  width: 250px;
+  padding: 3px;
+  border: 3px solid var(--line-strong);
+  border-radius: 30px;
   background: var(--console-bg);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 12px;
-  min-height: 320px;
+  overflow: hidden;
+}
+
+.player-screen {
+  position: relative;
+  display: block;
+  border-radius: 26px;
+  overflow: hidden;
 }
 
 .player-video {
-  max-width: 100%;
+  display: block;
+  width: 100%;
   max-height: 62vh;
-  border-radius: 14px;
+  object-fit: contain;
   cursor: pointer;
 }
 
 .player-caption {
   position: absolute;
-  left: 20px;
-  right: 20px;
-  top: 20px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--bar) 88%, transparent);
-  border-left: 3px solid var(--primary);
+  left: 8px;
+  right: 8px;
+  top: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--console-bg) 88%, transparent);
   color: var(--text);
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
-.player-caption.step-failed {
-  border-left-color: var(--danger);
+.player-caption strong {
+  color: var(--primary);
+}
+
+.player-caption.step-failed strong {
+  color: var(--danger);
+}
+
+.player-caption.step-retried strong {
+  color: var(--warn);
+}
+
+.player-tap {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: player-tap 0.7s ease-out both;
+}
+
+@keyframes player-tap {
+  from {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+
+  to {
+    transform: scale(1.3);
+    opacity: 0.2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-tap {
+    animation: none;
+  }
 }
 
 .player-steps {
+  flex: 1 1 260px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  min-height: 0;
-  overflow: auto;
+  gap: 8px;
 }
 
 .player-steps ol {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: auto;
+  max-height: 56vh;
+}
+
+.player-steps li + li {
+  border-top: 1px solid var(--line);
 }
 
 .player-label {
@@ -75,15 +185,16 @@
 
 .player-step {
   display: flex;
-  gap: 8px;
+  gap: 10px;
+  align-items: baseline;
   width: 100%;
   text-align: left;
-  padding: 5px 8px;
-  border-radius: 5px;
+  padding: 7px 12px;
+  border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 12px;
-  border: 1px solid transparent;
+  font: inherit;
+  font-size: 13px;
 }
 
 .player-step:hover {
@@ -92,19 +203,26 @@
 
 .player-step.current {
   background: var(--primary-soft);
-  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .player-step.step-failed {
   color: var(--danger);
 }
 
+.player-step.step-retried {
+  color: var(--warn);
+}
+
 .player-step-at {
-  color: var(--muted);
+  width: 34px;
   flex: none;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .player-step-label {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -116,11 +234,25 @@
   font-size: 11px;
 }
 
+.player-step-shot {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.player-controls,
+.player-shots,
+.walkthrough {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
 .player-controls {
-  grid-column: 1;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  padding: 12px 14px;
 }
 
 .player-timeline {
@@ -149,26 +281,29 @@
 
 .player-mark {
   position: absolute;
-  top: 5px;
+  top: 4px;
   width: 2px;
-  height: 12px;
+  height: 14px;
   margin-left: -1px;
-  background: var(--muted);
+  background: var(--line-strong);
 }
 
 .player-mark.step-failed {
   background: var(--danger);
-  width: 3px;
 }
 
-.player-head {
+.player-mark.step-retried {
+  background: var(--warn);
+}
+
+.player-head-dot {
   position: absolute;
-  top: 4px;
-  width: 14px;
-  height: 14px;
-  margin-left: -7px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--text);
 }
 
 .player-timeline:focus-visible {
@@ -179,7 +314,8 @@
 .player-buttons {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .player-clock {
@@ -191,24 +327,97 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  color: var(--muted);
 }
 
-.walkthrough {
-  grid-column: 2;
-  grid-row: 1 / span 2;
+.player-check .field {
+  height: 28px;
+}
+
+/* Screenshots: named, a frame per step, or every device's. */
+.player-shots {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.player-shots-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.player-shots-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.player-shot-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
   gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  align-self: start;
+  flex-wrap: wrap;
+}
+
+.player-shot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 96px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.player-shot-picture {
+  display: block;
+  width: 96px;
+  height: 170px;
+  border: 2px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--console-bg);
+  overflow: hidden;
+}
+
+.player-shot.chosen .player-shot-picture {
+  border-color: var(--primary);
+}
+
+.player-shot-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.player-shot-name {
+  overflow-wrap: anywhere;
+}
+
+/* Make a walkthrough, down the right. */
+.walkthrough {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  position: sticky;
+  top: 0;
 }
 
 .walkthrough h3 {
   margin: 0 0 4px;
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .walkthrough fieldset {
@@ -217,7 +426,19 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
+}
+
+.walkthrough legend {
+  margin-bottom: 8px;
+}
+
+.walkthrough .player-check {
+  color: var(--text);
+}
+
+.walkthrough .player-check:has(input:disabled) {
+  color: var(--muted);
 }
 
 .walkthrough-choice {
@@ -227,25 +448,46 @@
   font-size: 13px;
 }
 
+.walkthrough-choice input {
+  margin-top: 3px;
+}
+
 .walkthrough-choice > span {
   display: flex;
   flex-direction: column;
 }
 
 .walkthrough-cut {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 6px;
+  display: flex;
+  gap: 8px;
 }
 
 .walkthrough-cut label {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  color: var(--muted);
 }
 
 .walkthrough-length {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--bg);
   color: var(--muted);
+  line-height: 1.5;
+}
+
+.walkthrough-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.walkthrough-foot .icon-button.labelled {
+  justify-content: center;
 }
 
 .walkthrough-busy {
@@ -260,11 +502,6 @@
   }
 
   .walkthrough {
-    grid-column: 1;
-    grid-row: auto;
-  }
-
-  .player-main {
-    grid-template-columns: 1fr;
+    position: static;
   }
 }

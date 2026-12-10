@@ -1,34 +1,90 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
+import type { Device } from '../../shared/types.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message } from '../../ui/module.ts';
+import { common } from '../../ui/text.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
-import { type Artifacts, isOrbRecipe, type Job } from './api.ts';
-import { projectJobTitle } from './ProjectRecipes.tsx';
+import type { Build } from '../devices/api.ts';
+import { type BuildOutput, type HistoryBuild, type Job, LogsKept } from './api.ts';
+import { appendLines, emptyLog, type ConsoleLog } from './consoleLog.ts';
+import { clock, ConsoleChunkView, jobTitle, stepOf, type ViewJob, when, whenShort } from './consoleView.tsx';
 
 const t = createT(buildsText);
 
-const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+/** How far back the table looks until Show older builds: two weeks, as recordings are kept. */
+const RecentDays = 14;
 
-const took = (from: string, to?: string) => {
-  const seconds = Math.max(0, Math.round(((to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000));
+type Filter = 'all' | 'store' | 'failed';
 
-  return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s` : `${seconds}s`;
-};
+/** A build that goes to a store: a Play bundle, TestFlight, or orb's. */
+function isStore(job: Job): boolean {
+  if (job.run?.kind === 'android') {
+    return job.run.variant === 'bundle';
+  }
 
-const titleOf = (job: Job) => (isOrbRecipe(job.recipe) ? t(`recipes.${job.recipe}.label`) : projectJobTitle(job.run));
+  if (job.run?.kind === 'ios') {
+    return job.run.variant === 'testflight';
+  }
+
+  return job.recipe === 'androidBundle' || job.recipe === 'androidWearBundle' || job.recipe === 'iosRelease' || job.recipe === 'androidUploadAgain' || job.recipe === 'androidWearUploadAgain';
+}
+
+/** The chip in the Result column, and its tone. */
+function result(job: HistoryBuild, liveStep: string | undefined): { readonly text: string; readonly tone: 'running' | 'ok' | 'bad' | 'plain'; readonly reason?: string } {
+  const summary = job.summary;
+  const step = liveStep ?? summary?.steps?.at(-1);
+
+  if (job.status === 'running') {
+    return { text: step ? t('page.result.building', { step }) : t('page.result.buildingNoStep'), tone: 'running' };
+  }
+
+  if (job.status === 'succeeded') {
+    if (summary?.uploaded) {
+      const track = summary.uploaded === 'testflight' ? 'TestFlight' : summary.uploaded;
+
+      return { text: t(summary.pushed ? 'page.result.uploadedPushed' : 'page.result.uploaded', { track }), tone: 'ok' };
+    }
+
+    return { text: t('page.result.built'), tone: 'ok' };
+  }
+
+  if (job.status === 'cancelled') {
+    return { text: step ? t('page.result.stoppedAt', { step }) : t('page.result.stopped'), tone: 'plain' };
+  }
+
+  if (job.bundle || summary?.refused) {
+    return { text: t('page.result.notUploaded'), tone: 'bad', ...(summary?.refused ? { reason: summary.refused } : {}) };
+  }
+
+  return { text: step ? t('page.result.failedAt', { step }) : t('page.result.failed'), tone: 'bad' };
+}
 
 /**
- * Builds' history (2026-12-10, history.ts): every finished build of this project, kept across
- * restarts. A build still held this session opens its log; a fluxon.yaml build can start again
- * with the same options; a bundle that built and didn't upload offers Upload again.
+ * History and outputs (board 9, 2026-12-10): every build of this project, from this window and
+ * from `fluxon build` in a terminal, kept across restarts (history.ts), with what its log said;
+ * a row opens its log. Beside it, the files the builds left, and which running devices take
+ * each, from Devices' own build list, so Install on… offers only what fits.
  */
-export function BuildHistory({ held, onOpen, onStarted }: { readonly held: ReadonlySet<string>; readonly onOpen: (id: string) => void; readonly onStarted: (job: Job) => void }) {
-  const [list, setList] = useState<readonly Job[] | null>(null);
+export function HistoryPage({
+  jobs,
+  onBack,
+  onStarted,
+}: {
+  readonly jobs: readonly ViewJob[];
+  readonly onBack: () => void;
+  readonly onStarted: (job: Job) => void;
+}) {
+  const [list, setList] = useState<readonly HistoryBuild[] | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [older, setOlder] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [, setTick] = useState(0);
+
   const load = useCallback(() => {
     window.fluxon.builds.history().then(setList, (failed: unknown) => setError(message(failed)));
   }, []);
@@ -36,76 +92,310 @@ export function BuildHistory({ held, onOpen, onStarted }: { readonly held: Reado
   useEffect(load, [load]);
   useAppEvent('job.changed', (job) => job.status !== 'running' && load());
 
-  const act = async (work: () => Promise<Job>) => {
+  const anyRunning = jobs.some((job) => job.status === 'running');
+
+  useEffect(() => {
+    if (!anyRunning) {
+      return;
+    }
+
+    const timer = setInterval(() => setTick((tick) => tick + 1), 1000);
+
+    return () => clearInterval(timer);
+  }, [anyRunning]);
+
+  // The kept builds, and those still running here (the history keeps only finished ones).
+  const all = useMemo(() => {
+    const kept = list ?? [];
+    const known = new Set(kept.map((job) => job.id));
+    const live = jobs.filter((job) => job.status === 'running' && !known.has(job.id));
+
+    return [...live, ...kept].sort((a, b) => b.startedAt.localeCompare(a.startedAt)) as readonly HistoryBuild[];
+  }, [list, jobs]);
+
+  const since = Date.now() - RecentDays * 24 * 3600 * 1000;
+  const recent = older ? all : all.filter((job) => Date.parse(job.startedAt) >= since);
+  const shown = recent.filter((job) => (filter === 'store' ? isStore(job) : filter === 'failed' ? job.status === 'failed' : true));
+  const held = (id: string) => jobs.find((job) => job.id === id);
+
+  const uploadAgain = async (job: Job) => {
     try {
-      onStarted(await work());
+      onStarted(await window.fluxon.builds.uploadAgain(job.id));
       setError(null);
     } catch (failed) {
       setError(message(failed));
     }
   };
 
+  const opened = all.find((job) => job.id === open);
+
   return (
-    <section className="card build-history">
-      <p className="muted small">{t('history.intro')}</p>
-      {error ? <p className="problem small">{error}</p> : null}
-      {list && list.length === 0 ? <p className="muted small">{t('history.empty')}</p> : null}
-      <ul>
-        {(list ?? []).map((job) => (
-          <li key={job.id} className={`build-history-row ${job.status}`}>
-            <span className={`tab-dot ${job.status}`} aria-hidden="true" />
-            <span className="build-history-text">
-              <span>{titleOf(job)}</span>
-              <span className="muted small">
-                {[t(`history.state.${job.status}`), when(job.startedAt), job.endedAt ? t('history.took', { time: took(job.startedAt, job.endedAt) }) : undefined].filter(Boolean).join(' · ')}
-              </span>
-            </span>
-            {held.has(job.id) ? <IconButton label={t('history.open')} hint={t('history.openHint')} path={Glyphs.lines} onClick={() => onOpen(job.id)} /> : null}
-            {job.bundle && held.has(job.id) ? (
-              <IconButton tone="primary" label={t('history.upload')} hint={t('history.uploadHint')} path={Glyphs.upload} onClick={() => void act(() => window.fluxon.builds.uploadAgain(job.id))} />
-            ) : null}
-            {job.run && job.run.kind !== 'test' ? (
-              <IconButton label={t('history.again')} hint={t('history.againHint')} path={Glyphs.refresh} onClick={() => void act(() => window.fluxon.builds.startProject(job.run!))} />
-            ) : null}
-          </li>
-        ))}
-      </ul>
+    <div className="builds-page">
+      <header className="builds-page-head">
+        <button type="button" className="link" onClick={onBack}>
+          {t('strip.back')}
+        </button>
+        <h1>{t('page.title')}</h1>
+        <span className="muted small">{older ? t('page.subAll', { count: all.length }) : t('page.sub', { days: RecentDays, count: recent.length })}</span>
+        <span className="spacer" />
+        <div className="builds-seg" role="radiogroup" aria-label={t('page.filters.label')}>
+          {(['all', 'store', 'failed'] as const).map((id) => (
+            <button key={id} type="button" role="radio" aria-checked={filter === id} className={filter === id ? 'active' : undefined} onClick={() => setFilter(id)}>
+              {t(`page.filters.${id}`)}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <div className="builds-page-body">
+        <section className="builds-table-wrap" aria-label={t('page.title')}>
+          {error ? <p className="problem small builds-pad">{error}</p> : null}
+          {list !== null && shown.length === 0 ? <p className="muted small builds-pad">{all.length === 0 ? t('page.empty') : t('page.emptyFilter')}</p> : null}
+          {shown.length > 0 ? (
+            <table className="builds-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('page.cols.when')}</th>
+                  <th scope="col">{t('page.cols.what')}</th>
+                  <th scope="col">{t('page.cols.where')}</th>
+                  <th scope="col">{t('page.cols.version')}</th>
+                  <th scope="col">{t('page.cols.result')}</th>
+                  <th scope="col">{t('page.cols.took')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((job) => {
+                  const live = held(job.id);
+                  const chip = result(job, live ? stepOf(live.log).last : undefined);
+                  const ios = job.run?.kind === 'ios' || job.recipe === 'iosRelease';
+                  const number = job.summary?.number;
+
+                  return (
+                    <tr
+                      key={job.id}
+                      className={open === job.id ? 'selected' : job.status === 'running' ? 'running' : undefined}
+                      tabIndex={0}
+                      aria-selected={open === job.id}
+                      onClick={() => setOpen(open === job.id ? null : job.id)}
+                      onKeyDown={(event) => (event.key === 'Enter' || event.key === ' ') && setOpen(open === job.id ? null : job.id)}
+                    >
+                      <td>
+                        <div className="strong">{when(job.startedAt)}</div>
+                        <div className="muted small">{job.summary?.from === 'cli' ? t('page.terminal') : t('page.thisWindow')}</div>
+                      </td>
+                      <td>{jobTitle(job)}</td>
+                      <td>
+                        {common(`machines.${job.machine}`)}
+                        {job.summary?.auto || (job.run?.kind === 'android' && job.run.on === 'auto') ? <span className="muted"> {t('page.auto')}</span> : null}
+                      </td>
+                      <td>
+                        {job.summary?.version ? <div>{job.summary.version}</div> : null}
+                        {number ? <div className="mono small muted">{ios ? t('page.build', { number }) : number}</div> : null}
+                      </td>
+                      <td>
+                        <div className="builds-result">
+                          <span className={`builds-chip ${chip.tone}`}>{chip.text}</span>
+                          {chip.reason ? <span className="muted small">{chip.reason}</span> : null}
+                          {job.status === 'failed' && job.bundle ? (
+                            live ? (
+                              <span onClick={(event) => event.stopPropagation()}>
+                                <IconButton showLabel tone="primary" label={t('again.button')} hint={t(job.bundle.pushBuildNumber ? 'again.hintPush' : 'again.hint', { file: job.bundle.file })} path={Glyphs.upload} onClick={() => void uploadAgain(job)} />
+                              </span>
+                            ) : (
+                              <span className="muted small">{t('page.uploadHeld')}</span>
+                            )
+                          ) : null}
+                        </div>
+                      </td>
+                      <td className="muted">{job.status === 'running' ? t('page.soFar', { time: clock(job.startedAt) }) : job.endedAt ? clock(job.startedAt, job.endedAt) : ''}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : null}
+          <div className="builds-table-foot small muted">
+            <span>{t('page.rowNote')}</span>
+            <span className="spacer" />
+            <button type="button" className="link" onClick={() => setOlder(!older)}>
+              {older ? t('page.newer', { days: RecentDays }) : t('page.older')}
+            </button>
+          </div>
+          {opened ? <HistoryLog key={opened.id} job={opened} held={held(opened.id)} onClose={() => setOpen(null)} /> : null}
+        </section>
+
+        <Outputs jobs={jobs} onStarted={onStarted} />
+      </div>
+    </div>
+  );
+}
+
+/** A build's log under the table: the console's own while Fluxon holds the job, else the one kept on disk. */
+function HistoryLog({ job, held, onClose }: { readonly job: HistoryBuild; readonly held?: ViewJob; readonly onClose: () => void }) {
+  const [kept, setKept] = useState<ConsoleLog | null | undefined>(held ? held.log : undefined);
+
+  useEffect(() => {
+    if (held) {
+      return;
+    }
+
+    let current = true;
+
+    window.fluxon.builds.historyLog(job.id).then(
+      (lines) => current && setKept(lines ? appendLines(emptyLog, lines) : null),
+      () => current && setKept(null),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [job.id, held]);
+
+  const log = held ? held.log : kept;
+
+  return (
+    <section className="builds-history-log" aria-label={t('page.logOf', { build: jobTitle(job), when: when(job.startedAt) })}>
+      <div className="builds-console-head">
+        <strong>{t('page.logOf', { build: jobTitle(job), when: when(job.startedAt) })}</strong>
+        <span className="spacer" />
+        <IconButton label={t('page.closeLog')} path={Glyphs.close} onClick={onClose} />
+      </div>
+      <div className="console-lines">
+        {log === null ? <p className="muted">{t('page.noLog', { count: LogsKept })}</p> : null}
+        {log ? log.chunks.map((chunk) => <ConsoleChunkView key={chunk.seq} chunk={chunk} />) : null}
+      </div>
     </section>
   );
 }
 
-const size = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+/** An output with the running devices it fits, from Devices' own list for each. */
+type Shown = BuildOutput & { readonly fits: readonly Device[] };
 
-/** What the builds left on this PC: the APKs Devices can install, and the last release's manifest. */
-export function BuildOutputs() {
-  const [found, setFound] = useState<Artifacts | null | undefined>(undefined);
-  const load = useCallback(() => {
-    window.fluxon.builds.artifacts().then(setFound, () => setFound(null));
+/**
+ * What the builds left (board 9's Outputs): every APK on this PC and every simulator build on
+ * the Mac, each with the running devices Devices would offer it for, and the Play bundles in
+ * `dist/`. Install on… goes through Devices' own install; Show in folder only opens a file
+ * main lists as an output.
+ */
+function Outputs({ jobs, onStarted }: { readonly jobs: readonly ViewJob[]; readonly onStarted: (job: Job) => void }) {
+  const [shown, setShown] = useState<readonly Shown[] | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [note, setNote] = useState<{ readonly text: string; readonly problem?: boolean } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [outputs, list] = await Promise.all([window.fluxon.builds.outputs(), window.fluxon.devices.list()]);
+      const running = list.devices.filter((device) => device.state === 'running');
+      const offered = await Promise.all(running.map(async (device) => ({ device, builds: await window.fluxon.devices.builds(device.id).catch((): readonly Build[] => []) })));
+      const fitsOf = (id: string) => offered.filter((each) => each.builds.some((build) => build.id === id)).map((each) => each.device);
+
+      // The Mac's simulator builds are only in Devices' list: there's no file of them here.
+      const simulator = new Map<string, BuildOutput>();
+
+      for (const { builds } of offered) {
+        for (const build of builds) {
+          if (build.machine === 'mac' && !simulator.has(build.id)) {
+            simulator.set(build.id, { id: build.id, file: build.file, machine: 'mac', platform: build.platform, kind: 'app', formFactor: build.formFactor, modified: build.modified, needsMetro: build.needsMetro });
+          }
+        }
+      }
+
+      setShown([...outputs, ...simulator.values()].sort((a, b) => b.modified.localeCompare(a.modified)).map((output) => ({ ...output, fits: fitsOf(output.id) })));
+    } catch (failed) {
+      setShown([]);
+      setNote({ text: message(failed), problem: true });
+    }
   }, []);
 
-  useEffect(load, [load]);
-  useAppEvent('job.changed', (job) => job.status !== 'running' && load());
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useAppEvent('job.changed', (job) => job.status !== 'running' && void load());
+  useAppEvent('devices.changed', () => void load());
+
+  const install = async (output: Shown, device: Device) => {
+    setMenu(null);
+    setBusy(output.id);
+    setNote({ text: t('outputs.installing', { device: device.name }) });
+
+    try {
+      await window.fluxon.devices.install(device.id, output.id);
+      setNote({ text: t('outputs.installed', { device: device.name }) });
+    } catch (failed) {
+      setNote({ text: message(failed), problem: true });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const reveal = async (output: Shown) => {
+    try {
+      await window.fluxon.builds.revealOutput(output.id);
+    } catch (failed) {
+      setNote({ text: message(failed), problem: true });
+    }
+  };
+
+  // A bundle a failed job still held here built, which Upload again can send.
+  const failedWith = (output: Shown) => jobs.find((job) => job.status === 'failed' && job.bundle && output.file.endsWith(job.bundle.file));
 
   return (
-    <section className="card build-outputs">
-      <p className="muted small">{t('outputs.intro')}</p>
-      {found && found.release ? (
-        <p className="small">
-          {t('outputs.release', { version: found.release.version ?? '?', commit: found.release.commit?.slice(0, 7) ?? '?' })}
-          {found.release.dirty ? <span className="warning"> · {t('outputs.dirty')}</span> : null}
-        </p>
-      ) : null}
-      {found === null || (found && found.apks.length === 0) ? <p className="muted small">{t('outputs.empty')}</p> : null}
-      <ul>
-        {(found?.apks ?? []).map((apk) => (
-          <li key={apk.file} className="build-output-row" data-tip={apk.file}>
-            <span className="mono small build-output-file">{apk.file.split(/[\\/]/).slice(-2).join('/')}</span>
-            <span className="muted small">
-              {[t(`outputs.${apk.formFactor}`), size(apk.bytes), when(apk.modified)].join(' · ')}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <aside className="builds-outputs" aria-label={t('outputs.title')}>
+      <div>
+        <h2>{t('outputs.title')}</h2>
+        <p className="muted small">{t('outputs.intro')}</p>
+      </div>
+      {note ? <p className={note.problem ? 'problem small' : 'small'}>{note.text}</p> : null}
+      {shown !== null && shown.length === 0 ? <p className="muted small">{t('outputs.empty')}</p> : null}
+      {(shown ?? []).map((output) => {
+        const again = output.kind === 'aab' ? failedWith(output) : undefined;
+        const name = output.file.split(/[\\/]/).at(-1) ?? output.file;
+        const form = output.formFactor === 'phone' || output.formFactor === 'watch' ? t(`outputs.forms.${output.formFactor}`) : '';
+        const kind = [form, t(`outputs.kinds.${output.kind}`)].filter(Boolean).join(' ');
+
+        return (
+          <div key={output.id} className="builds-output">
+            <div className="builds-output-head">
+              <span className={`platform-square ${output.platform}`} aria-hidden="true" />
+              <span className="strong builds-output-name">{name}</span>
+              <span className="muted small">{whenShort(output.modified)}</span>
+            </div>
+            <div className="mono small muted builds-output-path" data-tip={output.file}>
+              {output.machine === 'mac' ? `${common('machines.mac')}: ` : ''}
+              {output.file}
+            </div>
+            <div className="builds-output-foot">
+              <span className="muted small">
+                {[kind, output.needsMetro ? t('outputs.needsMetro') : '', output.kind === 'aab' ? t('outputs.forPlay') : output.fits.length > 0 ? output.fits.map((device) => device.name).join(', ') : t('outputs.fitsNone')]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <span className="spacer" />
+              {again ? (
+                <IconButton showLabel label={t('outputs.upload')} hint={t('outputs.uploadHint')} path={Glyphs.upload} onClick={() => void window.fluxon.builds.uploadAgain(again.id).then(onStarted, (failed: unknown) => setNote({ text: message(failed), problem: true }))} />
+              ) : output.fits.length > 0 ? (
+                <span className="builds-menu-host">
+                  <IconButton showLabel label={t('outputs.install')} path={Glyphs.install} expanded={menu === output.id} spinning={busy === output.id} disabled={busy !== null} onClick={() => setMenu(menu === output.id ? null : output.id)} />
+                  {menu === output.id ? (
+                    <span className="builds-menu" role="menu">
+                      {output.fits.map((device) => (
+                        <button key={device.id} type="button" role="menuitem" onClick={() => void install(output, device)}>
+                          <span className={`platform-square ${device.platform}`} aria-hidden="true" />
+                          {t('outputs.installOn', { device: device.name })}
+                        </button>
+                      ))}
+                    </span>
+                  ) : null}
+                </span>
+              ) : output.machine === 'local' ? (
+                <IconButton showLabel label={t('outputs.reveal')} path={Glyphs.folder} onClick={() => void reveal(output)} />
+              ) : null}
+            </div>
+          </div>
+        );
+      })}
+      <p className="muted small">{t('outputs.note')}</p>
+    </aside>
   );
 }

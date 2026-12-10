@@ -8,10 +8,14 @@ import { createT } from '../../shared/i18n.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message } from '../../ui/module.ts';
+import testsText from '../../../locales/en-US/tests.json';
+import { batchCounts, batchesOf } from '../../modules/tests/model.ts';
+import { openModule } from '../../ui/navigate.ts';
 import { CheckoutPanel } from './BranchBar.tsx';
 import { Drawer } from './Drawer.tsx';
 
 const t = createT(shellText);
+const testsT = createT(testsText);
 
 /** How often the machines, the code, the devices and Gradle are read again. Builds push their own. */
 const RefreshMs = 30_000;
@@ -51,6 +55,28 @@ export function StatusBar({
   const [panel, setPanel] = useState<Panel>(null);
   const [update, setUpdate] = useState<UpdateState | null>(null);
   const [version, setVersion] = useState<string | null>(null);
+  const [tests, setTests] = useState<{ passed: number; failed: number; flaky: number } | null>(null);
+
+  // The project's newest test run, across its devices (the Tests tab's batch): re-read when a test job ends.
+  useEffect(() => {
+    const read = () =>
+      void window.fluxon.tests
+        .history()
+        .then((runs) => {
+          const newest = batchesOf(runs.filter((run) => run.status !== 'running'))[0];
+
+          setTests(newest && newest.runs.some((run) => run.cases.length > 0) ? batchCounts(newest) : null);
+        })
+        .catch(() => undefined);
+
+    read();
+
+    return window.fluxon.events.on('job.changed', (job) => {
+      if (job.run?.kind === 'test' && job.status !== 'running') {
+        read();
+      }
+    });
+  }, []);
 
   // A newer Fluxon on GitHub (settings/update.ts): main looks on its own and says so.
   useEffect(() => {
@@ -151,6 +177,12 @@ export function StatusBar({
         {daemons && daemons.length > 0 ? (
           <Item tone="plain" onClick={() => setPanel('gradle')}>
             {daemons.length === 1 ? t('status.gradle.one') : t('status.gradle.other', { count: daemons.length })}
+          </Item>
+        ) : null}
+
+        {tests ? (
+          <Item tone={tests.failed > 0 ? 'danger' : tests.flaky > 0 ? 'warn' : 'ok'} title={testsT('status.lastRunHint')} onClick={() => openModule({ id: 'tests' })}>
+            {testsT('status.lastRun', tests)}
           </Item>
         ) : null}
 

@@ -126,7 +126,7 @@ export function HelpPage({
           </nav>
 
           <div className="settings-content">
-            <header className="settings-content-head">
+            <header className="settings-content-head help-head">
               <span className="settings-content-icon">
                 <Glyph path={TopicIcons[topic]} size={22} />
               </span>
@@ -138,7 +138,7 @@ export function HelpPage({
             </header>
 
             <div className="settings-body help-body">
-              {topic === 'shortcuts' ? <Shortcuts /> : <Points topic={topic} />}
+              {topic === 'shortcuts' ? <Shortcuts /> : topic === 'tests' ? <TestsHelp /> : <Points topic={topic} />}
               {topic === 'overview' ? (
                 <a className="help-link" href="https://github.com/tulde23/keylo" target="_blank" rel="noreferrer">
                   {t('keyloLink')}
@@ -159,7 +159,63 @@ export function HelpPage({
   );
 }
 
-function Points({ topic }: { readonly topic: Exclude<HelpTopic, 'shortcuts'> }) {
+/** The Tests topic (artboard 4): where flows come from, running, results, captures, the terminal. */
+function TestsHelp() {
+  const tests = helpText.topics.tests;
+  const marks = { passed: '✓', failed: '✗', flaky: '~', notRun: '–' } as const;
+
+  return (
+    <div className="help-tests">
+      <section>
+        <h3>{tests.source.title}</h3>
+        <p>{tests.source.text}</p>
+        <pre className="help-code">{tests.source.example}</pre>
+      </section>
+      <section>
+        <h3>{tests.running.title}</h3>
+        <ul>
+          {Object.values(tests.running.items).map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h3>{tests.results.title}</h3>
+        <div className="help-legend">
+          {(Object.keys(marks) as (keyof typeof marks)[]).map((mark) => (
+            <span key={mark}>
+              <span className={`help-mark ${mark}`}>{marks[mark]}</span> {tests.results.legend[mark]}
+            </span>
+          ))}
+        </div>
+        <p>{tests.results.text}</p>
+      </section>
+      <section>
+        <h3>{tests.captures.title}</h3>
+        <ul>
+          {Object.values(tests.captures.items).map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h3>{tests.terminal.title}</h3>
+        <pre className="help-code">{tests.terminal.commands}</pre>
+        <p>{tests.terminal.text}</p>
+      </section>
+      <section className="help-callout">
+        <Glyph path={Glyphs.check} size={18} />
+        <div>
+          <strong>{tests.needs.title}</strong>
+          <p>{tests.needs.text}</p>
+        </div>
+      </section>
+      <p className="muted small">{tests.keys}</p>
+    </div>
+  );
+}
+
+function Points({ topic }: { readonly topic: Exclude<HelpTopic, 'shortcuts' | 'tests'> }) {
   const points = Object.keys(helpText.topics[topic].points);
 
   return (

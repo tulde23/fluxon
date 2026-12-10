@@ -5,7 +5,7 @@ import { createT } from '../../../shared/i18n.ts';
 import type { Device } from '../../../shared/types.ts';
 import { message } from '../../../ui/module.ts';
 import { common } from '../../../ui/text.ts';
-import type { Capabilities, DevicesConfig } from '../api.ts';
+import type { Capabilities, DevicesConfig, InstalledApp } from '../api.ts';
 import type { DeviceApp } from '../deviceApps.ts';
 
 const base = createT(devicesText);
@@ -37,6 +37,9 @@ export interface ToolProps {
   /** The tab's app on this device (deviceApps.ts), and what the project offers for it. */
   readonly app?: DeviceApp;
   readonly config?: DevicesConfig;
+
+  /** What the App tool last read of the installed app, so the screen's header can name it. */
+  readonly onAppInfo?: (info: InstalledApp | null) => void;
 }
 
 /** Why a device cannot do something, in the words the panel shows beside the control. */

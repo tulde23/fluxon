@@ -28,6 +28,12 @@ export const TestsChannels = {
   revealCapture: 'tests:reveal-capture',
   saveFrame: 'tests:save-frame',
   saveWalkthrough: 'tests:save-walkthrough',
+  copyImage: 'tests:copy-image',
+  openCapture: 'tests:open-capture',
+  capturesProject: 'tests:captures-project',
+  newFlow: 'tests:new-flow',
+  studio: 'tests:studio',
+  compare: 'tests:compare',
 } as const;
 
 /** A capture as the library lists it (engine/captures.ts), with a URL the page can show it by. */
@@ -43,7 +49,19 @@ export interface CaptureItem {
   readonly kept?: boolean;
   readonly run?: string;
   readonly url?: string;
-  readonly steps?: readonly { readonly ms: number; readonly label: string; readonly status?: 'passed' | 'failed' | 'skipped' | 'warned' | 'other' }[];
+  readonly steps?: readonly { readonly ms: number; readonly label: string; readonly status?: 'passed' | 'failed' | 'skipped' | 'warned' | 'other'; readonly x?: number; readonly y?: number }[];
+
+  /** A video's (a recording's, an MP4 or WebM walkthrough's) URL: `url` stays for pictures only, which an <img> can show. */
+  readonly videoUrl?: string;
+
+  /** A test run's recording: how its flows came out. */
+  readonly result?: 'passed' | 'failed' | 'flaky';
+
+  /** A file's kind, as its badge says it: `PNG`, `MP4`, `GIF`, `HTML`. */
+  readonly format?: string;
+
+  /** A Diagnostics capture's folder: how many files it holds. */
+  readonly files?: number;
 }
 
 /** An app's flows: its key, its tests folder, each flow described, and where its screenshots are saved. */
@@ -56,6 +74,12 @@ export interface Suite {
   /** Whether the app has an Android side and an iOS side: which devices can run it. */
   readonly android: boolean;
   readonly ios: boolean;
+
+  /** A watch app (Wear, or an Android app whose version codes start a watch's range): runs on watches, not phones. */
+  readonly watch: boolean;
+
+  /** fluxon.yaml's `biometrics: match`: Face ID and Touch ID pass on a simulator while it runs. */
+  readonly biometrics: boolean;
 }
 
 /** One flow's result in a run. */
@@ -88,6 +112,18 @@ export interface TestRun {
   readonly cases: readonly RunCase[];
   readonly recording: boolean;
   readonly kept?: boolean;
+
+  /** The runs started together, one per device (the Run view); absent for a run alone. */
+  readonly batch?: string;
+
+  /** The run asked for a screenshot of every step: the player cuts them from its recording. */
+  readonly stepShots?: boolean;
+}
+
+/** A commit between the last pass and a failure, as `git log --oneline` gives it. */
+export interface CommitLine {
+  readonly hash: string;
+  readonly subject: string;
 }
 
 /** A run's recording: its parts as the page plays them, and when each started on the clock its steps use. */
@@ -172,7 +208,25 @@ export interface TestsApi {
   saveFrame(png: string, name: string, deviceName?: string): Promise<string>;
 
   /** A walkthrough made in the window, into Downloads/Fluxon/walkthroughs; returns the file. */
-  saveWalkthrough(bytes: Uint8Array, extension: 'mp4' | 'webm' | 'html', name: string, deviceName?: string): Promise<string>;
+  saveWalkthrough(bytes: Uint8Array, extension: 'mp4' | 'webm' | 'html' | 'gif', name: string, deviceName?: string): Promise<string>;
+
+  /** Puts a picture on the clipboard: a PNG data URL the page drew, or a screenshot capture by its id. */
+  copyImage(pngOrId: string): Promise<void>;
+
+  /** Opens a capture in its own app (a picture viewer, a browser for a step-by-step page, the folder of a Diagnostics capture). */
+  openCapture(id: string): Promise<void>;
+
+  /** The tab's project's name, as the library heads its list; null outside a project. */
+  capturesProject(): Promise<string | null>;
+
+  /** Writes a new flow from a template into the app's tests folder, never over a file, and opens it; returns its file name. */
+  newFlow(app: string, name: string): Promise<string>;
+
+  /** Starts Maestro Studio on this PC, in its own window. */
+  studio(): Promise<void>;
+
+  /** The commits after `from` up to `to` in this checkout, newest first: what changed since a flow last passed. */
+  compare(from: string, to: string): Promise<readonly CommitLine[]>;
 }
 
 export const testsBridge = ({ invoke }: Transport): TestsApi => ({
@@ -192,4 +246,10 @@ export const testsBridge = ({ invoke }: Transport): TestsApi => ({
   revealCapture: (fileOrId) => invoke(TestsChannels.revealCapture, fileOrId) as Promise<void>,
   saveFrame: (png, name, deviceName) => invoke(TestsChannels.saveFrame, png, name, deviceName) as Promise<string>,
   saveWalkthrough: (bytes, extension, name, deviceName) => invoke(TestsChannels.saveWalkthrough, bytes, extension, name, deviceName) as Promise<string>,
+  copyImage: (pngOrId) => invoke(TestsChannels.copyImage, pngOrId) as Promise<void>,
+  openCapture: (id) => invoke(TestsChannels.openCapture, id) as Promise<void>,
+  capturesProject: () => invoke(TestsChannels.capturesProject) as Promise<string | null>,
+  newFlow: (app, name) => invoke(TestsChannels.newFlow, app, name) as Promise<string>,
+  studio: () => invoke(TestsChannels.studio) as Promise<void>,
+  compare: (from, to) => invoke(TestsChannels.compare, from, to) as Promise<readonly CommitLine[]>,
 });

@@ -43,11 +43,6 @@
     "android": "Android · this PC",
     "ios": "iOS · MacBook"
   },
-  "platforms": {
-    "label": "Platform",
-    "ios": "iOS",
-    "android": "Android"
-  },
   "recipes": {
     "androidPhone": {
       "label": "Phone APK",
@@ -288,38 +283,187 @@
       "push": "Push the new build number to main once it all works"
     }
   },
-  "sideViews": {
-    "label": "Show",
-    "build": "Build",
-    "history": "History",
-    "outputs": "Outputs"
+  "strip": {
+    "code": "Code",
+    "same": "same commit",
+    "differs": "different commit",
+    "differsHint": "The Mac would build different code from this PC.",
+    "unreachable": "not answering",
+    "uncommitted": "{{count}} uncommitted",
+    "history": "History and outputs →",
+    "back": "← Builds"
   },
-  "history": {
-    "intro": "Every build of this project, kept on this PC across restarts. Test runs are in the Tests tab.",
-    "empty": "No builds yet.",
-    "state": {
-      "succeeded": "Built",
-      "failed": "Failed",
-      "cancelled": "Stopped",
-      "running": "Running"
+  "what": {
+    "label": "What to build",
+    "note": "Grouped by app, so a phone, its watch and its iOS side sit together.",
+    "recipes": "Recipes · fluxon.yaml",
+    "orb": "orb · Orbit",
+    "building": "building",
+    "lastOk": "✓ {{time}}",
+    "lastFailed": "✗ {{time}}",
+    "frameworks": {
+      "expo": "Expo",
+      "react-native": "React Native",
+      "flutter": "Flutter",
+      "android": "Android",
+      "ios": "iOS"
     },
-    "took": "took {{time}}",
-    "open": "Show its log",
-    "openHint": "Its log is held while Fluxon is open; after a restart only the result is kept.",
-    "again": "Build again",
-    "againHint": "Starts the same build, with the same options, from fluxon.yaml.",
-    "upload": "Upload again",
-    "uploadHint": "Sends the bundle this build left in dist/ to Play, without building it again."
+    "platforms": {
+      "android": "Android",
+      "ios": "iOS"
+    }
+  },
+  "running": {
+    "title": "Running",
+    "count": "{{building}} building · {{finished}} finished this hour",
+    "none": "Nothing has run yet. Choose what to build on the left; its options and Build are on the right.",
+    "lanes": "Builds running and recent",
+    "step": "step {{count}} · {{step}}",
+    "close": "Close",
+    "where": "{{machine}} · {{step}}"
+  },
+  "chosen": {
+    "buildOn": "Build on",
+    "buildOnNote": "Auto uses the Mac when this PC is busy.",
+    "steps": "Steps",
+    "building": "This one is building · started {{time}}",
+    "waiting": "Waits for {{command}}, which uses the same checkout.",
+    "build": "Build {{recipe}}",
+    "copy": "Copy as a fluxon command",
+    "copyOther": "Copy the command",
+    "copied": "Copied",
+    "none": "Choose something to build on the left.",
+    "version": "Version {{version}}",
+    "lastCode": "last built as code {{number}}",
+    "lastBuild": "last built as build {{number}}",
+    "onMac": "Builds on the Mac.",
+    "recipe": "From fluxon.yaml's recipes: {{run}}"
+  },
+  "steps": {
+    "android": {
+      "prebuild": {
+        "label": "Prebuild first",
+        "hint": "expo prebuild, so android/ matches the app"
+      },
+      "bump": {
+        "label": "Raise the version code by one",
+        "hint": "every upload after the first needs a new one"
+      },
+      "bumpStore": {
+        "label": "Raise the version code by one",
+        "hint": "Play is asked for its highest either way"
+      },
+      "upload": {
+        "label": "Upload to Play · {{track}}",
+        "hint": "once built and checked for the upload key"
+      },
+      "uploadNoKey": {
+        "label": "Upload to Play",
+        "hint": "fluxon.yaml names no Play key for this app yet (play: { key: ... })"
+      },
+      "push": {
+        "label": "Push the version code to main",
+        "hint": "once it all works"
+      }
+    },
+    "ios": {
+      "prebuild": {
+        "label": "Prebuild first",
+        "hint": "expo prebuild, so new native code and settings reach the build"
+      },
+      "bump": {
+        "label": "Raise the build number by one",
+        "hint": "every upload needs a new one"
+      },
+      "bumpStore": {
+        "label": "Raise the build number by one",
+        "hint": "App Store Connect is asked for its highest either way"
+      },
+      "upload": {
+        "label": "Upload to TestFlight",
+        "hint": "once built and checked"
+      },
+      "uploadNoKey": {
+        "label": "Upload to TestFlight",
+        "hint": "fluxon.yaml names no App Store Connect key for this app yet (appStore: ...)"
+      },
+      "push": {
+        "label": "Push the build number to main",
+        "hint": "once it all works"
+      }
+    }
+  },
+  "page": {
+    "title": "History and outputs",
+    "sub": "last {{days}} days · {{count}} builds · window and terminal",
+    "subAll": "{{count}} builds · window and terminal",
+    "filters": {
+      "label": "Show builds",
+      "all": "All",
+      "store": "Store builds",
+      "failed": "Failed"
+    },
+    "cols": {
+      "when": "When",
+      "what": "What",
+      "where": "Where",
+      "version": "Version",
+      "result": "Result",
+      "took": "Took"
+    },
+    "thisWindow": "this window",
+    "terminal": "fluxon build",
+    "auto": "(auto)",
+    "soFar": "{{time}} so far",
+    "today": "Today {{time}}",
+    "yesterday": "Yesterday {{time}}",
+    "yesterdayShort": "yesterday",
+    "build": "build {{number}}",
+    "rowNote": "A row opens its whole log, as the console kept it.",
+    "older": "Show older builds",
+    "newer": "Only the last {{days}} days",
+    "empty": "No builds of this project yet.",
+    "emptyFilter": "None of these builds is one.",
+    "noLog": "Its log wasn't kept: Fluxon keeps the newest {{count}} builds' logs.",
+    "logOf": "Log of {{build}} · {{when}}",
+    "closeLog": "Close the log",
+    "result": {
+      "building": "Building · {{step}}",
+      "buildingNoStep": "Building",
+      "built": "Built",
+      "uploaded": "Uploaded · {{track}}",
+      "uploadedPushed": "Uploaded · {{track}} · pushed",
+      "notUploaded": "Built, not uploaded",
+      "failed": "Failed",
+      "failedAt": "Failed at {{step}}",
+      "stopped": "Stopped",
+      "stoppedAt": "Stopped at {{step}}"
+    },
+    "uploadHeld": "Upload again is offered while Fluxon still holds the build; after a restart, build it again."
   },
   "outputs": {
-    "intro": "What the last builds left on this PC: the APKs Devices can install, and the last release.",
+    "title": "Outputs",
+    "intro": "The files these builds made. The same list Devices' build picker and Tests' \"Build to install\" offer.",
+    "note": "Only builds that fit a device are offered for it: same platform, same form, same machine.",
     "empty": "No builds on this PC yet.",
-    "phone": "phone",
-    "watch": "watch",
-    "release": "Release {{version}} · {{commit}}",
-    "dirty": "built with uncommitted changes"
-  },
-  "lanes": {
-    "label": "Builds running and recent"
+    "fitsNone": "no running device takes it",
+    "forPlay": "for Play",
+    "needsMetro": "needs Metro",
+    "install": "Install on…",
+    "installOn": "Install on {{device}}",
+    "installing": "Installing on {{device}}…",
+    "installed": "Installed on {{device}}.",
+    "reveal": "Show in folder",
+    "upload": "Upload again",
+    "uploadHint": "Sends this bundle to Play without building it again.",
+    "kinds": {
+      "apk": "APK",
+      "aab": "App Bundle",
+      "app": "Simulator build"
+    },
+    "forms": {
+      "phone": "phone",
+      "watch": "watch"
+    }
   }
 }

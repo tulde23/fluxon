@@ -27,6 +27,7 @@ import {
   uploadRecipeFor,
 } from './recipes.ts';
 import { appendLines, emptyLog, logOf, problemsOnly as onlyProblems, type ConsoleChunk, type ConsoleLog } from './consoleLog.ts';
+import { BuildHistory, BuildOutputs } from './BuildsSide.tsx';
 import { PasswordDialog } from './PasswordDialog.tsx';
 import { VersionDialog } from './VersionDialog.tsx';
 import './builds.css';
@@ -59,6 +60,23 @@ const ConsoleChunkView = memo(function ConsoleChunkView({ chunk }: { chunk: Cons
     </div>
   );
 });
+
+/** A running lane's newest line, so each build says where it is without opening its console. */
+const lastLine = (log: ConsoleLog): string => {
+  for (let chunk = log.chunks.length - 1; chunk >= 0; chunk -= 1) {
+    const lines = log.chunks[chunk]!.lines;
+
+    for (let index = lines.length - 1; index >= 0; index -= 1) {
+      const text = lines[index]!.text.trim();
+
+      if (text) {
+        return text.length > 140 ? `${text.slice(0, 140)}…` : text;
+      }
+    }
+  }
+
+  return '';
+};
 
 const elapsed = (from: string, to?: string) => {
   const seconds = Math.max(0, Math.round(((to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000));
@@ -128,6 +146,7 @@ function Builds() {
   const [formError, setFormError] = useState<{ recipe: RecipeId; text: string } | null>(null);
   const [againError, setAgainError] = useState<{ jobId: string; text: string } | null>(null);
   const [follow, setFollow] = useState(true);
+  const [sideView, setSideView] = useState<'build' | 'history' | 'outputs'>('build');
   const [problemsOnly, setProblemsOnly] = useState(false);
   const [copied, setCopied] = useState(false);
   const [, setTick] = useState(0);
@@ -440,6 +459,25 @@ function Builds() {
   return (
     <div className="builds">
       <div className="builds-side">
+        <div className="segmented builds-views" role="radiogroup" aria-label={t('sideViews.label')}>
+          {(['build', 'history', 'outputs'] as const).map((id) => (
+            <button key={id} type="button" role="radio" aria-checked={sideView === id} className={sideView === id ? 'active' : undefined} onClick={() => setSideView(id)}>
+              {t(`sideViews.${id}`)}
+            </button>
+          ))}
+        </div>
+        {sideView === 'history' ? (
+          <BuildHistory
+            held={new Set(jobs.map((job) => job.id))}
+            onOpen={setSelectedJob}
+            onStarted={(started) => {
+              setSelectedJob(started.id);
+              setFollow(true);
+            }}
+          />
+        ) : null}
+        {sideView === 'outputs' ? <BuildOutputs /> : null}
+        <div className="builds-build" hidden={sideView !== 'build'}>
         {platforms.length > 0 && (
           <div className="platform-tabs" role="tablist" aria-label={t('platforms.label')}>
             {platforms.map((each) => (
@@ -556,11 +594,12 @@ function Builds() {
             })}
           </section>
         ))}
+        </div>
       </div>
 
       <div className="console">
         {jobs.length > 0 && (
-          <div className="console-tabs" role="tablist">
+          <div className="console-tabs console-lanes" role="tablist" aria-label={t('lanes.label')}>
             {jobs.map((candidate) => (
               <div
                 key={candidate.id}
@@ -574,6 +613,8 @@ function Builds() {
               >
                 <span className={`tab-dot ${candidate.status}`} aria-label={t(`console.state.${candidate.status}`)} />
                 <span className="tab-name">{isOrbRecipe(candidate.recipe) ? t(`recipes.${candidate.recipe}.label`) : projectJobTitle(candidate.run)}</span>
+                <span className="tab-machine muted small">{common(`machines.${candidate.machine}`)}</span>
+                {candidate.status === 'running' ? <span className="tab-line mono small muted">{lastLine(candidate.log)}</span> : null}
                 <span className="tab-time muted">{elapsed(candidate.startedAt, candidate.endedAt)}</span>
                 {candidate.status !== 'running' && (
                   <button

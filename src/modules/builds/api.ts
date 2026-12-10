@@ -31,6 +31,7 @@ export const BuildsChannels = {
   setVersion: 'builds:set-version',
   projectRecipes: 'builds:project-recipes',
   startProject: 'builds:start-project',
+  history: 'builds:history',
 } as const;
 
 /** Build output, a stream. A job's changes are the `job.changed` application event. */
@@ -296,6 +297,9 @@ export interface BuildsApi {
   dismiss(jobId: string): Promise<void>;
 
   jobs(): Promise<readonly JobWithLines[]>;
+
+  /** This project's finished builds, newest first, kept across restarts (history.ts). */
+  history(): Promise<readonly Job[]>;
   /** Gradle and Kotlin daemons running on this PC, or null when they could not be listed. */
   gradleDaemons(): Promise<readonly GradleDaemon[] | null>;
   /** Stops the chosen ones; refused while a build on this PC is running. The number stopped. */
@@ -326,6 +330,7 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   cancel: (jobId) => invoke(C.cancel, jobId) as Promise<void>,
   dismiss: (jobId) => invoke(C.dismiss, jobId) as Promise<void>,
   jobs: () => invoke(C.jobs) as Promise<readonly JobWithLines[]>,
+  history: () => invoke(C.history) as Promise<readonly Job[]>,
   gradleDaemons: () => invoke(C.gradleDaemons) as Promise<readonly GradleDaemon[] | null>,
   stopGradle: (pids) => invoke(C.stopGradle, pids) as Promise<number>,
   artifacts: () => invoke(C.artifacts) as Promise<Artifacts | null>,

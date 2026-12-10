@@ -7,7 +7,9 @@
 
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
-import { publish } from '../../engine/events.ts';
+import { on, publish } from '../../engine/events.ts';
+import { repoRoot } from '../../engine/repo.ts';
+import { buildHistory, recordBuild } from './history.ts';
 import type { MainModule } from '../../shared/module.ts';
 import projectText from '../../../locales/en-US/project.json';
 import { AndroidRunOptionIds, type BuildOn, BuildOnIds, BuildsChannels as C, BuildsEvents, IosRunOptionIds, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
@@ -117,6 +119,8 @@ function options(value: unknown): RecipeOptions {
 
 export const buildsMain: MainModule = {
   register(ipc, emit) {
+    // Every finished build into the history, whoever started it in this process.
+    on('job.changed', recordBuild);
     ipc.handle(C.code, () => allCode());
     ipc.handle(C.gradleDaemons, () => gradleDaemons());
     ipc.handle(C.stopGradle, (_event, pids: unknown) =>
@@ -206,6 +210,17 @@ export const buildsMain: MainModule = {
       dismissJob(jobId);
     });
     ipc.handle(C.jobs, () => listJobs());
+    ipc.handle(C.history, () => {
+      let project: string | undefined;
+
+      try {
+        project = repoRoot();
+      } catch {
+        project = undefined;
+      }
+
+      return buildHistory(project);
+    });
     ipc.handle(C.artifacts, () => artifacts());
     ipc.handle(C.suggestTag, () => suggestTag());
     ipc.handle(C.setVersion, (_event, version: unknown) => {

@@ -1,7 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Device, DeviceList } from '../../shared/types.ts';
-import { DevicePicker } from '../../ui/DevicePicker.tsx';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
@@ -18,7 +17,9 @@ import { setAppName, t, type ToolProps } from './tools/shared.tsx';
 import { appForDevice } from './deviceApps.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import { WirelessPanel } from './WirelessPanel.tsx';
-import { TestsTool } from './tools/TestsTool.tsx';
+import type { CaptureItem } from '../tests/api.ts';
+import { openModule } from '../../ui/navigate.ts';
+import { DeviceList as DeviceColumn } from './DeviceList.tsx';
 import './devices.css';
 
 /** How often "keep refreshing" asks for a new screenshot. adb takes about a second. */
@@ -38,23 +39,22 @@ const Tools = {
   conditions: ConditionsTool,
   push: PushTool,
   diagnostics: DiagnosticsTool,
-  tests: TestsTool,
 } satisfies Record<string, (props: ToolProps) => React.ReactNode>;
 
 type ToolId = keyof typeof Tools;
 
 /**
- * The rail's order (2026-12-03): the tools about the app, then the ones that change the
- * device's world around it, a line between. A rail, not a row of tabs, because eight
- * names stopped fitting across the panel; a tool missing from both groups fails the
- * typecheck (`Ungrouped`).
+ * The rail's order (2026-12-03), in two named groups since 2026-12-10: the tools about the
+ * app, then the ones that change the device's world around it. Tests left for a tab of its
+ * own; the rail keeps a shortcut to it. A tool missing from both groups fails the typecheck
+ * (`Ungrouped`).
  */
 const ToolGroups = [
-  ['app', 'tests', 'logs', 'diagnostics'],
-  ['location', 'conditions', 'links', 'push'],
-] as const satisfies readonly (readonly ToolId[])[];
+  { id: 'app', tools: ['app', 'logs', 'diagnostics'] },
+  { id: 'around', tools: ['location', 'links', 'conditions', 'push'] },
+] as const satisfies readonly { readonly id: string; readonly tools: readonly ToolId[] }[];
 
-type Ungrouped = Exclude<ToolId, (typeof ToolGroups)[number][number]>;
+type Ungrouped = Exclude<ToolId, (typeof ToolGroups)[number]['tools'][number]>;
 const everyToolGrouped: [Ungrouped] extends [never] ? true : Ungrouped = true;
 void everyToolGrouped;
 
@@ -67,8 +67,10 @@ const ToolGlyphs: Record<ToolId, string> = {
   conditions: Glyphs.sliders,
   push: Glyphs.bell,
   diagnostics: Glyphs.pulse,
-  tests: Glyphs.check,
 };
+
+/** How many of a device's captures the strip under its screen shows. */
+const RecentCaptures = 6;
 
 /**
  * A tab that cannot be used on this device, with why. Only Location so far: Orbit never
@@ -145,6 +147,7 @@ function Devices() {
   const [text, setText] = useState('');
   const [wireless, setWireless] = useState(false);
   const [panelWidth, setPanelWidth] = useState(() => clampPanel(Number(recall(PanelKey)) || PanelDefault));
+  const [captures, setCaptures] = useState<readonly CaptureItem[]>([]);
   const inFlight = useRef(false);
 
   /**
@@ -190,6 +193,15 @@ function Devices() {
   const chosen = list?.devices.find((device) => device.id === chosenId);
   const caps = chosen ? capabilities(chosen) : null;
 
+  // The chosen device's recent captures, by hand and by tests, under its screen.
+  const loadCaptures = useCallback(() => {
+    window.fluxon.tests.captures().then(setCaptures, () => setCaptures([]));
+  }, []);
+
+  useEffect(loadCaptures, [loadCaptures, saved]);
+  useAppEvent('job.changed', (job) => job.run?.kind === 'test' && job.status !== 'running' && loadCaptures());
+  const recent = chosen ? captures.filter((item) => item.deviceName === chosen.name).slice(0, RecentCaptures) : [];
+
   // The tab's apps and what its fluxon.yaml offers (app.ts readConfig): read once a mount,
   // and again when the project file may have changed (the setup steps write it, a pull moves it).
   const [config, setConfig] = useState<DevicesConfig | null>(null);
@@ -212,6 +224,7 @@ function Devices() {
   const chosenApp = chosen && config ? appForDevice(config.apps, chosen) : undefined;
 
   setAppName(chosenApp?.name);
+  const testable = chosen !== undefined && (config?.tests ?? []).length > 0 && ((chosen.platform === 'android' && chosen.machine === 'local') || (chosen.platform === 'ios' && chosen.kind === 'simulator'));
   const running = chosen?.state === 'running';
 
   const refresh = useCallback(async () => {
@@ -459,7 +472,7 @@ function Devices() {
   return (
     <div className="devices">
       <div className="devices-bar">
-        <DevicePicker devices={list?.devices ?? []} value={chosenId} onChange={choose} />
+        <strong className="devices-bar-name">{chosen ? chosen.name : t('screen.empty')}</strong>
         <IconButton label={t('actions.refresh')} path={Glyphs.refresh} spinning={loading} disabled={loading} onClick={() => void refresh()} />
         {chosen && chosen.state === 'shutdown' && (
           <IconButton
@@ -550,7 +563,8 @@ function Devices() {
         </div>
       )}
 
-      <div className="devices-body" style={{ gridTemplateColumns: chosen && caps ? `1fr ${panelWidth}px` : '1fr' }}>
+      <div className="devices-body" style={{ gridTemplateColumns: chosen && caps ? `240px 1fr ${panelWidth}px` : '240px 1fr' }}>
+        <DeviceColumn devices={list?.devices ?? []} value={chosenId} onChange={choose} />
         <div className="screen-column">
           <div className="screen-area">
             {png && chosen ? (
@@ -615,6 +629,31 @@ function Devices() {
               </div>
             </div>
           )}
+
+          {chosen ? (
+            <div className="recent-captures" aria-label={t('recent.title')}>
+              <span className="player-label">{t('recent.title')}</span>
+              {recent.length === 0 ? (
+                <span className="muted small">{t('recent.none')}</span>
+              ) : (
+                recent.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`recent-capture kind-${item.kind}`}
+                    data-tip={item.name}
+                    data-tip-hint={new Date(item.at).toLocaleString('en-US')}
+                    onClick={() => openModule({ id: 'tests', view: 'captures' })}
+                  >
+                    {item.url ? <img src={item.url} alt={item.name} /> : <span className="small">{t(`recent.kinds.${item.kind}`)}</span>}
+                  </button>
+                ))
+              )}
+              <button type="button" className="link small" onClick={() => openModule({ id: 'tests', view: 'captures' })}>
+                {t('recent.all')}
+              </button>
+            </div>
+          ) : null}
         </div>
 
         {chosen && caps && (
@@ -641,9 +680,10 @@ function Devices() {
             </div>
             <nav className="tool-rail" role="tablist" aria-orientation="vertical">
               {ToolGroups.map((group, index) => (
-                <Fragment key={group.join()}>
+                <Fragment key={group.id}>
                   {index > 0 ? <div className="tool-rail-divider" aria-hidden="true" /> : null}
-                  {group.map((id) => (
+                  <div className="tool-rail-group">{t(`toolGroups.${group.id}`)}</div>
+                  {group.tools.map((id) => (
                     <button
                       key={id}
                       role="tab"
@@ -661,6 +701,17 @@ function Devices() {
                   ))}
                 </Fragment>
               ))}
+              {testable ? (
+                <>
+                  <div className="tool-rail-divider" aria-hidden="true" />
+                  <button type="button" className="tool-tab tool-shortcut" data-tip={t('testsShortcut.label')} data-tip-hint={t('testsShortcut.hint')} onClick={() => openModule({ id: 'tests', device: chosen.id })}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d={Glyphs.check} />
+                    </svg>
+                    <span>{t('testsShortcut.short')}</span>
+                  </button>
+                </>
+              ) : null}
             </nav>
           </aside>
         )}

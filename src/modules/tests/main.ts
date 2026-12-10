@@ -3,6 +3,9 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 
 import { app, dialog, shell, type BaseWindow } from 'electron';
 
+import testsText from '../../../locales/en-US/tests.json';
+import { createT } from '../../shared/i18n.ts';
+
 import { addCapture, deleteCapture, isInside, listCaptures, mediaUrl, pruneRecordings, sizeOf, updateCapture } from '../../engine/captures.ts';
 import { mediaRoots } from '../../main/media.ts';
 
@@ -14,16 +17,18 @@ import type { MainModule } from '../../shared/module.ts';
 import { type CaptureItem, TestsChannels as C } from './api.ts';
 import { history, keep, recording, report, runFolder, suites } from './service.ts';
 
+const t = createT(testsText);
+
 /**
- * A run's screenshots into the project (2026-12-08, shared by Builds' handler and this tab's):
+ * A run's screenshots into the project (2026-12-08; Builds' handler until 2026-12-10):
  * the app's `screenshots:` folder, else one chosen. Returns where, as fluxon.yaml would write
  * it when it's inside the project, and how many; null when the choice was cancelled.
  */
-export async function saveShotsFrom(owner: BaseWindow | undefined, folder: string, app: string | undefined, choose: boolean, noShots: string, title: string) {
+async function saveShotsFrom(owner: BaseWindow | undefined, folder: string, app: string | undefined, choose: boolean) {
   const found = readRunReport(folder);
 
   if (!found || found.flows.every((flow) => flow.screenshots.length === 0)) {
-    throw new Error(noShots);
+    throw new Error(t('main.noShots'));
   }
 
   const root = repoRoot();
@@ -31,7 +36,7 @@ export async function saveShotsFrom(owner: BaseWindow | undefined, folder: strin
   let destination = named !== undefined && !choose ? join(root, named) : undefined;
 
   if (destination === undefined) {
-    const options: Electron.OpenDialogOptions = { title, properties: ['openDirectory', 'createDirectory'], defaultPath: named !== undefined ? join(root, named) : root };
+    const options: Electron.OpenDialogOptions = { title: t('main.saveShotsTitle'), properties: ['openDirectory', 'createDirectory'], defaultPath: named !== undefined ? join(root, named) : root };
     const chosen = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
 
     if (chosen.canceled || !chosen.filePaths[0]) {
@@ -130,7 +135,7 @@ export const testsMain: MainModule = {
       const folder = folderOf(runId);
       const app = history().find((run) => run.id === runId)?.app;
 
-      return saveShotsFrom(ownerOf(event.sender), folder, app, choose === true, 'That run took no screenshots', 'Save the screenshots in');
+      return saveShotsFrom(ownerOf(event.sender), folder, app, choose === true);
     });
     ipc.handle(C.shotUrl, (_event, runId: unknown, path: unknown) => {
       const file = typeof path === 'string' ? inRun(folderOf(runId), path) : undefined;

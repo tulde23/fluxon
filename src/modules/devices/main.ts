@@ -11,7 +11,11 @@ import { join } from 'node:path';
 import { app, shell } from 'electron';
 
 import { connect, disconnect, discover, discoveryAvailable, pair, restartAdb } from '../../engine/android.ts';
+import devicesText from '../../../locales/en-US/devices.json';
+import { addCapture, type CaptureStep } from '../../engine/captures.ts';
+import { createT } from '../../shared/i18n.ts';
 import { publish } from '../../engine/events.ts';
+import { repoRoot } from '../../engine/repo.ts';
 import type { MainModule } from '../../shared/module.ts';
 import type { Device } from '../../shared/types.ts';
 import {
@@ -93,6 +97,34 @@ const coords = (value: unknown) => {
 
   return coordinate(raw['latitude'], raw['longitude']);
 };
+
+/**
+ * A recording made by hand, and what was done through Fluxon's screen while it ran (2026-12-10):
+ * taps, keys and typing, each at its time from the start, so the player can show them as its
+ * steps and a walkthrough can caption them. Only what Fluxon sent: a finger on a real phone
+ * isn't seen (Android's show_touches draws those into the video instead). Typed text is kept
+ * as its length, never its words: it may be a password.
+ */
+const words = createT(devicesText);
+
+const handSteps = new Map<string, { readonly startedAt: number; readonly steps: CaptureStep[] }>();
+
+const noteStep = (device: Device, label: string) => {
+  const recording = handSteps.get(device.id);
+
+  if (recording && recording.steps.length < 2_000) {
+    recording.steps.push({ ms: Date.now() - recording.startedAt, label });
+  }
+};
+
+/** The tab's project, for the library: its captures are listed with it. */
+function projectOf(): { readonly project?: string } {
+  try {
+    return { project: repoRoot() };
+  } catch {
+    return {};
+  }
+}
 
 /** Where downloads, recordings and captures go: the user's Downloads, in a folder of its own. */
 const outputDir = () => join(app.getPath('downloads'), 'Fluxon');
@@ -243,12 +275,31 @@ export const devicesMain: MainModule = {
         throw new Error('Expected a screenshot');
       }
 
-      return { file: downloadScreenshot(outputDir(), await resolveDevice(deviceId(id)), png) };
+      const device = await resolveDevice(deviceId(id));
+      const file = downloadScreenshot(outputDir(), device, png);
+
+      addCapture({ kind: 'screenshot', source: 'hand', name: device.name, file, deviceName: device.name, platform: device.platform, ...projectOf() });
+
+      return { file };
     });
-    ipc.handle(C.recordStart, async (_event, id: unknown) => startRecording(await able(id, 'record')));
-    ipc.handle(C.recordStop, async (_event, id: unknown) => ({
-      file: await stopRecording(outputDir(), await resolveDevice(deviceId(id))),
-    }));
+    ipc.handle(C.recordStart, async (_event, id: unknown) => {
+      const device = await able(id, 'record');
+
+      await startRecording(device);
+      handSteps.set(device.id, { startedAt: Date.now(), steps: [] });
+    });
+    ipc.handle(C.recordStop, async (_event, id: unknown) => {
+      const device = await resolveDevice(deviceId(id));
+      const steps = handSteps.get(device.id)?.steps ?? [];
+
+      handSteps.delete(device.id);
+
+      const file = await stopRecording(outputDir(), device);
+
+      addCapture({ kind: 'video', source: 'hand', name: device.name, file, deviceName: device.name, platform: device.platform, steps, ...projectOf() });
+
+      return { file };
+    });
     ipc.handle(C.reveal, (_event, file: unknown) => {
       if (typeof file !== 'string' || !wasSaved(file)) {
         throw new Error('Not a file fluxon saved');
@@ -275,13 +326,25 @@ export const devicesMain: MainModule = {
 
     ipc.handle(C.tap, async (_event, id: unknown, x: unknown, y: unknown) => {
       const at = point(x, y);
+      const device = await able(id, 'input');
 
-      await tap(await able(id, 'input'), at.x, at.y);
+      await tap(device, at.x, at.y);
+      noteStep(device, words('handSteps.tap', { x: Math.round(at.x), y: Math.round(at.y) }));
     });
-    ipc.handle(C.type, async (_event, id: unknown, value: unknown) => type(await able(id, 'input'), typedText(value)));
-    ipc.handle(C.key, async (_event, id: unknown, name: unknown) =>
-      key(await able(id, 'input'), oneOf<Key>(name, ['back', 'home', 'recents', 'enter', 'delete'])),
-    );
+    ipc.handle(C.type, async (_event, id: unknown, value: unknown) => {
+      const device = await able(id, 'input');
+      const text = typedText(value);
+
+      await type(device, text);
+      noteStep(device, words('handSteps.type', { count: text.length }));
+    });
+    ipc.handle(C.key, async (_event, id: unknown, name: unknown) => {
+      const device = await able(id, 'input');
+      const pressed = oneOf<Key>(name, ['back', 'home', 'recents', 'enter', 'delete']);
+
+      await key(device, pressed);
+      noteStep(device, words('handSteps.key', { key: words(`handSteps.keys.${pressed}`) }));
+    });
     ipc.handle(C.push, async (_event, id: unknown, payload: unknown) => push(await able(id, 'push'), pushPayload(payload)));
 
     // Wireless debugging, for a watch on this PC's network. Addresses and the pairing

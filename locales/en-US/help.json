@@ -133,11 +133,11 @@
     },
     "devices": {
       "title": "Devices",
-      "lead": "Pick a device on the left; its live screen is in the middle and seven tools are on the right.",
+      "lead": "Every device is down the left. The chosen one's live screen is in the middle, with its recent captures under it, and its tools are on the right in two groups: the app, and the world around it.",
       "points": {
         "screen": {
           "term": "The screen",
-          "text": "Boot and wait, shut down, take a screenshot or record a video. Click an Android screen to tap it, and type into it from the box underneath. Live keeps it refreshing."
+          "text": "Boot and wait, shut down, take a screenshot or record a video; both are kept in Captures, and a recording keeps the taps, keys and typing sent through Fluxon as steps. Click an Android screen to tap it, and type into it from the box underneath. Live keeps it refreshing."
         },
         "app": {
           "term": "App",
@@ -167,9 +167,9 @@
           "term": "Diagnostics",
           "text": "Why the app last stopped, who is using location and GPS, which phone a watch is paired to, and crash reports."
         },
-        "tests": {
+        "testsShortcut": {
           "term": "Tests",
-          "text": "Run the app's Maestro flows on an Android device of this PC's or an iOS simulator on the Mac: all of them, or one. Flows are YAML files that tap, type and check what's on screen; the app's tests: folder in fluxon.yaml holds them. A run tests whatever build is installed. Its log streams in the tool, then Maestro's report shows each flow step by step, with why a step failed and the screenshot taken then. Filter the flows by name or last result, read a flow's YAML, or open it in your editor. A flow's takeScreenshot steps show under Screenshots, and Save copies them into the app's screenshots: folder, or one you choose, a folder per device. fluxon test <id> [app] [--flow <file>] [--save-shots] does the same."
+          "text": "Tests is a tab of its own now; Tests at the bottom of the tools opens it with this device chosen."
         },
         "wireless": {
           "term": "Watches over Wi-Fi",

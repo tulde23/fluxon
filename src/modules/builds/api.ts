@@ -3,7 +3,6 @@
  */
 import type { Transport } from '../../shared/module.ts';
 import type { MachineId } from '../../shared/types.ts';
-import type { RunReport } from '../../project/maestro.ts';
 import type { PullReport } from './pull.ts';
 import type { BuiltBundle, RecipeId, RecipeOptions } from './recipes.ts';
 
@@ -32,11 +31,6 @@ export const BuildsChannels = {
   setVersion: 'builds:set-version',
   projectRecipes: 'builds:project-recipes',
   startProject: 'builds:start-project',
-  revealTests: 'builds:reveal-tests',
-  saveTestShots: 'builds:save-test-shots',
-  testReport: 'builds:test-report',
-  testImage: 'builds:test-image',
-  openTestFile: 'builds:open-test-file',
 } as const;
 
 /** Build output, a stream. A job's changes are the `job.changed` application event. */
@@ -45,11 +39,6 @@ export const BuildsEvents = {
 } as const;
 
 /** Which code a machine would build. */
-/** Where a test run's screenshots were saved: the device's folder in the project, and how many. */
-export interface SavedShots {
-  readonly folder: string;
-  readonly count: number;
-}
 
 export interface CodeState {
   readonly machine: MachineId;
@@ -306,24 +295,6 @@ export interface BuildsApi {
   /** Forgets a finished job, so its closed tab does not come back on a reload. */
   dismiss(jobId: string): Promise<void>;
 
-  /** Opens the folder holding a test run's report and screenshots: that job's, and no other folder. */
-  revealTests(jobId: string): Promise<void>;
-
-  /** A test run's report, laid out (maestro.ts `readRunReport`): null when Maestro wrote none. */
-  testReport(jobId: string): Promise<RunReport | null>;
-
-  /** One of a test run's screenshots, as base64 PNG: a path from its report, inside its folder. */
-  testImage(jobId: string, path: string): Promise<string>;
-
-  /** Opens one of a test run's files (a log, a screenshot) in whatever opens it on this PC. */
-  openTestFile(jobId: string, path: string): Promise<void>;
-
-  /**
-   * Copies the screenshots a test run's flows took into the project (maestro.ts
-   * `saveScreenshots`): the app's `screenshots:` folder, or one chosen in a dialog when it
-   * has none or `choose` is set. Null when the dialog was cancelled.
-   */
-  saveTestShots(jobId: string, choose: boolean): Promise<SavedShots | null>;
   jobs(): Promise<readonly JobWithLines[]>;
   /** Gradle and Kotlin daemons running on this PC, or null when they could not be listed. */
   gradleDaemons(): Promise<readonly GradleDaemon[] | null>;
@@ -354,11 +325,6 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   uploadAgain: (jobId) => invoke(C.uploadAgain, jobId) as Promise<Job>,
   cancel: (jobId) => invoke(C.cancel, jobId) as Promise<void>,
   dismiss: (jobId) => invoke(C.dismiss, jobId) as Promise<void>,
-  revealTests: (jobId) => invoke(C.revealTests, jobId) as Promise<void>,
-  saveTestShots: (jobId, choose) => invoke(C.saveTestShots, jobId, choose) as Promise<SavedShots | null>,
-  testReport: (jobId) => invoke(C.testReport, jobId) as Promise<RunReport | null>,
-  testImage: (jobId, path) => invoke(C.testImage, jobId, path) as Promise<string>,
-  openTestFile: (jobId, path) => invoke(C.openTestFile, jobId, path) as Promise<void>,
   jobs: () => invoke(C.jobs) as Promise<readonly JobWithLines[]>,
   gradleDaemons: () => invoke(C.gradleDaemons) as Promise<readonly GradleDaemon[] | null>,
   stopGradle: (pids) => invoke(C.stopGradle, pids) as Promise<number>,

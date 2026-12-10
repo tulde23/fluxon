@@ -84,8 +84,7 @@
     "links": "Links",
     "conditions": "Conditions",
     "push": "Push",
-    "diagnostics": "Diagnostics",
-    "tests": "Tests"
+    "diagnostics": "Diagnostics"
   },
   "reasons": {
     "notRunning": "Boot the device first.",
@@ -578,5 +577,42 @@
   },
   "noApp": "This tab's project names no app for this device in its fluxon.yaml.",
   "theApp": "the app",
-  "typeNone": "fluxon.yaml names nothing to type for this project; list it under devices: typing:."
+  "typeNone": "fluxon.yaml names nothing to type for this project; list it under devices: typing:.",
+  "handSteps": {
+    "tap": "Tapped at {{x}}, {{y}}",
+    "type": "Typed {{count}} characters",
+    "type_one": "Typed 1 character",
+    "key": "Pressed {{key}}",
+    "keys": {
+      "back": "Back",
+      "home": "Home",
+      "recents": "Recents",
+      "enter": "Enter",
+      "delete": "Delete"
+    }
+  },
+  "toolGroups": {
+    "app": "The app",
+    "around": "Around it"
+  },
+  "testsShortcut": {
+    "short": "Tests",
+    "label": "Run this device's tests",
+    "hint": "Opens the Tests tab with this device chosen: the app's flows, their results here, and Run."
+  },
+  "list": {
+    "title": "Devices",
+    "find": "Find a device"
+  },
+  "recent": {
+    "title": "Recent captures",
+    "none": "None yet: Screenshot's download or Record keeps one.",
+    "all": "All captures",
+    "kinds": {
+      "video": "Video",
+      "screenshot": "Picture",
+      "walkthrough": "Walkthrough",
+      "folder": "Capture"
+    }
+  }
 }

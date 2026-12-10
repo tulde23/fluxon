@@ -1458,18 +1458,6 @@ export function testResults(tests: { readonly folder: string; readonly report: s
   }
 }
 
-/** Where a finished test run keeps its report: only a job that ran tests has one. */
-export function testsFolderOf(jobId: string): string | undefined {
-  return jobs.get(jobId)?.job.tests?.folder;
-}
-
-/** The app a test run tested, by its key in fluxon.yaml. */
-export function testAppOf(jobId: string): string | undefined {
-  const run = jobs.get(jobId)?.job.run;
-
-  return run?.kind === 'test' ? run.app : undefined;
-}
-
 /** What `runIosJob` reports to, and asks, while it runs: the window's job, or the CLI. */
 export interface IosRunHooks {
   readonly jobId: string;

@@ -1,9 +1,5 @@
 {
   "title": "Builds",
-  "tests": {
-    "noShots": "This run took no screenshots. A flow takes one with takeScreenshot: <name>.",
-    "saveShotsTitle": "Save the run's screenshots in"
-  },
   "code": {
     "refresh": "Pull and refresh",
     "refreshHint": "Fetches and fast-forwards this PC and the Mac, each on its own branch. It never merges or rebases: conflicts and uncommitted changes in the way are reported below the bar.",
@@ -212,7 +208,10 @@
     "androidTitle": "{{app}} · Android",
     "buildOn": {
       "label": "Build on",
-      "local": { "label": "This PC", "hint": "Builds here." },
+      "local": {
+        "label": "This PC",
+        "hint": "Builds here."
+      },
       "mac": {
         "label": "Mac",
         "hint": "Builds on the Mac, in this project's checkout there, then copies the APK or bundle here, so it installs on this PC's emulators and phones. The Mac builds what's committed and pushed."

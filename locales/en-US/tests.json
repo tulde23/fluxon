@@ -147,5 +147,9 @@
     "flakyHead": "Flaky over these runs:",
     "flakyRow": "  {{flow}}: passed {{passed}} of {{count}}",
     "pruned": "Removed {{count}} test recordings older than {{days}} days that weren't kept."
+  },
+  "main": {
+    "noShots": "This run took no screenshots. A flow takes one with takeScreenshot: <name>.",
+    "saveShotsTitle": "Save the run's screenshots in"
   }
 }

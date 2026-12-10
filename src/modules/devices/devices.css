@@ -1107,3 +1107,133 @@ button.push-kind.active {
 .crash-image {
   color: var(--code-key);
 }
+
+/*
+ * The Devices redesign (2026-12-10): every device down the left, the screen in the middle
+ * with the device's recent captures under it, and the tools in two named groups.
+ */
+.devices-bar-name {
+  font-size: 14px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 10px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.device-list section ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.device-list-machine {
+  margin: 0 0 4px 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.device-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+}
+
+.device-row.running {
+  color: var(--text);
+}
+
+.device-row:hover {
+  background: var(--raised);
+}
+
+.device-row.chosen {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+/* A real phone is never mistaken for an emulator: issue #75. */
+.device-row.physical .device-row-name {
+  color: var(--warn);
+}
+
+.device-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.device-row-name {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-captures {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px 12px;
+  border-top: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.recent-capture {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 64px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--console-bg);
+  color: var(--muted);
+  overflow: hidden;
+}
+
+.recent-capture img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.recent-capture.kind-video {
+  color: var(--accent);
+}
+
+.tool-rail-group {
+  margin: 4px 0 2px;
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.tool-tab.tool-shortcut {
+  color: var(--primary);
+}

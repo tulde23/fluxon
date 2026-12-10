@@ -60,6 +60,17 @@ const ToolGroups = [
   { id: 'around', tools: ['location', 'links', 'conditions', 'push'] },
 ] as const satisfies readonly { readonly id: string; readonly tools: readonly ToolId[] }[];
 
+/** Each tool's picture beside its name on its tab. */
+const ToolGlyphs: Record<(typeof ToolGroups)[number]['tools'][number], string> = {
+  app: Glyphs.apps,
+  logs: Glyphs.lines,
+  diagnostics: Glyphs.pulse,
+  location: Glyphs.pin,
+  links: Glyphs.open,
+  conditions: Glyphs.sliders,
+  push: Glyphs.bell,
+};
+
 type Ungrouped = Exclude<ToolId, (typeof ToolGroups)[number]['tools'][number]>;
 const everyToolGrouped: [Ungrouped] extends [never] ? true : Ungrouped = true;
 void everyToolGrouped;
@@ -904,8 +915,7 @@ function Devices() {
             <div className="tool-tabs" role="tablist" aria-label={t('panel.tools')}>
               {ToolGroups.map((group) => (
                 <div key={group.id} className="tool-tab-row">
-                  <span className="field-label tool-tab-group">{t(`toolGroups.${group.id}`)}</span>
-                  <div className="tool-tab-bar">
+                  <div className="tool-tab-bar" role="group" aria-label={t(`toolGroups.${group.id}`)}>
                   {group.tools.map((id) => {
                     const off = unavailableTool(id, chosen);
 
@@ -922,7 +932,10 @@ function Devices() {
                         data-tip-hint={off?.hint}
                         onClick={() => chooseTool(id)}
                       >
-                        {t(`tabs.${id}`)}
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d={ToolGlyphs[id]} />
+                        </svg>
+                        <span>{t(`tabs.${id}`)}</span>
                       </button>
                     );
                   })}

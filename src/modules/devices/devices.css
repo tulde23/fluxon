@@ -1425,25 +1425,15 @@ button.push-kind.active {
   font-weight: 500;
 }
 
-/* The tools: two joined bars of equal buttons, their group names in a column beside. */
+/* The tools: two joined bars, each button its words wide plus a share of the rest, a picture beside each name. */
 .tool-tabs {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .tool-tab-row {
   display: contents;
-}
-
-.tool-tab-group.field-label {
-  margin: 0;
-  font-size: 12px;
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--muted);
-  white-space: nowrap;
 }
 
 .tool-tab-bar {
@@ -1455,8 +1445,12 @@ button.push-kind.active {
 }
 
 .tool-tab {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   padding: 7px 6px;
   border: 0;
   border-radius: 0;
@@ -1464,6 +1458,14 @@ button.push-kind.active {
   color: var(--muted);
   font-size: 13px;
   white-space: nowrap;
+}
+
+.tool-tab > svg {
+  flex: none;
+}
+
+.tool-tab > span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

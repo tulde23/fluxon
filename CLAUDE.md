@@ -47,7 +47,7 @@ for people; this file is the rules and the reasons behind them.
     so a missed registration fails the typecheck. `modules.test.ts` checks every
     channel is prefixed `<id>:` and that the preload exposes exactly the modules.
   - **A bar across the top holds a tab per module, icon and name** (`TopBar.tsx`,
-    2026-10-08), in `ModuleIds` order: Builds first since 2026-11-24, then Devices. It replaced a grouped, collapsible sidebar that three modules did not
+    2026-10-08), in `ModuleIds` order: Builds first since 2026-11-24, then Devices, then Tests (2026-12-10); Settings sits at the bar's right end beside Help (2026-12-10), as the app's, not a module's. It replaced a grouped, collapsible sidebar that three modules did not
     need, and that was the first of four columns on Devices. The chosen module is a
     per-viewer convenience in `localStorage`. Every module stays mounted and the others
     are hidden, so leaving Devices mid-boot or mid-refresh loses nothing.
@@ -384,7 +384,7 @@ for people; this file is the rules and the reasons behind them.
   `{{app}}`, filled with the device's app's name by tools/shared.tsx's `t` (`setAppName`
   from the view; one per page). Orbit's own links, notifications and accounts belong in
   Orbit's fluxon.yaml.
-- **Device tests are Maestro flows** (2026-12-03, `project/maestro.ts`, `tools/TestsTool.tsx`):
+- **Device tests are Maestro flows** (2026-12-03, `project/maestro.ts`; the Tests tab, `modules/tests/`, since 2026-12-10):
   an app's `tests:` folder (relative to its root, like `android.root`) holds them. A run is a
   `fluxon` job, `ProjectRun` kind `test` (`planProjectJob` → `planTests`), so the log,
   Cancel and history are a job's; one per device (`test:<serial>` workspace). The tool shows
@@ -422,12 +422,58 @@ for people; this file is the rules and the reasons behind them.
   - **A flow's own screenshots** (2026-12-08): `takeScreenshot: <name>` lands in the run's
     folder as `<stamp>/<flow>/takeScreenshot/<name>.png` (Maestro 2.13, checked on a real
     run), a `TAKE_SCREENSHOT` artifact in commands.json, so `readRunReport` lists them per
-    flow (`screenshots`) beside a failure's `SCREENSHOT`. The Tests tool's Screenshots view
+    flow (`screenshots`) beside a failure's `SCREENSHOT`. The run's Screenshots view
     shows them; **saving is always asked for** (the tool's Save, or `fluxon test
     --save-shots[=<folder>]`), never done by a run, since it overwrites files in the
     repository. It goes to the app's `screenshots:` (relative to its root, needn't exist
     yet) or a chosen folder, in a folder per device (`deviceFolder`, from report.xml's
     `device`), every path through `inRun` so a name can't leave it.
+- **Tests is a tab** (2026-12-10, `modules/tests/`): the flows of an app × the devices that
+  can run them, each cell the flow's last result; tags (`tags:` in a flow's header, `TagPattern`,
+  run as `--include-tags`) and a search narrow them; one Run starts a job per chosen device (each
+  its own `test:<serial>` workspace, so they run side by side), with `flows`, `tags`, `retry`,
+  `clearState` (`pm clear`, Android only) and `record` on the `test` ProjectRun, every field
+  checked in builds/main.ts. **Retry runs only the failed flows once, into `<folder>-retry`**, and
+  `withRetry` makes a pass there `flaky`, never plain passed. **Each run writes `run.json`** into
+  its folder (`writeRunRecord`, the CLI's with `from: 'cli'`), and the tab's History and `fluxon
+  tests [flaky]` read those, never the in-memory jobs, so they outlast a restart; a flow is flaky
+  when it both passed and failed on one commit and device, or passed only on a retry
+  (`flakiness`). A run is named by its folder's name only (`RunName`), and main finds the folder.
+  Install-first happens in the window (the newest fitting build, `devices.builds`) before the
+  job starts.
+  - **A run's recording** (`engine/runRecorder.ts`): Android loops `screenrecord` (it stops
+    itself at 3 minutes) into numbered parts, each stamped with this PC's clock as it starts,
+    with `show_touches` on and restored; iOS runs `simctl io recordVideo` detached on the Mac,
+    its start in the Mac's clock (perl's Time::HiRes), stopped with SIGINT. Maestro runs where
+    the clock was read, so a step's `at` (commands.json's `timestamp`) minus a part's start is its
+    place in the video. Kept on failure or always (`RecordWhen`); a cancelled run drops it.
+  - **`fluxon-media:`** (`main/media.ts`, `mediaFile` in engine/captures.ts) is how a page plays
+    a video or shows a saved picture: only `.mp4 .webm .png .jpg .gif`, only inside the tests
+    folder and Downloads/Fluxon, ranges answered, CORS open so a canvas drawing a frame isn't
+    tainted. **Never base64 a video over IPC**, and never serve `.html` through it. The CSP
+    allows it for `img-src` and `media-src` only.
+  - **Walkthroughs are made in the window** (`ui/RecordingPlayer.tsx`): a canvas draws the video
+    and each step's caption and MediaRecorder writes it (MP4 where Chromium can, else WebM), so
+    no ffmpeg; it plays the stretch through once, in real time. Long waits cut to a second
+    either side (`cutStretches`). The step-by-step page is one HTML file of JPEG frames.
+  - **The captures library** (`engine/captures.ts`, `ui/CapturesLibrary.tsx`, the tab's
+    Captures view and Devices' recent strip): Devices' screenshots and recordings stay in
+    Downloads/Fluxon and are listed in `captures.json` beside the settings; a test recording
+    stays in its run's folder and is listed from its run.json. **Deleting is only on asking, and
+    only a file inside those folders. A test recording nobody kept goes after `KeepDays` (14) at
+    start (`pruneRecordings`); nothing in Downloads ever goes by itself.** A hand recording keeps
+    the taps, keys and typing sent through Fluxon as its steps; typing as a length only, since it
+    may be a password.
+  - **One screen asks for another through `ui/navigate.ts`** (a page event App listens to):
+    Devices' Tests shortcut opens Tests with that device chosen. Modules never import each
+    other's views.
+- **Devices is a list, a screen and grouped tools** (2026-12-10): every device down the left
+  (`DeviceList.tsx`, the picker went), the screen with the device's recent captures under it,
+  and the tools in two named groups (the app; around it). **Builds has lanes, History and
+  Outputs** (2026-12-10): each job a lane with its newest line, the chosen one's console below;
+  finished builds kept in `builds-history.json` beside the settings (`builds/history.ts`, test
+  runs left out), with Build again for a fluxon.yaml run and Upload again while the job is still
+  held.
 - **Help is a page of the tab too** (`HelpPage.tsx`, 2026-12-01): the **Help** tab at the
   bar's far end, or F1, opens it on the topic for what is on screen; Esc, F1 again or any
   module tab leaves it. Topics down the left (what Fluxon does, projects and tabs, each tab,

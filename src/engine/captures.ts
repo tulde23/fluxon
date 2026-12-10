@@ -30,6 +30,10 @@ export interface CaptureStep {
   readonly ms: number;
   readonly label: string;
   readonly status?: 'passed' | 'failed' | 'skipped' | 'warned' | 'other';
+
+  /** Where a tap landed, in the device's screen pixels: the player draws a ring there. */
+  readonly x?: number;
+  readonly y?: number;
 }
 
 export interface Capture {
@@ -50,6 +54,9 @@ export interface Capture {
 
   /** A walkthrough: what it was made from. */
   readonly from?: string;
+
+  /** A test run's recording: how its flows came out. */
+  readonly result?: 'passed' | 'failed' | 'flaky';
 }
 
 /** The scheme a page plays a recording or shows a saved picture through (main/media.ts). */
@@ -175,7 +182,7 @@ export function listCaptures(project?: string): Capture[] {
         ...(run.record.platform ? { platform: run.record.platform } : {}),
         ...(run.record.project ? { project: run.record.project } : {}),
         ...(run.record.kept ? { kept: true } : {}),
-        steps: [{ ms: 0, label: failed ? 'failed' : flaky ? 'flaky' : 'passed' }],
+        result: failed ? 'failed' : flaky ? 'flaky' : 'passed',
       };
     });
 

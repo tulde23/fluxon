@@ -17,7 +17,7 @@ const t = createT(helpText);
  * full guide for GitHub, and help.test.ts fails when a tab, a Devices tool or a tab key is
  * added without a line here.
  */
-export const HelpTopics = ['overview', 'projects', 'builds', 'devices', 'doctor', 'github', 'settings', 'projectFile', 'cli', 'shortcuts'] as const;
+export const HelpTopics = ['overview', 'projects', 'builds', 'devices', 'tests', 'doctor', 'github', 'settings', 'projectFile', 'cli', 'shortcuts'] as const;
 
 export type HelpTopic = (typeof HelpTopics)[number];
 
@@ -26,6 +26,7 @@ const GroupOf: Record<HelpTopic, keyof typeof helpText.groups> = {
   projects: 'start',
   builds: 'tabs',
   devices: 'tabs',
+  tests: 'tabs',
   doctor: 'tabs',
   github: 'tabs',
   settings: 'tabs',
@@ -35,7 +36,7 @@ const GroupOf: Record<HelpTopic, keyof typeof helpText.groups> = {
 };
 
 /** The topics that are a tab, which Help can take you to. */
-const TabOf: Partial<Record<HelpTopic, ModuleId>> = { builds: 'builds', devices: 'devices', doctor: 'doctor', github: 'github' };
+const TabOf: Partial<Record<HelpTopic, ModuleId>> = { builds: 'builds', devices: 'devices', tests: 'tests', doctor: 'doctor', github: 'github' };
 
 const Mac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
 
@@ -55,6 +56,7 @@ const TopicIcons: Record<HelpTopic, string> = {
   projects: Glyphs.folder,
   builds: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z',
   devices: 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2',
+  tests: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 14h9',
   doctor: 'M22 12h-4l-3 9L9 3l-3 9H2',
   github: Glyphs.branch,
   settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12h2M3 12h2M12 3v2M12 19v2M17 7l1.4-1.4M5.6 18.4 7 17M17 17l1.4 1.4M5.6 5.6 7 7',

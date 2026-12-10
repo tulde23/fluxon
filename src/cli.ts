@@ -18,6 +18,7 @@ import { devicesCli } from './modules/devices/cli.ts';
 import { doctorCli } from './modules/doctor/cli.ts';
 import { githubCli } from './modules/github/cli.ts';
 import { settingsCli } from './modules/settings/cli.ts';
+import { testsCli } from './modules/tests/cli.ts';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -34,6 +35,7 @@ import { loadT } from './shared/nodeText.ts';
 /** Keyed by module, so a module added to `ModuleIds` and not here fails to typecheck. */
 const Commands: Record<ModuleId, readonly CliCommand[]> = {
   devices: devicesCli,
+  tests: testsCli,
   builds: buildsCli,
   doctor: doctorCli,
   github: githubCli,

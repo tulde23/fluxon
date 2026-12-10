@@ -1,0 +1,163 @@
+/* The captures library (CapturesLibrary.tsx): filters, the list by day, the chosen capture. */
+.captures {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 16px;
+  min-height: 0;
+}
+
+.captures-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.captures-filters h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.captures-filters fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.captures-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.captures-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow: auto;
+}
+
+.captures-list h4 {
+  margin: 0 0 6px;
+}
+
+.captures-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.capture-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 8px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.capture-card:hover {
+  border-color: var(--line-strong);
+}
+
+.capture-card.chosen {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.capture-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 96px;
+  border-radius: 6px;
+  background: var(--console-bg);
+  color: var(--muted);
+  overflow: hidden;
+}
+
+.capture-thumb img {
+  max-height: 100%;
+  max-width: 100%;
+}
+
+.capture-thumb.kind-video {
+  color: var(--accent);
+}
+
+.capture-name {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capture-tags .chip:first-child {
+  margin-left: 0;
+}
+
+.chip.source-test {
+  color: var(--primary);
+}
+
+.capture-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.capture-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.capture-rename {
+  flex: 1;
+  min-width: 0;
+}
+
+.capture-picture {
+  max-width: 100%;
+  max-height: 70vh;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  align-self: flex-start;
+}
+
+.captures-none {
+  align-self: start;
+}
+
+/* The player inside the narrow detail column stacks its parts. */
+.capture-detail .player,
+.capture-detail .player-main {
+  grid-template-columns: 1fr;
+}
+
+.capture-detail .walkthrough {
+  grid-column: 1;
+  grid-row: auto;
+}
+
+@media (max-width: 1200px) {
+  .captures {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  .capture-detail,
+  .captures-none {
+    grid-column: 1 / -1;
+  }
+}

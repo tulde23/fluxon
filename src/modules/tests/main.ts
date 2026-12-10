@@ -1,4 +1,6 @@
+import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
 import { app, dialog, shell, type BaseWindow } from 'electron';
@@ -6,16 +8,18 @@ import { app, dialog, shell, type BaseWindow } from 'electron';
 import testsText from '../../../locales/en-US/tests.json';
 import { createT } from '../../shared/i18n.ts';
 
-import { addCapture, deleteCapture, isInside, listCaptures, mediaUrl, pruneRecordings, sizeOf, updateCapture } from '../../engine/captures.ts';
+import { addCapture, deleteCapture, isInside, listCaptures, mediaUrl, pruneRecordings, updateCapture } from '../../engine/captures.ts';
 import { mediaRoots } from '../../main/media.ts';
 
 import { repoRoot } from '../../engine/repo.ts';
+import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
 import { ownerOf } from '../../main/owner.ts';
-import { deviceFolder, inRun, readRunReport, saveScreenshots } from '../../project/maestro.ts';
+import { deviceFolder, inRun, MaestroEnv, maestroCommand, readRunReport, saveScreenshots } from '../../project/maestro.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
 import type { MainModule } from '../../shared/module.ts';
-import { type CaptureItem, TestsChannels as C } from './api.ts';
-import { history, keep, recording, report, runFolder, suites } from './service.ts';
+import { TestsChannels as C } from './api.ts';
+import { captureItems, registerCaptureCalls } from './capturesMain.ts';
+import { compare, history, keep, newFlow, recording, report, runFolder, suites } from './service.ts';
 
 const t = createT(testsText);
 
@@ -86,17 +90,6 @@ function projectRoot(): string | undefined {
   }
 }
 
-/** The library as the page shows it: each capture with its size, and a URL for a picture. */
-function captureItems(): CaptureItem[] {
-  const roots = mediaRoots();
-
-  return listCaptures(projectRoot()).map(({ file, project: _project, from: _from, ...rest }) => ({
-    ...rest,
-    size: sizeOf(file),
-    ...(rest.kind === 'screenshot' && roots.some((root) => isInside(root, file)) ? { url: mediaUrl(file) } : {}),
-  }));
-}
-
 export const testsMain: MainModule = {
   register(ipc) {
     // A test run's recording that nobody kept goes after KeepDays; nothing in Downloads ever does.
@@ -148,8 +141,45 @@ export const testsMain: MainModule = {
     });
     ipc.handle(C.keep, (_event, runId: unknown, kept: unknown) => keep(runId, kept === true));
 
+    // A new flow from a template, then opened in whatever edits .yaml here.
+    ipc.handle(C.newFlow, async (_event, app: unknown, name: unknown) => {
+      const file = newFlow(app, name);
+      const failed = await shell.openPath(file);
+
+      if (failed) {
+        throw new Error(failed);
+      }
+
+      return file.split(/[\\/]/).pop() ?? file;
+    });
+
+    // Maestro Studio in its own process: it serves a page and opens the browser on it.
+    ipc.handle(C.studio, async () => {
+      await refreshWindowsEnv();
+
+      const maestro = maestroCommand(process.env, homedir(), process.platform);
+      // Maestro is a batch file on Windows, so it runs through the shell, its path quoted.
+      const child = spawn(/\s/.test(maestro) ? `"${maestro}"` : maestro, ['studio'], {
+        cwd: projectRoot() ?? homedir(),
+        detached: true,
+        stdio: 'ignore',
+        shell: true,
+        windowsHide: true,
+        env: { ...process.env, ...MaestroEnv },
+      });
+
+      await new Promise<void>((resolve, reject) => {
+        child.once('error', reject);
+        child.once('spawn', () => resolve());
+      });
+      child.unref();
+    });
+
+    ipc.handle(C.compare, (_event, from: unknown, to: unknown) => compare(from, to));
+
     // The captures library (engine/captures.ts). Every call names a capture by its id; main finds the file.
     ipc.handle(C.captures, () => captureItems());
+    registerCaptureCalls(ipc);
     ipc.handle(C.captureMedia, (_event, id: unknown) => {
       if (typeof id !== 'string') {
         return null;
@@ -210,7 +240,7 @@ export const testsMain: MainModule = {
       return file;
     });
     ipc.handle(C.saveWalkthrough, (_event, bytes: unknown, extension: unknown, name: unknown, deviceName: unknown) => {
-      if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > 1024 * 1024 * 1024 || (extension !== 'mp4' && extension !== 'webm' && extension !== 'html')) {
+      if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > 1024 * 1024 * 1024 || (extension !== 'mp4' && extension !== 'webm' && extension !== 'html' && extension !== 'gif')) {
         throw new Error('Not a walkthrough');
       }
 

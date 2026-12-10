@@ -79,3 +79,103 @@
 .help-keys td:first-child {
   width: 1%;
 }
+
+/* The Tests topic (artboard 4): sections with lists, code, a legend and a callout. */
+.help-tests {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 820px;
+}
+
+.help-tests section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.help-tests h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.help-tests p {
+  margin: 0;
+  color: var(--console-text);
+  line-height: 1.6;
+}
+
+.help-tests ul {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--console-text);
+  line-height: 1.7;
+}
+
+.help-code {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--console-bg);
+  color: var(--console-text);
+  font: 12px/1.6 ui-monospace, 'Cascadia Code', Menlo, monospace;
+  white-space: pre-wrap;
+}
+
+.help-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 13px;
+}
+
+.help-mark {
+  font-weight: 600;
+}
+
+.help-mark.passed {
+  color: var(--ok);
+}
+
+.help-mark.failed {
+  color: var(--code-bad);
+}
+
+.help-mark.flaky {
+  color: var(--warn);
+}
+
+.help-mark.notRun {
+  color: var(--muted);
+}
+
+.help-tests section.help-callout {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--primary);
+}
+
+.help-callout strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.help-callout p {
+  font-size: 13px;
+}
+
+/* A topic's name is the page's title (board 4): large, in its own words, not a section's small capitals. */
+.help-head h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+}

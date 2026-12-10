@@ -241,6 +241,9 @@ export interface TestsRequest {
   readonly tags?: readonly string[];
   readonly platform?: 'android' | 'ios';
   readonly record?: RecordWhen;
+
+  /** Face ID and Touch ID pass on a simulator for this run; the app's `biometrics:` when absent. */
+  readonly biometrics?: boolean;
 }
 
 /** A shell argument: quoted when it holds a space. Paths and serials here never hold a quote. */
@@ -353,7 +356,7 @@ export function planTests(
       `pkill -f ${shellQuote(`maestro-driver-ios-config.xctestrun -destination id=${request.serial}`)};`,
       // After pkill: a subshell carries this whole line, pattern included, and pkill spares
       // only its own ancestors, so a loop started before it would be stopped by it.
-      ...(app.biometrics === 'match' ? [matchBiometrics(request.serial)] : []),
+      ...((request.biometrics ?? app.biometrics === 'match') ? [matchBiometrics(request.serial)] : []),
       `cd ${shellQuote(remote)} &&`,
       '"$M"',
       ...['--device', request.serial, 'test', ...remoteTargets, ...tagArgs, '--format', 'junit', '--output', `${remote}/out/report.xml`, '--test-output-dir', `${remote}/out`].map(shellQuote),

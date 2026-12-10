@@ -93,4 +93,6 @@ export const Glyphs = {
   live: 'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8',
   // A tag: the app's version.
   version: 'M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01',
+  // A plus: make a new one (a flow).
+  plus: 'M12 5v14M5 12h14',
 } as const;

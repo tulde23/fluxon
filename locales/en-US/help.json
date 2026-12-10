@@ -183,33 +183,50 @@
     },
     "tests": {
       "title": "Tests",
-      "lead": "The app's Maestro flows down the side, the devices that can run them across, and each flow's last result on each device.",
-      "points": {
-        "flows": {
-          "term": "Flows",
-          "text": "Each app's tests: folder in fluxon.yaml holds its flows, YAML files that tap, type and check what's on screen. Find one by name or step, narrow them by a tag (a flow's tags: line), read one, or open it in your editor."
-        },
-        "run": {
-          "term": "Running",
-          "text": "Tick flows (none ticked runs them all, or those tagged), tick devices, and Run starts a run on each device at once: Android devices of this PC's and iOS simulators on the Mac. Before it can install the newest build, clear the app's data, and retry a failed flow once. Each run is a job, so Builds lists it too."
-        },
-        "results": {
-          "term": "Results",
-          "text": "A cell is a flow's last result on that device: passed, failed, flaky or not run. A finished run opens to Maestro's report, step by step, with why a step failed and the screenshot taken then; its log; and the screenshots its flows took, which Save copies into the app's screenshots: folder."
-        },
-        "video": {
-          "term": "Recordings",
-          "text": "Record the screen keeps a run's video on failure or always. It plays beside the run's steps on one timeline: a step jumps the video to it, a frame saves as a screenshot, and Make a walkthrough turns a stretch of it into a captioned video or a step-by-step page. Recordings stay in Fluxon's folder for 14 days unless kept."
-        },
-        "history": {
-          "term": "History and flaky flows",
-          "text": "Every run kept on this PC, the terminal's too, with its device, commit and result. A flow that passed and failed on the same commit and device, or passed only on a retry, is listed as flaky. fluxon tests [flaky] says the same in a terminal."
-        },
-        "captures": {
-          "term": "Captures",
-          "text": "Every screenshot, recording and walkthrough, by hand on Devices or by tests, in one place: keep, rename, show in folder or delete. Nothing uploads."
+      "lead": "Your app's Maestro flows, run on as many devices as you tick, side by side. Each run is kept, so a flow that fails only sometimes shows as flaky instead of hiding.",
+      "source": {
+        "title": "Where the flows come from",
+        "text": "Each app's tests: folder in fluxon.yaml, relative to its root. A flow's description is the first paragraph of the comment at its top; its tags are Maestro's own. New flow writes one from a template there, and Open Maestro Studio starts Maestro's own tool for writing them.",
+        "example": "apps:\n  phone:\n    root: client\n    tests: .maestro\n    biometrics: match\n    screenshots: store/screenshots"
+      },
+      "running": {
+        "title": "Running",
+        "items": {
+          "pick": "Tick flows (or a tag) on the left and devices on the right, then Run. Each device is its own lane; an emulator or simulator that is off boots first, and a build chosen under Build to install goes on each device it fits.",
+          "mac": "iOS simulators run through the Mac: the flows as they are on this PC are copied there, and the report comes back.",
+          "biometrics": "Face ID passes (biometrics: match on the app sets it for every run) makes Face ID and Touch ID pass on a simulator while a run lasts.",
+          "cancel": "Cancel stops every lane. A run is a job, so its log and history are with your builds' too."
         }
-      }
+      },
+      "results": {
+        "title": "Reading the results",
+        "legend": {
+          "passed": "passed",
+          "failed": "failed",
+          "flaky": "flaky: passed on retry, or both on one commit",
+          "notRun": "not run"
+        },
+        "text": "A failure shows the step it stopped at, the screenshot Maestro took there and an error line from the log. takeScreenshot pictures are listed per flow; saving them into the repository is always your choice, never the run's. History lists every run, and the flows that are flaky or failing with what the runs say about why."
+      },
+      "captures": {
+        "title": "Videos, walkthroughs and screenshots",
+        "items": {
+          "video": "Video on the Run panel records each device's screen: kept on failure only, or for every flow. Screenshot every step records every flow, so a picture of each step can be cut from it.",
+          "player": "A recording plays beside its steps; a step jumps the video there, and any frame can be saved as a screenshot.",
+          "walkthrough": "Make a walkthrough turns a stretch of one into a video with captions and taps, a GIF for a pull request or a chat, or a step-by-step page, cut to the steps you choose. It goes to Downloads/Fluxon/walkthroughs.",
+          "hand": "A recording made by hand on Devices goes in the same Captures library, each tap a step, and becomes a walkthrough the same way."
+        }
+      },
+      "terminal": {
+        "title": "In a terminal",
+        "commands": "fluxon test <device> [app] [--flow <file>]... [--tag <tag>]...\nfluxon test <device> --retry --video[=failed]\nfluxon test <device> --save-shots[=<folder>]\nfluxon tests [flaky]",
+        "text": "A run from the terminal lands in the same history, marked as such."
+      },
+      "needs": {
+        "title": "Needs Maestro",
+        "text": "Doctor checks for it when an app has tests, and for Maestro and Java on the Mac when one of them has an iOS side. On the Devices tab, a device's Run this device's tests opens here with it ticked."
+      },
+      "keys": "F1 opens Help on what is on screen · Esc goes back"
     },
     "doctor": {
       "title": "Doctor",

@@ -2,7 +2,7 @@
  * Driving a device: open a link, change a condition, tap and type, send a push.
  * Every value reaching a device shell is quoted for it (see `adbShell`).
  */
-import { adbShell } from '../../engine/android.ts';
+import { adbShell, runAdb } from '../../engine/android.ts';
 import { runOn, shellQuote, text } from '../../engine/exec.ts';
 import { type AppLinkState, defaultLogBufferBytes, parseAppLinks, parseLogBuffers, parseOldestEpoch } from '../../engine/parse.ts';
 import type { Device } from '../../shared/types.ts';
@@ -139,10 +139,15 @@ export async function setCondition(device: Device, condition: Condition): Promis
   }
 }
 
-const KeyCodes: Record<Key, number> = { back: 4, home: 3, recents: 187, enter: 66, delete: 67 };
+const KeyCodes: Record<Exclude<Key, 'rotate'>, number> = { back: 4, home: 3, recents: 187, enter: 66, delete: 67 };
 
 export async function tap(device: Device, x: number, y: number): Promise<void> {
   check('Tap', await shell(device, `input tap ${x} ${y}`));
+}
+
+/** A drag, as `input swipe`; the points are checked numbers (validate.ts `point`). */
+export async function swipe(device: Device, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  check('Swipe', await shell(device, `input swipe ${from.x} ${from.y} ${to.x} ${to.y} 250`));
 }
 
 /** `input text` reads `%s` as a space and stops at a literal one. */
@@ -151,6 +156,13 @@ export async function type(device: Device, value: string): Promise<void> {
 }
 
 export async function key(device: Device, name: Key): Promise<void> {
+  if (name === 'rotate') {
+    // The emulator console turns the screen a quarter; main allows it only for an emulator.
+    check('Rotate', await runAdb(device.machine, device.address ?? '', ['emu', 'rotate'], { timeoutMs: 10_000 }));
+
+    return;
+  }
+
   check('Key', await shell(device, `input keyevent ${KeyCodes[name]}`));
 }
 

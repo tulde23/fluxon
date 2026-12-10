@@ -35,7 +35,7 @@ import { projectApps } from './projectApps.ts';
 import { watchLink } from './watchLink.ts';
 import { connectToMetro, metroStatus, startMetro, stopMetro } from './metro.ts';
 import { downloadScreenshot, saveLog, startRecording, stopRecording, wasSaved } from './capture.ts';
-import { appLinks, key, openLink, push, readLogBuffers, setCondition, tap, type } from './control.ts';
+import { appLinks, key, openLink, push, readLogBuffers, setCondition, swipe, tap, type } from './control.ts';
 import { startRoute, setLocation, stopRoute } from './location.ts';
 import { startLogs, stopLogs } from './logs.ts';
 import { planDeviceTrip, startTrip, stopTrip } from './trip.ts';
@@ -109,11 +109,12 @@ const words = createT(devicesText);
 
 const handSteps = new Map<string, { readonly startedAt: number; readonly steps: CaptureStep[] }>();
 
-const noteStep = (device: Device, label: string) => {
+const noteStep = (device: Device, label: string, at?: { readonly x: number; readonly y: number }) => {
   const recording = handSteps.get(device.id);
 
   if (recording && recording.steps.length < 2_000) {
-    recording.steps.push({ ms: Date.now() - recording.startedAt, label });
+    // A tap keeps where it landed, in screen pixels, so the player can draw its ring.
+    recording.steps.push({ ms: Date.now() - recording.startedAt, label, ...(at ? { x: Math.round(at.x), y: Math.round(at.y) } : {}) });
   }
 };
 
@@ -329,7 +330,15 @@ export const devicesMain: MainModule = {
       const device = await able(id, 'input');
 
       await tap(device, at.x, at.y);
-      noteStep(device, words('handSteps.tap', { x: Math.round(at.x), y: Math.round(at.y) }));
+      noteStep(device, words('handSteps.tap', { x: Math.round(at.x), y: Math.round(at.y) }), at);
+    });
+    ipc.handle(C.swipe, async (_event, id: unknown, x1: unknown, y1: unknown, x2: unknown, y2: unknown) => {
+      const from = point(x1, y1);
+      const to = point(x2, y2);
+      const device = await able(id, 'input');
+
+      await swipe(device, from, to);
+      noteStep(device, words('handSteps.swipe'));
     });
     ipc.handle(C.type, async (_event, id: unknown, value: unknown) => {
       const device = await able(id, 'input');
@@ -339,8 +348,8 @@ export const devicesMain: MainModule = {
       noteStep(device, words('handSteps.type', { count: text.length }));
     });
     ipc.handle(C.key, async (_event, id: unknown, name: unknown) => {
-      const device = await able(id, 'input');
-      const pressed = oneOf<Key>(name, ['back', 'home', 'recents', 'enter', 'delete']);
+      const pressed = oneOf<Key>(name, ['back', 'home', 'recents', 'enter', 'delete', 'rotate']);
+      const device = await able(id, pressed === 'rotate' ? 'rotate' : 'input');
 
       await key(device, pressed);
       noteStep(device, words('handSteps.key', { key: words(`handSteps.keys.${pressed}`) }));

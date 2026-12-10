@@ -1,11 +1,17 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Device, DeviceList } from '../../shared/types.ts';
+import { CapturesLibrary } from '../../ui/CapturesLibrary.tsx';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
+import { onOpenModule, openModule } from '../../ui/navigate.ts';
 import { common } from '../../ui/text.ts';
-import { capabilities, type Key, type DevicesConfig } from './api.ts';
+import { useAppEvent } from '../../ui/useAppEvent.ts';
+import type { CaptureItem, Suite, TestRun } from '../tests/api.ts';
+import { capabilities, type DevicesConfig, type InstalledApp, type Key } from './api.ts';
+import { appForDevice } from './deviceApps.ts';
+import { DeviceList as DeviceColumn, overWifi } from './DeviceList.tsx';
 import { AppTool } from './tools/AppTool.tsx';
 import { ConditionsTool } from './tools/ConditionsTool.tsx';
 import { DiagnosticsTool } from './tools/DiagnosticsTool.tsx';
@@ -13,16 +19,11 @@ import { LinksTool } from './tools/LinksTool.tsx';
 import { LocationTool } from './tools/LocationTool.tsx';
 import { LogsTool } from './tools/LogsTool.tsx';
 import { PushTool } from './tools/PushTool.tsx';
-import { setAppName, t, type ToolProps } from './tools/shared.tsx';
-import { appForDevice } from './deviceApps.ts';
-import { useAppEvent } from '../../ui/useAppEvent.ts';
+import { reason, setAppName, t, type ToolProps } from './tools/shared.tsx';
 import { WirelessPanel } from './WirelessPanel.tsx';
-import type { CaptureItem } from '../tests/api.ts';
-import { openModule } from '../../ui/navigate.ts';
-import { DeviceList as DeviceColumn } from './DeviceList.tsx';
 import './devices.css';
 
-/** How often "keep refreshing" asks for a new screenshot. adb takes about a second. */
+/** How often Live asks for a new screenshot. adb takes about a second. */
 const RefreshMs = 2_000;
 
 /** How often the device list refreshes itself. One list is adb here and simctl over ssh. */
@@ -30,6 +31,12 @@ const ListRefreshMs = 10_000;
 
 /** Android's `screenrecord` limit, stated here for the hint; capture.ts enforces it. */
 const AndroidRecordMinutes = 3;
+
+/** A press that moves less than this, in the drawn picture's pixels, is a tap, not a swipe. */
+const SwipeSlop = 8;
+
+/** A screen turned a quarter, for Rotate: the emulator console's `rotate`. */
+const RotateGlyph = 'M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M20 12a8 8 0 0 1-14 5.3M6 21v-4h4';
 
 const Tools = {
   app: AppTool,
@@ -44,10 +51,9 @@ const Tools = {
 type ToolId = keyof typeof Tools;
 
 /**
- * The rail's order (2026-12-03), in two named groups since 2026-12-10: the tools about the
- * app, then the ones that change the device's world around it. Tests left for a tab of its
- * own; the rail keeps a shortcut to it. A tool missing from both groups fails the typecheck
- * (`Ungrouped`).
+ * The tools in two named rows (2026-12-10, board 6): the ones about the app, then the ones
+ * that change the device's world around it. Tests left for a tab of its own; the panel keeps
+ * a card that opens it. A tool missing from both rows fails the typecheck (`Ungrouped`).
  */
 const ToolGroups = [
   { id: 'app', tools: ['app', 'logs', 'diagnostics'] },
@@ -58,43 +64,39 @@ type Ungrouped = Exclude<ToolId, (typeof ToolGroups)[number]['tools'][number]>;
 const everyToolGrouped: [Ungrouped] extends [never] ? true : Ungrouped = true;
 void everyToolGrouped;
 
-/** Each tool's picture, above its name. A tool without one fails the typecheck. */
-const ToolGlyphs: Record<ToolId, string> = {
-  app: Glyphs.apps,
-  logs: Glyphs.lines,
-  location: Glyphs.pin,
-  links: Glyphs.pair,
-  conditions: Glyphs.sliders,
-  push: Glyphs.bell,
-  diagnostics: Glyphs.pulse,
-};
-
 /** How many of a device's captures the strip under its screen shows. */
-const RecentCaptures = 6;
+const RecentCaptures = 5;
 
 /**
- * A tab that cannot be used on this device, with why. Only Location so far: Orbit never
- * simulates a position on a physical device (`capabilities`), so its whole tab is off
- * there rather than a tab of controls that each say so.
+ * A tab that cannot be used on this device at all, with a word for the tab's tooltip and the
+ * full reason under it. Location: never a simulated position on a physical device
+ * (`capabilities`). Push: only a simulator takes one, so Android's whole tab is off.
  */
-function unavailableTool(id: ToolId, device: Device): string | null {
-  return id === 'location' && device.kind === 'physical' ? t('reasons.virtualOnly') : null;
+function unavailableTool(id: ToolId, device: Device): { short: string; hint: string } | null {
+  if (id === 'location' && device.kind === 'physical') {
+    return { short: t('reasons.virtualOnlyShort'), hint: t('reasons.virtualOnly') };
+  }
+
+  if (id === 'push' && device.platform === 'android') {
+    return { short: t('reasons.simulatorOnlyShort'), hint: reason(device, 'push') };
+  }
+
+  return null;
 }
 
 /** Per-viewer conveniences; see App.tsx on storage. */
 const ChosenKey = 'fluxon.devices.chosen';
 const ToolKey = 'fluxon.devices.tool';
-const PanelKey = 'fluxon.devices.panelWidth';
+const PanelKey = 'fluxon.devices.panelWidth.v2';
 
 /**
- * The tool panel's width, draggable between these; the screen takes what is left.
- * The floor was the seven tabs on one line (2026-10-14); the tools sit in a rail now
- * (2026-12-03), and it stays for what the tools themselves lay out (Location's map).
- * The ceiling lets the tools have the room a tall, narrow phone screen leaves.
+ * The tool panel's width, draggable between these; the screen takes what is left. Board 6
+ * gives it about 390 px beside the device list; the ceiling lets a tool that lays out more
+ * (Location's map, Logs' columns) have the room a tall, narrow phone screen leaves.
  */
-const PanelMin = 640;
+const PanelMin = 340;
 const PanelMax = 1100;
-const PanelDefault = 640;
+const PanelDefault = 400;
 
 const clampPanel = (width: number) => Math.min(PanelMax, Math.max(PanelMin, Math.round(width)));
 
@@ -120,13 +122,22 @@ const elapsed = (ms: number) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
 
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+/** "Today 10:14" when it is today, else the date too: a capture card's time. */
+function when(iso: string): string {
+  const date = new Date(iso);
+
+  return date.toDateString() === new Date().toDateString() ? clock(iso) : date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
 /**
- * Choose a device, see its screen, and act on it.
+ * Choose a device, see its screen, and act on it (board 6, 2026-12-10).
  *
- * The screen is on the left because most tools want it visible while they work: a tap
- * lands, a link opens, a route moves the dot. The tools are tabs on the right, each
- * disabled with its reason where the device cannot do it. Choosing a running device
- * takes a screenshot at once.
+ * Three columns: every device down the left, the chosen one's screen in the middle with what
+ * was captured on it beneath, and the tools on the right, under a card that opens Tests with
+ * it ticked. The screen sits between the list and the tools because most tools want it in
+ * view while they work: a tap lands, a link opens, a route moves the dot.
  */
 function Devices() {
   const [list, setList] = useState<DeviceList | null>(null);
@@ -140,14 +151,19 @@ function Devices() {
   const [busy, setBusy] = useState<'boot' | 'shot' | 'shutdown' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shot, setShot] = useState<{ deviceId: string; png: string } | null>(null);
-  const [keepRefreshing, setKeepRefreshing] = useState(false);
+  const [live, setLive] = useState(false);
   const [recordingSince, setRecordingSince] = useState<number | null>(null);
+  const [recordedSteps, setRecordedSteps] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [saved, setSaved] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [wireless, setWireless] = useState(false);
+  const [library, setLibrary] = useState(false);
   const [panelWidth, setPanelWidth] = useState(() => clampPanel(Number(recall(PanelKey)) || PanelDefault));
   const [captures, setCaptures] = useState<readonly CaptureItem[]>([]);
+  const [appInfo, setAppInfo] = useState<InstalledApp | null | undefined>(undefined);
+  const [suites, setSuites] = useState<readonly Suite[]>([]);
+  const [runs, setRuns] = useState<readonly TestRun[]>([]);
   const inFlight = useRef(false);
 
   /**
@@ -198,8 +214,20 @@ function Devices() {
     window.fluxon.tests.captures().then(setCaptures, () => setCaptures([]));
   }, []);
 
+  // The project's flows and runs, for the card that opens Tests with this device ticked.
+  const loadTests = useCallback(() => {
+    window.fluxon.tests.suites().then(setSuites, () => setSuites([]));
+    window.fluxon.tests.history().then(setRuns, () => setRuns([]));
+  }, []);
+
   useEffect(loadCaptures, [loadCaptures, saved]);
-  useAppEvent('job.changed', (job) => job.run?.kind === 'test' && job.status !== 'running' && loadCaptures());
+  useEffect(loadTests, [loadTests]);
+  useAppEvent('job.changed', (job) => {
+    if (job.run?.kind === 'test' && job.status !== 'running') {
+      loadCaptures();
+      loadTests();
+    }
+  });
   const recent = chosen ? captures.filter((item) => item.deviceName === chosen.name).slice(0, RecentCaptures) : [];
 
   // The tab's apps and what its fluxon.yaml offers (app.ts readConfig): read once a mount,
@@ -213,10 +241,15 @@ function Devices() {
 
   // And on coming back to the window: a flow opened in an editor (Tests) has been changed there.
   useEffect(() => {
-    window.addEventListener('focus', readConfig);
+    const again = () => {
+      readConfig();
+      loadTests();
+    };
 
-    return () => window.removeEventListener('focus', readConfig);
-  }, [readConfig]);
+    window.addEventListener('focus', again);
+
+    return () => window.removeEventListener('focus', again);
+  }, [readConfig, loadTests]);
   useAppEvent('checkout.changed', readConfig);
   useAppEvent('project.changed', readConfig);
 
@@ -224,8 +257,27 @@ function Devices() {
   const chosenApp = chosen && config ? appForDevice(config.apps, chosen) : undefined;
 
   setAppName(chosenApp?.name);
-  const testable = chosen !== undefined && (config?.tests ?? []).length > 0 && ((chosen.platform === 'android' && chosen.machine === 'local') || (chosen.platform === 'ios' && chosen.kind === 'simulator'));
   const running = chosen?.state === 'running';
+
+  // What is installed, for the header's line; the App tool tells it again after each act.
+  useEffect(() => {
+    setAppInfo(undefined);
+
+    if (!chosen || !caps?.info) {
+      return;
+    }
+
+    let current = true;
+
+    window.fluxon.devices.appInfo(chosen.id).then(
+      (found) => current && setAppInfo(found),
+      () => current && setAppInfo(null),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [chosen?.id, caps?.info]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -274,9 +326,9 @@ function Devices() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const screenshot = useCallback(async (device: Device, quiet = false) => {
+  const screenshot = useCallback(async (device: Device, quiet = false): Promise<string | null> => {
     if (inFlight.current) {
-      return;
+      return null;
     }
 
     inFlight.current = true;
@@ -286,11 +338,17 @@ function Devices() {
     }
 
     try {
-      setShot({ deviceId: device.id, png: await window.fluxon.devices.screenshot(device.id) });
+      const png = await window.fluxon.devices.screenshot(device.id);
+
+      setShot({ deviceId: device.id, png });
       setError(null);
+
+      return png;
     } catch (caught) {
       setError(message(caught));
-      setKeepRefreshing(false);
+      setLive(false);
+
+      return null;
     } finally {
       inFlight.current = false;
       setBusy(null);
@@ -305,14 +363,14 @@ function Devices() {
   }, [chosen?.id, running]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!keepRefreshing || !chosen || !running) {
+    if (!live || !chosen || !running) {
       return;
     }
 
     const timer = setInterval(() => void screenshot(chosen, true), RefreshMs);
 
     return () => clearInterval(timer);
-  }, [keepRefreshing, chosen?.id, running, screenshot]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, chosen?.id, running, screenshot]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (recordingSince === null) {
@@ -328,13 +386,38 @@ function Devices() {
     setChosenId(id);
     keep(ChosenKey, id);
     setError(null);
-    setKeepRefreshing(false);
+    setLive(false);
+    setLibrary(false);
   };
 
   const chooseTool = (id: ToolId) => {
     setTool(id);
     keep(ToolKey, id);
   };
+
+  // Another tab asking for a device, and maybe a tool on it (a failed test's "Open the device's log").
+  useEffect(
+    () =>
+      onOpenModule((request) => {
+        if (request.id !== 'devices') {
+          return;
+        }
+
+        if (request.device) {
+          // A test run names its device by address; a device id is taken as it is.
+          const found = list?.devices.find((device) => device.id === request.device || device.address === request.device);
+
+          choose(found?.id ?? request.device);
+        }
+
+        if (request.tool && request.tool in Tools) {
+          chooseTool(request.tool as ToolId);
+        }
+
+        setLibrary(request.view === 'captures');
+      }),
+    [list], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const boot = async (device: Device) => {
     setBusy('boot');
@@ -360,7 +443,7 @@ function Devices() {
   const shutdown = async (device: Device) => {
     setBusy('shutdown');
     setError(null);
-    setKeepRefreshing(false);
+    setLive(false);
 
     try {
       await window.fluxon.devices.shutdown(device.id);
@@ -396,9 +479,16 @@ function Devices() {
       }
     });
 
-  const download = () =>
+  /** Screenshot: a fresh picture of the screen, kept in the captures library. */
+  const takeScreenshot = () =>
     guard(async () => {
-      if (chosen && png) {
+      if (!chosen) {
+        return;
+      }
+
+      const png = await screenshot(chosen);
+
+      if (png) {
         setSaved((await window.fluxon.devices.download(chosen.id, png)).file);
       }
     });
@@ -412,6 +502,7 @@ function Devices() {
       if (recordingSince === null) {
         await window.fluxon.devices.recordStart(chosen.id);
         setRecordingSince(Date.now());
+        setRecordedSteps(0);
         setNow(Date.now());
       } else {
         setRecordingSince(null);
@@ -419,19 +510,38 @@ function Devices() {
       }
     });
 
-  /** A click on the screenshot, scaled from the image as drawn to the device's pixels. */
-  const tapAt = (event: React.MouseEvent<HTMLImageElement>) =>
+  /** Each tap, swipe, key and text while recording is a step main notes; this counts them for the card. */
+  const stepped = () => recordingSince !== null && setRecordedSteps((count) => count + 1);
+
+  /** A press on the screenshot, scaled from the picture as drawn to the device's pixels. */
+  const pressedAt = useRef<{ x: number; y: number } | null>(null);
+  const toDevice = (image: HTMLImageElement, clientX: number, clientY: number) => {
+    const box = image.getBoundingClientRect();
+
+    return { x: ((clientX - box.left) / box.width) * image.naturalWidth, y: ((clientY - box.top) / box.height) * image.naturalHeight };
+  };
+
+  const release = (event: React.PointerEvent<HTMLImageElement>) =>
     guard(async () => {
-      if (!chosen || !caps?.input) {
+      const start = pressedAt.current;
+
+      pressedAt.current = null;
+
+      if (!chosen || !caps?.input || !start) {
         return;
       }
 
       const image = event.currentTarget;
-      const box = image.getBoundingClientRect();
-      const x = ((event.clientX - box.left) / box.width) * image.naturalWidth;
-      const y = ((event.clientY - box.top) / box.height) * image.naturalHeight;
+      const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+      const to = toDevice(image, event.clientX, event.clientY);
 
-      await window.fluxon.devices.tap(chosen.id, x, y);
+      if (moved < SwipeSlop) {
+        await window.fluxon.devices.tap(chosen.id, to.x, to.y);
+      } else {
+        await window.fluxon.devices.swipe(chosen.id, toDevice(image, start.x, start.y), to);
+      }
+
+      stepped();
       setTimeout(() => void screenshot(chosen, true), 600);
     });
 
@@ -439,7 +549,8 @@ function Devices() {
     guard(async () => {
       if (chosen) {
         await window.fluxon.devices.key(chosen.id, key);
-        setTimeout(() => void screenshot(chosen, true), 600);
+        stepped();
+        setTimeout(() => void screenshot(chosen, true), key === 'rotate' ? 1_200 : 600);
       }
     });
 
@@ -450,6 +561,7 @@ function Devices() {
       if (chosen && text) {
         await window.fluxon.devices.type(chosen.id, text);
         setText('');
+        stepped();
         setTimeout(() => void screenshot(chosen, true), 600);
       }
     });
@@ -469,195 +581,293 @@ function Devices() {
   const shownTool: ToolId = chosen && unavailableTool(tool, chosen) ? 'app' : tool;
   const Tool = Tools[shownTool];
 
+  // The header's line: where it is, what it runs, and the app on it, as far as each is known.
+  const appWords = (() => {
+    if (!chosenApp || appInfo === undefined) {
+      return '';
+    }
+
+    if (appInfo === null) {
+      return t('meta.notInstalled', { app: chosenApp.name });
+    }
+
+    if (!appInfo.version) {
+      return '';
+    }
+
+    const variant = t(`meta.sources.${appInfo.source ?? 'unknown'}`);
+
+    return variant ? t('meta.appVariant', { app: chosenApp.name, version: appInfo.version, variant }) : t('meta.app', { app: chosenApp.name, version: appInfo.version });
+  })();
+  const meta = chosen ? [chosen.address, chosen.os, appWords].filter(Boolean).join(' · ') : '';
+
+  // The card that opens Tests: this device's app's flows, and its newest run here.
+  const suite = chosen ? (suites.find((each) => each.app === chosenApp?.key) ?? suites.find((each) => (chosen.platform === 'ios' ? each.ios : each.android))) : undefined;
+  const testable =
+    chosen !== undefined && suite !== undefined && ((chosen.platform === 'android' && chosen.machine === 'local') || (chosen.platform === 'ios' && chosen.kind === 'simulator'));
+  const lastRun = suite && chosen ? runs.find((run) => run.app === suite.app && run.serial === chosen.address && run.status !== 'running' && run.cases.length > 0) : undefined;
+  const lastWords = (() => {
+    if (!lastRun) {
+      return t('testsShortcut.notRun');
+    }
+
+    const flaky = lastRun.cases.filter((found) => found.flaky).length;
+    const failed = lastRun.cases.filter((found) => !found.ok).length;
+    const passed = lastRun.cases.length - failed - flaky;
+    const values = { time: clock(lastRun.startedAt), passed, failed, flaky };
+
+    return failed > 0 ? t('testsShortcut.lastFailed', values) : t('testsShortcut.last', values);
+  })();
+
+  const wirelessPanel = wireless ? (
+    <WirelessPanel
+      onClose={() => setWireless(false)}
+      onConnected={(id) => {
+        void refresh().then(() => {
+          if (id) {
+            choose(id);
+          }
+        });
+      }}
+    />
+  ) : null;
+
+  if (library && chosen) {
+    return (
+      <div className="devices devices-library">
+        <CapturesLibrary device={chosen.name} onBack={() => setLibrary(false)} backLabel={t('recent.back', { name: chosen.name })} />
+      </div>
+    );
+  }
+
   return (
     <div className="devices">
-      <div className="devices-bar">
-        <strong className="devices-bar-name">{chosen ? chosen.name : t('screen.empty')}</strong>
-        <IconButton label={t('actions.refresh')} path={Glyphs.refresh} spinning={loading} disabled={loading} onClick={() => void refresh()} />
-        {chosen && chosen.state === 'shutdown' && (
-          <IconButton
-            tone="primary"
-            label={busy === 'boot' ? t('actions.booting') : t('actions.boot')}
-            path={Glyphs.power}
-            spinning={busy === 'boot'}
-            disabled={busy !== null}
-            onClick={() => void boot(chosen)}
-          />
-        )}
-        {caps?.shutdown && (
-          <IconButton
-            label={busy === 'shutdown' ? t('actions.shuttingDown') : t('actions.shutdown')}
-            path={Glyphs.power}
-            disabled={busy !== null}
-            onClick={() => void shutdown(chosen!)}
-          />
-        )}
-        <IconButton label={t('wireless.open')} path={Glyphs.wireless} pressed={wireless} expanded={wireless} onClick={() => setWireless(!wireless)} />
-        {chosen?.machine === 'local' && chosen.kind === 'physical' && chosen.address && /:\d+$|_adb-tls-connect/.test(chosen.address) && (
-          <IconButton label={t('wireless.disconnect')} path={Glyphs.unplug} onClick={() => void disconnectChosen()} />
-        )}
-        <span className="spacer" />
-        {chosen && running && (
-          <>
-            <IconButton label={t('actions.keepRefreshing')} path={Glyphs.live} pressed={keepRefreshing} onClick={() => setKeepRefreshing(!keepRefreshing)} />
-            {/*
-              Record and Download sit here, beside the screenshot they act on, rather than
-              floating over its corner, where they covered the device's own buttons and a
-              tap meant for the screen landed on them (2026-10-14).
-            */}
-            {caps?.record && (
+      <div className="devices-body" style={{ gridTemplateColumns: chosen && caps ? `260px minmax(0, 1fr) ${panelWidth}px` : '260px minmax(0, 1fr)' }}>
+        <DeviceColumn
+          devices={list?.devices ?? []}
+          value={chosenId}
+          onChange={choose}
+          onConnectWatch={() => setWireless(!wireless)}
+          watchOpen={wireless}
+          onRefresh={() => void refresh()}
+          refreshing={loading}
+        />
+
+        <main className="screen-column">
+          <header className="device-head">
+            <h1>{chosen ? chosen.name : t('screen.empty')}</h1>
+            {meta ? <span className="muted small device-meta">{meta}</span> : null}
+            <span className="spacer" />
+            {chosen && chosen.state === 'shutdown' && (
               <IconButton
-                tone={recordingSince === null ? undefined : 'danger'}
-                showLabel={recordingSince !== null}
-                label={recordingSince === null ? t('fab.record') : t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
-                hint={recordingSince === null && chosen.platform === 'android' ? t('fab.recordLimit', { minutes: AndroidRecordMinutes }) : undefined}
-                path={recordingSince === null ? Glyphs.record : Glyphs.stop}
-                onClick={() => void toggleRecording()}
+                tone="primary"
+                showLabel
+                label={busy === 'boot' ? t('actions.booting') : t('actions.boot')}
+                path={Glyphs.power}
+                spinning={busy === 'boot'}
+                disabled={busy !== null}
+                onClick={() => void boot(chosen)}
               />
             )}
-            <IconButton label={t('fab.download')} path={Glyphs.download} disabled={!png} onClick={() => void download()} />
-            <IconButton
-              tone="primary"
-              label={busy === 'shot' ? t('actions.capturing') : t('actions.screenshot')}
-              path={Glyphs.camera}
-              disabled={busy !== null}
-              onClick={() => void screenshot(chosen)}
-            />
-          </>
-        )}
-      </div>
-
-      {wireless && (
-        <WirelessPanel
-          onClose={() => setWireless(false)}
-          onConnected={(id) => {
-            void refresh().then(() => {
-              if (id) {
-                choose(id);
-              }
-            });
-          }}
-        />
-      )}
-
-      {(problems.length > 0 || chosen?.kind === 'physical' || error || saved) && (
-        <div className="devices-notes">
-          {chosen?.kind === 'physical' && <p className="warning">{t('physicalWarning')}</p>}
-          {error && <p className="problem">{common('error', { error })}</p>}
-          {problems.map((problem) => (
-            <p key={problem} className="problem">
-              {problem}
-            </p>
-          ))}
-          {saved && (
-            <p className="saved">
-              {t('saved.file', { name: saved.split(/[\\/]/).pop() ?? saved })}
-              <button className="link" onClick={() => void window.fluxon.devices.reveal(saved)}>
-                {t('saved.reveal')}
-              </button>
-              <button className="link muted" onClick={() => setSaved(null)}>
-                {t('saved.dismiss')}
-              </button>
-            </p>
-          )}
-        </div>
-      )}
-
-      <div className="devices-body" style={{ gridTemplateColumns: chosen && caps ? `240px 1fr ${panelWidth}px` : '240px 1fr' }}>
-        <DeviceColumn devices={list?.devices ?? []} value={chosenId} onChange={choose} />
-        <div className="screen-column">
-          <div className="screen-area">
-            {png && chosen ? (
-              <div className="screen-frame">
-                <img
-                  className={caps?.input ? 'screen tappable' : 'screen'}
-                  src={`data:image/png;base64,${png}`}
-                  alt={t('screen.alt', { name: chosen.name })}
-                  onClick={(event) => void tapAt(event)}
+            {chosen && running && (
+              <>
+                <IconButton
+                  label={busy === 'shot' ? t('actions.capturing') : t('actions.screenshot')}
+                  hint={t('actions.screenshotHint')}
+                  path={Glyphs.camera}
+                  disabled={busy !== null}
+                  onClick={() => void takeScreenshot()}
                 />
-              </div>
-            ) : (
-              <p className="muted">
-                {!chosen
-                  ? t('screen.empty')
-                  : chosen.state === 'shutdown'
-                    ? t('screen.off', { name: chosen.name })
-                    : running
-                      ? ''
-                      : t('screen.unavailable', { name: chosen.name, state: common(`state.${chosen.state}`).toLowerCase() })}
-              </p>
+                {caps?.record &&
+                  (recordingSince === null ? (
+                    <IconButton
+                      label={t('fab.record')}
+                      hint={chosen.platform === 'android' ? t('fab.recordLimit', { minutes: AndroidRecordMinutes }) : undefined}
+                      path={Glyphs.record}
+                      onClick={() => void toggleRecording()}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="record-stop"
+                      aria-label={t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
+                      data-tip={t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
+                      onClick={() => void toggleRecording()}
+                    >
+                      <span className="record-stop-square" aria-hidden="true" />
+                      {elapsed(now - recordingSince)}
+                    </button>
+                  ))}
+                <button type="button" className={live ? 'live-toggle on' : 'live-toggle'} aria-pressed={live} data-tip={t('actions.live')} data-tip-hint={t('actions.liveHint')} onClick={() => setLive(!live)}>
+                  {t('actions.live')}
+                </button>
+              </>
             )}
+            {chosen && overWifi(chosen) && chosen.machine === 'local' && chosen.kind === 'physical' && (
+              <IconButton label={t('wireless.disconnect')} path={Glyphs.unplug} onClick={() => void disconnectChosen()} />
+            )}
+            {caps?.shutdown && (
+              <IconButton label={busy === 'shutdown' ? t('actions.shuttingDown') : t('actions.shutdown')} path={Glyphs.power} disabled={busy !== null} onClick={() => void shutdown(chosen!)} />
+            )}
+          </header>
+
+          {wirelessPanel}
+
+          {(problems.length > 0 || chosen?.kind === 'physical' || error || saved) && (
+            <div className="devices-notes">
+              {chosen?.kind === 'physical' && <p className="warning">{t('physicalWarning')}</p>}
+              {error && <p className="problem">{common('error', { error })}</p>}
+              {problems.map((problem) => (
+                <p key={problem} className="problem">
+                  {problem}
+                </p>
+              ))}
+              {saved && (
+                <p className="saved">
+                  {t('saved.file', { name: saved.split(/[\\/]/).pop() ?? saved })}
+                  <button className="link" onClick={() => void window.fluxon.devices.reveal(saved)}>
+                    {t('saved.reveal')}
+                  </button>
+                  <button className="link muted" onClick={() => setSaved(null)}>
+                    {t('saved.dismiss')}
+                  </button>
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="screen-row">
+            <div className="screen-area">
+              {png && chosen ? (
+                <div className={`phone-frame ${chosen.formFactor}`}>
+                  <img
+                    className={caps?.input ? 'screen tappable' : 'screen'}
+                    src={`data:image/png;base64,${png}`}
+                    alt={t('screen.alt', { name: chosen.name })}
+                    draggable={false}
+                    onPointerDown={(event) => {
+                      pressedAt.current = { x: event.clientX, y: event.clientY };
+                    }}
+                    onPointerUp={(event) => void release(event)}
+                  />
+                  {recordingSince !== null ? <span className="rec-badge">● {t('screen.rec')}</span> : null}
+                </div>
+              ) : (
+                <p className="muted">
+                  {!chosen
+                    ? t('screen.empty')
+                    : chosen.state === 'shutdown'
+                      ? t('screen.off', { name: chosen.name })
+                      : running
+                        ? ''
+                        : t('screen.unavailable', { name: chosen.name, state: common(`state.${chosen.state}`).toLowerCase() })}
+                </p>
+              )}
+            </div>
+
+            {chosen && running && png ? (
+              <div className="on-screen">
+                <span className="field-label">{t('screen.onTitle')}</span>
+                <p className="muted small">{caps?.input ? t('screen.explain') : t('screen.explainIos')}</p>
+                {caps?.input ? (
+                  <>
+                    <div className="row">
+                      {(['back', 'home', 'recents'] as const).map((key) => (
+                        <IconButton key={key} label={t(`input.${key}`)} path={Glyphs[key]} onClick={() => void press(key)} />
+                      ))}
+                      {caps.rotate ? <IconButton label={t('input.rotate')} path={RotateGlyph} onClick={() => void press('rotate')} /> : null}
+                    </div>
+                    <div className="row">
+                      <input
+                        className="field"
+                        placeholder={t('input.typePlaceholder')}
+                        ref={typeBox}
+                        data-tip={t('input.typePlaceholder')}
+                        data-tip-hint={t('input.typeHint')}
+                        aria-description={t('input.typeHint')}
+                        value={text}
+                        onChange={(event) => setText(event.target.value)}
+                        onKeyDown={(event) => event.key === 'Enter' && void sendText()}
+                      />
+                      <IconButton tone="primary" label={t('input.send')} path={Glyphs.send} disabled={!text} onClick={() => void sendText()} />
+                    </div>
+                    {/*
+                      Chips, always in view: a <datalist> offered the same values and gave no
+                      sign it was there, so the box read as a bare text field.
+                    */}
+                    <div className="type-samples" role="group" aria-label={t('input.samples')} hidden={(config?.typing ?? []).length === 0}>
+                      <span className="muted small">{t('input.samples')}</span>
+                      {(config?.typing ?? []).map((sample) => (
+                        <button
+                          key={sample}
+                          type="button"
+                          className="sample-chip"
+                          onClick={() => {
+                            setText(sample);
+                            typeBox.current?.focus();
+                          }}
+                        >
+                          {sample}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : null}
+                {recordingSince !== null ? (
+                  <div className="recording-card">
+                    <span>{t('recording.card', { elapsed: elapsed(now - recordingSince), count: recordedSteps })}</span>
+                    <span className="muted small">{chosen.platform === 'android' ? t('recording.limit', { minutes: AndroidRecordMinutes }) : t('recording.limitIos')}</span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
-          {caps?.input && png && (
-            <div className="input-bar">
-              <span className="muted small hint">{t('input.hint')}</span>
-              {(['back', 'home', 'recents'] as const).map((key) => (
-                <IconButton key={key} label={t(`input.${key}`)} path={Glyphs[key]} onClick={() => void press(key)} />
-              ))}
-              <input
-                className="field"
-                placeholder={t('input.typePlaceholder')}
-                ref={typeBox}
-                data-tip={t('input.typePlaceholder')}
-                data-tip-hint={t('input.typeHint')}
-                aria-description={t('input.typeHint')}
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                onKeyDown={(event) => event.key === 'Enter' && void sendText()}
-              />
-              <IconButton tone="primary" label={t('input.send')} path={Glyphs.send} disabled={!text} onClick={() => void sendText()} />
-              {/*
-                Chips, always in view: a <datalist> offered the same values and gave no
-                sign it was there, so the box read as a bare text field.
-              */}
-              <div className="type-samples" role="group" aria-label={t('input.samples')} hidden={(config?.typing ?? []).length === 0}>
-                <span className="muted small">{t('input.samples')}</span>
-                {(config?.typing ?? []).map((sample) => (
-                  <button
-                    key={sample}
-                    type="button"
-                    className="sample-chip"
-                    onClick={() => {
-                      setText(sample);
-                      typeBox.current?.focus();
-                    }}
-                  >
-                    {sample}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {chosen ? (
-            <div className="recent-captures" aria-label={t('recent.title')}>
-              <span className="player-label">{t('recent.title')}</span>
+            <section className="captured" aria-label={t('recent.title')}>
+              <div className="captured-head">
+                <h2>{t('recent.title')}</h2>
+                <span className="muted small">{t('recent.sub')}</span>
+                <span className="spacer" />
+                <button type="button" className="link small" onClick={() => setLibrary(true)}>
+                  {t('recent.all')}
+                </button>
+              </div>
               {recent.length === 0 ? (
-                <span className="muted small">{t('recent.none')}</span>
+                <p className="muted small">{t('recent.none')}</p>
               ) : (
-                recent.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`recent-capture kind-${item.kind}`}
-                    data-tip={item.name}
-                    data-tip-hint={new Date(item.at).toLocaleString('en-US')}
-                    onClick={() => openModule({ id: 'tests', view: 'captures' })}
-                  >
-                    {item.url ? <img src={item.url} alt={item.name} /> : <span className="small">{t(`recent.kinds.${item.kind}`)}</span>}
-                  </button>
-                ))
+                <div className="captured-strip">
+                  {recent.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`captured-card${item.kind === 'walkthrough' || item.kept ? ' kept' : ''}${item.source === 'test' ? ' from-test' : ''}`}
+                      data-tip={item.name}
+                      data-tip-hint={new Date(item.at).toLocaleString('en-US')}
+                      onClick={() => setLibrary(true)}
+                    >
+                      <span className="captured-thumb">
+                        {item.url && item.kind === 'screenshot' ? (
+                          <img src={item.url} alt="" />
+                        ) : (
+                          <span className="small">
+                            {t(`recent.kinds.${item.kind}`)}
+                            {item.kind === 'video' ? ` · ${t(`recent.from.${item.source}`)}` : ''}
+                          </span>
+                        )}
+                      </span>
+                      <span className="captured-name">{item.name}</span>
+                      <span className="muted small">{[when(item.at), item.kept ? t('recent.kept') : ''].filter(Boolean).join(' · ')}</span>
+                    </button>
+                  ))}
+                </div>
               )}
-              <button type="button" className="link small" onClick={() => openModule({ id: 'tests', view: 'captures' })}>
-                {t('recent.all')}
-              </button>
-            </div>
+            </section>
           ) : null}
-        </div>
+        </main>
 
         {chosen && caps && (
-          <aside className="tools">
+          <aside className="tools" aria-label={t('panel.tools')}>
             <div
               className="resize-handle"
               role="separator"
@@ -675,44 +885,52 @@ function Devices() {
               }}
               data-tip={t('panel.resize')}
             />
-            <div className="tool-body">
-              <Tool key={chosen.id} device={chosen} caps={caps} tick={tick} app={chosenApp} config={config ?? undefined} />
-            </div>
-            <nav className="tool-rail" role="tablist" aria-orientation="vertical">
-              {ToolGroups.map((group, index) => (
-                <Fragment key={group.id}>
-                  {index > 0 ? <div className="tool-rail-divider" aria-hidden="true" /> : null}
-                  <div className="tool-rail-group">{t(`toolGroups.${group.id}`)}</div>
-                  {group.tools.map((id) => (
-                    <button
-                      key={id}
-                      role="tab"
-                      aria-selected={id === shownTool}
-                      className={id === shownTool ? 'tool-tab active' : 'tool-tab'}
-                      disabled={unavailableTool(id, chosen) !== null}
-                      data-tip={unavailableTool(id, chosen) ?? undefined}
-                      onClick={() => chooseTool(id)}
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d={ToolGlyphs[id]} />
-                      </svg>
-                      <span>{t(`tabs.${id}`)}</span>
-                    </button>
-                  ))}
-                </Fragment>
+            {testable && suite ? (
+              <button type="button" className="device-tests-card" data-tip={t('testsShortcut.label')} data-tip-hint={t('testsShortcut.hint')} onClick={() => openModule({ id: 'tests', device: chosen.id })}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d={Glyphs.check} />
+                </svg>
+                <span className="device-tests-card-text">
+                  <span className="device-tests-card-title">{t('testsShortcut.label')}</span>
+                  <span className="muted small">
+                    {t('testsShortcut.sub', { app: suite.app, count: suite.flows.length })} · {lastWords}
+                  </span>
+                </span>
+                <span className="muted" aria-hidden="true">
+                  →
+                </span>
+              </button>
+            ) : null}
+            <div className="tool-tabs" role="tablist" aria-label={t('panel.tools')}>
+              {ToolGroups.map((group) => (
+                <div key={group.id} className="tool-tab-row">
+                  <span className="field-label tool-tab-group">{t(`toolGroups.${group.id}`)}</span>
+                  {group.tools.map((id) => {
+                    const off = unavailableTool(id, chosen);
+
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={id === shownTool}
+                        className={id === shownTool ? 'tool-tab active' : 'tool-tab'}
+                        disabled={off !== null}
+                        aria-description={off?.hint}
+                        data-tip={off?.short}
+                        data-tip-hint={off?.hint}
+                        onClick={() => chooseTool(id)}
+                      >
+                        {t(`tabs.${id}`)}
+                      </button>
+                    );
+                  })}
+                </div>
               ))}
-              {testable ? (
-                <>
-                  <div className="tool-rail-divider" aria-hidden="true" />
-                  <button type="button" className="tool-tab tool-shortcut" data-tip={t('testsShortcut.label')} data-tip-hint={t('testsShortcut.hint')} onClick={() => openModule({ id: 'tests', device: chosen.id })}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d={Glyphs.check} />
-                    </svg>
-                    <span>{t('testsShortcut.short')}</span>
-                  </button>
-                </>
-              ) : null}
-            </nav>
+            </div>
+            <div className="tool-body" role="tabpanel" aria-label={t(`tabs.${shownTool}`)}>
+              <Tool key={chosen.id} device={chosen} caps={caps} tick={tick} app={chosenApp} config={config ?? undefined} onAppInfo={setAppInfo} />
+            </div>
           </aside>
         )}
       </div>

@@ -5,18 +5,6 @@
   min-height: 0;
 }
 
-.devices-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--line);
-}
-
-.devices-notes {
-  padding: 8px 20px 0;
-}
-
 .devices-notes p {
   margin: 0 0 6px;
 }
@@ -65,74 +53,8 @@
   display: grid;
 }
 
-.screen-column {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-/* The frame is the image's own size, so the buttons sit on its corner, not the pane's. */
-.screen-frame {
-  position: relative;
-  height: 100%;
-  max-width: 100%;
-}
-
 .devices .screen.tappable {
   cursor: crosshair;
-}
-
-.fabs {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
-  display: flex;
-  gap: 10px;
-}
-
-.fab {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 48px;
-  height: 48px;
-  padding: 0 14px;
-  border-radius: 24px;
-  background: var(--primary);
-  color: var(--on-primary);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-}
-
-.fab:hover {
-  filter: brightness(1.1);
-}
-
-.fab.recording {
-  background: var(--danger);
-}
-
-.fab-time {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-/* Wraps rather than squeezes: in a narrow column the text box keeps a usable width. */
-.input-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 0 20px 16px;
-}
-
-.input-bar .hint {
-  flex-basis: 100%;
-}
-
-.input-bar .field {
-  flex: 1 1 160px;
 }
 
 /* The type box's samples (TypeSamples): a line of chips under it. */
@@ -158,69 +80,13 @@ button.sample-chip:hover {
   border-color: var(--primary);
 }
 
-.tools {
-  position: relative;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: row;
-  border-left: 1px solid var(--line);
-  background: var(--bar);
-}
-
-/*
- * The tools down the panel's outer edge (2026-12-03), each a picture over its name, in
- * two groups with a line between (view.tsx `ToolGroups`). Eight names stopped fitting in
- * a row of tabs; a rail takes any number, and the tool gets the panel's whole width.
- */
-.tool-rail {
-  flex: none;
-  width: 76px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 6px;
-  border-left: 1px solid var(--line);
-  overflow-y: auto;
-}
-
-.tool-tab {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 2px 7px;
-  background: transparent;
-  color: var(--muted);
-  border-radius: 8px;
-  font-size: 11px;
-  line-height: 1.2;
-  text-align: center;
-}
-
-.tool-tab:hover:not(:disabled):not(.active) {
-  color: var(--text);
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-}
-
-.tool-tab.active {
-  color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 14%, transparent);
-}
-
-.tool-rail-divider {
-  flex: none;
-  height: 1px;
-  margin: 6px 8px;
-  background: var(--line);
-}
-
 .tool-body {
   flex: 1;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 16px;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
 }
 
 .tool {
@@ -1109,23 +975,33 @@ button.push-kind.active {
 }
 
 /*
- * The Devices redesign (2026-12-10): every device down the left, the screen in the middle
- * with the device's recent captures under it, and the tools in two named groups.
+ * The Devices redesign (2026-12-10, board 6): every device down the left, the chosen one's
+ * screen in the middle with what was captured on it beneath, and the tools on the right
+ * under a card that opens Tests with the device ticked.
  */
-.devices-bar-name {
-  font-size: 14px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.devices-body {
+  grid-template-rows: minmax(0, 1fr);
 }
 
+.devices-library {
+  overflow: hidden;
+}
+
+.field-label {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* The device list. */
 .device-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 10px;
+  gap: 14px;
+  padding: 14px 10px;
   border-right: 1px solid var(--line);
+  background: var(--surface);
   overflow-y: auto;
   min-height: 0;
 }
@@ -1140,10 +1016,11 @@ button.push-kind.active {
 }
 
 .device-list-machine {
-  margin: 0 0 4px 6px;
+  margin: 0;
+  padding: 0 10px 6px;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
@@ -1151,18 +1028,14 @@ button.push-kind.active {
 .device-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border-radius: 6px;
-  border: 1px solid transparent;
+  border: none;
   background: transparent;
-  color: var(--muted);
-  text-align: left;
-}
-
-.device-row.running {
   color: var(--text);
+  text-align: left;
 }
 
 .device-row:hover {
@@ -1171,69 +1044,472 @@ button.push-kind.active {
 
 .device-row.chosen {
   background: var(--primary-soft);
-  border-color: var(--primary);
 }
 
-/* A real phone is never mistaken for an emulator: issue #75. */
-.device-row.physical .device-row-name {
-  color: var(--warn);
+.state-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+  box-sizing: border-box;
+}
+
+.state-dot.on {
+  border: none;
+  background: var(--ok);
 }
 
 .device-row-text {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 
 .device-row-name {
-  font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.recent-captures {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 20px 12px;
-  border-top: 1px solid var(--line);
-  overflow-x: auto;
+.device-row-kind {
+  font-size: 12px;
+  color: var(--muted);
 }
 
-.recent-capture {
+.device-row-kind.android {
+  color: var(--android);
+}
+
+.device-row-kind.ios {
+  color: var(--apple);
+}
+
+/* A real device is never mistaken for an emulator: issue #75. Its name and kind are amber. */
+.device-row.physical .device-row-text {
+  color: var(--code-warn);
+}
+
+.device-row.physical .device-row-kind {
+  color: var(--code-warn);
+}
+
+.device-row-state {
   flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.device-list-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.device-list-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.dashed-button {
+  flex: 1;
+  height: 34px;
+  border-radius: 6px;
+  border: 1px dashed var(--line-strong);
+  background: none;
+  color: var(--text);
+}
+
+.dashed-button:hover,
+.dashed-button[aria-expanded='true'] {
+  border-color: var(--primary);
+}
+
+.device-list-foot p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* The centre: the device's header, its screen, what was captured on it. */
+.screen-column {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 20px;
+  overflow-y: auto;
+}
+
+.device-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.device-head h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.device-meta {
+  min-width: 0;
+}
+
+.record-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--code-bad);
+  font-variant-numeric: tabular-nums;
+}
+
+.record-stop-square {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--code-bad);
+}
+
+.live-toggle {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--raised);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.live-toggle.on {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.screen-row {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.screen-row .screen-area {
+  flex: none;
+  padding: 0;
+  display: block;
+}
+
+.screen-column > .screen-row:only-of-type .screen-area > p {
+  margin: 40px 0;
+}
+
+/* The screenshot in a device's frame, sized by height so the frame is exactly the screen. */
+.phone-frame {
+  position: relative;
+  display: inline-block;
+  padding: 6px;
+  border-radius: 30px;
+  border: 3px solid var(--line-strong);
+  background: var(--console-bg);
+}
+
+.phone-frame.watch {
+  border-radius: 50%;
+  padding: 10px;
+}
+
+.phone-frame .screen {
+  display: block;
+  height: clamp(320px, calc(100vh - 380px), 560px);
+  width: auto;
+  border-radius: 22px;
+  box-shadow: none;
+  touch-action: none;
+  user-select: none;
+}
+
+.phone-frame.watch .screen {
+  height: clamp(200px, calc(100vh - 480px), 320px);
+  border-radius: 50%;
+}
+
+.rec-badge {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.on-screen {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.on-screen p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.on-screen .row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.on-screen .field {
+  flex: 1;
+  min-width: 120px;
+}
+
+.recording-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.captured {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.captured-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.captured-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+}
+
+.captured p {
+  margin: 0;
+}
+
+.captured-strip {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.captured-card {
+  width: 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.captured-thumb {
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 64px;
-  padding: 0;
   border-radius: 6px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   background: var(--console-bg);
   color: var(--muted);
   overflow: hidden;
 }
 
-.recent-capture img {
+.captured-card.from-test .captured-thumb {
+  border-color: var(--warn);
+}
+
+.captured-card.kept .captured-thumb {
+  border-color: var(--primary);
+}
+
+.captured-card:hover .captured-thumb {
+  border-color: var(--text);
+}
+
+.captured-thumb img {
   max-width: 100%;
   max-height: 100%;
 }
 
-.recent-capture.kind-video {
-  color: var(--accent);
+.captured-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.tool-rail-group {
-  margin: 4px 0 2px;
-  color: var(--muted);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  text-align: center;
+/* The tools column: the Tests card, the tool tabs in two rows, the tool. */
+.tools {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
 }
 
-.tool-tab.tool-shortcut {
+.device-tests-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.device-tests-card > svg {
+  flex: none;
   color: var(--primary);
+}
+
+.device-tests-card:hover {
+  border-color: var(--primary);
+}
+
+.device-tests-card-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.device-tests-card-title {
+  font-weight: 500;
+}
+
+.tool-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tool-tab-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.tool-tab-group {
+  width: 76px;
+}
+
+.tool-tab {
+  padding: 7px 10px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.tool-tab:hover:not(:disabled):not(.active) {
+  color: var(--text);
+}
+
+.tool-tab.active {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.tool-tab:disabled {
+  opacity: 0.5;
+}
+
+/* The App tool, in board 6's order. */
+.app-build {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.app-build .row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.app-main-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.app-main-actions > button.icon-button {
+  flex: 1;
+  justify-content: center;
+  height: 36px;
+}
+
+.amber-box {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  color: var(--code-warn);
+  line-height: 1.5;
+}
+
+.metro-row-section {
+  gap: 6px;
+}
+
+.metro-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.metro-row .state-dot.on {
+  background: var(--ok);
+}
+
+.metro-state {
+  color: var(--text);
+}
+
+.app-installed {
+  margin: 0;
 }

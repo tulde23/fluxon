@@ -13,6 +13,9 @@ export interface OpenModule {
   /** For the module that opens: a device to choose, a view to show. */
   readonly device?: string;
   readonly view?: string;
+
+  /** Devices: a tool to open on that device (a failed test run's "Open the device's log"). */
+  readonly tool?: string;
 }
 
 export function openModule(request: OpenModule): void {

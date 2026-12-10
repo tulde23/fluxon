@@ -58,6 +58,7 @@ export const DevicesChannels = {
   reveal: 'devices:reveal',
   openFlow: 'devices:open-flow',
   tap: 'devices:tap',
+  swipe: 'devices:swipe',
   type: 'devices:type',
   key: 'devices:key',
   push: 'devices:push',
@@ -155,7 +156,8 @@ export interface LogBuffers {
   readonly suggested: LogBufferSize;
 }
 
-export type Key = 'back' | 'home' | 'recents' | 'enter' | 'delete';
+/** `rotate` is the emulator console's, not a keyevent: an emulator only (`capabilities.rotate`). */
+export type Key = 'back' | 'home' | 'recents' | 'enter' | 'delete' | 'rotate';
 
 export interface CrashReport {
   /** The report's name on the Mac, which is also how it is saved. */
@@ -323,6 +325,9 @@ export function capabilities(device: Device) {
     logBuffers: running && android,
     record: running && (ios || device.machine === 'local'),
     input: running && android,
+
+    /** The emulator console's `rotate`: a physical phone is turned by hand. */
+    rotate: running && android && device.kind === 'emulator',
     push: running && ios,
 
     /** Only what Boot could have started: never a physical device. */
@@ -398,6 +403,9 @@ export interface DevicesApi {
   /** Opens one of an app's flows in whatever edits .yaml files on this PC: a file in its tests folder, and no other. */
   openFlow(app: string, file: string): Promise<void>;
   tap(deviceId: string, x: number, y: number): Promise<void>;
+
+  /** A drag on the screenshot, from one point to another, in the device's pixels. */
+  swipe(deviceId: string, from: { readonly x: number; readonly y: number }, to: { readonly x: number; readonly y: number }): Promise<void>;
   type(deviceId: string, text: string): Promise<void>;
   key(deviceId: string, key: Key): Promise<void>;
   push(deviceId: string, payload: string): Promise<void>;
@@ -470,6 +478,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   reveal: (file) => invoke(C.reveal, file) as Promise<void>,
   openFlow: (app, file) => invoke(C.openFlow, app, file) as Promise<void>,
   tap: (id, x, y) => invoke(C.tap, id, x, y) as Promise<void>,
+  swipe: (id, from, to) => invoke(C.swipe, id, from.x, from.y, to.x, to.y) as Promise<void>,
   type: (id, text) => invoke(C.type, id, text) as Promise<void>,
   key: (id, key) => invoke(C.key, id, key) as Promise<void>,
   push: (id, payload) => invoke(C.push, id, payload) as Promise<void>,

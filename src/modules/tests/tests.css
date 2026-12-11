@@ -1391,15 +1391,19 @@ dialog.tests-dialog h3 {
   overflow: hidden;
 }
 
+/* Fills the box and fits inside it, whatever the device's shape: a percentage max-height
+   doesn't resolve in a grid cell, and the shot showed cropped (2026-12-11). */
 .tests-live-screen img {
-  display: block;
-  max-width: 100%;
-  max-height: 100%;
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
   object-fit: contain;
 }
 
 .tests-live-badge {
   position: absolute;
+  z-index: 1;
   top: 8px;
   left: 8px;
   display: inline-flex;

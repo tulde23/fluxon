@@ -142,6 +142,7 @@
   "console": {
     "empty": "Run a recipe to see its output here.",
     "fromHistory": "From history · {{when}}",
+    "noneFor": "No builds of {{title}} yet. Build is on the right.",
     "why": {
       "title": "Why it failed",
       "step": "Stopped at {{step}}",

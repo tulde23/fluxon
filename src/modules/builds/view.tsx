@@ -359,7 +359,11 @@ function Builds() {
 
     const kept = latest?.kept;
 
+    // A row never built: the console says so, rather than keeping the last row's build.
     if (!kept) {
+      setPast(null);
+      setSelectedJob(null);
+
       return;
     }
 
@@ -821,7 +825,7 @@ function Builds() {
                   }
                 }}
               >
-                {!job ? <p className="muted">{t('console.empty')}</p> : null}
+                {!job ? <p className="muted">{current && builds.length + history.length > 0 ? t('console.noneFor', { title: titleOf(current) }) : t('console.empty')}</p> : null}
                 {job?.noLog ? <p className="muted">{t('page.noLog', { count: LogsKept })}</p> : null}
                 {showWhy && reason ? (
                   <WhyItFailed reason={reason} copied={copied === 'reason'} onCopy={(text) => void copyText(text, 'reason')} onShowLog={() => setFullLog(true)} />

@@ -667,7 +667,9 @@
       "folder": "capture folder"
     },
     "sub": "by hand and by tests",
-    "back": "← {{name}}",
+    "back": "{{name}}",
+    "open": "Captures · {{count}}",
+    "openHint": "This device's screenshots, recordings and walkthroughs, by hand and by tests.",
     "from": {
       "hand": "by hand",
       "test": "test"

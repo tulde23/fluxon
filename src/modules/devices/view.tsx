@@ -239,7 +239,8 @@ function Devices() {
       loadTests();
     }
   });
-  const recent = chosen ? captures.filter((item) => item.deviceName === chosen.name).slice(0, RecentCaptures) : [];
+  const ofDevice = chosen ? captures.filter((item) => item.deviceName === chosen.name) : [];
+  const recent = ofDevice.slice(0, RecentCaptures);
 
   // The tab's apps and what its fluxon.yaml offers (app.ts readConfig): read once a mount,
   // and again when the project file may have changed (the setup steps write it, a pull moves it).
@@ -669,6 +670,16 @@ function Devices() {
             <h1>{chosen ? chosen.name : t('screen.empty')}</h1>
             {meta ? <span className="muted small device-meta">{meta}</span> : null}
             <span className="spacer" />
+            {/* Up here (2026-12-11): the captures strip sits under the screen, below the fold. */}
+            {chosen ? (
+              <IconButton
+                showLabel
+                label={t('recent.open', { count: ofDevice.length })}
+                hint={t('recent.openHint')}
+                path={Glyphs.gallery}
+                onClick={() => setLibrary(true)}
+              />
+            ) : null}
             {chosen && chosen.state === 'shutdown' && (
               <IconButton
                 tone="primary"

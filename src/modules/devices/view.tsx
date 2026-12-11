@@ -887,7 +887,6 @@ function Devices() {
             <section className="captured" aria-label={t('recent.title')}>
               <div className="captured-head">
                 <h2>{t('recent.title')}</h2>
-                <span className="muted small">{t('recent.sub')}</span>
                 <span className="spacer" />
                 <button type="button" className="link small" onClick={() => setLibrary(true)}>
                   {t('recent.all')}

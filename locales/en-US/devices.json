@@ -671,10 +671,9 @@
       "walkthrough": "walkthrough",
       "folder": "capture folder"
     },
-    "sub": "by hand and by tests",
     "back": "{{name}}",
     "open": "Captures · {{count}}",
-    "openHint": "This device's screenshots, recordings and walkthroughs, by hand and by tests.",
+    "openHint": "This device's screenshots, recordings and walkthroughs.",
     "from": {
       "hand": "by hand",
       "test": "test"

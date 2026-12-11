@@ -199,46 +199,49 @@ export function LogsTool({ device, caps }: ToolProps) {
   return (
     <div className="tool logs">
       <Gate device={device} caps={caps} need="logs">
-        <div className="logs-head">
-          <div className="button-bar" role="toolbar" aria-label={t('logs.title')}>
-            <IconButton
-              showLabel
-              tone={running ? undefined : 'primary'}
-              label={running ? t('logs.pause') : t('logs.resume')}
-              hint={running ? t('logs.pauseHint') : t('logs.resumeHint')}
-              path={running ? Glyphs.stop : Glyphs.run}
-              onClick={() => void (running ? stop() : start(source))}
-            />
-            <IconButton showLabel label={t('logs.clear')} path={Glyphs.erase} onClick={() => setEntries([])} />
-            <IconButton showLabel label={t('logs.follow')} hint={t('logs.followHint')} pressed={follow} path={Glyphs.follow} onClick={() => setFollow(!follow)} />
-            <IconButton showLabel label={t('logs.copy')} path={Glyphs.copy} disabled={shown.length === 0} onClick={() => void copy()} />
-            <IconButton showLabel label={t('logs.save')} hint={t('logs.saveHint')} path={Glyphs.save} disabled={shown.length === 0} onClick={() => void save()} />
+        {/*
+          A's one row (2026-12-11): Live, whose lines, the filter, then the quiet actions as icons
+          and Log or Summary. Level and the tags sit under it, for the lines alone.
+        */}
+        <div className="logs-bar">
+          <button
+            type="button"
+            className={running ? 'log-pill live on' : 'log-pill live'}
+            aria-pressed={running}
+            data-tip={running ? t('logs.pause') : t('logs.resume')}
+            data-tip-hint={running ? t('logs.pauseHint') : t('logs.resumeHint')}
+            onClick={() => void (running ? stop() : start(source))}
+          >
+            {running ? <span className="live-dot" aria-hidden="true" /> : null}
+            {t('logs.resume')}
+          </button>
+          {(['app', 'device'] as const).map((from) => (
+            <button
+              key={from}
+              type="button"
+              className={source === from ? 'log-pill on' : 'log-pill'}
+              aria-pressed={source === from}
+              data-tip={t(`logs.sources.${from}`)}
+              data-tip-hint={t(`logs.sourceHints.${from}`)}
+              onClick={() => source !== from && chooseSource(from)}
+            >
+              {t(`logs.sources.${from}`)}
+            </button>
+          ))}
+          <input className="field grow logs-filter" aria-label={t('logs.filter')} placeholder={t('logs.filter')} value={filter} disabled={view === 'summary'} onChange={(event) => setFilter(event.target.value)} />
+          <div className="logs-icons" role="toolbar" aria-label={t('logs.title')}>
+            <IconButton label={t('logs.clear')} path={Glyphs.erase} onClick={() => setEntries([])} />
+            <IconButton label={t('logs.follow')} hint={t('logs.followHint')} pressed={follow} path={Glyphs.follow} onClick={() => setFollow(!follow)} />
+            <IconButton label={t('logs.copy')} path={Glyphs.copy} disabled={shown.length === 0} onClick={() => void copy()} />
+            <IconButton label={t('logs.save')} hint={t('logs.saveHint')} path={Glyphs.save} disabled={shown.length === 0} onClick={() => void save()} />
           </div>
-          <div className="segmented" role="radiogroup" aria-label={t('logs.source')}>
-            {(['app', 'device'] as const).map((from) => (
-              <button
-                key={from}
-                type="button"
-                role="radio"
-                aria-checked={source === from}
-                className={source === from ? 'active' : undefined}
-                data-tip={t(`logs.sources.${from}`)}
-                data-tip-hint={t(`logs.sourceHints.${from}`)}
-                onClick={() => source !== from && chooseSource(from)}
-              >
-                {running && source === from && <span className="live-dot" aria-hidden="true" />}
-                {t(`logs.sources.${from}`)}
+          <div className="segmented log-view-switch" role="radiogroup" aria-label={t('logs.view')}>
+            {(['log', 'summary'] as const).map((each) => (
+              <button key={each} type="button" role="radio" aria-checked={view === each} className={view === each ? 'active' : undefined} onClick={() => chooseView(each)}>
+                {t(`logs.views.${each}`)}
               </button>
             ))}
           </div>
-        </div>
-
-        <div className="segmented log-view-switch" role="radiogroup" aria-label={t('logs.view')}>
-          {(['log', 'summary'] as const).map((each) => (
-            <button key={each} type="button" role="radio" aria-checked={view === each} className={view === each ? 'active' : undefined} onClick={() => chooseView(each)}>
-              {t(`logs.views.${each}`)}
-            </button>
-          ))}
         </div>
 
         {view === 'summary' ? (
@@ -247,8 +250,8 @@ export function LogsTool({ device, caps }: ToolProps) {
           </div>
         ) : null}
 
-        <div className="row" hidden={view === 'summary'}>
-          <div className="segmented" role="radiogroup" aria-label={t('logs.level')}>
+        <div className="logs-sub" hidden={view === 'summary'}>
+          <div className="segmented small" role="radiogroup" aria-label={t('logs.level')}>
             {Floors.map((level) => (
               <button
                 key={level}
@@ -262,7 +265,6 @@ export function LogsTool({ device, caps }: ToolProps) {
               </button>
             ))}
           </div>
-          <input className="field grow" placeholder={t('logs.filter')} value={filter} onChange={(event) => setFilter(event.target.value)} />
           <span className="muted small">{t('logs.count', { shown: shown.length, total: entries.length })}</span>
         </div>
 

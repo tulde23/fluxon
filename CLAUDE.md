@@ -511,7 +511,7 @@ for people; this file is the rules and the reasons behind them.
   and the tools in two named groups (the app; around it). **Its panel leads with what people
   come for** (2026-12-11, asked: boot, install, the log): the screen's actions are one toolbar
   (power, capture, captures, Wipe alone at the end), the tools open on **Install newest &
-  launch** and Relaunch (`tools/QuickActions.tsx`, then Logs), and the tools are one strip of
+  launch** and Relaunch (`tools/QuickActions.tsx`, then Logs; power is the toolbar's "● Running" switch, Shut down under the pointer), and the tools are one strip of
   tabs, Logs first. **The log has a Summary** (`logStory.ts`, `tools/LogSummary.tsx`, styles
   shared with the build's in `ui/summary.css`): crashes, restarts, errors and warnings counted
   once by shape, busiest tags, each with Show in log. **A log stream is a tab's own**

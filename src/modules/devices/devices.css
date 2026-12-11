@@ -1525,7 +1525,7 @@ button.push-kind.active {
   text-align: center;
 }
 
-@container toolstrip (max-width: 700px) {
+@container toolstrip (max-width: 470px) {
   .tool-tab > span,
   .tool-strip-tests > span:not(.tool-strip-count) {
     display: none;
@@ -1738,13 +1738,152 @@ dialog.wireless-dialog .wireless {
   gap: 8px;
 }
 
-.quick-actions-row > .icon-button.primary {
+/* A's tiles: the picture over the words, the one that matters wider and filled. */
+.quick-tile {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  padding-block: 9px;
+  gap: 6px;
+  padding: 12px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.quick-tile > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-tile.primary {
+  flex: 1.6;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.quick-tile.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.quick-tile:not(.primary):not(.state):hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.quick-tile:disabled {
+  opacity: 0.5;
 }
 
 .quick-actions-note {
   margin: 0;
   min-height: 1.3em;
+}
+
+/* The Logs tool's one row, as candidate A draws it (2026-12-11). */
+.logs-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.log-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.log-pill:hover:not(.on) {
+  color: var(--text);
+}
+
+.log-pill.on {
+  color: var(--text);
+  background: var(--raised);
+  border-color: var(--primary);
+}
+
+.log-pill.live.on {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.logs-filter {
+  min-width: 120px;
+  padding-block: 6px;
+}
+
+.logs-icons {
+  display: flex;
+  gap: 2px;
+}
+
+.logs-sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.log-pill.live.on .live-dot { background: var(--on-primary); }
+
+/* The toolbar's power switch (2026-12-11): "● Running", which says Shut down under the pointer. */
+.power-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.power-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent);
+}
+
+.power-toggle .power-act {
+  display: none;
+}
+
+.power-toggle:hover:not(:disabled),
+.power-toggle:focus-visible {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.power-toggle:hover:not(:disabled) .power-state,
+.power-toggle:focus-visible .power-state {
+  display: none;
+}
+
+.power-toggle:hover:not(:disabled) .power-act,
+.power-toggle:focus-visible .power-act {
+  display: inline;
+}
+
+.power-toggle:hover:not(:disabled) .power-dot,
+.power-toggle:focus-visible .power-dot {
+  background: var(--danger);
+  box-shadow: none;
 }

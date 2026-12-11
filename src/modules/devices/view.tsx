@@ -4,6 +4,7 @@ import type { Device, DeviceList } from '../../shared/types.ts';
 import { CapturesLibrary } from '../../ui/CapturesLibrary.tsx';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
+import { FluxSpinner } from '../../ui/FluxSpinner.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { onOpenModule, openModule } from '../../ui/navigate.ts';
@@ -718,15 +719,21 @@ function Devices() {
                     onClick={() => void boot(chosen)}
                   />
                 ) : null}
+                {/* Running is the switch: it says the state, and a press shuts the device down. */}
                 {caps?.shutdown ? (
-                  <IconButton
-                    showLabel
-                    label={busy === 'shutdown' ? t('actions.shuttingDown') : t('actions.shutdown')}
-                    path={Glyphs.power}
-                    spinning={busy === 'shutdown'}
+                  <button
+                    type="button"
+                    className="power-toggle"
+                    aria-label={busy === 'shutdown' ? t('actions.shuttingDown') : t('actions.shutdown')}
+                    data-tip={t('actions.shutdown')}
+                    data-tip-hint={t('quick.shutdownHint')}
                     disabled={busy !== null}
                     onClick={() => void shutdown(chosen)}
-                  />
+                  >
+                    {busy === 'shutdown' ? <FluxSpinner size={14} /> : <span className="power-dot" aria-hidden="true" />}
+                    <span className="power-state">{busy === 'shutdown' ? t('actions.shuttingDown') : t('quick.running')}</span>
+                    <span className="power-act">{t('actions.shutdown')}</span>
+                  </button>
                 ) : null}
                 {overWifi(chosen) && chosen.machine === 'local' && chosen.kind === 'physical' ? (
                   <IconButton showLabel label={t('wireless.disconnect')} path={Glyphs.unplug} onClick={() => void disconnectChosen()} />
@@ -958,7 +965,13 @@ function Devices() {
               }}
               data-tip={t('panel.resize')}
             />
-            {running ? <QuickActions device={chosen} caps={caps} tick={tick} onDone={() => chooseTool('logs')} /> : null}
+            <QuickActions
+              device={chosen}
+              caps={caps}
+              tick={tick}
+              running={running}
+              onDone={() => chooseTool('logs')}
+            />
             {/* One strip of tabs along the panel's top, the two groups parted by a rule, Tests at its end (2026-12-11). */}
             <div className="tool-strip">
               <div className="tool-strip-tabs" role="tablist" aria-label={t('panel.tools')}>

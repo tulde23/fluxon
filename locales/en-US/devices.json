@@ -11,6 +11,10 @@
     "capture": "Capture"
   },
   "quick": {
+    "running": "Running",
+    "shutdown": "Shut down",
+    "shutdownHint": "Running now. Press to shut it down; Boot starts it again.",
+    "bootFirst": "Off. Boot it from the toolbar, then install.",
     "install": "Install newest & launch",
     "installing": "Installing…",
     "installHint": "Installs {{build}}, the newest build that fits this device, launches it and shows its log.",

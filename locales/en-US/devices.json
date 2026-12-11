@@ -132,7 +132,7 @@
   "app": {
     "installedTitle": "Installed",
     "otherBuild": "Another build",
-    "installThis": "Install this one",
+    "installThis": "Install",
     "notInstalled": "{{app}} is not installed.",
     "installedHeading": "Installed",
     "version": "Version",
@@ -170,7 +170,7 @@
     "installed": "Installed in {{seconds}} s.",
     "installFailed": "Not installed: {{error}}",
     "launch": "Launch",
-    "stop": "Stop",
+    "stop": "Stop app",
     "clear": "Clear data",
     "clearHint": "Wipes {{app}} on this device back to a fresh install, without reinstalling: signs it out and forgets the installation id, so it registers as a new device on next sign-in. The install itself stays.",
     "uninstall": "Uninstall",

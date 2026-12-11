@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Device, DeviceList } from '../../shared/types.ts';
 import { CapturesLibrary } from '../../ui/CapturesLibrary.tsx';
 import { Glyphs } from '../../ui/glyphs.ts';
+import { askConfirm } from '../../ui/Confirm.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { onOpenModule, openModule } from '../../ui/navigate.ts';
@@ -159,7 +160,7 @@ function Devices() {
 
     return stored && stored in Tools ? (stored as ToolId) : 'app';
   });
-  const [busy, setBusy] = useState<'boot' | 'shot' | 'shutdown' | null>(null);
+  const [busy, setBusy] = useState<'boot' | 'shot' | 'shutdown' | 'wipe' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shot, setShot] = useState<{ deviceId: string; png: string } | null>(null);
   const [live, setLive] = useState(false);
@@ -452,6 +453,32 @@ function Devices() {
     }
   };
 
+  // Wipe and boot: asked first, since it erases the whole device, then it comes up as a serial.
+  const wipe = async (device: Device) => {
+    if (!(await askConfirm(t('actions.wipeConfirm', { name: device.name }), { danger: true }))) {
+      return;
+    }
+
+    setBusy('wipe');
+    setError(null);
+    setLive(false);
+
+    try {
+      const { address } = await window.fluxon.devices.wipe(device.id);
+
+      if (device.platform === 'android') {
+        choose(`${device.machine}:serial:${address}`);
+      }
+
+      setShot(null);
+      await refresh();
+    } catch (caught) {
+      setError(message(caught));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const shutdown = async (device: Device) => {
     setBusy('shutdown');
     setError(null);
@@ -730,6 +757,17 @@ function Devices() {
             )}
             {caps?.shutdown && (
               <IconButton label={busy === 'shutdown' ? t('actions.shuttingDown') : t('actions.shutdown')} path={Glyphs.power} disabled={busy !== null} onClick={() => void shutdown(chosen!)} />
+            )}
+            {caps?.wipe && (
+              <IconButton
+                tone="danger"
+                label={busy === 'wipe' ? t('actions.wiping') : t('actions.wipe')}
+                hint={t('actions.wipeHint')}
+                path={Glyphs.erase}
+                spinning={busy === 'wipe'}
+                disabled={busy !== null}
+                onClick={() => void wipe(chosen!)}
+              />
             )}
           </header>
 

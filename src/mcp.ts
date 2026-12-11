@@ -60,6 +60,7 @@ export const Tools: readonly ToolSpec[] = [
   { command: 'devices', readOnly: true },
   { command: 'boot', timeoutMs: 5 * Minute },
   { command: 'shutdown' },
+  { command: 'wipe', destructive: true, timeoutMs: 6 * Minute },
   { command: 'shot' },
   { command: 'builds', readOnly: true },
   { command: 'install', timeoutMs: 10 * Minute },

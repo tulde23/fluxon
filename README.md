@@ -158,6 +158,7 @@ fluxon <command> [--json]
 |---|---|
 | `devices` | List every device on both machines |
 | `boot <id>` / `shutdown <id>` | Start, or turn off, an emulator or simulator |
+| `wipe <id>` | Erase an emulator or simulator back to factory state, then boot it |
 | `shot <id> [file.png]` | Take a screenshot |
 | `builds <id>` / `install <id>` | List the builds that fit a device, or install the newest |
 | `app <id> <launch\|stop\|clear\|uninstall\|crash\|info>` | Control the app on a device |

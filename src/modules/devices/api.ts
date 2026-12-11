@@ -69,6 +69,7 @@ export const DevicesChannels = {
   wirelessDisconnect: 'devices:wireless-disconnect',
   adbRestart: 'devices:adb-restart',
   shutdown: 'devices:shutdown',
+  wipe: 'devices:wipe',
   metroStatus: 'devices:metro-status',
   metroStart: 'devices:metro-start',
   metroStop: 'devices:metro-stop',
@@ -333,6 +334,12 @@ export function capabilities(device: Device) {
     /** Only what Boot could have started: never a physical device. */
     shutdown: running && virtual,
 
+    /**
+     * Wipe and boot: back to factory state, then started. An emulator (running ones only
+     * when the list knows their AVD, which the wipe starts) or a simulator; never a phone.
+     */
+    wipe: (device.kind === 'emulator' && (device.id.includes(':avd:') || Boolean(device.avd))) || device.kind === 'simulator',
+
     /** Metro runs on this PC, and `adb reverse` reaches only devices attached to it. */
     metro: running && android && device.machine === 'local',
   };
@@ -420,6 +427,8 @@ export interface DevicesApi {
   wirelessDisconnect(deviceId: string): Promise<void>;
   adbRestart(): Promise<void>;
   shutdown(deviceId: string): Promise<void>;
+  /** Erases an emulator or simulator and boots it; answers where it came up, as boot does. */
+  wipe(deviceId: string): Promise<{ address: string }>;
   metroStatus(): Promise<MetroStatus>;
   /** Metro, in the folder of the device's app (or the project's only app with JavaScript). */
   metroStart(deviceId?: string): Promise<void>;
@@ -489,6 +498,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   wirelessDisconnect: (id) => invoke(C.wirelessDisconnect, id) as Promise<void>,
   adbRestart: () => invoke(C.adbRestart) as Promise<void>,
   shutdown: (id) => invoke(C.shutdown, id) as Promise<void>,
+  wipe: (id) => invoke(C.wipe, id) as Promise<{ address: string }>,
   metroStatus: () => invoke(C.metroStatus) as Promise<MetroStatus>,
   metroStart: (deviceId) => invoke(C.metroStart, deviceId) as Promise<void>,
   metroStop: () => invoke(C.metroStop) as Promise<void>,

@@ -16,6 +16,7 @@
     "devices": "Every emulator, simulator, phone and watch on this PC and the Mac, with ids, state and platform. Usage: devices",
     "boot": "Start an emulator or simulator and wait until it is ready. Usage: boot <id>",
     "shutdown": "Turn off an emulator or simulator. Usage: shutdown <id>",
+    "wipe": "Erase an emulator or simulator back to factory state (every app, file and setting on it), then boot it and wait until it is ready. Never a physical device. Usage: wipe <id>",
     "shot": "Take a screenshot of a device and save it as a PNG; answers with the file's path. Usage: shot <id> [file.png]",
     "builds": "The builds of the app that would install on a device, newest first. Usage: builds <id>",
     "install": "Install the newest standalone build that fits a device. Usage: install <id>",

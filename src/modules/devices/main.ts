@@ -40,7 +40,7 @@ import { startRoute, setLocation, stopRoute } from './location.ts';
 import { startLogs, stopLogs } from './logs.ts';
 import { planDeviceTrip, startTrip, stopTrip } from './trip.ts';
 import { CruiseOptionsMph, WaitOptionsMinutes } from '../../trip/trip';
-import { bootById, listAll, resolveDevice, screenshotById, shutdownById } from './service.ts';
+import { bootById, listAll, resolveDevice, screenshotById, shutdownById, wipeById } from './service.ts';
 import { coordinate, integerIn, link, point, pushPayload, typedText } from './validate.ts';
 
 function deviceId(value: unknown): string {
@@ -149,6 +149,7 @@ export const devicesMain: MainModule = {
     });
     ipc.handle(C.boot, (_event, id: unknown) => bootById(deviceId(id)));
     ipc.handle(C.shutdown, async (_event, id: unknown) => shutdownById((await able(id, 'shutdown')).id));
+    ipc.handle(C.wipe, async (_event, id: unknown) => wipeById((await able(id, 'wipe')).id));
     ipc.handle(C.screenshot, async (_event, id: unknown) => (await screenshotById(deviceId(id))).toString('base64'));
     ipc.handle(C.config, () => readConfig());
 

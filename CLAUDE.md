@@ -530,6 +530,13 @@ for people; this file is the rules and the reasons behind them.
   `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
   a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the
   model, and a physical device is drawn in the warning colour.
+- **Wipe and boot** (2026-12-11, `wipeById` in devices/service.ts, `fluxon wipe <id>`, MCP marked
+  destructive): an emulator or simulator back to factory state, then booted, after a confirm naming
+  it. A running one is shut down first (the emulator won't wipe an AVD in use; simctl won't erase a
+  booted simulator), and an emulator waits to leave adb's list plus a moment for its AVD lock. An
+  emulator starts with `-wipe-data -no-snapshot-load` (`emulatorArgs`): the Quick Boot snapshot holds
+  the old data, and `-no-snapshot` would stop later boots saving one. A simulator is `simctl erase`.
+  Never a physical device, nor a running emulator whose AVD the list doesn't know.
 - **Booting a simulator never waits on `simctl bootstatus`** (2026-12-04, `waitForSimulator`
   in `engine/ios.ts`): over ssh it waited past three minutes with no end, while `simctl boot`
   had returned. It polls `simctl list devices -j` for Booted, bounded (`SimulatorBootMs`,

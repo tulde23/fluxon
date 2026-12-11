@@ -14,6 +14,10 @@
     "keepRefreshing": "Keep refreshing",
     "shutdown": "Shut down",
     "shuttingDown": "Shutting down…",
+    "wipe": "Wipe and boot",
+    "wiping": "Wiping…",
+    "wipeHint": "Erases everything on it, apps, data and settings, and starts it fresh, as new.",
+    "wipeConfirm": "Wipe {{name}}? Every app, file and setting on it is erased, and it starts again as new. This can't be undone.",
     "screenshotHint": "Takes a fresh picture of the screen and keeps it in the captures library.",
     "live": "Live",
     "liveHint": "Takes a new screenshot every two seconds."
@@ -25,6 +29,7 @@
     "booted": "Booted: {{address}}",
     "bootedNotReady": "It says it's booted, but its home screen hadn't started after a minute. Give it a moment before installing.",
     "booting": "Booting {{id}}. This can take a few minutes.",
+    "wiping": "Wiping {{name}} and booting it fresh. This can take a few minutes.",
     "saved": "Saved {{file}}",
     "empty": "  No devices.",
     "done": "Done.",

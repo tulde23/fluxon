@@ -20,7 +20,7 @@ import { LocationTool } from './tools/LocationTool.tsx';
 import { LogsTool } from './tools/LogsTool.tsx';
 import { PushTool } from './tools/PushTool.tsx';
 import { reason, setAppName, t, type ToolProps } from './tools/shared.tsx';
-import { WirelessPanel } from './WirelessPanel.tsx';
+import { WirelessDialog } from './WirelessPanel.tsx';
 import './devices.css';
 
 /** How often Live asks for a new screenshot. adb takes about a second. */
@@ -632,7 +632,7 @@ function Devices() {
   })();
 
   const wirelessPanel = wireless ? (
-    <WirelessPanel
+    <WirelessDialog
       onClose={() => setWireless(false)}
       onConnected={(id) => {
         void refresh().then(() => {

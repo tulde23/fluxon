@@ -1653,3 +1653,26 @@ button.push-kind.active {
   color: var(--apple);
   opacity: 0.8;
 }
+
+/* Connect a watch, as a modal (2026-12-11). */
+dialog.wireless-dialog {
+  width: min(760px, calc(100vw - 48px));
+  max-height: calc(100vh - 80px);
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.5);
+}
+
+dialog.wireless-dialog::backdrop {
+  background: var(--scrim);
+}
+
+dialog.wireless-dialog .wireless {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 18px 20px;
+}

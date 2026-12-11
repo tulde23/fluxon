@@ -560,8 +560,56 @@ button.tests-new-flow {
   width: 28px;
 }
 
-.tests-device-col {
-  min-width: 96px;
+/* Device columns get the room (2026-12-11): names wrap rather than widen them. */
+.tests-table thead th.tests-device-col {
+  min-width: 84px;
+  white-space: normal;
+}
+
+.tests-device-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.tests-device-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+button.tests-device-hide {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: -2px -6px 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tests-device-col:hover button.tests-device-hide,
+button.tests-device-hide:focus-visible {
+  opacity: 1;
+}
+
+button.tests-device-hide:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.tests-hidden-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
 }
 
 .tests-kind {
@@ -584,14 +632,33 @@ button.tests-new-flow {
   color: var(--warn);
 }
 
+/* The flow column is narrow and wraps (2026-12-11), so the devices get the width. */
 .tests-flow-cell {
-  min-width: 200px;
+  width: 220px;
+  min-width: 160px;
+  max-width: 220px;
+  overflow-wrap: anywhere;
 }
 
 .tests-flow-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+/* The name wraps; the open-in-editor glyph stays on its row. */
+.tests-flow-line > button.tests-flow-name {
+  min-width: 0;
+}
+
+.tests-flow-line > button.icon-button {
+  flex: none;
+}
+
+.tests-flow-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
 }
 
 button.tests-flow-name {
@@ -1220,4 +1287,66 @@ dialog.tests-dialog h3 {
   .tests-run-options-head svg {
     transition: none;
   }
+}
+
+/* The flow's details, a card beside its name (2026-12-11). */
+.tests-flow-what {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.flow-details {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(460px, calc(100vw - 16px));
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.45);
+}
+
+.flow-details-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flow-details-what {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.flow-details-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.flow-details-steps {
+  margin: -4px 0 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.flow-details-yaml summary {
+  cursor: pointer;
+}
+
+.flow-details-yaml .test-yaml {
+  margin-top: 6px;
 }

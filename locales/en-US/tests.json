@@ -47,6 +47,10 @@
     "last10": "Last 10",
     "last10Label": "Last {{count}} runs of {{flow}}: {{passed}} passed, {{failed}} failed, {{flaky}} flaky",
     "pickFlow": "Run {{flow}}",
+    "hideDevice": "Take {{device}} out of the table",
+    "hideDeviceHint": "It stays running and stays in the Run panel; tick it there, or use its chip under the table, to bring it back.",
+    "hiddenDevices": "Taken out ({{count}}):",
+    "showDevice": "Put {{device}} back in the table",
     "cell": "{{flow}} on {{device}}: {{result}}",
     "legend": "✓ passed · ✗ failed · ~ flaky (passed on retry) · – not run. Click a cell for that device's report; click a flow for its YAML and steps.",
     "noFlows": "There are no flows in {{folder}}: Maestro runs the .yaml files in it.",
@@ -55,6 +59,9 @@
     "showFlow": "Show the flow",
     "hideFlow": "Hide the flow",
     "editFlow": "Open in editor",
+    "steps": "{{count}} steps",
+    "steps_one": "1 step",
+    "yaml": "The flow's YAML",
     "editFlowHint": "Opens the file in whatever edits .yaml files on this PC. This list reads it again when you come back to Fluxon."
   },
   "results": {

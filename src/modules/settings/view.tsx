@@ -386,7 +386,15 @@ export function SettingsPage({
 }) {
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [icon, setIcon] = useState<string | undefined>(undefined);
   const open = section !== null;
+
+  // The project's picture, as its tab shows it, beside its name here (2026-12-11).
+  useEffect(() => {
+    if (open) {
+      void window.fluxon.settings.project().then((project) => setIcon(project?.icon), () => setIcon(undefined));
+    }
+  }, [open]);
 
   const load = useCallback(async () => {
     try {
@@ -447,7 +455,7 @@ export function SettingsPage({
                   aria-current={id === shown ? 'page' : undefined}
                   onClick={() => onSection(id)}
                 >
-                  <Glyph path={SectionIcons[id]} />
+                  {id === 'project' && icon ? <img className="settings-project-icon" src={icon} alt="" aria-hidden="true" /> : <Glyph path={SectionIcons[id]} />}
                   <span>{id === 'project' && snapshot?.project ? snapshot.project.name : t(`sections.${id}.title`)}</span>
                 </button>
               </div>
@@ -456,8 +464,8 @@ export function SettingsPage({
 
           <div className="settings-content">
             <header className="settings-content-head">
-              <span className="settings-content-icon">
-                <Glyph path={SectionIcons[shown]} size={22} />
+              <span className={shown === 'project' && icon ? 'settings-content-icon picture' : 'settings-content-icon'}>
+                {shown === 'project' && icon ? <img src={icon} alt="" aria-hidden="true" /> : <Glyph path={SectionIcons[shown]} size={22} />}
               </span>
               <div className="grow">
                 <h2>{shown === 'project' && snapshot?.project ? snapshot.project.name : t(`sections.${shown}.title`)}</h2>

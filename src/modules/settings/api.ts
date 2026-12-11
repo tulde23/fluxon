@@ -181,6 +181,9 @@ export interface WindowProject {
 
   /** A folder with no fluxon.yaml yet: the tab shows the setup steps instead of the modules. */
   readonly setup?: boolean;
+
+  /** Its picture as a small data URL, as on its tab (windows.ts `projectIcon`); none when it has none. */
+  readonly icon?: string;
 }
 
 /** One tab in a window's strip (src/main/windows.ts). */

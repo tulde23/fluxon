@@ -350,3 +350,24 @@
   padding: 0;
   overflow: visible;
 }
+
+/* The project's own picture in place of the folder glyph (2026-12-11), as on its tab. */
+.settings-project-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  object-fit: contain;
+  border-radius: 3px;
+}
+
+.settings-content-icon.picture {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.settings-content-icon.picture img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  border-radius: 6px;
+}

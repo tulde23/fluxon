@@ -836,7 +836,9 @@ export function registerWindowHandlers(): void {
   ipcMain.handle(C.project, (event): WindowProject | null => {
     const root = projectOf.get(event.sender.id);
 
-    return root ? { root, name: projectName(root), ...(needsSetup(root) ? { setup: true } : {}) } : null;
+    const icon = root ? projectIcon(root) : undefined;
+
+    return root ? { root, name: projectName(root), ...(needsSetup(root) ? { setup: true } : {}), ...(icon ? { icon } : {}) } : null;
   });
 
   ipcMain.handle(C.projects, (): RecentProject[] => {

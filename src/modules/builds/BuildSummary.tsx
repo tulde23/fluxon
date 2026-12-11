@@ -10,6 +10,7 @@ import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
 import { FluxSpinner } from '../../ui/FluxSpinner.tsx';
 import type { BuildStory, StoryProblem, StoryStep } from './buildStory.ts';
+import '../../ui/summary.css';
 
 const t = createT(buildsText);
 

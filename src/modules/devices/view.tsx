@@ -944,52 +944,55 @@ function Devices() {
               }}
               data-tip={t('panel.resize')}
             />
-            {testable && suite ? (
-              <button type="button" className="device-tests-card" data-tip={t('testsShortcut.label')} data-tip-hint={t('testsShortcut.hint')} onClick={() => openModule({ id: 'tests', device: chosen.id })}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d={Glyphs.check} />
-                </svg>
-                <span className="device-tests-card-text">
-                  <span className="device-tests-card-title">{t('testsShortcut.label')}</span>
-                  <span className="muted small">
-                    {t('testsShortcut.sub', { app: suite.app, count: suite.flows.length })} · {lastWords}
-                  </span>
-                </span>
-                <span className="muted" aria-hidden="true">
-                  →
-                </span>
-              </button>
-            ) : null}
-            <div className="tool-tabs" role="tablist" aria-label={t('panel.tools')}>
-              {ToolGroups.map((group) => (
-                <div key={group.id} className="tool-tab-row">
-                  <div className="tool-tab-bar" role="group" aria-label={t(`toolGroups.${group.id}`)}>
-                  {group.tools.map((id) => {
-                    const off = unavailableTool(id, chosen);
+            {/* One strip of tabs along the panel's top, the two groups parted by a rule, Tests at its end (2026-12-11). */}
+            <div className="tool-strip">
+              <div className="tool-strip-tabs" role="tablist" aria-label={t('panel.tools')}>
+                {ToolGroups.map((group, index) => (
+                  <div key={group.id} className="tool-strip-group" role="group" aria-label={t(`toolGroups.${group.id}`)}>
+                    {index > 0 ? <span className="tool-strip-rule" aria-hidden="true" /> : null}
+                    {group.tools.map((id) => {
+                      const off = unavailableTool(id, chosen);
 
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        role="tab"
-                        aria-selected={id === shownTool}
-                        className={id === shownTool ? 'tool-tab active' : 'tool-tab'}
-                        disabled={off !== null}
-                        aria-description={off?.hint}
-                        data-tip={off?.short}
-                        data-tip-hint={off?.hint}
-                        onClick={() => chooseTool(id)}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d={ToolGlyphs[id]} />
-                        </svg>
-                        <span>{t(`tabs.${id}`)}</span>
-                      </button>
-                    );
-                  })}
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          role="tab"
+                          aria-selected={id === shownTool}
+                          className={id === shownTool ? 'tool-tab active' : 'tool-tab'}
+                          disabled={off !== null}
+                          aria-description={off?.hint}
+                          data-tip={off ? off.short : t(`tabs.${id}`)}
+                          data-tip-hint={off?.hint}
+                          onClick={() => chooseTool(id)}
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d={ToolGlyphs[id]} />
+                          </svg>
+                          <span>{t(`tabs.${id}`)}</span>
+                        </button>
+                      );
+                    })}
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
+              {testable && suite ? (
+                <button
+                  type="button"
+                  className="tool-strip-tests"
+                  aria-label={t('testsShortcut.label')}
+                  data-tip={t('testsShortcut.label')}
+                  data-tip-hint={`${t('testsShortcut.sub', { app: suite.app, count: suite.flows.length })} · ${lastWords}. ${t('testsShortcut.hint')}`}
+                  onClick={() => openModule({ id: 'tests', device: chosen.id })}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d={Glyphs.check} />
+                  </svg>
+                  <span>{t('testsShortcut.short')}</span>
+                  <span className="tool-strip-count">{suite.flows.length}</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              ) : null}
             </div>
             <div className="tool-body" role="tabpanel" aria-label={t(`tabs.${shownTool}`)}>
               <Tool key={chosen.id} device={chosen} caps={caps} tick={tick} app={chosenApp} config={config ?? undefined} onAppInfo={setAppInfo} />

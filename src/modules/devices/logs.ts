@@ -6,7 +6,9 @@
  * exactly when somebody is watching. The uid survives all of those.
  *
  * A simulator streams `log stream` for Orbit's own processes. Either way it is one
- * stream at a time: starting another stops the first.
+ * stream at a time per tab (`owner`, its page's id): starting another stops that tab's first.
+ * One for the whole app until 2026-12-11: with Orbit and Keylo open on the same simulator, each
+ * tab's Logs stopped the other's stream, and both showed whichever app's filter started last.
  */
 import type { ChildProcess } from 'node:child_process';
 
@@ -25,7 +27,8 @@ export interface LogSink {
   end(deviceId: string, error?: string): void;
 }
 
-let current: { deviceId: string; child: ChildProcess; stopped: boolean } | undefined;
+/** Each tab's stream, by its page's id; the CLI is owner 0. */
+const streams = new Map<number, { deviceId: string; child: ChildProcess; stopped: boolean }>();
 
 /*
  * Which start is the latest. A start waits on the device (Orbit's uid) before it spawns,
@@ -35,15 +38,17 @@ let current: { deviceId: string; child: ChildProcess; stopped: boolean } | undef
  * every line two and three times (2026-10-14). Bumped by both; a start that is no
  * longer the latest when its wait ends spawns nothing.
  */
-let generation = 0;
+const generations = new Map<number, number>();
 
-export function stopLogs(): void {
-  generation += 1;
+export function stopLogs(owner = 0): void {
+  generations.set(owner, (generations.get(owner) ?? 0) + 1);
+
+  const current = streams.get(owner);
 
   if (current) {
     current.stopped = true;
     current.child.kill();
-    current = undefined;
+    streams.delete(owner);
   }
 }
 
@@ -53,10 +58,10 @@ export function stopLogs(): void {
  * killing the process, Doze. Lines are `-v threadtime`, which carries the process id,
  * so the window can mark the moment Orbit restarted.
  */
-export async function startLogs(device: Device, sink: LogSink, source: LogSource = 'app'): Promise<void> {
-  stopLogs();
+export async function startLogs(device: Device, sink: LogSink, source: LogSource = 'app', owner = 0): Promise<void> {
+  stopLogs(owner);
 
-  const mine = generation;
+  const mine = generations.get(owner);
 
   const serial = device.address ?? '';
   let child: ChildProcess;
@@ -72,7 +77,7 @@ export async function startLogs(device: Device, sink: LogSink, source: LogSource
       throw new Error(`${app.name} is not installed on this device`);
     }
 
-    if (mine !== generation) {
+    if (mine !== generations.get(owner)) {
       return;
     }
 
@@ -103,7 +108,7 @@ export async function startLogs(device: Device, sink: LogSink, source: LogSource
   let batch: string[] = [];
   let errors = '';
 
-  current = session;
+  streams.set(owner, session);
 
   const flush = setInterval(() => {
     if (batch.length > 0) {
@@ -127,8 +132,8 @@ export async function startLogs(device: Device, sink: LogSink, source: LogSource
     // Stopping on purpose is not an error, whatever the exit code says.
     sink.end(device.id, session.stopped || code === 0 ? undefined : errors.trim() || `exited with ${code}`);
 
-    if (current === session) {
-      current = undefined;
+    if (streams.get(owner) === session) {
+      streams.delete(owner);
     }
   });
 }

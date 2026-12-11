@@ -201,7 +201,40 @@
     "waiting": "Waiting for lines…",
     "empty": "The stream is paused. Live starts it again.",
     "ended": "The stream ended.",
-    "restarted": "{{app}} restarted · pid {{from}} → {{to}} · {{at}}"
+    "restarted": "{{app}} restarted · pid {{from}} → {{to}} · {{at}}",
+    "view": "Show",
+    "views": {
+      "log": "Log",
+      "summary": "Summary"
+    },
+    "summary": {
+      "none": "No lines yet. The Summary reads what the log holds.",
+      "span": "{{count}} lines, {{from}} to {{to}}.",
+      "span_one": "1 line, at {{from}}.",
+      "calm": "No crashes or errors.",
+      "crashes": "{{count}} crashes",
+      "crashes_one": "1 crash",
+      "kinds": {
+        "exception": "Exception",
+        "native": "Native crash",
+        "anr": "Not responding",
+        "js": "JavaScript",
+        "uncaught": "Uncaught exception"
+      },
+      "restarts": "Restarted {{count}} times",
+      "restarts_one": "Restarted once",
+      "pid": "pid {{from}} → {{to}}",
+      "errors": "{{count}} different errors",
+      "errors_one": "1 error",
+      "warnings": "{{count}} different warnings",
+      "warnings_one": "1 warning",
+      "times": "×{{count}}",
+      "all": "Show all {{count}}",
+      "fewer": "Show fewer",
+      "tags": "Busiest tags",
+      "tagHint": "Opens the log narrowed to this tag.",
+      "showInLog": "Show in log"
+    }
   },
   "location": {
     "clickSets": "A click on the map sets",

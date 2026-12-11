@@ -1,0 +1,251 @@
+/*
+ * A Summary read out of a log (2026-12-11): the build console's (builds/BuildSummary.tsx) and a
+ * device's (devices/tools/LogSummary.tsx). Problems with a count, where and Show in log; steps
+ * down a timeline; warnings folded. Shared, so the two read alike.
+ */
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 1100px;
+}
+
+.summary .mono {
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+  font-size: 12px;
+}
+
+.summary-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.summary-section h3 {
+  display: inline;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.summary-warnings > summary {
+  cursor: pointer;
+  list-style-position: outside;
+  color: var(--muted);
+}
+
+.summary-warnings[open] > summary {
+  margin-bottom: 8px;
+}
+
+.summary-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary-problem {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--danger);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.summary-problem.warning {
+  border-left-color: var(--warn);
+}
+
+.summary-problem-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.summary-problem-message {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--code-bad-soft);
+}
+
+.summary-problem.warning .summary-problem-message {
+  color: var(--code-warn);
+}
+
+.summary-problem-where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.summary-problem-details {
+  margin: 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-radius: 4px;
+  background: var(--console-bg);
+  color: var(--console-text);
+  white-space: pre;
+}
+
+.summary-chip {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.summary-chip.error {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--line));
+  color: var(--code-bad);
+}
+
+.summary-chip.warning {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+  color: var(--code-warn);
+}
+
+/* The steps: a line down the left joining each step's mark, as a timeline. */
+.summary-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary-step {
+  position: relative;
+  padding: 0 0 12px 26px;
+}
+
+.summary-step::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 18px;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+}
+
+.summary-step:last-child::before {
+  display: none;
+}
+
+.summary-step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+}
+
+.summary-mark {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.summary-mark.done {
+  background: color-mix(in srgb, var(--ok) 22%, transparent);
+  color: var(--ok);
+}
+
+.summary-mark.failed {
+  background: color-mix(in srgb, var(--danger) 25%, transparent);
+  color: var(--danger);
+}
+
+.summary-mark.cancelled {
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+  color: var(--warn);
+  font-size: 7px;
+}
+
+.summary-step-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.summary-step-name:hover {
+  color: var(--primary);
+}
+
+.summary-step.running .summary-step-name {
+  color: var(--primary);
+}
+
+.summary-step-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-milestones {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary-milestone {
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.summary-milestone:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.summary-milestone.success {
+  color: var(--code-good);
+}
+
+.summary-milestone.error {
+  color: var(--code-bad);
+}
+
+.summary-outputs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--console-text);
+  word-break: break-all;
+}
+

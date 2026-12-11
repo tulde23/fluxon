@@ -85,8 +85,7 @@ button.sample-chip:hover {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 0 0;
-  border-top: 1px solid var(--line);
+  padding: 4px 0 0;
 
   /* So a tool's button bars can drop their words when the column is narrow (below). */
   container-type: inline-size;
@@ -1416,66 +1415,54 @@ button.push-kind.active {
   background: var(--surface);
 }
 
-.device-tests-card {
+/*
+ * The tools' tabs (2026-12-11): one strip along the panel's top, underlined like the window's
+ * own tabs, the app's tools and the ones around it parted by a short rule, and Tests a link at
+ * its far end. It replaced two boxed button grids and a card above them, three borders deep.
+ * When the panel is narrow the words go and the pictures stay (the tooltip names each).
+ */
+.tool-strip {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: none;
-  color: var(--text);
-  text-align: left;
+  align-items: stretch;
+  gap: 8px;
+  margin: -14px -16px 0;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bar);
+  container-type: inline-size;
+  container-name: toolstrip;
 }
 
-.device-tests-card > svg {
-  flex: none;
-  color: var(--primary);
-}
-
-.device-tests-card:hover {
-  border-color: var(--primary);
-}
-
-.device-tests-card-text {
+.tool-strip-tabs {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
+  align-items: stretch;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.device-tests-card-title {
-  font-weight: 500;
-}
-
-/* The tools: two joined bars, each button its words wide plus a share of the rest, a picture beside each name. */
-.tool-tabs {
+.tool-strip-group {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: stretch;
 }
 
-.tool-tab-row {
-  display: contents;
-}
-
-.tool-tab-bar {
-  display: flex;
-  min-width: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  overflow: hidden;
+.tool-strip-rule {
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--line-strong);
 }
 
 .tool-tab {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: none;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 7px 6px;
+  gap: 7px;
+  padding: 11px 10px 10px;
   border: 0;
+  border-bottom: 2px solid transparent;
   border-radius: 0;
   background: none;
   color: var(--muted);
@@ -1487,30 +1474,66 @@ button.push-kind.active {
   flex: none;
 }
 
-.tool-tab > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tool-tab + .tool-tab {
-  border-left: 1px solid var(--line-strong);
-}
-
 .tool-tab:hover:not(:disabled):not(.active) {
   color: var(--text);
-  background: var(--raised);
 }
 
 .tool-tab.active {
-  background: var(--raised);
-  color: var(--primary);
+  color: var(--text);
   font-weight: 500;
-  box-shadow: inset 0 -2px 0 var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+.tool-tab.active > svg {
+  color: var(--primary);
 }
 
 .tool-tab:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
+}
+
+.tool-strip-tests {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.tool-strip-tests > svg {
+  color: var(--primary);
+}
+
+.tool-strip-tests:hover {
+  border-color: var(--primary);
+}
+
+.tool-strip-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+@container toolstrip (max-width: 700px) {
+  .tool-tab > span,
+  .tool-strip-tests > span:not(.tool-strip-count) {
+    display: none;
+  }
+
+  .tool-tab {
+    padding-inline: 9px;
+  }
 }
 
 /* The App tool, in board 6's order. */
@@ -1675,4 +1698,21 @@ dialog.wireless-dialog .wireless {
   border: 0;
   border-radius: 0;
   padding: 18px 20px;
+}
+
+/* The Logs tool's Summary (2026-12-11, LogSummary.tsx); its parts are ui/summary.css. */
+.log-view-switch {
+  align-self: flex-start;
+}
+
+.log-summary-host {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 13px;
+}
+
+.log-row.jumped {
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
+  transition: background 0.6s;
 }

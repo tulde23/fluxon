@@ -1383,7 +1383,7 @@ dialog.tests-dialog h3 {
   position: relative;
   display: grid;
   place-items: center;
-  height: calc(100vh - 420px);
+  height: calc(100vh - 470px);
   min-height: 300px;
   border-radius: 10px;
   background: var(--bg);
@@ -1432,7 +1432,12 @@ dialog.tests-dialog h3 {
   min-width: 0;
 }
 
-.tests-lane-side > ul {
+/* The flows, above the screen and the steps beside it. */
+.tests-lane-flows {
+  grid-column: 1 / -1;
+}
+
+.tests-lane-flows > ul {
   margin: 0;
 }
 

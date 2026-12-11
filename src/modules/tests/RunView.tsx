@@ -80,9 +80,10 @@ function LiveLane({
 
   return (
     <div className="tests-lane-live">
+      {/* One flow is named by the page's title already; several need their marks. */}
+      {flows.length > 1 ? <div className="tests-lane-flows">{children}</div> : null}
       <LiveScreen device={device} name={name} everyMs={frameMs} />
       <div className="tests-lane-side">
-        {children}
         {running ? (
           <div className="tests-lane-now">
             <span className="tests-label">{t('live.now')}</span>

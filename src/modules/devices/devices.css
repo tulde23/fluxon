@@ -1887,3 +1887,16 @@ dialog.wireless-dialog .wireless {
   background: var(--danger);
   box-shadow: none;
 }
+
+/* The App tool's first card: what is installed and where it came from (2026-12-11). */
+.app-installed-card {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+.app-installed-card p {
+  margin: 0;
+  font-size: 13px;
+}

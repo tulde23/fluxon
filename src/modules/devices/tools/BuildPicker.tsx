@@ -8,15 +8,17 @@ import '../../../ui/picker.css';
  * A build's file, cut to its last two folders and its name (2026-10-14).
  *
  * A simulator build sits under `DerivedData/Orbit-<hash>/Build/Products/…`, and the
- * whole of it pushed the date and kind out of a select the panel's width. The two
- * folders nearest the file are the ones that say what it is (`Debug-watchsimulator`);
+ * whole of it pushed the date and kind out of a select the panel's width. The folder
+ * nearest the file is the one that says what it is (`Debug-watchsimulator`);
  * the full path is the option's popover.
  */
 export function shortBuildPath(file: string): string {
   // Android builds are this PC's Windows paths, simulator builds the Mac's.
   const parts = file.split(/[\\/]/);
 
-  return parts.length > 3 ? `…/${parts.slice(-3).join('/')}` : parts.join('/');
+  // The file and the folder holding it (2026-12-11): `Release-iphonesimulator/Orbit.app`. A
+  // leading `…/` and a third folder pushed the file's own name out of the select's width.
+  return parts.slice(-2).join('/');
 }
 
 /** Whether it needs Metro, as a chip coloured like the device picker's kind badge. */

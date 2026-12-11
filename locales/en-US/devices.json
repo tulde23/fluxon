@@ -130,6 +130,9 @@
     "virtualOnlyShort": "Emulators and simulators only"
   },
   "app": {
+    "installedTitle": "Installed",
+    "otherBuild": "Another build",
+    "installThis": "Install this one",
     "notInstalled": "{{app}} is not installed.",
     "installedHeading": "Installed",
     "version": "Version",

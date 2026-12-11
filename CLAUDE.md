@@ -508,7 +508,15 @@ for people; this file is the rules and the reasons behind them.
     other's views.
 - **Devices is a list, a screen and grouped tools** (2026-12-10): every device down the left
   (`DeviceList.tsx`, the picker went), the screen with the device's recent captures under it,
-  and the tools in two named groups (the app; around it). **Builds has lanes, History and
+  and the tools in two named groups (the app; around it). **Its panel leads with what people
+  come for** (2026-12-11, asked: boot, install, the log): the screen's actions are one toolbar
+  (power, capture, captures, Wipe alone at the end), the tools open on **Install newest &
+  launch** and Relaunch (`tools/QuickActions.tsx`, then Logs), and the tools are one strip of
+  tabs, Logs first. **The log has a Summary** (`logStory.ts`, `tools/LogSummary.tsx`, styles
+  shared with the build's in `ui/summary.css`): crashes, restarts, errors and warnings counted
+  once by shape, busiest tags, each with Show in log. **A log stream is a tab's own**
+  (`logs.ts` by the page's id, sent to that page only): one for the whole app let two projects'
+  tabs stop each other's and show the other's filter. **Builds has lanes, History and
   Outputs** (2026-12-10): each job a lane with its newest line, the chosen one's console below;
   finished builds kept in `builds-history.json` beside the settings (`builds/history.ts`, test
   runs left out), with Build again for a fluxon.yaml run and Upload again while the job is still

@@ -14,6 +14,7 @@ import { capabilities, type DevicesConfig, type InstalledApp, type Key } from '.
 import { appForDevice } from './deviceApps.ts';
 import { DeviceList as DeviceColumn, overWifi } from './DeviceList.tsx';
 import { AppTool } from './tools/AppTool.tsx';
+import { QuickActions } from './tools/QuickActions.tsx';
 import { ConditionsTool } from './tools/ConditionsTool.tsx';
 import { DiagnosticsTool } from './tools/DiagnosticsTool.tsx';
 import { LinksTool } from './tools/LinksTool.tsx';
@@ -57,7 +58,7 @@ type ToolId = keyof typeof Tools;
  * a card that opens it. A tool missing from both rows fails the typecheck (`Ungrouped`).
  */
 const ToolGroups = [
-  { id: 'app', tools: ['app', 'logs', 'diagnostics'] },
+  { id: 'app', tools: ['logs', 'app', 'diagnostics'] },
   { id: 'around', tools: ['location', 'links', 'conditions', 'push'] },
 ] as const satisfies readonly { readonly id: string; readonly tools: readonly ToolId[] }[];
 
@@ -158,7 +159,7 @@ function Devices() {
   const [tool, setTool] = useState<ToolId>(() => {
     const stored = recall(ToolKey);
 
-    return stored && stored in Tools ? (stored as ToolId) : 'app';
+    return stored && stored in Tools ? (stored as ToolId) : 'logs';
   });
   const [busy, setBusy] = useState<'boot' | 'shot' | 'shutdown' | 'wipe' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -697,79 +698,92 @@ function Devices() {
             <h1>{chosen ? chosen.name : t('screen.empty')}</h1>
             {meta ? <span className="muted small device-meta">{meta}</span> : null}
             <span className="spacer" />
-            {/* Up here (2026-12-11): the captures strip sits under the screen, below the fold. */}
-            {chosen ? (
-              <IconButton
-                showLabel
-                label={t('recent.open', { count: ofDevice.length })}
-                hint={t('recent.openHint')}
-                path={Glyphs.gallery}
-                onClick={() => setLibrary(true)}
-              />
-            ) : null}
-            {chosen && chosen.state === 'shutdown' && (
-              <IconButton
-                tone="primary"
-                showLabel
-                label={busy === 'boot' ? t('actions.booting') : t('actions.boot')}
-                path={Glyphs.power}
-                spinning={busy === 'boot'}
-                disabled={busy !== null}
-                onClick={() => void boot(chosen)}
-              />
-            )}
-            {chosen && running && (
-              <>
-                <IconButton
-                  label={busy === 'shot' ? t('actions.capturing') : t('actions.screenshot')}
-                  hint={t('actions.screenshotHint')}
-                  path={Glyphs.camera}
-                  disabled={busy !== null}
-                  onClick={() => void takeScreenshot()}
-                />
-                {caps?.record &&
-                  (recordingSince === null ? (
-                    <IconButton
-                      label={t('fab.record')}
-                      hint={chosen.platform === 'android' ? t('fab.recordLimit', { minutes: AndroidRecordMinutes }) : undefined}
-                      path={Glyphs.record}
-                      onClick={() => void toggleRecording()}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      className="record-stop"
-                      aria-label={t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
-                      data-tip={t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
-                      onClick={() => void toggleRecording()}
-                    >
-                      <span className="record-stop-square" aria-hidden="true" />
-                      {elapsed(now - recordingSince)}
-                    </button>
-                  ))}
-                <button type="button" className={live ? 'live-toggle on' : 'live-toggle'} aria-pressed={live} data-tip={t('actions.live')} data-tip-hint={t('actions.liveHint')} onClick={() => setLive(!live)}>
-                  {t('actions.live')}
-                </button>
-              </>
-            )}
-            {chosen && overWifi(chosen) && chosen.machine === 'local' && chosen.kind === 'physical' && (
-              <IconButton label={t('wireless.disconnect')} path={Glyphs.unplug} onClick={() => void disconnectChosen()} />
-            )}
-            {caps?.shutdown && (
-              <IconButton label={busy === 'shutdown' ? t('actions.shuttingDown') : t('actions.shutdown')} path={Glyphs.power} disabled={busy !== null} onClick={() => void shutdown(chosen!)} />
-            )}
-            {caps?.wipe && (
-              <IconButton
-                tone="danger"
-                label={busy === 'wipe' ? t('actions.wiping') : t('actions.wipe')}
-                hint={t('actions.wipeHint')}
-                path={Glyphs.erase}
-                spinning={busy === 'wipe'}
-                disabled={busy !== null}
-                onClick={() => void wipe(chosen!)}
-              />
-            )}
           </header>
+
+          {/*
+            The screen's actions as one toolbar (2026-12-11): power, then capture, then the
+            library, and what can't be undone alone at the far end. They sat loose in the heading.
+          */}
+          {chosen ? (
+            <div className="device-toolbar" role="toolbar" aria-label={t('toolbar.label')}>
+              <div className="button-bar" role="group" aria-label={t('toolbar.power')}>
+                {chosen.state === 'shutdown' ? (
+                  <IconButton
+                    tone="primary"
+                    showLabel
+                    label={busy === 'boot' ? t('actions.booting') : t('actions.boot')}
+                    path={Glyphs.power}
+                    spinning={busy === 'boot'}
+                    disabled={busy !== null}
+                    onClick={() => void boot(chosen)}
+                  />
+                ) : null}
+                {caps?.shutdown ? (
+                  <IconButton
+                    showLabel
+                    label={busy === 'shutdown' ? t('actions.shuttingDown') : t('actions.shutdown')}
+                    path={Glyphs.power}
+                    spinning={busy === 'shutdown'}
+                    disabled={busy !== null}
+                    onClick={() => void shutdown(chosen)}
+                  />
+                ) : null}
+                {overWifi(chosen) && chosen.machine === 'local' && chosen.kind === 'physical' ? (
+                  <IconButton showLabel label={t('wireless.disconnect')} path={Glyphs.unplug} onClick={() => void disconnectChosen()} />
+                ) : null}
+              </div>
+              {running ? (
+                <div className="button-bar" role="group" aria-label={t('toolbar.capture')}>
+                  <IconButton
+                    showLabel
+                    label={busy === 'shot' ? t('actions.capturing') : t('actions.screenshot')}
+                    hint={t('actions.screenshotHint')}
+                    path={Glyphs.camera}
+                    disabled={busy !== null}
+                    onClick={() => void takeScreenshot()}
+                  />
+                  {caps?.record &&
+                    (recordingSince === null ? (
+                      <IconButton
+                        showLabel
+                        label={t('fab.record')}
+                        hint={chosen.platform === 'android' ? t('fab.recordLimit', { minutes: AndroidRecordMinutes }) : undefined}
+                        path={Glyphs.record}
+                        onClick={() => void toggleRecording()}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="record-stop"
+                        aria-label={t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
+                        data-tip={t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
+                        onClick={() => void toggleRecording()}
+                      >
+                        <span className="record-stop-square" aria-hidden="true" />
+                        {elapsed(now - recordingSince)}
+                      </button>
+                    ))}
+                  <IconButton showLabel label={t('actions.live')} hint={t('actions.liveHint')} path={Glyphs.live} pressed={live} onClick={() => setLive(!live)} />
+                </div>
+              ) : null}
+              <div className="button-bar" role="group" aria-label={t('recent.title')}>
+                <IconButton showLabel label={t('recent.open', { count: ofDevice.length })} hint={t('recent.openHint')} path={Glyphs.gallery} onClick={() => setLibrary(true)} />
+              </div>
+              <span className="spacer" />
+              {caps?.wipe ? (
+                <IconButton
+                  tone="danger"
+                  showLabel
+                  label={busy === 'wipe' ? t('actions.wiping') : t('actions.wipe')}
+                  hint={t('actions.wipeHint')}
+                  path={Glyphs.erase}
+                  spinning={busy === 'wipe'}
+                  disabled={busy !== null}
+                  onClick={() => void wipe(chosen)}
+                />
+              ) : null}
+            </div>
+          ) : null}
 
           {wirelessPanel}
 
@@ -944,6 +958,7 @@ function Devices() {
               }}
               data-tip={t('panel.resize')}
             />
+            {running ? <QuickActions device={chosen} caps={caps} tick={tick} onDone={() => chooseTool('logs')} /> : null}
             {/* One strip of tabs along the panel's top, the two groups parted by a rule, Tests at its end (2026-12-11). */}
             <div className="tool-strip">
               <div className="tool-strip-tabs" role="tablist" aria-label={t('panel.tools')}>

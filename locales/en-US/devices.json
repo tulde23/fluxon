@@ -5,6 +5,21 @@
     "adbError": "{{machine}}: adb did not answer. {{error}}"
   },
   "physicalWarning": "A real device. Anything installed on it replaces what is there.",
+  "toolbar": {
+    "label": "The device",
+    "power": "Power",
+    "capture": "Capture"
+  },
+  "quick": {
+    "install": "Install newest & launch",
+    "installing": "Installing…",
+    "installHint": "Installs {{build}}, the newest build that fits this device, launches it and shows its log.",
+    "relaunch": "Relaunch",
+    "relaunching": "Relaunching…",
+    "relaunchHint": "Stops {{app}} and starts it again.",
+    "newest": "Newest: {{build}} · {{when}}",
+    "noBuild": "No build that fits this device yet. Make one in Builds."
+  },
   "actions": {
     "refresh": "Refresh the list",
     "boot": "Boot",

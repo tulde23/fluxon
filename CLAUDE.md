@@ -605,7 +605,14 @@ for people; this file is the rules and the reasons behind them.
   ported from orb's `play upload` (draft-app retry, changesNotSentForReview, one retry
   when Play never answered). **The Play key reaches the script as a file** (`keylo run
   --file FLUXON_PLAY_KEY=<name>` or the project's own path); Fluxon never holds it.
-  `--push` runs `push-build-number.cjs file <repo> <file> expo|gradle|pubspec`. **Fluxon's
+  `--push` runs `push-build-number.cjs file <repo> <file> expo|gradle|pubspec`.
+  **One Windows Hello check per Android build** (2026-12-11, `project/keyloSteps.ts`): a `keylo run`
+  started without a terminal asks afresh each time, and a store bundle ran three (the version
+  code from Play, Gradle's signing, the upload). `shareKeylo` folds every step from the first
+  keyed one to the last into one `keylo run` of `keylo-steps.cjs`, which runs them in order and
+  gives each only its own secrets (`keep`, `FLUXON_SECRETS`). Steps travel as base64 JSON of names
+  and paths; a step's `env` (local key parts) rides the group's environment, never an argument.
+  A build on the Mac keeps its separate runs (its signing payload goes over ssh in between). **Fluxon's
   helper scripts run under `node`, never `process.execPath`** (in the app that is Fluxon
   itself), found by `ownScript`, and src/project's are packaged too (`extraResources`).
   **iOS builds from fluxon.yaml** (2026-11-30, `src/project/iosBuild.ts`, `fluxon build

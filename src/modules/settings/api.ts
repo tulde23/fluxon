@@ -73,6 +73,7 @@ export const SettingsChannels = {
   browse: 'settings:browse',
   choices: 'settings:choices',
   version: 'settings:version',
+  system: 'settings:system',
   checkUpdate: 'settings:checkUpdate',
   applyUpdate: 'settings:applyUpdate',
   project: 'settings:project',
@@ -338,6 +339,9 @@ export interface SettingsApi {
   /** This window's version, such as 0.1.12: package.json's, with the build stamped by CI. */
   version(): Promise<string>;
 
+  /** This PC's CPU and memory now, and Fluxon's own share (2026-12-11, the status bar's monitor). */
+  system(): Promise<SystemSample>;
+
   /** Whether a newer Fluxon is released. `fresh` asks GitHub; otherwise the last answer, asking only if there is none. */
   checkUpdate(fresh?: boolean): Promise<UpdateState>;
 
@@ -461,6 +465,7 @@ export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
   browse: (key, current) => invoke(SettingsChannels.browse, key, current) as Promise<string | null>,
   choices: (key) => invoke(SettingsChannels.choices, key) as Promise<readonly string[]>,
   version: () => invoke(SettingsChannels.version) as Promise<string>,
+  system: () => invoke(SettingsChannels.system) as Promise<SystemSample>,
   checkUpdate: (fresh) => invoke(SettingsChannels.checkUpdate, fresh === true) as Promise<UpdateState>,
   applyUpdate: () => invoke(SettingsChannels.applyUpdate) as Promise<void>,
   project: () => invoke(SettingsChannels.project) as Promise<WindowProject | null>,
@@ -501,3 +506,19 @@ export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
   testKey: (kind, apps) => invoke(SettingsChannels.testKey, kind, apps) as Promise<KeyTestView>,
   chooseKeyFile: (kind, part) => invoke(SettingsChannels.chooseKeyFile, kind, part) as Promise<string | null>,
 });
+
+/** One reading of this PC (settings/system.ts): shares are 0 to 1. */
+export interface SystemSample {
+  /** Milliseconds since the epoch. */
+  readonly at: number;
+
+  /** Busy share of all cores since the reading before. */
+  readonly cpu: number;
+  readonly cores: readonly number[];
+  readonly memoryUsed: number;
+  readonly memoryTotal: number;
+
+  /** Fluxon's own processes (window, tabs, main): CPU as a share of the whole PC, memory in bytes. */
+  readonly fluxonCpu: number;
+  readonly fluxonMemory: number;
+}

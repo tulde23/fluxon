@@ -14,6 +14,7 @@ import { batchCounts, batchesOf } from '../../modules/tests/model.ts';
 import { openModule } from '../../ui/navigate.ts';
 import { CheckoutPanel } from './BranchBar.tsx';
 import { Drawer } from './Drawer.tsx';
+import { SystemItem, SystemPanel, useSystemMonitor } from './SystemMonitor.tsx';
 
 const t = createT(shellText);
 const testsT = createT(testsText);
@@ -21,7 +22,7 @@ const testsT = createT(testsText);
 /** How often the machines, the code, the devices and Gradle are read again. Builds push their own. */
 const RefreshMs = 30_000;
 
-type Panel = 'builds' | 'gradle' | 'checkout' | null;
+type Panel = 'builds' | 'gradle' | 'checkout' | 'system' | null;
 
 /**
  * A thin bar along the bottom saying how things stand, whichever module is open
@@ -57,6 +58,7 @@ export function StatusBar({
   const [jobs, setJobs] = useState<readonly Job[]>([]);
   const [daemons, setDaemons] = useState<readonly GradleDaemon[] | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const system = useSystemMonitor();
   const [update, setUpdate] = useState<UpdateState | null>(null);
 
   // Doctor lives in Settings now (2026-12-11), so the bar says when it found something to fix:
@@ -214,6 +216,8 @@ export function StatusBar({
 
         <span className="statusbar-spacer" />
 
+        <SystemItem samples={system} onOpen={() => setPanel('system')} />
+
         {doctorFailing > 0 ? (
           <Item tone="warn" title={t('status.doctorHint')} onClick={() => onOpenSettings('doctor')}>
             {doctorFailing === 1 ? t('status.doctor.one') : t('status.doctor.other', { count: doctorFailing })}
@@ -264,6 +268,10 @@ export function StatusBar({
             onOpenBuilds();
           }}
         />
+      </Drawer>
+
+      <Drawer open={panel === 'system'} title={t('system.title')} onClose={() => setPanel(null)}>
+        <SystemPanel samples={system} />
       </Drawer>
 
       <Drawer open={panel === 'gradle'} title={t('gradle.title')} onClose={() => setPanel(null)}>

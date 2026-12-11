@@ -21,6 +21,7 @@ import { checkProjectText, MaxProjectFileBytes, readProjectFile, saveProjectFile
 import { repoRoot } from '../../engine/repo.ts';
 import { checkSetting, isSettingKey, resetProjectValue, resetValue, saveProjectValue, saveValue, settingChoices, snapshot } from './service.ts';
 import { applyUpdate, checkForUpdate, lastUpdateState, removeReplacedExe, UpdateCheckMs } from './update.ts';
+import { systemSample } from './system.ts';
 import { settled, watchSettings } from './watch.ts';
 
 const t = createT(settingsText);
@@ -107,6 +108,7 @@ export const settingsMain: MainModule = {
     ipc.handle(C.choices, (_event, k: unknown) => settingChoices(key(k)));
     ipc.handle(C.check, (_event, k: unknown, v: unknown) => checkSetting(key(k), value(v)));
     ipc.handle(C.version, () => app.getVersion());
+    ipc.handle(C.system, () => systemSample());
     ipc.handle(C.checkUpdate, async (_event, fresh: unknown) => {
       const known = fresh !== true ? lastUpdateState() : undefined;
 

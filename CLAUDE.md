@@ -226,6 +226,11 @@ for people; this file is the rules and the reasons behind them.
     and `AppEventNames` together; the bridge drops any name it doesn't know, and holds one
     IPC listener however many components subscribe. `engine/events.ts` has no Electron,
     so services the CLI runs can publish; nothing listens there.
+  - **CPU and memory on the status bar** (2026-12-11, `SystemMonitor.tsx`, `settings/system.ts`): a
+    sparkline and two numbers, amber over 85% CPU or 90% memory, asked every 2 s only while the
+    window is shown (`os.cpus()` deltas, Electron's app metrics for Fluxon's own share), five minutes
+    kept in the page. It opens a drawer: tiles, a chart each for CPU and memory (one axis, crosshair),
+    each core now.
   - **A status bar along the bottom** (`StatusBar.tsx`) says whether the PC and the Mac
     answer, whether they hold the same commit (compared in full: `--short` differs in
     length between repositories), devices running, Metro, and what is building. Status

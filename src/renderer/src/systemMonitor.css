@@ -1,0 +1,128 @@
+/* The status bar's CPU and memory (SystemMonitor.tsx, 2026-12-11). CPU is cyan, memory coral. */
+.system-spark {
+  flex: none;
+  color: var(--primary);
+}
+
+.system-item.warn .system-spark {
+  color: var(--warn);
+}
+
+.system-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.system-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.system-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+.system-tile strong {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.system-section h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.system-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.system-chart-head strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.system-plot {
+  display: block;
+  width: 100%;
+  height: 120px;
+  border-bottom: 1px solid var(--line-strong);
+  cursor: crosshair;
+}
+
+.system-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.system-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.system-chart.cpu .system-line {
+  stroke: var(--primary);
+}
+
+.system-chart.cpu .system-area {
+  fill: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+.system-chart.memory .system-line {
+  stroke: var(--accent);
+}
+
+.system-chart.memory .system-area {
+  fill: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.system-cross {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.system-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.system-cores {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 56px;
+  margin-top: 8px;
+}
+
+.system-core {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 3px;
+  background: var(--raised);
+}
+
+.system-core-fill {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: var(--primary);
+  transition: height 0.4s;
+}

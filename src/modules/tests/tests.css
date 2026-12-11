@@ -1371,8 +1371,9 @@ dialog.tests-dialog h3 {
 }
 
 .tests-lane-live {
+  /* The screen gets the wider column (an iPad needs it), the log runs under both. */
   display: grid;
-  grid-template-columns: minmax(220px, 40%) minmax(260px, 1fr);
+  grid-template-columns: minmax(240px, 1.3fr) minmax(240px, 1fr);
   align-items: start;
   gap: 16px;
   padding: 12px;
@@ -1382,8 +1383,8 @@ dialog.tests-dialog h3 {
   position: relative;
   display: grid;
   place-items: center;
-  height: calc(100vh - 230px);
-  min-height: 320px;
+  height: calc(100vh - 420px);
+  min-height: 300px;
   border-radius: 10px;
   background: var(--bg);
   overflow: hidden;
@@ -1463,9 +1464,8 @@ dialog.tests-dialog h3 {
 }
 
 .tests-lane-log {
-  flex: 1;
-  min-height: 120px;
-  max-height: calc(100vh - 420px);
+  grid-column: 1 / -1;
+  height: 150px;
   overflow: auto;
   padding: 8px 10px;
   border-radius: 8px;

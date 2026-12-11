@@ -98,17 +98,17 @@ function LiveLane({
             ))}
           </ol>
         ) : null}
-        <div className="tests-lane-log" aria-label={t('live.log')}>
-          {tail.length === 0 ? (
-            <span className="muted small">{t('live.noLog')}</span>
-          ) : (
-            tail.map((line, index) => (
-              <div key={lines.length - tail.length + index} className={`console-line tone-${lineTone(line).tone}`}>
-                {line}
-              </div>
-            ))
-          )}
-        </div>
+      </div>
+      <div className="tests-lane-log" aria-label={t('live.log')}>
+        {tail.length === 0 ? (
+          <span className="muted small">{t('live.noLog')}</span>
+        ) : (
+          tail.map((line, index) => (
+            <div key={lines.length - tail.length + index} className={`console-line tone-${lineTone(line).tone}`}>
+              {line}
+            </div>
+          ))
+        )}
       </div>
     </div>
   );

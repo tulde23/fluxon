@@ -6,7 +6,7 @@
  */
 
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { shell } from 'electron';
 
@@ -20,7 +20,7 @@ import { ProjectFileName, readProject } from '../../project/project.ts';
 import { currentVersion, versionEdits } from '../../project/versionFiles.ts';
 import type { MainModule } from '../../shared/module.ts';
 import projectText from '../../../locales/en-US/project.json';
-import { AndroidRunOptionIds, type BuildOn, BuildOnIds, BuildsChannels as C, BuildsEvents, IosRunOptionIds, isClearAge, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
+import { AndroidRunOptionIds, type BuildOn, BuildOnIds, BuildsChannels as C, BuildsEvents, type DeletedOutputs, IosRunOptionIds, isClearAge, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
 import { problemValues } from '../../project/androidBuild.ts';
 import { keychainFromKeylo } from './keychain.ts';
 import { RecipeIds, type RecipeId, type RecipeOptions, Recipes } from './recipes.ts';
@@ -274,6 +274,31 @@ export const buildsMain: MainModule = {
       }
 
       shell.showItemInFolder(file);
+    });
+    // The same check, for each file, and never while a build runs: it may be writing one (a Mac
+    // Android build copies its APK back here). To the Recycle Bin, so a mistake can be undone.
+    ipc.handle(C.deleteOutputs, async (_event, files: unknown): Promise<DeletedOutputs> => {
+      if (!Array.isArray(files) || files.length > 500 || !files.every((file) => typeof file === 'string' && file.length <= 1024 && isBuildOutput(file))) {
+        throw new Error('Not build outputs');
+      }
+
+      const building = listJobs().find((job) => job.status === 'running');
+
+      if (building) {
+        throw new Error(t('outputs.clear.busy', { command: building.command }));
+      }
+
+      const failed: string[] = [];
+
+      for (const file of files as string[]) {
+        try {
+          await shell.trashItem(file);
+        } catch {
+          failed.push(basename(file));
+        }
+      }
+
+      return { deleted: files.length - failed.length, failed };
     });
     ipc.handle(C.artifacts, () => artifacts());
     ipc.handle(C.suggestTag, () => suggestTag());

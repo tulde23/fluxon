@@ -476,6 +476,21 @@
     "installing": "Installing on {{device}}…",
     "installed": "Installed on {{device}}.",
     "reveal": "Show in folder",
+    "delete": "Delete",
+    "deleteHint": "Move this file to the Recycle Bin.",
+    "deleteAsk": "Move {{file}} to the Recycle Bin?",
+    "clear": {
+      "button": "Clear outputs",
+      "hint": "Move this PC's build outputs to the Recycle Bin by age. The Mac's simulator builds stay; the next build of each app makes its file again.",
+      "count": "{{count}} files",
+      "count_one": "1 file",
+      "ask": "Move {{count}} build outputs ({{age}}) to the Recycle Bin?",
+      "ask_one": "Move 1 build output ({{age}}) to the Recycle Bin?",
+      "done": "Moved {{count}} files to the Recycle Bin.",
+      "done_one": "Moved 1 file to the Recycle Bin.",
+      "failed": "Couldn't move {{files}}.",
+      "busy": "Not while {{command}} is building: it may be writing one of these files."
+    },
     "upload": "Upload again",
     "uploadHint": "Sends this bundle to Play without building it again.",
     "kinds": {

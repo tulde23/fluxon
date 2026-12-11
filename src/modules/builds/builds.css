@@ -1159,3 +1159,15 @@
   border-radius: 999px;
   color: var(--primary);
 }
+
+/* Outputs' title with Clear outputs at its right. */
+.builds-outputs-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.builds-outputs-head > div {
+  flex: 1;
+  min-width: 0;
+}

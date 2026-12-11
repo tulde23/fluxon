@@ -10,7 +10,7 @@ import { message } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import type { Build } from '../devices/api.ts';
-import { type BuildOutput, type ClearAge, ClearAges, type HistoryBuild, type Job, LogsKept, olderThan } from './api.ts';
+import { type BuildOutput, type ClearAge, ClearAges, type DeletedOutputs, type HistoryBuild, isOlder, type Job, LogsKept, olderThan } from './api.ts';
 import { appendLines, emptyLog, type ConsoleLog } from './consoleLog.ts';
 import { clock, ConsoleChunkView, jobTitle, stepOf, type ViewJob, when, whenShort } from './consoleView.tsx';
 
@@ -242,13 +242,27 @@ export function HistoryPage({
 }
 
 /**
- * Clear history (2026-12-11): a menu of ages, each with how many of this project's kept builds
- * it would take (`buildsToClear`, the rule main deletes with), then the window's own confirm
- * naming the count. Only the history and its logs go: the files builds made stay.
+ * A menu of ages for clearing (2026-12-11): Clear history and Clear outputs. Each age shows how
+ * many it would take (`countOf`); one with none can't be picked. `onPick` asks and does the work.
  */
-function ClearHistory({ kept, onCleared, onError }: { readonly kept: readonly HistoryBuild[]; readonly onCleared: (count: number) => void; readonly onError: (text: string) => void }) {
+function AgeMenu({
+  label,
+  hint,
+  countOf,
+  countWords,
+  busy,
+  disabled,
+  onPick,
+}: {
+  readonly label: string;
+  readonly hint: string;
+  readonly countOf: (age: ClearAge) => number;
+  readonly countWords: (count: number) => string;
+  readonly busy: boolean;
+  readonly disabled: boolean;
+  readonly onPick: (age: ClearAge) => void;
+}) {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
   const host = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
@@ -268,12 +282,49 @@ function ClearHistory({ kept, onCleared, onError }: { readonly kept: readonly Hi
     };
   }, [open]);
 
+  return (
+    <span ref={host} className="builds-menu-host">
+      <IconButton tone="danger" label={label} hint={hint} path={Glyphs.trash} expanded={open} spinning={busy} disabled={busy || disabled} onClick={() => setOpen(!open)} />
+      {open ? (
+        <span className="builds-menu" role="menu">
+          {ClearAges.map((age) => {
+            const count = countOf(age);
+
+            return (
+              <button
+                key={age}
+                type="button"
+                role="menuitem"
+                disabled={count === 0}
+                onClick={() => {
+                  setOpen(false);
+                  onPick(age);
+                }}
+              >
+                <span>{t(`page.clear.ages.${age}`)}</span>
+                <span className="spacer" />
+                <span className="muted small">{countWords(count)}</span>
+              </button>
+            );
+          })}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * Clear history (2026-12-11): this project's kept builds by age (`buildsToClear`, the rule main
+ * deletes with), after the window's own confirm naming the count. Only the history and its logs
+ * go: the files builds made stay.
+ */
+function ClearHistory({ kept, onCleared, onError }: { readonly kept: readonly HistoryBuild[]; readonly onCleared: (count: number) => void; readonly onError: (text: string) => void }) {
+  const [busy, setBusy] = useState(false);
+
   // The history main sends is already this project's (and those naming none): only age is left.
   const countOf = (age: ClearAge) => olderThan(kept, age, Date.now()).length;
 
   const clear = async (age: ClearAge) => {
-    setOpen(false);
-
     const count = countOf(age);
 
     if (count === 0 || !(await askConfirm(t('page.clear.ask', { count, age: t(`page.clear.ages.${age}`).toLowerCase() })))) {
@@ -292,24 +343,15 @@ function ClearHistory({ kept, onCleared, onError }: { readonly kept: readonly Hi
   };
 
   return (
-    <span ref={host} className="builds-menu-host">
-      <IconButton tone="danger" label={t('page.clear.button')} hint={t('page.clear.hint')} path={Glyphs.trash} expanded={open} spinning={busy} disabled={busy || kept.length === 0} onClick={() => setOpen(!open)} />
-      {open ? (
-        <span className="builds-menu" role="menu">
-          {ClearAges.map((age) => {
-            const count = countOf(age);
-
-            return (
-              <button key={age} type="button" role="menuitem" disabled={count === 0} onClick={() => void clear(age)}>
-                <span>{t(`page.clear.ages.${age}`)}</span>
-                <span className="spacer" />
-                <span className="muted small">{t('page.clear.count', { count })}</span>
-              </button>
-            );
-          })}
-        </span>
-      ) : null}
-    </span>
+    <AgeMenu
+      label={t('page.clear.button')}
+      hint={t('page.clear.hint')}
+      countOf={countOf}
+      countWords={(count) => t('page.clear.count', { count })}
+      busy={busy}
+      disabled={kept.length === 0}
+      onPick={(age) => void clear(age)}
+    />
   );
 }
 
@@ -420,14 +462,59 @@ function Outputs({ jobs, onStarted }: { readonly jobs: readonly ViewJob[]; reado
     }
   };
 
+  // Only this PC's files can be deleted; the Mac's simulator builds come from Devices' list.
+  const local = (shown ?? []).filter((output) => output.machine === 'local');
+  const building = jobs.find((job) => job.status === 'running');
+
+  /** Asks, sends `files` to the Recycle Bin, says what came of it and reads the list again. */
+  const remove = async (files: readonly Shown[], question: string) => {
+    if (files.length === 0 || !(await askConfirm(question))) {
+      return;
+    }
+
+    setBusy('delete');
+
+    try {
+      const result: DeletedOutputs = await window.fluxon.builds.deleteOutputs(files.map((file) => file.id));
+
+      setNote(
+        result.failed.length > 0
+          ? { text: `${t('outputs.clear.done', { count: result.deleted })} ${t('outputs.clear.failed', { files: result.failed.join(', ') })}`, problem: true }
+          : { text: t('outputs.clear.done', { count: result.deleted }) },
+      );
+    } catch (failed) {
+      setNote({ text: message(failed), problem: true });
+    } finally {
+      setBusy(null);
+      void load();
+    }
+  };
+
+  const olderOf = (age: ClearAge) => local.filter((output) => isOlder(output.modified, age, Date.now()));
+
   // A bundle a failed job still held here built, which Upload again can send.
   const failedWith = (output: Shown) => jobs.find((job) => job.status === 'failed' && job.bundle && output.file.endsWith(job.bundle.file));
 
   return (
     <aside className="builds-outputs" aria-label={t('outputs.title')}>
-      <div>
-        <h2>{t('outputs.title')}</h2>
-        <p className="muted small">{t('outputs.intro')}</p>
+      <div className="builds-outputs-head">
+        <div>
+          <h2>{t('outputs.title')}</h2>
+          <p className="muted small">{t('outputs.intro')}</p>
+        </div>
+        <AgeMenu
+          label={t('outputs.clear.button')}
+          hint={building ? t('outputs.clear.busy', { command: building.command }) : t('outputs.clear.hint')}
+          countOf={(age) => olderOf(age).length}
+          countWords={(count) => t('outputs.clear.count', { count })}
+          busy={busy === 'delete'}
+          disabled={local.length === 0 || building !== undefined || busy !== null}
+          onPick={(age) => {
+            const files = olderOf(age);
+
+            void remove(files, t('outputs.clear.ask', { count: files.length, age: t(`page.clear.ages.${age}`).toLowerCase() }));
+          }}
+        />
       </div>
       {note ? <p className={note.problem ? 'problem small' : 'small'}>{note.text}</p> : null}
       {shown !== null && shown.length === 0 ? <p className="muted small">{t('outputs.empty')}</p> : null}
@@ -473,6 +560,16 @@ function Outputs({ jobs, onStarted }: { readonly jobs: readonly ViewJob[]; reado
                 </span>
               ) : output.machine === 'local' ? (
                 <IconButton showLabel label={t('outputs.reveal')} path={Glyphs.folder} onClick={() => void reveal(output)} />
+              ) : null}
+              {output.machine === 'local' ? (
+                <IconButton
+                  tone="danger"
+                  label={t('outputs.delete')}
+                  hint={building ? t('outputs.clear.busy', { command: building.command }) : t('outputs.deleteHint')}
+                  path={Glyphs.trash}
+                  disabled={building !== undefined || busy !== null}
+                  onClick={() => void remove([output], t('outputs.deleteAsk', { file: name }))}
+                />
               ) : null}
             </div>
           </div>

@@ -36,6 +36,7 @@ export const BuildsChannels = {
   clearHistory: 'builds:clear-history',
   outputs: 'builds:outputs',
   revealOutput: 'builds:reveal-output',
+  deleteOutputs: 'builds:delete-outputs',
 } as const;
 
 /** Build output, a stream. A job's changes are the `job.changed` application event. */
@@ -296,9 +297,16 @@ export function buildsToClear<T extends Pick<Job, 'project' | 'startedAt'>>(buil
 
 /** The builds started more than `age` before `now` (all of them for `all`). */
 export function olderThan<T extends Pick<Job, 'startedAt'>>(builds: readonly T[], age: ClearAge, now: number): T[] {
-  const before = now - ClearAgeMs[age];
+  return builds.filter((job) => isOlder(job.startedAt, age, now));
+}
 
-  return builds.filter((job) => age === 'all' || Date.parse(job.startedAt) < before);
+/** Whether a time (ISO) is more than `age` before `now`; always for `all`. */
+export const isOlder = (iso: string, age: ClearAge, now: number): boolean => age === 'all' || Date.parse(iso) < now - ClearAgeMs[age];
+
+/** What Delete or Clear outputs came to: how many files went to the Recycle Bin, and the names of any that didn't. */
+export interface DeletedOutputs {
+  readonly deleted: number;
+  readonly failed: readonly string[];
 }
 
 /**
@@ -411,6 +419,12 @@ export interface BuildsApi {
 
   /** Opens the folder holding a build's output on this PC: only a file a build made. */
   revealOutput(file: string): Promise<void>;
+
+  /**
+   * Moves build outputs on this PC to the Recycle Bin (2026-12-11): each must be one Outputs
+   * lists, and none while a build runs. Delete on one, or Clear outputs by age.
+   */
+  deleteOutputs(files: readonly string[]): Promise<DeletedOutputs>;
   /** Gradle and Kotlin daemons running on this PC, or null when they could not be listed. */
   gradleDaemons(): Promise<readonly GradleDaemon[] | null>;
   /** Stops the chosen ones; refused while a build on this PC is running. The number stopped. */
@@ -446,6 +460,7 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   clearHistory: (age) => invoke(C.clearHistory, age) as Promise<number>,
   outputs: () => invoke(C.outputs) as Promise<readonly BuildOutput[]>,
   revealOutput: (file) => invoke(C.revealOutput, file) as Promise<void>,
+  deleteOutputs: (files) => invoke(C.deleteOutputs, files) as Promise<DeletedOutputs>,
   gradleDaemons: () => invoke(C.gradleDaemons) as Promise<readonly GradleDaemon[] | null>,
   stopGradle: (pids) => invoke(C.stopGradle, pids) as Promise<number>,
   artifacts: () => invoke(C.artifacts) as Promise<Artifacts | null>,

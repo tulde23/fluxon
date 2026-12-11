@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { useSettingsFile } from '../src/engine/settings.ts';
-import { buildsToClear, isClearAge, type Job } from '../src/modules/builds/api.ts';
+import { buildsToClear, isClearAge, isOlder, type Job } from '../src/modules/builds/api.ts';
 import { buildHistory, clearHistory, historyLog, HistoryKept, recordBuild, stepsOf, summarize } from '../src/modules/builds/history.ts';
 
 let dir: string;
@@ -130,5 +130,17 @@ describe('Clear history', () => {
     expect(clearHistory('P', 'week', now)).toBe(0);
     expect(clearHistory('P', 'all', now)).toBe(1);
     expect(buildHistory('P')).toEqual([]);
+  });
+});
+
+describe('Clear outputs', () => {
+  it('judges a file by when it was written, and takes every file for everything', () => {
+    const now = Date.parse('2026-12-11T12:00:00Z');
+
+    expect(isOlder('2026-12-11T00:00:00Z', 'day', now)).toBe(false);
+    expect(isOlder('2026-12-09T00:00:00Z', 'day', now)).toBe(true);
+    expect(isOlder('2026-12-09T00:00:00Z', 'week', now)).toBe(false);
+    expect(isOlder('2026-11-01T00:00:00Z', 'month', now)).toBe(true);
+    expect(isOlder('2026-12-11T11:59:00Z', 'all', now)).toBe(true);
   });
 });

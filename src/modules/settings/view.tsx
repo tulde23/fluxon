@@ -1,5 +1,5 @@
 import mark from '../../../assets/mark.svg';
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type ComponentType, type FormEvent, useCallback, useEffect, useState } from 'react';
 
 import settingsText from '../../../locales/en-US/settings.json';
 import { createT } from '../../shared/i18n.ts';
@@ -202,11 +202,11 @@ function SettingRow({
  * repository has no section: a window's project is the folder it opened. Keys (2026-11-30)
  * is the project's too: the keys its fluxon.yaml uses, against Keylo (KeysSection.tsx).
  */
-export const SettingsSections = ['project', 'keys', 'projectFile', 'android', 'mac', 'github', 'about'] as const;
+export const SettingsSections = ['project', 'keys', 'projectFile', 'android', 'mac', 'github', 'doctor', 'about'] as const;
 
 export type SettingsSection = (typeof SettingsSections)[number];
 
-const AppKeys: Record<Exclude<SettingsSection, 'about' | 'project' | 'keys' | 'projectFile'>, readonly SettingKey[]> = {
+const AppKeys: Record<Exclude<SettingsSection, 'about' | 'project' | 'keys' | 'projectFile' | 'doctor'>, readonly SettingKey[]> = {
   android: ['androidSdk'],
   // The Mac's checkout is each project's own, under This project (2026-12-04).
   mac: ['macHost'],
@@ -214,7 +214,7 @@ const AppKeys: Record<Exclude<SettingsSection, 'about' | 'project' | 'keys' | 'p
 };
 
 /** Which group of the nav a section sits in. */
-const GroupOf: Record<SettingsSection, 'project' | 'app'> = { project: 'project', keys: 'project', projectFile: 'project', android: 'app', mac: 'app', github: 'app', about: 'app' };
+const GroupOf: Record<SettingsSection, 'project' | 'app'> = { project: 'project', keys: 'project', projectFile: 'project', android: 'app', mac: 'app', github: 'app', doctor: 'app', about: 'app' };
 
 /** Megabytes with one decimal, as a sentence shows them. */
 const megabytes = (bytes: number): string => (bytes / 1024 ** 2).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -354,6 +354,7 @@ const SectionIcons: Record<SettingsSection, string> = {
   android: 'M7 18V9a5 5 0 0 1 10 0v9a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1zM7 11h10M9.5 4.5 8 2.5M14.5 4.5 16 2.5',
   mac: 'M4 5h16v10H4zM2 19h20M10 15l-1 4M14 15l1 4',
   github: Glyphs.branch,
+  doctor: 'M7 4h10a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 4V3h6v1M9 13l2 2 4-4',
   about: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',
 };
 
@@ -374,10 +375,14 @@ export function SettingsPage({
   section,
   onSection,
   onClose,
+  Doctor,
 }: {
   readonly section: SettingsSection | null;
   readonly onSection: (section: SettingsSection) => void;
   readonly onClose: () => void;
+
+  /** Doctor's page (2026-12-11), handed in by App: a module's view, which Settings doesn't import. */
+  readonly Doctor?: ComponentType;
 }) {
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -425,7 +430,7 @@ export function SettingsPage({
   // A window with no project has no This project; it opens on the first of the app's.
   const sections = SettingsSections.filter((id) => (id !== 'project' && id !== 'keys' && id !== 'projectFile') || snapshot?.project);
   const shown: SettingsSection | null = (section === 'project' || section === 'keys' || section === 'projectFile') && snapshot && !snapshot.project ? 'android' : section;
-  const appKeys = shown && shown !== 'about' && shown !== 'project' && shown !== 'keys' && shown !== 'projectFile' ? AppKeys[shown] : [];
+  const appKeys = shown && shown !== 'about' && shown !== 'project' && shown !== 'keys' && shown !== 'projectFile' && shown !== 'doctor' ? AppKeys[shown] : [];
 
   return (
     <section className="settings-page" aria-label={t('title')} hidden={!open}>
@@ -463,7 +468,9 @@ export function SettingsPage({
 
             <div className="settings-body">
               {error && <p className="problem">{common('error', { error })}</p>}
-              {shown === 'about' ? (
+              {shown === 'doctor' ? (
+                Doctor ? <Doctor /> : null
+              ) : shown === 'about' ? (
                 <About file={snapshot?.file} />
               ) : shown === 'keys' ? (
                 snapshot?.project && <KeysSection key={snapshot.project.root} />

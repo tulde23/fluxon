@@ -18,4 +18,5 @@ export const Views: Record<ModuleId, ModuleView> = {
 };
 
 /** The modules with a tab. Settings opens as a dialog from the top bar's cog instead. */
-export const TabModules = ModuleIds.filter((id) => id !== 'settings');
+/** Settings and Doctor (2026-12-11) are Fluxon's, not a project's work: both live in the Settings page. */
+export const TabModules = ModuleIds.filter((id) => id !== 'settings' && id !== 'doctor');

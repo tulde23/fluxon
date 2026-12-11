@@ -6,6 +6,11 @@
     "mac": "MacBook",
     "code": "{{branch}} at {{commit}}, same on both",
     "codeDiffers": "Different code: this PC {{pc}}, Mac {{mac}}",
+    "doctor": {
+      "one": "Doctor: 1 to fix",
+      "other": "Doctor: {{count}} to fix"
+    },
+    "doctorHint": "A tool a build or test needs is missing or out of date. Opens Settings → Doctor, which says how to fix it.",
     "devices": {
       "one": "1 device running",
       "other": "{{count}} devices running"

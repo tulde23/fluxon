@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import shellText from '../../../locales/en-US/shell.json';
 import { shortCommit, type CodeState, type GradleDaemon, type Job } from '../../modules/builds/api.ts';
 import type { UpdateState, WindowProject } from '../../modules/settings/api.ts';
+import type { SettingsSection } from '../../modules/settings/view.tsx';
 import type { DeviceList } from '../../shared/types.ts';
 import { createT } from '../../shared/i18n.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
@@ -38,6 +39,9 @@ type Panel = 'builds' | 'gradle' | 'checkout' | null;
  * has?" was answered only on Builds, and wrongly for a while (two lengths of the same
  * short commit id, #365); here it is in view while choosing what to run.
  */
+/** How long after a tab opens its status bar asks Doctor, behind the first paint and the device list. */
+const DoctorFirstMs = 8_000;
+
 export function StatusBar({
   project,
   onOpenBuilds,
@@ -45,7 +49,7 @@ export function StatusBar({
 }: {
   readonly project: WindowProject | null;
   readonly onOpenBuilds: () => void;
-  readonly onOpenSettings: () => void;
+  readonly onOpenSettings: (section?: SettingsSection) => void;
 }) {
   const [devices, setDevices] = useState<DeviceList | null>(null);
   const [code, setCode] = useState<readonly CodeState[] | null>(null);
@@ -54,6 +58,28 @@ export function StatusBar({
   const [daemons, setDaemons] = useState<readonly GradleDaemon[] | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [update, setUpdate] = useState<UpdateState | null>(null);
+
+  // Doctor lives in Settings now (2026-12-11), so the bar says when it found something to fix:
+  // its own check a little after the tab opens, then every run, from any tab, of this project.
+  const [doctorFailing, setDoctorFailing] = useState(0);
+
+  useEffect(() => {
+    if (!project || project.setup) {
+      return;
+    }
+
+    const off = window.fluxon.events.on('doctor.checked', ({ root, failing }) => {
+      if (root.toLowerCase() === project.root.toLowerCase()) {
+        setDoctorFailing(failing);
+      }
+    });
+    const first = setTimeout(() => void window.fluxon.doctor.run().catch(() => undefined), DoctorFirstMs);
+
+    return () => {
+      off();
+      clearTimeout(first);
+    };
+  }, [project?.root, project?.setup]); // eslint-disable-line react-hooks/exhaustive-deps
   const [version, setVersion] = useState<string | null>(null);
   const [tests, setTests] = useState<{ passed: number; failed: number; flaky: number } | null>(null);
 
@@ -187,6 +213,12 @@ export function StatusBar({
         ) : null}
 
         <span className="statusbar-spacer" />
+
+        {doctorFailing > 0 ? (
+          <Item tone="warn" title={t('status.doctorHint')} onClick={() => onOpenSettings('doctor')}>
+            {doctorFailing === 1 ? t('status.doctor.one') : t('status.doctor.other', { count: doctorFailing })}
+          </Item>
+        ) : null}
 
         {version ? (
           <Item tone="plain" title={t('status.versionHint')} onClick={onOpenSettings}>

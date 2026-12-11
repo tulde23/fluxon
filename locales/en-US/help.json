@@ -16,7 +16,7 @@
     "builds": "Build, sign and upload the project's apps on this PC and the Mac, from its fluxon.yaml.",
     "devices": "Every emulator, simulator, phone and watch: its live screen, and tools to install, log, move and test it.",
     "tests": "The app's Maestro flows on many devices at once, with recordings, history and the flows that are flaky.",
-    "doctor": "Checks each machine's tools and says what's missing and how to fix it.",
+    "doctor": "In Settings: checks each machine's tools and says what's missing and how to fix it.",
     "github": "The repository's Actions runs and open pull requests.",
     "settings": "This project's Mac checkout, keys and project file, and the app's own settings and updates."
   },
@@ -230,7 +230,7 @@
     },
     "doctor": {
       "title": "Doctor",
-      "lead": "What each machine has, and what it's missing.",
+      "lead": "In Settings → Doctor: what each machine has, and what it's missing. The status bar says when it finds something to fix.",
       "points": {
         "pc": {
           "term": "This PC",

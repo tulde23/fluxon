@@ -135,6 +135,13 @@ for people; this file is the rules and the reasons behind them.
     shell is needed for npx and flutter on Windows). **Nothing is deleted on a failure**:
     it stops, says where the half-made project is, and offers to open it. Flutter is the
     one kind not yet run against a real SDK (none on this PC or the Mac).
+  - **Doctor is a section of Settings, in its Fluxon group** (2026-12-11): it checks the machines
+    every build uses, so it is Fluxon's, not a tab of a project's work. It stays a module (bridge,
+    `fluxon doctor`, registries) but `TabModules` leaves it out, and App hands its view to
+    `SettingsPage` (`Doctor` prop), since Settings imports no module's view. Every run publishes
+    `doctor.checked` (the project's root, how many need fixing), and the status bar, which asks
+    once 8 s after a tab opens, shows **Doctor: N to fix**, opening Settings at Doctor. Settings'
+    sections keep to 820 px (Doctor 1,120, the project file its whole width).
   - **Doctor checks, and installs only when asked** (2026-12-02, `doctor/service.ts`,
     `doctor/install.ts`): each problem's hint says what to install, and **Install** runs
     **winget here, always `--interactive`** (the installer's own window, never silent: a

@@ -238,6 +238,7 @@ function Devices() {
   useEffect(loadCaptures, [loadCaptures, saved]);
   // A capture deleted, kept or renamed anywhere (the library, another tab): the strip reads again.
   useAppEvent('captures.changed', () => loadCaptures());
+  useAppEvent('flows.changed', loadTests);
   const captureMenuHost = useContextMenu();
   useEffect(loadTests, [loadTests]);
   useAppEvent('job.changed', (job) => {

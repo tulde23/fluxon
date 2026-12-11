@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { publish } from '../../engine/events.ts';
 import { isInside, mediaUrl, runFolders, testsRoot, updateCapture } from '../../engine/captures.ts';
 import { run } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
@@ -227,6 +228,12 @@ export function saveFlow(appKey: unknown, file: unknown, text: unknown): void {
   }
 
   writeFileSync(path, text);
+
+  // The checkout changed too: the code bar and the tab's branch see an uncommitted file.
+  const root = currentRoot() ?? '';
+
+  publish('flows.changed', { root });
+  publish('checkout.changed', { root });
 }
 
 /**
@@ -258,6 +265,8 @@ export function newFlow(appKey: unknown, name: unknown): string {
 
     throw error;
   }
+
+  publish('flows.changed', { root: currentRoot() ?? '' });
 
   return path;
 }

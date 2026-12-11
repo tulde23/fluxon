@@ -18,6 +18,7 @@ export function FlowViewer({ app, file, name, onClose }: { app: string; file: st
   const [saved, setSaved] = useState('');
   const [note, setNote] = useState<{ text: string; problem?: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [savedOnce, setSavedOnce] = useState(false);
   const dirty = text !== null && text !== saved;
 
   useEffect(() => {
@@ -40,6 +41,7 @@ export function FlowViewer({ app, file, name, onClose }: { app: string; file: st
     try {
       await window.fluxon.tests.saveFlow(app, file, text);
       setSaved(text);
+      setSavedOnce(true);
       setNote({ text: t('viewer.saved') });
     } catch (failed) {
       setNote({ text: message(failed), problem: true });
@@ -69,6 +71,12 @@ export function FlowViewer({ app, file, name, onClose }: { app: string; file: st
           <IconButton showLabel label={t('table.editFlow')} hint={t('table.editFlowHint')} path={Glyphs.open} onClick={() => void window.fluxon.devices.openFlow(app, file)} />
           <IconButton label={t('viewer.close')} path={Glyphs.close} onClick={() => void close()} />
         </header>
+        {/*
+          A saved flow is a change to the repository on this PC, nothing more (2026-12-11): it
+          reaches the project only through a commit and a pull request, so say so while editing
+          and after saving.
+        */}
+        {dirty || savedOnce ? <p className="amber-box small flow-viewer-pr">{savedOnce && !dirty ? t('viewer.prNoteSaved') : t('viewer.prNote', { file })}</p> : null}
         <div className="flow-viewer-body">
           {text === null ? (
             <p className="muted small">{note?.text ?? t('viewer.loading')}</p>

@@ -409,7 +409,7 @@ for people; this file is the rules and the reasons behind them.
   the run's log itself and lays out Maestro's report (`readRunReport`: report.xml, then each
   flow's `<stamp>/<flow>/commands.json`, Maestro 2.x's layout) step by step; screenshots and
   logs reach the window only through `testImage`/`openTestFile`, inside that job's folder
-  (`inRun`). A flow's description is the first paragraph of its top comment (`describeFlow`). **A flow is read and edited in the window** (2026-12-11, `FlowViewer.tsx`, the project file's Monaco, plain YAML): main reads and writes only a listed flow (`readFlow`, `saveFlow`). Open Maestro Studio went: Maestro 2.13 no longer bundles it (it's a desktop app of its own).
+  (`inRun`). A flow's description is the first paragraph of its top comment (`describeFlow`). **A flow is read and edited in the window** (2026-12-11, `FlowViewer.tsx`, the project file's Monaco, plain YAML): main reads and writes only a listed flow (`readFlow`, `saveFlow`), and a save publishes `flows.changed` (Tests and Devices reread) and `checkout.changed`; the viewer says a saved flow is only this checkout's until a commit and a pull request merge it. Open Maestro Studio went: Maestro 2.13 no longer bundles it (it's a desktop app of its own).
   Maestro is a batch file on Windows, so the step runs in a shell with every path quoted
   (`quoted`); `MaestroEnv` turns off its first-run analytics question, which a job can't
   answer. The JUnit report and screenshots go to `testsFolder` (Fluxon's config folder,

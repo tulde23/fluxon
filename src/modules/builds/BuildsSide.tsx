@@ -466,7 +466,7 @@ function Outputs({ jobs, onStarted }: { readonly jobs: readonly ViewJob[]; reado
   const local = (shown ?? []).filter((output) => output.machine === 'local');
   const building = jobs.find((job) => job.status === 'running');
 
-  /** Asks, sends `files` to the Recycle Bin, says what came of it and reads the list again. */
+  /** Asks, deletes `files`, says what came of it and reads the list again. */
   const remove = async (files: readonly Shown[], question: string) => {
     if (files.length === 0 || !(await askConfirm(question))) {
       return;

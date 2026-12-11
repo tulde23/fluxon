@@ -3,6 +3,7 @@
  */
 import type { Transport } from '../../shared/module.ts';
 import type { MachineId } from '../../shared/types.ts';
+import type { FailureReason } from './failure.ts';
 import type { PullReport } from './pull.ts';
 import type { BuiltBundle, RecipeId, RecipeOptions } from './recipes.ts';
 
@@ -260,6 +261,9 @@ export interface BuildSummary {
   /** Why an upload didn't go: Play's or App Store Connect's own words. */
   readonly refused?: string;
 
+  /** Why a failed build failed, read from its log when it ended (failure.ts): kept after the log is pruned. */
+  readonly reason?: FailureReason;
+
   /** Its steps, as Fluxon announced them, in order. */
   readonly steps?: readonly string[];
 
@@ -303,7 +307,7 @@ export function olderThan<T extends Pick<Job, 'startedAt'>>(builds: readonly T[]
 /** Whether a time (ISO) is more than `age` before `now`; always for `all`. */
 export const isOlder = (iso: string, age: ClearAge, now: number): boolean => age === 'all' || Date.parse(iso) < now - ClearAgeMs[age];
 
-/** What Delete or Clear outputs came to: how many files went to the Recycle Bin, and the names of any that didn't. */
+/** What Delete or Clear outputs came to: how many files were deleted, and the names of any that weren't. */
 export interface DeletedOutputs {
   readonly deleted: number;
   readonly failed: readonly string[];
@@ -421,8 +425,8 @@ export interface BuildsApi {
   revealOutput(file: string): Promise<void>;
 
   /**
-   * Moves build outputs on this PC to the Recycle Bin (2026-12-11): each must be one Outputs
-   * lists, and none while a build runs. Delete on one, or Clear outputs by age.
+   * Deletes build outputs on this PC (2026-12-11): each must be one Outputs lists, and none
+   * while a build runs. Delete on one, or Clear outputs by age.
    */
   deleteOutputs(files: readonly string[]): Promise<DeletedOutputs>;
   /** Gradle and Kotlin daemons running on this PC, or null when they could not be listed. */

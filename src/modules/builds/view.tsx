@@ -29,6 +29,7 @@ import { HistoryPage } from './BuildsSide.tsx';
 import { appendLines, emptyLog, logOf, problemsOnly as onlyProblems } from './consoleLog.ts';
 import { clock, ConsoleChunkView, hhmm, jobTitle, lastLine, stepOf, type ViewJob, when, whenShort } from './consoleView.tsx';
 import { BranchMenu } from './BranchMenu.tsx';
+import { type FailureReason, failureReason } from './failure.ts';
 import { PasswordDialog } from './PasswordDialog.tsx';
 import {
   AndroidOption,
@@ -163,7 +164,10 @@ function Builds() {
   const [againError, setAgainError] = useState<{ jobId: string; text: string } | null>(null);
   const [follow, setFollow] = useState(true);
   const [problemsOnly, setProblemsOnly] = useState(false);
-  const [copied, setCopied] = useState<'log' | 'command' | null>(null);
+
+  // A failed build shows why (WhyItFailed) until its full log is asked for.
+  const [fullLog, setFullLog] = useState(false);
+  const [copied, setCopied] = useState<'log' | 'command' | 'reason' | null>(null);
   const [, setTick] = useState(0);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -274,6 +278,16 @@ function Builds() {
   }, [anyRunning]);
 
   const shown = useMemo(() => (job ? (problemsOnly ? onlyProblems(job.log) : job.log) : emptyLog), [job, problemsOnly]);
+
+  // Why the console's build failed: what History kept with it, else read from its log now.
+  const failed = job?.status === 'failed' ? job : null;
+  const reason = useMemo<FailureReason | undefined>(
+    () => (failed ? ((failed as HistoryBuild).summary?.reason ?? failureReason(failed.log.chunks.flatMap((chunk) => chunk.lines.map((line) => line.text)))) : undefined),
+    [failed?.id, failed?.log.count], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const showWhy = failed !== null && !fullLog && reason !== undefined;
+
+  useEffect(() => setFullLog(false), [job?.id]);
 
   useEffect(() => {
     if (follow) {
@@ -531,7 +545,7 @@ function Builds() {
     }
   };
 
-  const copyText = async (text: string, what: 'log' | 'command') => {
+  const copyText = async (text: string, what: 'log' | 'command' | 'reason') => {
     await navigator.clipboard.writeText(text);
     setCopied(what);
     setTimeout(() => setCopied(null), 1500);
@@ -736,8 +750,15 @@ function Builds() {
 
           <main className="builds-running">
             <div className="builds-running-head">
-              <h1>{t('running.title')}</h1>
-              <span className="muted small">{t('running.count', { building, finished: finishedThisHour })}</span>
+              {/* "Running" only while something is: with nothing building, the console may be showing History. */}
+              <h1>{building > 0 ? t('running.title') : t('running.idleTitle')}</h1>
+              <span className="muted small">
+                {building > 0
+                  ? t('running.count', { building, finished: finishedThisHour })
+                  : finishedThisHour > 0
+                    ? t('running.idleFinished', { finished: finishedThisHour })
+                    : t('running.idle')}
+              </span>
             </div>
             {lanes.length === 0 ? <p className="muted small">{t('running.none')}</p> : null}
             {lanes.length > 0 ? (
@@ -771,6 +792,9 @@ function Builds() {
                   </>
                 ) : null}
                 <span className="spacer" />
+                {failed && reason ? (
+                  <IconButton showLabel label={fullLog ? t('console.why.showReason') : t('console.why.showLog')} path={fullLog ? Glyphs.pulse : Glyphs.lines} onClick={() => setFullLog(!fullLog)} />
+                ) : null}
                 <label className="toggle small">
                   <input type="checkbox" checked={problemsOnly} onChange={(event) => setProblemsOnly(event.target.checked)} />
                   {t('console.problems')}
@@ -799,10 +823,16 @@ function Builds() {
               >
                 {!job ? <p className="muted">{t('console.empty')}</p> : null}
                 {job?.noLog ? <p className="muted">{t('page.noLog', { count: LogsKept })}</p> : null}
-                {job && problemsOnly && shown.count === 0 ? <p className="muted">{t('console.noProblems')}</p> : null}
-                {shown.chunks.map((chunk) => (
-                  <ConsoleChunkView key={chunk.seq} chunk={chunk} />
-                ))}
+                {showWhy && reason ? (
+                  <WhyItFailed reason={reason} copied={copied === 'reason'} onCopy={(text) => void copyText(text, 'reason')} onShowLog={() => setFullLog(true)} />
+                ) : (
+                  <>
+                    {job && problemsOnly && shown.count === 0 ? <p className="muted">{t('console.noProblems')}</p> : null}
+                    {shown.chunks.map((chunk) => (
+                      <ConsoleChunkView key={chunk.seq} chunk={chunk} />
+                    ))}
+                  </>
+                )}
                 <div ref={bottom} />
               </div>
               {job ? (
@@ -886,6 +916,30 @@ function Builds() {
           }}
         />
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Why a build failed, in place of its log (2026-12-11): the step it stopped at, the line that
+ * says why, and what follows it, read by failure.ts. The full log is one button away.
+ */
+function WhyItFailed({ reason, copied, onCopy, onShowLog }: { readonly reason: FailureReason; readonly copied: boolean; readonly onCopy: (text: string) => void; readonly onShowLog: () => void }) {
+  const text = [reason.headline, ...reason.details].join('\n');
+
+  return (
+    <div className="builds-why" role="region" aria-label={t('console.why.title')}>
+      <div className="builds-why-head">
+        <strong>{t('console.why.title')}</strong>
+        {reason.step ? <span className="builds-why-step small">{t('console.why.step', { step: reason.step })}</span> : null}
+      </div>
+      {reason.guess ? <p className="muted small">{t('console.why.guess')}</p> : null}
+      <p className={reason.guess ? 'builds-why-line mono' : 'builds-why-line mono bad'}>{reason.headline}</p>
+      {reason.details.length > 0 ? <pre className="builds-why-details mono">{reason.details.join('\n')}</pre> : null}
+      <div className="builds-why-actions">
+        <IconButton showLabel label={t('console.why.showLog')} path={Glyphs.lines} onClick={onShowLog} />
+        <IconButton showLabel label={copied ? t('console.copied') : t('console.why.copy')} path={copied ? Glyphs.copied : Glyphs.copy} pressed={copied} onClick={() => onCopy(text)} />
+      </div>
     </div>
   );
 }

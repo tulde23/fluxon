@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { dirname, join } from 'node:path';
 
 import { settingsFile } from '../../engine/settings.ts';
+import { failureReason } from './failure.ts';
 import { buildsToClear, type BuildSummary, type ClearAge, type HistoryBuild, type Job, LogsKept, stepName } from './api.ts';
 
 /** The most kept, across every project: a few weeks of builds. */
@@ -110,7 +111,8 @@ export function recordBuild(job: Job, lines: readonly string[] = [], extra: Buil
     const said = summarize(lines);
     const auto = job.run?.kind === 'android' && job.run.on === 'auto';
     const keepLog = lines.length > 0 && SafeId.test(job.id);
-    const summary: BuildSummary = { from: 'window', ...extra, ...said, ...(auto ? { auto } : {}), ...(keepLog ? { log: true } : {}) };
+    const reason = job.status === 'failed' ? failureReason(lines) : undefined;
+    const summary: BuildSummary = { from: 'window', ...extra, ...said, ...(auto ? { auto } : {}), ...(keepLog ? { log: true } : {}), ...(reason ? { reason } : {}) };
     const entry: HistoryBuild = { ...job, summary };
     const kept = [entry, ...readAll().filter((other) => other.id !== job.id)].slice(0, HistoryKept);
 

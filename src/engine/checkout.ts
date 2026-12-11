@@ -114,6 +114,26 @@ export async function checkoutState(root: string): Promise<CheckoutState | null>
 
 const reason = (result: { stderr: string }, fallback: string) => result.stderr.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? fallback;
 
+/**
+ * git's words when another fetch in the same checkout moved a ref under this one (2026-12-11:
+ * the picker's fetch beside the code strip's, `cannot lock ref 'refs/remotes/origin/main': is
+ * at … but expected …`). Nothing is wrong; the other fetch got there first.
+ */
+export const isRefRace = (stderr: string): boolean => /cannot lock ref|unable to update local ref|\.lock': File exists/i.test(stderr);
+
+/** `git fetch origin …`, tried once more, a moment later, when it lost a race with another fetch. */
+async function fetchOrigin(root: string, args: readonly string[]) {
+  const first = await git(root, ['fetch', '--quiet', ...args], 120_000);
+
+  if (first.code === 0 || !isRefRace(first.stderr)) {
+    return first;
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, 750));
+
+  return git(root, ['fetch', '--quiet', ...args], 120_000);
+}
+
 /** A branch the picker offers: a local one, or origin's that has no local branch yet. */
 export interface BranchChoice {
   readonly name: string;
@@ -164,7 +184,7 @@ export function parseBranchRefs(out: string): readonly BranchChoice[] {
  * there), so one pushed from elsewhere is offered. A failed fetch still lists what is known.
  */
 export async function listBranches(root: string): Promise<BranchList> {
-  const fetched = await git(root, ['fetch', '--quiet', '--prune', 'origin'], 120_000);
+  const fetched = await fetchOrigin(root, ['--prune', 'origin']);
   const refs = await git(root, ['for-each-ref', '--format=%(refname)%09%(committerdate:iso-strict)', 'refs/heads', 'refs/remotes/origin']);
 
   if (refs.code !== 0) {
@@ -219,7 +239,7 @@ export async function switchTo(root: string, to: string, busy: string | undefine
   }
 
   if (onOrigin) {
-    const fetched = await git(root, ['fetch', '--quiet', 'origin', to], 120_000);
+    const fetched = await fetchOrigin(root, ['origin', to]);
 
     if (fetched.code !== 0) {
       return { outcome: 'failed', from: state.branch, to, detail: reason(fetched, `git fetch origin ${to} failed`) };

@@ -14,13 +14,13 @@ import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
 import { on, publish } from '../../engine/events.ts';
 import { repoRoot } from '../../engine/repo.ts';
-import { buildHistory, historyLog, recordBuild } from './history.ts';
+import { buildHistory, clearHistory, historyLog, recordBuild } from './history.ts';
 import { buildOutputs, isBuildOutput } from './outputs.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
 import { currentVersion, versionEdits } from '../../project/versionFiles.ts';
 import type { MainModule } from '../../shared/module.ts';
 import projectText from '../../../locales/en-US/project.json';
-import { AndroidRunOptionIds, type BuildOn, BuildOnIds, BuildsChannels as C, BuildsEvents, IosRunOptionIds, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
+import { AndroidRunOptionIds, type BuildOn, BuildOnIds, BuildsChannels as C, BuildsEvents, IosRunOptionIds, isClearAge, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
 import { problemValues } from '../../project/androidBuild.ts';
 import { keychainFromKeylo } from './keychain.ts';
 import { RecipeIds, type RecipeId, type RecipeOptions, Recipes } from './recipes.ts';
@@ -60,6 +60,15 @@ function versionAt(root: string | undefined): string | undefined {
     const file = join(root, ProjectFileName);
 
     return currentVersion(versionEdits(existsSync(file) ? readProject(file).project : undefined, root), root);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The project History shows and Clear history clears: the tab's, or none outside every project. */
+function historyProject(): string | undefined {
+  try {
+    return repoRoot();
   } catch {
     return undefined;
   }
@@ -248,16 +257,13 @@ export const buildsMain: MainModule = {
       dismissJob(jobId);
     });
     ipc.handle(C.jobs, () => listJobs());
-    ipc.handle(C.history, () => {
-      let project: string | undefined;
-
-      try {
-        project = repoRoot();
-      } catch {
-        project = undefined;
+    ipc.handle(C.history, () => buildHistory(historyProject()));
+    ipc.handle(C.clearHistory, (_event, age: unknown) => {
+      if (!isClearAge(age)) {
+        throw new Error('Not an age Clear history offers.');
       }
 
-      return buildHistory(project);
+      return clearHistory(historyProject(), age);
     });
     ipc.handle(C.historyLog, (_event, jobId: unknown) => (typeof jobId === 'string' ? historyLog(jobId) : null));
     ipc.handle(C.outputs, () => buildOutputs());

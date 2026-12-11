@@ -33,6 +33,7 @@ export const BuildsChannels = {
   startProject: 'builds:start-project',
   history: 'builds:history',
   historyLog: 'builds:history-log',
+  clearHistory: 'builds:clear-history',
   outputs: 'builds:outputs',
   revealOutput: 'builds:reveal-output',
 } as const;
@@ -271,6 +272,35 @@ export const LogsKept = 40;
 /** A build as the history keeps it: the job, and what its log said. */
 export type HistoryBuild = Job & { readonly summary?: BuildSummary };
 
+/** How old a build must be for Clear history to take it (2026-12-11): the History page's menu. */
+export const ClearAges = ['day', 'week', 'twoWeeks', 'month', 'all'] as const;
+export type ClearAge = (typeof ClearAges)[number];
+
+const Day = 24 * 3600 * 1000;
+const ClearAgeMs: Record<ClearAge, number> = { day: Day, week: 7 * Day, twoWeeks: 14 * Day, month: 30 * Day, all: 0 };
+
+export const isClearAge = (value: unknown): value is ClearAge => typeof value === 'string' && (ClearAges as readonly string[]).includes(value);
+
+/**
+ * The builds Clear history takes: the ones the project's History shows (its own, and those
+ * naming no project), started more than `age` before `now`. The page counts with this and main
+ * deletes with it, so the count asked about is the count removed.
+ */
+export function buildsToClear<T extends Pick<Job, 'project' | 'startedAt'>>(builds: readonly T[], project: string | undefined, age: ClearAge, now: number): T[] {
+  return olderThan(
+    builds.filter((job) => !job.project || job.project === project),
+    age,
+    now,
+  );
+}
+
+/** The builds started more than `age` before `now` (all of them for `all`). */
+export function olderThan<T extends Pick<Job, 'startedAt'>>(builds: readonly T[], age: ClearAge, now: number): T[] {
+  const before = now - ClearAgeMs[age];
+
+  return builds.filter((job) => age === 'all' || Date.parse(job.startedAt) < before);
+}
+
 /**
  * A file a build made, as the History view's Outputs list shows it: an APK or a simulator
  * build Devices would offer (and to which running devices), or a Play bundle in `dist/`.
@@ -373,6 +403,9 @@ export interface BuildsApi {
   /** A finished build's log as the console kept it, or null when it wasn't kept. */
   historyLog(jobId: string): Promise<readonly string[] | null>;
 
+  /** Removes this project's builds older than `age` from the history, with their logs; how many went. */
+  clearHistory(age: ClearAge): Promise<number>;
+
   /** The Play bundles builds left in `dist/` (APKs and simulator builds come from Devices' list). */
   outputs(): Promise<readonly BuildOutput[]>;
 
@@ -410,6 +443,7 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   jobs: () => invoke(C.jobs) as Promise<readonly JobWithLines[]>,
   history: () => invoke(C.history) as Promise<readonly HistoryBuild[]>,
   historyLog: (jobId) => invoke(C.historyLog, jobId) as Promise<readonly string[] | null>,
+  clearHistory: (age) => invoke(C.clearHistory, age) as Promise<number>,
   outputs: () => invoke(C.outputs) as Promise<readonly BuildOutput[]>,
   revealOutput: (file) => invoke(C.revealOutput, file) as Promise<void>,
   gradleDaemons: () => invoke(C.gradleDaemons) as Promise<readonly GradleDaemon[] | null>,

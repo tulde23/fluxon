@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { checkoutState, defaultFromOriginHead, listBranches, parseBranchRefs, parseStatusV2, switchTo, switchToDefault } from '../src/engine/checkout.ts';
+import { checkoutState, defaultFromOriginHead, isRefRace, listBranches, parseBranchRefs, parseStatusV2, switchTo, switchToDefault } from '../src/engine/checkout.ts';
 import { branchExtras } from '../src/renderer/src/BranchBar.tsx';
 
 const git = (cwd: string, ...args: string[]) =>
@@ -36,6 +36,14 @@ describe('reading a checkout', () => {
     expect(branchExtras(base)).toBe('');
     expect(branchExtras({ ...base, branch: 'fix/x', changed: 1, ahead: 2, behind: 4 })).toBe('1 changed · 2 to push · 4 to pull');
     expect(branchExtras(null)).toBe('');
+  });
+});
+
+describe('a fetch that lost a race', () => {
+  it('knows git\'s words for another fetch moving a ref first, and nothing else', () => {
+    expect(isRefRace("error: cannot lock ref 'refs/remotes/origin/main': is at e1aa5be but expected 7fb0a7e")).toBe(true);
+    expect(isRefRace("error: Unable to create '/r/.git/refs/remotes/origin/main.lock': File exists.")).toBe(true);
+    expect(isRefRace('fatal: could not read from remote repository.')).toBe(false);
   });
 });
 

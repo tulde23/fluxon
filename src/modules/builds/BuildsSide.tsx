@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
 import type { Device } from '../../shared/types.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
+import { askConfirm } from '../../ui/Confirm.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import type { Build } from '../devices/api.ts';
-import { type BuildOutput, type HistoryBuild, type Job, LogsKept } from './api.ts';
+import { type BuildOutput, type ClearAge, ClearAges, type HistoryBuild, type Job, LogsKept, olderThan } from './api.ts';
 import { appendLines, emptyLog, type ConsoleLog } from './consoleLog.ts';
 import { clock, ConsoleChunkView, jobTitle, stepOf, type ViewJob, when, whenShort } from './consoleView.tsx';
 
@@ -83,6 +84,7 @@ export function HistoryPage({
   const [older, setOlder] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [cleared, setCleared] = useState<number | null>(null);
   const [, setTick] = useState(0);
 
   const load = useCallback(() => {
@@ -145,7 +147,16 @@ export function HistoryPage({
             </button>
           ))}
         </div>
+        <ClearHistory kept={list ?? []} onCleared={(count) => {
+          setCleared(count);
+          load();
+        }} onError={setError} />
       </header>
+      {cleared !== null ? (
+        <p className="builds-pad small" role="status">
+          {t('page.clear.done', { count: cleared })}
+        </p>
+      ) : null}
 
       <div className="builds-page-body">
         <section className="builds-table-wrap" aria-label={t('page.title')}>
@@ -227,6 +238,78 @@ export function HistoryPage({
         <Outputs jobs={jobs} onStarted={onStarted} />
       </div>
     </div>
+  );
+}
+
+/**
+ * Clear history (2026-12-11): a menu of ages, each with how many of this project's kept builds
+ * it would take (`buildsToClear`, the rule main deletes with), then the window's own confirm
+ * naming the count. Only the history and its logs go: the files builds made stay.
+ */
+function ClearHistory({ kept, onCleared, onError }: { readonly kept: readonly HistoryBuild[]; readonly onCleared: (count: number) => void; readonly onError: (text: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const host = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const outside = (event: PointerEvent) => host.current && !host.current.contains(event.target as Node) && setOpen(false);
+    const escape = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false);
+
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  // The history main sends is already this project's (and those naming none): only age is left.
+  const countOf = (age: ClearAge) => olderThan(kept, age, Date.now()).length;
+
+  const clear = async (age: ClearAge) => {
+    setOpen(false);
+
+    const count = countOf(age);
+
+    if (count === 0 || !(await askConfirm(t('page.clear.ask', { count, age: t(`page.clear.ages.${age}`).toLowerCase() })))) {
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      onCleared(await window.fluxon.builds.clearHistory(age));
+    } catch (failed) {
+      onError(message(failed));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <span ref={host} className="builds-menu-host">
+      <IconButton tone="danger" label={t('page.clear.button')} hint={t('page.clear.hint')} path={Glyphs.trash} expanded={open} spinning={busy} disabled={busy || kept.length === 0} onClick={() => setOpen(!open)} />
+      {open ? (
+        <span className="builds-menu" role="menu">
+          {ClearAges.map((age) => {
+            const count = countOf(age);
+
+            return (
+              <button key={age} type="button" role="menuitem" disabled={count === 0} onClick={() => void clear(age)}>
+                <span>{t(`page.clear.ages.${age}`)}</span>
+                <span className="spacer" />
+                <span className="muted small">{t('page.clear.count', { count })}</span>
+              </button>
+            );
+          })}
+        </span>
+      ) : null}
+    </span>
   );
 }
 

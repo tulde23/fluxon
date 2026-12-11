@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { useSettingsFile } from '../src/engine/settings.ts';
-import type { Job } from '../src/modules/builds/api.ts';
-import { buildHistory, historyLog, HistoryKept, recordBuild, stepsOf, summarize } from '../src/modules/builds/history.ts';
+import { buildsToClear, isClearAge, type Job } from '../src/modules/builds/api.ts';
+import { buildHistory, clearHistory, historyLog, HistoryKept, recordBuild, stepsOf, summarize } from '../src/modules/builds/history.ts';
 
 let dir: string;
 
@@ -87,5 +87,48 @@ describe('What a build log says', () => {
 
   it('reads a TestFlight upload and its build number', () => {
     expect(summarize(['fluxon: build number', 'build number 92 -> 93 (App Store Connect\'s highest: 92)', 'fluxon: uploaded 1.0.4 (93). App Store Connect processes it'])).toMatchObject({ version: '1.0.4', number: '93', uploaded: 'testflight' });
+  });
+});
+
+describe('Clear history', () => {
+  const day = 24 * 3600 * 1000;
+  const now = Date.parse('2026-12-11T12:00:00Z');
+  const at = (daysAgo: number) => new Date(now - daysAgo * day).toISOString();
+
+  it('takes the project\'s builds older than the age, and those naming no project', () => {
+    const builds = [
+      { id: 'a', project: 'P', startedAt: at(0.5) },
+      { id: 'b', project: 'P', startedAt: at(3) },
+      { id: 'c', project: 'P', startedAt: at(10) },
+      { id: 'd', project: 'P', startedAt: at(40) },
+      { id: 'e', project: 'Q', startedAt: at(40) },
+      { id: 'f', startedAt: at(40) },
+    ];
+    const ids = (age: Parameters<typeof buildsToClear>[2]) => buildsToClear(builds, 'P', age, now).map((each) => each.id);
+
+    expect(ids('day')).toEqual(['b', 'c', 'd', 'f']);
+    expect(ids('week')).toEqual(['c', 'd', 'f']);
+    expect(ids('twoWeeks')).toEqual(['d', 'f']);
+    expect(ids('month')).toEqual(['d', 'f']);
+    expect(ids('all')).toEqual(['a', 'b', 'c', 'd', 'f']);
+    expect(isClearAge('week')).toBe(true);
+    expect(isClearAge('year')).toBe(false);
+  });
+
+  it('removes them and their logs, and leaves other projects\' history', () => {
+    recordBuild(job('1', { startedAt: at(10) }), ['old line']);
+    recordBuild(job('2', { startedAt: at(0.1) }), ['new line']);
+    recordBuild(job('3', { project: 'Q', startedAt: at(10) }), ['other line']);
+
+    expect(clearHistory('P', 'week', now)).toBe(1);
+    expect(buildHistory('P').map((each) => each.id)).toEqual(['2']);
+    expect(historyLog('1')).toBeNull();
+    expect(historyLog('2')).toEqual(['new line']);
+    expect(buildHistory('Q').map((each) => each.id)).toEqual(['3']);
+    expect(historyLog('3')).toEqual(['other line']);
+
+    expect(clearHistory('P', 'week', now)).toBe(0);
+    expect(clearHistory('P', 'all', now)).toBe(1);
+    expect(buildHistory('P')).toEqual([]);
   });
 });

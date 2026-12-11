@@ -424,6 +424,23 @@
     "build": "build {{number}}",
     "rowNote": "A row opens its whole log, as the console kept it.",
     "older": "Show older builds",
+    "clear": {
+      "button": "Clear history",
+      "hint": "Remove this project's finished builds from History, with their logs. Other projects' history stays; the files the builds made stay too.",
+      "ages": {
+        "day": "Older than a day",
+        "week": "Older than a week",
+        "twoWeeks": "Older than 2 weeks",
+        "month": "Older than a month",
+        "all": "Everything"
+      },
+      "count": "{{count}} builds",
+      "count_one": "1 build",
+      "ask": "Remove {{count}} builds ({{age}}) from this project's history, with their logs? This can't be undone.",
+      "ask_one": "Remove 1 build ({{age}}) from this project's history, with its log? This can't be undone.",
+      "done": "Removed {{count}} builds from the history.",
+      "done_one": "Removed 1 build from the history."
+    },
     "newer": "Only the last {{days}} days",
     "empty": "No builds of this project yet.",
     "emptyFilter": "None of these builds is one.",

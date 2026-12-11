@@ -131,7 +131,7 @@
         },
         "lanes": {
           "term": "Running, History and Outputs",
-          "text": "Each build is a lane on the right with its newest line; choose one to see its console. History keeps every build of the project across restarts: a fluxon.yaml build starts again with Build again, and a bundle that built and didn't upload offers Upload again while Fluxon still holds it. Outputs lists the APKs on this PC that Devices can install, and the last release."
+          "text": "Each build is a lane on the right with its newest line; choose one to see its console. History keeps every build of the project across restarts: a fluxon.yaml build starts again with Build again, and a bundle that built and didn't upload offers Upload again while Fluxon still holds it. Clear history removes the project's builds older than a day, a week, two weeks or a month, or all of them, with their logs. Outputs lists the APKs on this PC that Devices can install, and the last release."
         }
       }
     },

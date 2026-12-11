@@ -21,7 +21,7 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { app, BaseWindow, dialog, ipcMain, type IpcMain, Menu, type MenuItemConstructorOptions, shell, type WebContents, WebContentsView } from 'electron';
+import { app, BaseWindow, dialog, ipcMain, type IpcMain, Menu, type MenuItemConstructorOptions, nativeImage, shell, type WebContents, WebContentsView } from 'electron';
 
 import shellText from '../../locales/en-US/shell.json';
 import { projectFlags } from '../engine/appLaunch.ts';
@@ -31,6 +31,7 @@ import { run, text } from '../engine/exec.ts';
 import { inProject, type ProjectScope } from '../engine/projectScope.ts';
 import { forgetProject, listProjects, projectName, projectRecord, readProjects, recordOpened, sameFolder, scopeOf, setPinned } from '../engine/projects.ts';
 import { isRepoFolder } from '../engine/repo.ts';
+import { findProjectIcon } from '../project/projectIcon.ts';
 import { settingsFile, tidyFolder } from '../engine/settings.ts';
 import { pull } from '../modules/builds/pull.ts';
 import { listJobs } from '../modules/builds/service.ts';
@@ -772,11 +773,59 @@ async function tabMenu(owner: Shell, id: number): Promise<void> {
   Menu.buildFromTemplate(template).popup({ window: owner.window });
 }
 
+/** Each project's tab picture, found again when its fluxon.yaml changes (a new `icon:`). */
+const icons = new Map<string, { readonly stamp: number; readonly url?: string }>();
+
+/** The largest picture sent to the strip as it is (an SVG, or a WebP Electron can't scale). */
+const RawIconBytes = 128 * 1024;
+
+function projectIcon(root: string): string | undefined {
+  let stamp = 0;
+
+  try {
+    stamp = statSync(join(root, 'fluxon.yaml')).mtimeMs;
+  } catch {
+    // No fluxon.yaml yet: the app's own icon is still looked for.
+  }
+
+  const known = icons.get(root);
+
+  if (known && known.stamp === stamp) {
+    return known.url;
+  }
+
+  let url: string | undefined;
+
+  try {
+    const file = findProjectIcon(root);
+
+    if (file) {
+      // PNG, JPEG and ICO are scaled to the strip's size here, so a 1024 px icon crosses as a few KB.
+      const image = /\.(png|jpe?g|ico)$/i.test(file) ? nativeImage.createFromPath(file) : undefined;
+
+      if (image && !image.isEmpty()) {
+        url = image.resize({ height: 32, quality: 'best' }).toDataURL();
+      } else if (statSync(file).size <= RawIconBytes) {
+        const type = /\.svg$/i.test(file) ? 'image/svg+xml' : /\.webp$/i.test(file) ? 'image/webp' : /\.gif$/i.test(file) ? 'image/gif' : undefined;
+
+        url = type ? `data:${type};base64,${readFileSync(file).toString('base64')}` : undefined;
+      }
+    }
+  } catch {
+    url = undefined;
+  }
+
+  icons.set(root, { stamp, url });
+
+  return url;
+}
+
 function tabsView(owner: Shell): TabsView {
   const tabs: TabView[] = owner.tabs.map((tab) => {
     const root = tabRoot(tab);
+    const icon = root ? projectIcon(root) : undefined;
 
-    return root ? { id: tab.id, root, name: projectName(root), setup: needsSetup(root) } : { id: tab.id, name: t('tabs.newTab'), setup: false };
+    return root ? { id: tab.id, root, name: projectName(root), setup: needsSetup(root), ...(icon ? { icon } : {}) } : { id: tab.id, name: t('tabs.newTab'), setup: false };
   });
 
   return { window: owner.window.id, tabs, active: owner.active, insetLeft: InsetLeft, insetRight: InsetRight };

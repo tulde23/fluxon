@@ -191,6 +191,9 @@ export interface TabView {
   readonly root?: string;
   readonly name: string;
   readonly setup: boolean;
+
+  /** The project's picture as a small data URL (fluxon.yaml's `icon:`, else the app's own); none when it has none. */
+  readonly icon?: string;
 }
 
 /** A window's tabs, in order, and which one is showing. */

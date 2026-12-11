@@ -215,6 +215,7 @@ A project describes itself to Fluxon in a `fluxon.yaml` at the top of its reposi
 ```yaml
 fluxon: 1
 name: Orbit
+icon: client/assets/icon.png       # optional: the picture on the project's tab; without it, the app's own icon
 
 apps:
   client:

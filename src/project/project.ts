@@ -20,6 +20,8 @@ import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
 
 import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Pair, YAMLMap } from 'yaml';
 
+import { IconTypes, isIconType } from './iconTypes.ts';
+
 export const ProjectFileName = 'fluxon.yaml';
 
 /** The `fluxon:` line at the top. A new schema is a new number, read alongside the old. */
@@ -182,6 +184,9 @@ export interface DevicesExtras {
 
 export interface Project {
   readonly name: string;
+
+  /** The picture on the project's tab, relative to fluxon.yaml (projectIcon.ts); else the app's own. */
+  readonly icon?: string;
   readonly apps: readonly App[];
   readonly versions: { readonly marketing?: VersionSource; readonly numbers: NumberSource };
   readonly recipes: readonly Recipe[];
@@ -208,6 +213,7 @@ export const ProblemCodes = [
   'badBundleId',
   'badTeam',
   'badPath',
+  'badIcon',
   'pathNotFound',
   'hookScriptNotFound',
   'badSecret',
@@ -982,7 +988,7 @@ export function parseProject(text: string, dir: string): ProjectRead {
     return { problems: ctx.problems };
   }
 
-  const top = entries(ctx, doc.contents, ['fluxon', 'name', 'apps', 'versions', 'recipes', 'devices']);
+  const top = entries(ctx, doc.contents, ['fluxon', 'name', 'icon', 'apps', 'versions', 'recipes', 'devices']);
   const schema = top.get('fluxon');
 
   if (!schema) {
@@ -992,6 +998,17 @@ export function parseProject(text: string, dir: string): ProjectRead {
   }
 
   const name = required(ctx, doc.contents, top, 'name', (entry) => stringOf(ctx, entry));
+  const iconEntry = top.get('icon');
+  const iconText = stringOf(ctx, iconEntry);
+  let icon: string | undefined;
+
+  if (iconEntry && iconText !== undefined) {
+    if (isIconType(iconText)) {
+      icon = pathOf(ctx, iconEntry, '.', true);
+    } else {
+      report(ctx, nodeOf(iconEntry), 'badIcon', { path: iconText, types: IconTypes.join(' ') });
+    }
+  }
   const apps: App[] = [];
   const appsMap = required(ctx, doc.contents, top, 'apps', (entry) => mapOf(ctx, entry));
 
@@ -1029,7 +1046,7 @@ export function parseProject(text: string, dir: string): ProjectRead {
     return { problems };
   }
 
-  return { project: { name, apps, versions, recipes, devices }, problems };
+  return { project: { name, ...(icon ? { icon } : {}), apps, versions, recipes, devices }, problems };
 }
 
 /** Reads the file itself; the paths in it are taken from the folder it is in. */

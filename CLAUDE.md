@@ -101,6 +101,13 @@ for people; this file is the rules and the reasons behind them.
     edits and chosen Keylo keys (names only, `keyCandidates`); the plan is checked field
     by field (`cleanPlan`) and written only with no error, never over a file (`wx`). Such
     a tab has no project scope, so no module mounts.
+  - **A tab shows its project's picture** (2026-12-11, `project/projectIcon.ts`): fluxon.yaml's
+    `icon:` (relative to it, no `..`, a picture: `iconTypes.ts`; `badIcon` otherwise), else the
+    first app's own, as its framework keeps it: Expo's `expo.icon`, Android's `ic_launcher` at the
+    largest density, iOS's AppIcon set's largest PNG. Never a file outside the project. Main
+    (`windows.ts` `projectIcon`) scales PNG, JPEG and ICO to 32 px with `nativeImage` and sends a
+    data URL in the tab's view (SVG, WebP and GIF as they are, up to 128 KB), found again when
+    fluxon.yaml changes.
   - **New project makes one from scratch** (2026-12-02, `NewProject.tsx` from `Welcome`,
     `main/newProject.ts`, `fluxon new`; both run `project/createProject.ts`). **Expo, React
     Native and Flutter come from their own generators** (`create-expo-app`, the React Native

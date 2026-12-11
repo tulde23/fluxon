@@ -127,7 +127,7 @@ describe('parseProject', () => {
     const read = parseProject(yaml('fluxon: 1', 'name: x', 'apps: {}', 'colour: blue'), dir);
 
     expect(codes(read.problems)).toContain('unknownKey');
-    expect(read.problems.find((problem) => problem.code === 'unknownKey')?.values.keys).toBe('fluxon, name, apps, versions, recipes, devices');
+    expect(read.problems.find((problem) => problem.code === 'unknownKey')?.values.keys).toBe('fluxon, name, icon, apps, versions, recipes, devices');
   });
 
   it('places a syntax error and a duplicate key', () => {
@@ -272,7 +272,7 @@ describe('parseProject', () => {
   });
 
   it('has words for every problem, with every placeholder filled', () => {
-    const values = { parts: 'a, b', key: 'k', keys: 'a, b', near: 'n', found: 'f', supported: 1, choices: 'a, b', name: 'n', platform: 'ios', framework: 'android', path: 'p', file: 'f', detail: 'd', hook: 'h', script: 's', root: 'r' };
+    const values = { parts: 'a, b', key: 'k', keys: 'a, b', near: 'n', found: 'f', supported: 1, choices: 'a, b', name: 'n', platform: 'ios', framework: 'android', path: 'p', file: 'f', detail: 'd', hook: 'h', script: 's', root: 'r', types: '.png .svg' };
 
     for (const code of ProblemCodes) {
       expect(t(`problems.${code}`, values)).not.toContain('{{');

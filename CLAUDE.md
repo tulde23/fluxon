@@ -423,8 +423,10 @@ for people; this file is the rules and the reasons behind them.
     Homebrew's openjdk isn't linked; analytics off; `~/.maestro/bin` first), then **always**
     scp its folder back to the run's folder and remove the Mac's copy. `always` steps run
     after a failure (a failed flow is the common case), and the first failure's code stays
-    the run's (`runTestSteps`, and the same rule in the job loop). The copy back creates the
-    run's folder, so the plan's `prepare` is its parent. Doctor's `macMaestro` (and `macJava`
+    the run's (`runTestSteps`, and the same rule in the job loop). The run's folder is made
+    first (`prepare`) and the copy back takes what's *in* the Mac's `out/` (`out/*`, globbed on
+    the Mac): copying `out/` itself relied on scp creating the folder, and a recording made it
+    first, so the report landed in `out/report.xml` and the run read as having none. Doctor's `macMaestro` (and `macJava`
     becoming needed) applies when an app with tests has an iOS side. Maestro's iOS driver
     can lose its simulator ("Device became unreachable") and stay stuck until the simulator
     restarts: that is Maestro, not the run's plumbing. So each run first stops any Maestro

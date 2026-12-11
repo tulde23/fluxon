@@ -362,14 +362,18 @@ export function planTests(
       ...['--device', request.serial, 'test', ...remoteTargets, ...tagArgs, '--format', 'junit', '--output', `${remote}/out/report.xml`, '--test-output-dir', `${remote}/out`].map(shellQuote),
     ].join(' ');
 
+    // The run's folder is made first and what's *in* the Mac's out/ is copied into it (2026-12-11).
+    // Copying out/ itself relied on scp creating the folder; a recording made it first, and the
+    // report landed one folder down (out/report.xml), where nothing looked. The * is expanded on
+    // the Mac (scp's SFTP mode globs remote paths); the folder's name is checked above.
     return {
       ...base,
-      prepare: dirname(folder),
+      prepare: folder,
       steps: [
         ssh('prepare the Mac', `rm -rf ${shellQuote(remote)} && mkdir -p ${shellQuote(remote)}`),
         { label: 'copy the flows to the Mac', command: 'scp', args: ['-q', '-r', ...SshOptions, testsDir, `${host}:${remote}/flows`], cwd: dir },
         ssh('maestro', run),
-        { label: "copy the run's files back", command: 'scp', args: ['-q', '-r', ...SshOptions, `${host}:${remote}/out`, folder], cwd: dir, always: true },
+        { label: "copy the run's files back", command: 'scp', args: ['-q', '-r', ...SshOptions, `${host}:${remote}/out/*`, folder], cwd: dir, always: true },
         ssh('clean up the Mac', `rm -rf ${shellQuote(remote)}`, true),
       ],
     };

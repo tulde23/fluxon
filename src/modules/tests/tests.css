@@ -1365,7 +1365,7 @@ dialog.tests-dialog h3 {
 
 .tests-lane.screened {
   width: 100%;
-  max-width: 1400px;
+  max-width: 1080px;
   justify-self: center;
   border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
 }
@@ -1373,7 +1373,8 @@ dialog.tests-dialog h3 {
 .tests-lane-live {
   /* The screen gets the wider column (an iPad needs it), the log runs under both. */
   display: grid;
-  grid-template-columns: minmax(240px, 1.3fr) minmax(240px, 1fr);
+  /* The screen is a bounded box a phone or an iPad scales into; the steps take the rest. */
+  grid-template-columns: minmax(220px, 460px) minmax(260px, 1fr);
   align-items: start;
   gap: 16px;
   padding: 12px;
@@ -1383,8 +1384,8 @@ dialog.tests-dialog h3 {
   position: relative;
   display: grid;
   place-items: center;
-  height: calc(100vh - 470px);
-  min-height: 300px;
+  height: min(calc(100vh - 470px), 560px);
+  min-height: 280px;
   border-radius: 10px;
   background: var(--bg);
   overflow: hidden;
@@ -1640,7 +1641,7 @@ button.lane-log-toggle svg {
 
 /* A folded log gives the screen its height. */
 .tests-lane-live:has(.lane-log.closed) .tests-live-screen {
-  height: calc(100vh - 300px);
+  height: min(calc(100vh - 300px), 680px);
 }
 
 @media (prefers-reduced-motion: reduce) {

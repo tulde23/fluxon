@@ -1357,21 +1357,23 @@ dialog.tests-dialog h3 {
      than fit scroll sideways rather than stacking. */
   grid-template-columns: none;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(min(540px, 100%), 1200px);
-  justify-content: safe center;
+  grid-auto-columns: minmax(600px, 1fr);
   align-items: stretch;
   overflow-x: auto;
   padding-bottom: 4px;
 }
 
 .tests-lane.screened {
-  container-type: inline-size;
+  width: 100%;
+  max-width: 1400px;
+  justify-self: center;
   border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
 }
 
 .tests-lane-live {
   display: grid;
-  grid-template-columns: minmax(200px, 38%) minmax(0, 1fr);
+  grid-template-columns: minmax(220px, 40%) minmax(260px, 1fr);
+  align-items: start;
   gap: 16px;
   padding: 12px;
 }
@@ -1477,13 +1479,6 @@ dialog.tests-dialog h3 {
 .tests-lane-log .console-line {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-/* A narrow card puts the screen above the rest. */
-@container (max-width: 520px) {
-  .tests-lane-live {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

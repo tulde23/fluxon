@@ -1546,3 +1546,59 @@ button.push-kind.active {
 .app-installed {
   margin: 0;
 }
+
+/* Switched-off simulators, folded by family (2026-12-11): a header with its count. */
+.device-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.device-fold-head:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.device-fold-head:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.device-fold-head svg {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.device-fold-head.open svg {
+  transform: rotate(90deg);
+}
+
+.device-fold-count {
+  margin-left: auto;
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.device-fold > ul {
+  margin: 0;
+  padding: 0 0 0 14px;
+  list-style: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .device-fold-head svg {
+    transition: none;
+  }
+}

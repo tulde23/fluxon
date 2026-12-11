@@ -4,7 +4,7 @@
  * the failure picked in a lane: the screen at the failed step, the steps up to it, a log line,
  * and what to do next.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { FlowReport, RunReport } from '../../project/maestro.ts';
 import type { Device } from '../../shared/types.ts';
@@ -15,6 +15,7 @@ import { message } from '../../ui/module.ts';
 import { openModule } from '../../ui/navigate.ts';
 import type { Suite, TestRun } from './api.ts';
 import type { Preparing } from './FlowsPage.tsx';
+import { followedLane, LiveScreen } from './LiveScreen.tsx';
 import { type Batch, batchCounts, caseMark, type LaneFlow, parseProgress, tookSeconds } from './model.ts';
 import type { DetailView } from './RunDetail.tsx';
 import { Screenshot } from './RunDetail.tsx';
@@ -89,6 +90,28 @@ export function RunView({
 
   const lanes = useMemo(() => runs.map((run) => ({ run, ...laneFlows(run, suite, lines[run.job] ?? []) })), [runs, suite, lines]);
 
+  // The live screen follows the lane whose log moved last, unless one is pinned.
+  const [pinned, setPinned] = useState<string | null>(null);
+  const [lastMoved, setLastMoved] = useState<string | null>(null);
+  const seen = useRef(new Map<string, number>());
+
+  useEffect(() => {
+    for (const run of runs) {
+      const count = lines[run.job]?.length ?? 0;
+
+      if (run.status === 'running' && count > (seen.current.get(run.job) ?? 0)) {
+        setLastMoved(run.id);
+      }
+
+      seen.current.set(run.job, count);
+    }
+  }, [runs, lines]);
+
+  const runningIds = lanes.filter((lane) => lane.run.status === 'running').map((lane) => lane.run.id);
+  const watchedId = followedLane(runningIds, pinned, lastMoved);
+  const watched = lanes.find((lane) => lane.run.id === watchedId);
+  const watchedFlow = watched?.flows.find((flow) => flow.state === 'running');
+
   // The failure shown: the one picked, else the first a finished lane has.
   const firstFailure = lanes.flatMap((lane) => (lane.run.status === 'running' ? [] : lane.flows.filter((flow) => flow.state === 'failed').map((flow) => ({ run: lane.run.id, flow: flow.name }))))[0];
   const shown = picked ?? firstFailure ?? null;
@@ -133,14 +156,15 @@ export function RunView({
         {live.length > 0 ? <IconButton showLabel tone="danger" label={t('runView.cancel')} hint={t('runView.cancelHint')} path={Glyphs.stop} onClick={() => void cancelAll()} /> : null}
       </div>
 
-      <div className="tests-lanes">
+      <div className={watched ? 'tests-runview-body watching' : 'tests-runview-body'}>
+        <div className="tests-lanes">
         {lanes.map((lane) => {
           const kind = runKind(lane.run);
           const total = lane.flows.length;
           const pct = total === 0 ? (lane.run.status === 'running' ? 0 : 100) : Math.round((lane.done / total) * 100);
 
           return (
-            <section key={lane.run.id} className="tests-lane" aria-label={lane.run.deviceName ?? lane.run.serial}>
+            <section key={lane.run.id} className={lane.run.id === watchedId ? 'tests-lane watched' : 'tests-lane'} aria-label={lane.run.deviceName ?? lane.run.serial}>
               <header>
                 <span className={`tests-dot ${kind.tone}`} />
                 <strong>{lane.run.deviceName ?? lane.run.serial}</strong>
@@ -149,6 +173,9 @@ export function RunView({
                 <span className="muted small">
                   {lane.run.status === 'cancelled' ? t('runView.cancelled') : t('runView.progress', { done: lane.done, count: total })}
                 </span>
+                {lane.run.status === 'running' && runningIds.length > 1 && lane.run.id !== watchedId ? (
+                  <IconButton label={t('live.watch')} hint={t('live.watchHint')} path={Glyphs.live} onClick={() => setPinned(lane.run.id)} />
+                ) : null}
                 {lane.run.status === 'running' ? (
                   <IconButton label={t('runView.stop')} path={Glyphs.stop} onClick={() => void window.fluxon.builds.cancel(lane.run.job)} />
                 ) : null}
@@ -191,6 +218,18 @@ export function RunView({
             <p className={each.problem ? 'problem small tests-lane-pad' : 'muted small tests-lane-pad'}>{each.note}</p>
           </section>
         ))}
+        </div>
+        {watched ? (
+          <LiveScreen
+            device={devices.find((each) => each.address === watched.run.serial)}
+            name={watched.run.deviceName ?? watched.run.serial}
+            flow={watchedFlow?.name}
+            step={watchedFlow?.note}
+            pinned={pinned === watched.run.id}
+            canFollow={runningIds.length > 1}
+            onFollow={() => setPinned(null)}
+          />
+        ) : null}
       </div>
 
       {shown && shownRun ? (

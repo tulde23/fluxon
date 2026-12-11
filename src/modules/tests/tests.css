@@ -1350,3 +1350,85 @@ dialog.tests-dialog h3 {
 .flow-details-yaml .test-yaml {
   margin-top: 6px;
 }
+
+/* The live screen beside the lanes while a run lasts (2026-12-11). */
+.tests-runview-body.watching {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+.tests-lane.watched {
+  border-color: var(--primary);
+}
+
+.tests-live {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.tests-live header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.tests-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: tests-live-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes tests-live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.tests-live-screen {
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+  max-height: 60vh;
+  border-radius: 8px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.tests-live-screen img {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+}
+
+.tests-live-step {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.tests-live-flow {
+  color: var(--primary);
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tests-live-dot {
+    animation: none;
+  }
+}

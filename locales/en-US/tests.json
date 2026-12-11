@@ -160,18 +160,19 @@
   "live": {
     "title": "{{device}}, live",
     "alt": "{{device}}'s screen",
-    "following": "Following the active device",
-    "follow": "Follow the active device",
-    "followHint": "Show whichever device's run moved last, switching as the run goes.",
-    "watch": "Watch this device",
-    "watchHint": "Keep the live screen on this device until you follow the active one again.",
+    "badge": "Live",
+    "now": "Now",
+    "log": "The run's newest log lines",
+    "noLog": "Nothing in the log yet.",
     "noDevice": "This device isn't in the device list, so its screen can't be read.",
-    "waiting": "Waiting for Maestro…"
+    "waiting": "Starting Maestro…"
   },
   "runView": {
     "back": "Flows",
-    "title": "Run {{when}} · {{what}} · {{flows}} flows on {{devices}} devices",
-    "title_one": "Run {{when}} · {{what}} · {{flows}} flows on 1 device",
+    "title": "Run {{when}} · {{what}} · {{flows}} on {{devices}} devices",
+    "flowCount": "{{count}} flows",
+    "flowCount_one": "1 flow",
+    "title_one": "Run {{when}} · {{what}} · {{flows}} on 1 device",
     "whatAll": "all",
     "whatTag": "tag {{tags}}",
     "whatFlows": "{{count}} flows",

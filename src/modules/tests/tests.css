@@ -1351,40 +1351,66 @@ dialog.tests-dialog h3 {
   margin-top: 6px;
 }
 
-/* The live screen beside the lanes while a run lasts (2026-12-11). */
-.tests-runview-body.watching {
+/* A running lane shows its device live (2026-12-11): one card per running device, side by side. */
+.tests-lanes.live {
+  /* One row, centred: one device fills the screen, several share it side by side, and more
+     than fit scroll sideways rather than stacking. */
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(min(540px, 100%), 1200px);
+  justify-content: safe center;
+  align-items: stretch;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.tests-lane.screened {
+  container-type: inline-size;
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+}
+
+.tests-lane-live {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(200px, 38%) minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  padding: 12px;
 }
 
-.tests-lane.watched {
-  border-color: var(--primary);
-}
-
-.tests-live {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px 12px;
-  border: 1px solid var(--line);
+.tests-live-screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: calc(100vh - 230px);
+  min-height: 320px;
   border-radius: 10px;
-  background: var(--surface);
+  background: var(--bg);
+  overflow: hidden;
 }
 
-.tests-live header {
-  display: flex;
+.tests-live-screen img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.tests-live-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 28px;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 11px;
 }
 
 .tests-live-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--danger);
   animation: tests-live-pulse 1.4s ease-in-out infinite;
@@ -1396,35 +1422,68 @@ dialog.tests-dialog h3 {
   }
 }
 
-.tests-live-screen {
-  display: grid;
-  place-items: center;
-  min-height: 240px;
-  max-height: 60vh;
-  border-radius: 8px;
-  background: var(--bg);
-  overflow: hidden;
-}
-
-.tests-live-screen img {
-  display: block;
-  max-width: 100%;
-  max-height: 60vh;
-  object-fit: contain;
-}
-
-.tests-live-step {
+.tests-lane-side {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tests-lane-side > ul {
   margin: 0;
-  font-size: 12px;
+}
+
+.tests-lane-now p {
+  margin: 4px 0 0;
+  color: var(--primary);
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
-.tests-live-flow {
+.tests-lane-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.tests-lane-steps li.done {
+  color: var(--text);
+}
+
+.tests-lane-steps li.current {
   color: var(--primary);
-  font-weight: 500;
+  font-weight: 600;
+}
+
+.tests-lane-log {
+  flex: 1;
+  min-height: 120px;
+  max-height: calc(100vh - 420px);
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--console-bg);
+  color: var(--console-text);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.tests-lane-log .console-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A narrow card puts the screen above the rest. */
+@container (max-width: 520px) {
+  .tests-lane-live {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

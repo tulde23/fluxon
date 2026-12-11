@@ -30,20 +30,3 @@ export function onOpenModule(listener: (request: OpenModule) => void): () => voi
 
   return () => window.removeEventListener(OpenModuleEvent, handler);
 }
-
-/**
- * A screen asking for the checkout panel with its branch picker open (2026-12-11): Builds'
- * Switch branch, beside the branch it builds. The status bar owns the panel and listens.
- */
-export const OpenCheckoutEvent = 'fluxon:open-checkout';
-
-export function openCheckout(): void {
-  window.dispatchEvent(new CustomEvent(OpenCheckoutEvent));
-}
-
-/** Calls `listener` whenever a screen asks for the checkout's branch picker; returns the unsubscribe. */
-export function onOpenCheckout(listener: () => void): () => void {
-  window.addEventListener(OpenCheckoutEvent, listener);
-
-  return () => window.removeEventListener(OpenCheckoutEvent, listener);
-}

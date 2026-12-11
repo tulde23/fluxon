@@ -126,6 +126,10 @@ export interface BranchChoice {
 export interface BranchList {
   readonly branches: readonly BranchChoice[];
 
+  /** The branch checked out (null when HEAD is detached), and the one Switch to main goes to. */
+  readonly current: string | null;
+  readonly defaultBranch: string;
+
   /** Why the fetch first failed, when it did: the list is then as of the last fetch. */
   readonly fetchError?: string;
 }
@@ -167,7 +171,14 @@ export async function listBranches(root: string): Promise<BranchList> {
     throw new Error(reason(refs, 'git could not list the branches'));
   }
 
-  return { branches: parseBranchRefs(text(refs)), ...(fetched.code === 0 ? {} : { fetchError: reason(fetched, 'git fetch origin failed') }) };
+  const state = await checkoutState(root);
+
+  return {
+    branches: parseBranchRefs(text(refs)),
+    current: state?.branch ?? null,
+    defaultBranch: state?.defaultBranch ?? 'main',
+    ...(fetched.code === 0 ? {} : { fetchError: reason(fetched, 'git fetch origin failed') }),
+  };
 }
 
 /** Puts the checkout on its default branch, up to date (switchTo). */

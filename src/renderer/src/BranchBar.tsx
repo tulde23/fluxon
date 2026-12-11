@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import shellText from '../../../locales/en-US/shell.json';
-import type { BranchList } from '../../engine/checkout.ts';
 import type { OpenResult, ProjectBranch, WindowProject } from '../../modules/settings/api.ts';
 import { createT } from '../../shared/i18n.ts';
+import { BranchPicker, switchBranchSaying } from '../../ui/BranchPicker.tsx';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import './project.css';
 
@@ -62,20 +62,12 @@ export function useBranch(root: string | undefined): [ProjectBranch, () => void]
  * Switch branch (2026-12-11) fetches and lists every branch, this PC's then origin's, to
  * switch to any of them under the same rules.
  */
-export function CheckoutPanel({ project, pickAsked = 0 }: { readonly project: WindowProject; readonly pickAsked?: number }) {
+export function CheckoutPanel({ project }: { readonly project: WindowProject }) {
   const [state, load] = useBranch(project.root);
   const [asking, setAsking] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-
-  // Opened by Builds' Switch branch: straight to the list.
-  useEffect(() => {
-    if (pickAsked > 0) {
-      setAsking(null);
-      setPicking(true);
-    }
-  }, [pickAsked]);
 
   const act = async (work: () => Promise<string>) => {
     setAsking(null);
@@ -100,12 +92,8 @@ export function CheckoutPanel({ project, pickAsked = 0 }: { readonly project: Wi
       return t(`projects.pullOutcome.${result.outcome}`, { name: project.name, detail: result.detail ?? '', files: (result.blockers ?? []).join(', ') });
     });
 
-  const switchTo = (branch: string) =>
-    act(async () => {
-      const report = branch === state?.defaultBranch ? await window.fluxon.settings.switchToDefault(project.root) : await window.fluxon.settings.switchBranch(project.root, branch);
-
-      return t(`projects.outcome.${report.outcome}`, { name: project.name, to: report.to, detail: report.detail ?? '' });
-    });
+  // Asked already, by the panel's own Switch / Keep: the yes is given.
+  const switchTo = (branch: string) => act(async () => (await switchBranchSaying(project, state?.branch ?? null, branch, state?.defaultBranch ?? branch, async () => true)) ?? '');
 
   if (!state) {
     return <p className="muted">{t('projects.notCheckout')}</p>;
@@ -174,7 +162,7 @@ export function CheckoutPanel({ project, pickAsked = 0 }: { readonly project: Wi
         </div>
       )}
 
-      {picking && !asking ? <BranchPicker root={project.root} current={state.branch} defaultBranch={state.defaultBranch} onPick={setAsking} /> : null}
+      {picking && !asking ? <BranchPicker root={project.root} onPick={(branch) => setAsking(branch)} /> : null}
 
       {working ? <p className="branch-extras">{t('projects.working')}</p> : null}
       {notice ? (
@@ -187,88 +175,3 @@ export function CheckoutPanel({ project, pickAsked = 0 }: { readonly project: Wi
   );
 }
 
-/** How long ago a branch's newest commit was: `3 h`, `2 d`, `5 w`. */
-function ago(iso: string): string {
-  const minutes = Math.max(0, (Date.now() - Date.parse(iso)) / 60_000);
-
-  if (!Number.isFinite(minutes)) {
-    return '';
-  }
-
-  if (minutes < 60) {
-    return t('projects.ago.minutes', { count: Math.round(minutes) });
-  }
-
-  if (minutes < 24 * 60) {
-    return t('projects.ago.hours', { count: Math.round(minutes / 60) });
-  }
-
-  if (minutes < 14 * 24 * 60) {
-    return t('projects.ago.days', { count: Math.round(minutes / (24 * 60)) });
-  }
-
-  return t('projects.ago.weeks', { count: Math.round(minutes / (7 * 24 * 60)) });
-}
-
-/**
- * Every branch the checkout can go to, fetched when it opens: this PC's, newest first, then
- * origin's that have no branch here yet (switching to one makes a branch tracking it). A filter
- * narrows a long list; the current branch is shown and can't be picked.
- */
-function BranchPicker({ root, current, defaultBranch, onPick }: { readonly root: string; readonly current: string | null; readonly defaultBranch: string; readonly onPick: (branch: string) => void }) {
-  const [list, setList] = useState<BranchList | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState('');
-
-  useEffect(() => {
-    let live = true;
-
-    window.fluxon.settings.projectBranchList(root).then(
-      (found) => live && setList(found),
-      (failed: unknown) => live && setError(failed instanceof Error ? failed.message : String(failed)),
-    );
-
-    return () => {
-      live = false;
-    };
-  }, [root]);
-
-  if (error) {
-    return <p className="checkout-notice">{error}</p>;
-  }
-
-  if (!list) {
-    return <p className="branch-extras">{t('projects.fetching')}</p>;
-  }
-
-  const needle = filter.trim().toLowerCase();
-  const shown = list.branches.filter((branch) => branch.name.toLowerCase().includes(needle));
-  const groups = (['local', 'remote'] as const).map((where) => ({ where, branches: shown.filter((branch) => branch.where === where) })).filter((group) => group.branches.length > 0);
-
-  return (
-    <div className="branch-picker">
-      <input className="field branch-filter" type="search" placeholder={t('projects.filter')} aria-label={t('projects.filter')} value={filter} autoFocus onChange={(event) => setFilter(event.target.value)} />
-      {list.fetchError ? <p className="branch-extras warn">{t('projects.fetchFailed', { detail: list.fetchError })}</p> : null}
-      {groups.length === 0 ? <p className="branch-extras">{t('projects.noBranches')}</p> : null}
-      <div className="branch-list">
-        {groups.map((group) => (
-          <div key={group.where} role="group" aria-label={t(`projects.groups.${group.where}`)}>
-            <div className="branch-group">{t(`projects.groups.${group.where}`)}</div>
-            {group.branches.map((branch) => {
-              const here = branch.where === 'local' && branch.name === current;
-
-              return (
-                <button key={`${branch.where}:${branch.name}`} type="button" className={here ? 'branch-item current' : 'branch-item'} disabled={here} aria-current={here ? 'true' : undefined} onClick={() => onPick(branch.name)}>
-                  <span className="branch-item-name">{branch.name}</span>
-                  {branch.name === defaultBranch ? <span className="branch-tag">{t('projects.defaultTag')}</span> : null}
-                  {here ? <span className="branch-tag on">{t('projects.currentTag')}</span> : null}
-                  <span className="branch-item-when">{ago(branch.date)}</span>
-                </button>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}

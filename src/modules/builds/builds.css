@@ -1113,3 +1113,35 @@
 .builds-seg button {
   white-space: nowrap;
 }
+
+/* This PC's branch menu (2026-12-11): the branch list, dropped under its chip. */
+.builds-code-chip.switchable.open {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.builds-code-chip.switchable.open .builds-chip-caret {
+  color: var(--primary);
+  transform: rotate(180deg);
+}
+
+.builds-branch-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  width: 360px;
+  max-width: calc(100vw - 40px);
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+}
+
+.builds-branch-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+}

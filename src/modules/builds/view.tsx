@@ -5,7 +5,6 @@ import { createT } from '../../shared/i18n.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
-import { openCheckout } from '../../ui/navigate.ts';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { isOwnJob, windowProject } from '../../ui/project.ts';
 import { common } from '../../ui/text.ts';
@@ -28,6 +27,7 @@ import {
 import { HistoryPage } from './BuildsSide.tsx';
 import { appendLines, emptyLog, logOf, problemsOnly as onlyProblems } from './consoleLog.ts';
 import { clock, ConsoleChunkView, hhmm, jobTitle, lastLine, stepOf, type ViewJob, whenShort } from './consoleView.tsx';
+import { BranchMenu } from './BranchMenu.tsx';
 import { PasswordDialog } from './PasswordDialog.tsx';
 import {
   AndroidOption,
@@ -118,6 +118,7 @@ function Builds() {
   const [codeBusy, setCodeBusy] = useState<'refresh' | 'match' | 'pull' | null>(null);
   const [pulls, setPulls] = useState<readonly PullReport[] | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [branchNote, setBranchNote] = useState<string | null>(null);
   const [jobs, setJobs] = useState<ViewJob[]>([]);
   const [history, setHistory] = useState<readonly HistoryBuild[]>([]);
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
@@ -530,16 +531,13 @@ function Builds() {
           </>
         );
 
-        // This PC's chip is its branch, so clicking it switches branch (the checkout's picker);
-        // the Mac follows this PC's branch and is moved by Put the Mac on this branch.
+        // This PC's chip is its branch, so it opens the branch menu; the Mac follows this PC's
+        // branch and is moved by Put the Mac on this branch.
         if (!isMac && state.reachable) {
           return (
-            <button key={state.machine} type="button" className="builds-code-chip switchable" aria-label={t('code.switchBranchOn', { branch: state.branch ?? '?' })} data-tip={t('code.switchBranch')} data-tip-hint={t('code.switchBranchHint')} disabled={codeBusy !== null} onClick={openCheckout}>
+            <BranchMenu key={state.machine} branch={state.branch ?? '?'} disabled={codeBusy !== null} onSaid={setBranchNote}>
               {inner}
-              <svg className="builds-chip-caret" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M6 9l6 6 6-6" />
-              </svg>
-            </button>
+            </BranchMenu>
           );
         }
 
@@ -566,6 +564,12 @@ function Builds() {
         />
       ) : null}
       {codeError ? <span className="problem small">{common('error', { error: codeError })}</span> : null}
+      {branchNote ? (
+        <span className="builds-branch-note small" role="status">
+          {branchNote}
+          <IconButton label={t('pull.dismiss')} path={Glyphs.close} onClick={() => setBranchNote(null)} />
+        </span>
+      ) : null}
       <span className="spacer" />
       {page === 'build' ? (
         <button type="button" className="link small" onClick={() => setPage('history')}>

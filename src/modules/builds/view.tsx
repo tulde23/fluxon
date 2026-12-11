@@ -765,6 +765,8 @@ function Builds() {
               </span>
             </div>
             {lanes.length === 0 ? <p className="muted small">{t('running.none')}</p> : null}
+            {/* One panel: the jobs are its tabs, and the chosen one opens into its console. */}
+            <div className="builds-run-panel">
             {lanes.length > 0 ? (
               <div className="builds-lanes" role="listbox" aria-label={t('running.lanes')}>
                 {lanes.map((lane) => (
@@ -787,7 +789,8 @@ function Builds() {
               <div className="builds-console-head">
                 {job ? (
                   <>
-                    <strong>{jobTitle(job)}</strong>
+                    {/* The chosen tab already names it; a build from History has no tab. */}
+                    {past || !lanes.some((lane) => lane.id === job.id) ? <strong>{jobTitle(job)}</strong> : null}
                     {past ? <span className="builds-from-history small">{t('console.fromHistory', { when: when(job.startedAt) })}</span> : null}
                     <span className="muted small">{whereOf(job)}</span>
                     <span className={`job-status ${job.status}`}>{t(`console.status.${job.status}`, { elapsed: clock(job.startedAt, job.endedAt), code: job.exitCode ?? '?' })}</span>
@@ -847,6 +850,7 @@ function Builds() {
                 </div>
               ) : null}
             </section>
+            </div>
           </main>
 
           <aside className="builds-options" aria-label={current ? titleOf(current) : t('chosen.none')}>
@@ -1076,10 +1080,11 @@ function Lane({ lane, selected, onSelect, onClose }: { readonly lane: ViewJob; r
         ) : null}
       </span>
       <span className="muted small builds-lane-where">{lane.status === 'running' ? whereOf(lane) : `${common(`machines.${lane.machine}`)} · ${t(`console.state.${lane.status}`)} · ${lane.endedAt ? hhmm(lane.endedAt) : ''}`}</span>
+      {/* Along the tab's top edge; the newest line only on the tabs not showing their console. */}
       <span className={`builds-bar ${lane.status}`} aria-hidden="true">
         <span />
       </span>
-      <span className="mono small builds-lane-line">{line}</span>
+      {selected ? null : <span className="mono small builds-lane-line">{line}</span>}
     </div>
   );
 }

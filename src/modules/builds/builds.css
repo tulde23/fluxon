@@ -289,33 +289,82 @@
   font-weight: 600;
 }
 
+/*
+ * The jobs and the console are one panel (2026-12-11): the jobs are a row of tabs along its
+ * top, and the chosen tab takes the console head's colour and drops the line under it, so it
+ * opens into the console it shows. The row's own underline is an inset shadow, which an
+ * opaque tab covers; a border would be clipped under the scrolling row.
+ */
+.builds-run-panel {
+  flex: 1;
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--console-bg);
+}
+
+.builds-run-panel > .builds-console {
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
 .builds-lanes {
   flex: none;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  max-height: 32%;
-  overflow-y: auto;
+  display: flex;
+  overflow-x: auto;
+  background: var(--bar);
+  box-shadow: inset 0 -1px 0 var(--line);
 }
 
 .builds-lane {
+  position: relative;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
+  width: 260px;
   min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
+  padding: 9px 12px 8px;
+  border-right: 1px solid var(--line);
+  box-shadow: inset 0 -1px 0 var(--line);
   cursor: pointer;
 }
 
 .builds-lane:hover {
-  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
 }
 
 .builds-lane.selected {
-  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.builds-lane:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* The bar is the tab's top edge. */
+.builds-lane > .builds-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.builds-lane > .builds-bar > span {
+  border-radius: 0;
+}
+
+.builds-lane:not(.selected) .builds-lane-name {
+  color: var(--muted);
 }
 
 .builds-lane-top {

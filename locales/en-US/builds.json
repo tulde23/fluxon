@@ -2,6 +2,8 @@
   "title": "Builds",
   "code": {
     "refresh": "Pull and refresh",
+    "switchBranch": "Switch branch",
+    "switchBranchHint": "Choose the branch this PC builds, from every branch here and on origin. Refused with uncommitted changes or a build running.",
     "refreshHint": "Fetches and fast-forwards this PC and the Mac, each on its own branch. It never merges or rebases: conflicts and uncommitted changes in the way are reported below the bar.",
     "pulling": "Pulling…",
     "branch": "{{branch}} at {{commit}}",

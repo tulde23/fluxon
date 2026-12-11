@@ -62,12 +62,20 @@ export function useBranch(root: string | undefined): [ProjectBranch, () => void]
  * Switch branch (2026-12-11) fetches and lists every branch, this PC's then origin's, to
  * switch to any of them under the same rules.
  */
-export function CheckoutPanel({ project }: { readonly project: WindowProject }) {
+export function CheckoutPanel({ project, pickAsked = 0 }: { readonly project: WindowProject; readonly pickAsked?: number }) {
   const [state, load] = useBranch(project.root);
   const [asking, setAsking] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+
+  // Opened by Builds' Switch branch: straight to the list.
+  useEffect(() => {
+    if (pickAsked > 0) {
+      setAsking(null);
+      setPicking(true);
+    }
+  }, [pickAsked]);
 
   const act = async (work: () => Promise<string>) => {
     setAsking(null);

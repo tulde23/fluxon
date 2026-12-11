@@ -5,6 +5,7 @@ import { createT } from '../../shared/i18n.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
+import { openCheckout } from '../../ui/navigate.ts';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { isOwnJob, windowProject } from '../../ui/project.ts';
 import { common } from '../../ui/text.ts';
@@ -535,6 +536,7 @@ function Builds() {
           <IconButton label={t('code.sync')} hint={t('code.syncHint')} disabled={blocker('syncMac') !== undefined} onClick={() => void startOrb('syncMac')} path={Glyphs.upload} />
         </>
       ) : null}
+      <IconButton label={t('code.switchBranch')} hint={t('code.switchBranchHint')} disabled={codeBusy !== null} onClick={openCheckout} path={Glyphs.swap} />
       <IconButton label={codeBusy === 'pull' ? t('code.pulling') : t('code.refresh')} hint={t('code.refreshHint')} disabled={codeBusy !== null} spinning={codeBusy === 'pull'} onClick={() => void pullCode()} path={Glyphs.download} />
       {version ? (
         <IconButton

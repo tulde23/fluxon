@@ -10,7 +10,7 @@ import { IconButton } from '../../ui/IconButton.tsx';
 import { message } from '../../ui/module.ts';
 import testsText from '../../../locales/en-US/tests.json';
 import { batchCounts, batchesOf } from '../../modules/tests/model.ts';
-import { openModule } from '../../ui/navigate.ts';
+import { onOpenCheckout, openModule } from '../../ui/navigate.ts';
 import { CheckoutPanel } from './BranchBar.tsx';
 import { Drawer } from './Drawer.tsx';
 
@@ -53,6 +53,18 @@ export function StatusBar({
   const [jobs, setJobs] = useState<readonly Job[]>([]);
   const [daemons, setDaemons] = useState<readonly GradleDaemon[] | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+
+  // Builds' Switch branch: the checkout panel, its picker open (a new count each time asked).
+  const [pickAsked, setPickAsked] = useState(0);
+
+  useEffect(
+    () =>
+      onOpenCheckout(() => {
+        setPanel('checkout');
+        setPickAsked((count) => count + 1);
+      }),
+    [],
+  );
   const [update, setUpdate] = useState<UpdateState | null>(null);
   const [version, setVersion] = useState<string | null>(null);
   const [tests, setTests] = useState<{ passed: number; failed: number; flaky: number } | null>(null);
@@ -220,7 +232,7 @@ export function StatusBar({
 
       {project ? (
         <Drawer open={panel === 'checkout'} title={t('status.checkoutTitle')} onClose={() => setPanel(null)}>
-          <CheckoutPanel project={project} />
+          <CheckoutPanel project={project} pickAsked={pickAsked} />
         </Drawer>
       ) : null}
 

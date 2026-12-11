@@ -11,7 +11,9 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
-import { ProjectSchema } from '../../project/projectSchema.ts';
+import './yamlEditor.css';
+
+import { ProjectSchema } from '../project/projectSchema.ts';
 
 type Monaco = typeof import('./monacoYaml.ts');
 type Editor = import('monaco-editor/editor/editor.api.js').editor.IStandaloneCodeEditor;
@@ -97,8 +99,15 @@ export function YamlEditor({
   marks,
   label,
   handle,
+  file = 'fluxon.yaml',
 }: {
   readonly value: string;
+
+  /**
+   * The file it holds, as Monaco's model is named: `fluxon.yaml` takes the project's schema; any
+   * other name (a Maestro flow, 2026-12-11) is plain YAML, coloured and folded, with no schema.
+   */
+  readonly file?: string;
   readonly onChange: (text: string) => void;
 
   /** Ctrl+S, as in any editor; the caller decides whether a save is allowed. */
@@ -130,7 +139,7 @@ export function YamlEditor({
 
         monacoRef.current = monaco;
 
-        const uri = monaco.Uri.parse(ModelUri);
+        const uri = monaco.Uri.parse(file === 'fluxon.yaml' ? ModelUri : `file:///other/${encodeURIComponent(file)}`);
         const model = monaco.editor.getModel(uri) ?? monaco.editor.createModel(value, 'yaml', uri);
 
         model.setValue(value);
@@ -168,8 +177,15 @@ export function YamlEditor({
     return () => {
       disposed = true;
       handle?.(null);
+      const model = editor.current?.getModel();
+
       editor.current?.dispose();
       editor.current = null;
+
+      // Another file's model goes with its editor; the project file's is kept for the next opening.
+      if (model && file !== 'fluxon.yaml') {
+        model.dispose();
+      }
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

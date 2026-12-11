@@ -186,7 +186,7 @@
       "lead": "Your app's Maestro flows, run on as many devices as you tick, side by side. Each run is kept, so a flow that fails only sometimes shows as flaky instead of hiding.",
       "source": {
         "title": "Where the flows come from",
-        "text": "Each app's tests: folder in fluxon.yaml, relative to its root. A flow's description is the first paragraph of the comment at its top; its tags are Maestro's own. New flow writes one from a template there, and Open Maestro Studio starts Maestro's own tool for writing them.",
+        "text": "Each app's tests: folder in fluxon.yaml, relative to its root. A flow's description is the first paragraph of the comment at its top; its tags are Maestro's own. New flow writes one from a template there; a flow's View opens its YAML in the window to read, change and save.",
         "example": "apps:\n  phone:\n    root: client\n    tests: .maestro\n    biometrics: match\n    screenshots: store/screenshots"
       },
       "running": {

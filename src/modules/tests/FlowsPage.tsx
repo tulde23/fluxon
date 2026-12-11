@@ -16,6 +16,7 @@ import type { Job } from '../builds/api.ts';
 import type { Suite, TestRun } from './api.ts';
 import { FlowDetails } from './FlowDetails.tsx';
 import { batchesOf, caseMark, latestOn, type Mark, trail } from './model.ts';
+import { FlowViewer } from './FlowViewer.tsx';
 import { clock, deviceKind, KeepDays, MarkGlyph, newBatchId, t } from './shared.ts';
 
 type ShowFilter = 'all' | 'failed' | 'flaky' | 'notRun';
@@ -146,6 +147,8 @@ export function FlowsPage({
     }
   };
   const [open, setOpen] = useState<string | null>(null);
+  // The flow whose YAML is open in the viewer (2026-12-11).
+  const [viewing, setViewing] = useState<{ file: string; name: string } | null>(null);
   const [openAt, setOpenAt] = useState<HTMLElement | null>(null);
   const closeDetails = useCallback(() => {
     setOpen(null);
@@ -238,17 +241,11 @@ export function FlowsPage({
     lastBatch ? t('head.lastRun', { when: clock(lastBatch.startedAt), count: lastBatch.runs.length }) : t('head.neverRun'),
   ].join(' · ');
 
-  const studio = async () => {
-    try {
-      await window.fluxon.tests.studio();
-      setNote({ text: t('side.studioStarted') });
-    } catch (failed) {
-      setNote({ text: message(failed), problem: true });
-    }
-  };
+
 
   return (
     <div className="tests-page">
+      {viewing && suite ? <FlowViewer app={suite.app} file={viewing.file} name={viewing.name} onClose={() => setViewing(null)} /> : null}
       <aside className="tests-side" aria-label={t('side.label')}>
         <label className="tests-side-field">
           <span className="tests-label">{t('side.find')}</span>
@@ -299,9 +296,6 @@ export function FlowsPage({
               <path d={Glyphs.plus} />
             </svg>
             {t('side.newFlow')}
-          </button>
-          <button type="button" className="tests-ghost" data-tip={t('side.studio')} data-tip-hint={t('side.studioHint')} onClick={() => void studio()}>
-            {t('side.studio')}
           </button>
           {note ? <p className={note.problem ? 'problem small' : 'muted small'}>{note.text}</p> : null}
         </div>
@@ -387,7 +381,7 @@ export function FlowsPage({
                           >
                             {flow.name}
                           </button>
-                          <IconButton label={t('table.editFlow')} hint={t('table.editFlowHint')} path={Glyphs.open} onClick={() => void window.fluxon.devices.openFlow(suite.app, flow.file)} />
+                          <IconButton label={t('viewer.view')} hint={t('viewer.viewHint')} path={Glyphs.lines} onClick={() => setViewing({ file: flow.file, name: flow.name })} />
                         </div>
                         {flow.tags.length > 0 ? (
                           <div className="tests-flow-tags">
@@ -404,6 +398,10 @@ export function FlowsPage({
                             flow={flow}
                             anchor={openAt}
                             onEdit={() => void window.fluxon.devices.openFlow(suite.app, flow.file)}
+                            onView={() => {
+                              closeDetails();
+                              setViewing({ file: flow.file, name: flow.name });
+                            }}
                             onClose={closeDetails}
                           />
                         ) : null}

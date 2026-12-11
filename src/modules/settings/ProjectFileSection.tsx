@@ -7,7 +7,7 @@ import { createT } from '../../shared/i18n.ts';
 import { message } from '../../ui/module.ts';
 import type { ProjectFileCheck, ProjectFileProblem, ProjectFileView } from './api.ts';
 import './projectFile.css';
-import { YamlEditor, type YamlEditorHandle } from './YamlEditor.tsx';
+import { YamlEditor, type YamlEditorHandle } from '../../ui/YamlEditor.tsx';
 
 const t = createT(settingsText);
 const tp = createT(projectText);

@@ -1,6 +1,4 @@
-import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
 import { app, dialog, shell, type BaseWindow } from 'electron';
@@ -12,14 +10,13 @@ import { addCapture, deleteCapture, deleteCaptures, isInside, listCaptures, medi
 import { mediaRoots } from '../../main/media.ts';
 
 import { repoRoot } from '../../engine/repo.ts';
-import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
 import { ownerOf } from '../../main/owner.ts';
-import { deviceFolder, inRun, MaestroEnv, maestroCommand, readRunReport, saveScreenshots } from '../../project/maestro.ts';
+import { deviceFolder, inRun, readRunReport, saveScreenshots } from '../../project/maestro.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
 import type { MainModule } from '../../shared/module.ts';
 import { TestsChannels as C } from './api.ts';
 import { captureItems, registerCaptureCalls } from './capturesMain.ts';
-import { compare, deleteRuns, history, keep, newFlow, recording, report, runFolder, suites } from './service.ts';
+import { compare, deleteRuns, history, keep, newFlow, readFlow, recording, report, runFolder, saveFlow, suites } from './service.ts';
 
 const t = createT(testsText);
 
@@ -162,27 +159,8 @@ export const testsMain: MainModule = {
       return file.split(/[\\/]/).pop() ?? file;
     });
 
-    // Maestro Studio in its own process: it serves a page and opens the browser on it.
-    ipc.handle(C.studio, async () => {
-      await refreshWindowsEnv();
-
-      const maestro = maestroCommand(process.env, homedir(), process.platform);
-      // Maestro is a batch file on Windows, so it runs through the shell, its path quoted.
-      const child = spawn(/\s/.test(maestro) ? `"${maestro}"` : maestro, ['studio'], {
-        cwd: projectRoot() ?? homedir(),
-        detached: true,
-        stdio: 'ignore',
-        shell: true,
-        windowsHide: true,
-        env: { ...process.env, ...MaestroEnv },
-      });
-
-      await new Promise<void>((resolve, reject) => {
-        child.once('error', reject);
-        child.once('spawn', () => resolve());
-      });
-      child.unref();
-    });
+    ipc.handle(C.readFlow, (_event, app: unknown, file: unknown) => readFlow(app, file));
+    ipc.handle(C.saveFlow, (_event, app: unknown, file: unknown, text: unknown) => saveFlow(app, file, text));
 
     ipc.handle(C.compare, (_event, from: unknown, to: unknown) => compare(from, to));
 

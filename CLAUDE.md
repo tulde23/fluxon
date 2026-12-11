@@ -409,7 +409,7 @@ for people; this file is the rules and the reasons behind them.
   the run's log itself and lays out Maestro's report (`readRunReport`: report.xml, then each
   flow's `<stamp>/<flow>/commands.json`, Maestro 2.x's layout) step by step; screenshots and
   logs reach the window only through `testImage`/`openTestFile`, inside that job's folder
-  (`inRun`). A flow's description is the first paragraph of its top comment (`describeFlow`).
+  (`inRun`). A flow's description is the first paragraph of its top comment (`describeFlow`). **A flow is read and edited in the window** (2026-12-11, `FlowViewer.tsx`, the project file's Monaco, plain YAML): main reads and writes only a listed flow (`readFlow`, `saveFlow`). Open Maestro Studio went: Maestro 2.13 no longer bundles it (it's a desktop app of its own).
   Maestro is a batch file on Windows, so the step runs in a shell with every path quoted
   (`quoted`); `MaestroEnv` turns off its first-run analytics question, which a job can't
   answer. The JUnit report and screenshots go to `testsFolder` (Fluxon's config folder,
@@ -722,7 +722,7 @@ for people; this file is the rules and the reasons behind them.
   current folder up to the repository's top as git does. Orbit specifics belong in
   Orbit's `fluxon.yaml`, never in Fluxon's code; `versionCodeBase` is Orbit's Wear
   100000 made into a setting.
-- **The project file is edited in Monaco** (2026-12-11, `settings/YamlEditor.tsx`): monaco-yaml
+- **The project file is edited in Monaco** (2026-12-11, `ui/YamlEditor.tsx`; Tests' flow viewer uses it too, schema-less): monaco-yaml
   with fluxon.yaml's JSON Schema (`project/projectSchema.ts`: completion, hover, a first check), and
   the loader's own problems as markers on their line and column; the loader still decides what is
   saved. **The schema can't import the loader** (the window can't load Node code), so

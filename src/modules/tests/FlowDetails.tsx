@@ -15,11 +15,13 @@ export function FlowDetails({
   flow,
   anchor,
   onEdit,
+  onView,
   onClose,
 }: {
   readonly flow: FlowSummary;
   readonly anchor: HTMLElement;
   readonly onEdit: () => void;
+  readonly onView: () => void;
   readonly onClose: () => void;
 }) {
   const card = useRef<HTMLDivElement>(null);
@@ -79,6 +81,7 @@ export function FlowDetails({
       <div className="flow-details-head">
         <strong>{flow.name}</strong>
         <span className="spacer" />
+        <IconButton showLabel label={t('viewer.view')} hint={t('viewer.viewHint')} path={Glyphs.lines} onClick={onView} />
         <IconButton label={t('table.editFlow')} hint={t('table.editFlowHint')} path={Glyphs.open} onClick={onEdit} />
         <IconButton label={t('table.hideFlow')} path={Glyphs.close} onClick={onClose} />
       </div>

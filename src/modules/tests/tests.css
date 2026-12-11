@@ -1659,3 +1659,61 @@ button.lane-log-toggle svg {
     animation: none;
   }
 }
+
+/* A flow's YAML in the window (FlowViewer.tsx, 2026-12-11): a sheet over the page. */
+.flow-viewer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(0 0 0 / 45%);
+}
+
+.flow-viewer {
+  width: min(900px, 92vw);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line-strong);
+  background: var(--surface);
+  box-shadow: -12px 0 32px rgb(0 0 0 / 40%);
+}
+
+.flow-viewer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.flow-viewer-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.flow-viewer-dirty {
+  color: var(--warn);
+}
+
+.flow-viewer-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 10px 0 0;
+  background: var(--console-bg);
+}
+
+.flow-viewer-body > .muted {
+  padding: 0 18px;
+}
+
+.flow-viewer-note {
+  margin: 0;
+  padding: 8px 18px;
+  border-top: 1px solid var(--line);
+}

@@ -1159,3 +1159,65 @@ dialog.tests-dialog h3 {
     border: 0;
   }
 }
+
+/* The Run panel, folded (2026-12-11): devices off or unusable, and the options. */
+.tests-run-fold,
+.tests-run-options-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tests-run-fold:hover,
+.tests-run-options-head:hover {
+  color: var(--text);
+}
+
+.tests-run-fold svg,
+.tests-run-options-head svg {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.tests-run-fold.open svg,
+.tests-run-options.open .tests-run-options-head svg {
+  transform: rotate(90deg);
+}
+
+.tests-run-options {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.tests-run-options-head {
+  flex-wrap: wrap;
+  padding: 0;
+}
+
+.tests-run-options-said {
+  flex-basis: 100%;
+  padding-left: 18px;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tests-run-fold svg,
+  .tests-run-options-head svg {
+    transition: none;
+  }
+}

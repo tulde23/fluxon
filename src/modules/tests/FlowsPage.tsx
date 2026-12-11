@@ -455,6 +455,18 @@ function RunPanel({
   const [record, setRecord] = useState<RecordWhen>('failed');
   const [stepShots, setStepShots] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // Folded until asked for (2026-12-11, the panel was overwhelming): devices that are off,
+  // devices that can't run these flows, and the options, which say what's set when closed.
+  const [showOff, setShowOff] = useState(false);
+  const [showUnusable, setShowUnusable] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(() => {
+    try {
+      return localStorage.getItem(OptionsOpenKey) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [note, setNote] = useState<{ text: string; problem?: boolean } | null>(null);
   const asked = useRef(new Set<string>());
 
@@ -571,6 +583,44 @@ function RunPanel({
   };
 
   const sorted = [...listed].sort((a, b) => rank(a.fit) - rank(b.fit));
+  const runningOnes = sorted.filter(({ fit }) => fit.ok && fit.state === 'running');
+  const offOnes = sorted.filter(({ fit }) => fit.ok && fit.state !== 'running');
+  const unusable = sorted.filter(({ fit }) => !fit.ok);
+
+  // A ticked device that is off stays in view with the fold closed.
+  const offShown = showOff ? offOnes : offOnes.filter(({ device }) => chosen.has(device.id));
+  const offHidden = offOnes.length - offShown.length;
+
+  const chosenBuild = offered.find((each) => each.build.id === build)?.build;
+  const optionsSaid = [
+    chosenBuild ? t('run.said.build', { file: shortPath(chosenBuild.file) }) : '',
+    clear ? t('run.said.clear') : '',
+    suite.ios && biometrics ? t('run.said.biometrics') : '',
+    retry ? t('run.said.retry') : '',
+    t(`run.said.video.${record}`),
+    stepShots ? t('run.said.stepShots') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const deviceRow = ({ device, fit }: { readonly device: Device; readonly fit: Fit }) => (
+    <label key={device.id} className={fit.ok ? 'tests-run-device' : 'tests-run-device unusable'}>
+      <input type="checkbox" checked={fit.ok && chosen.has(device.id)} disabled={!fit.ok} onChange={() => onChoose(device.id)} />
+      <span className="tests-run-device-name">{device.name}</span>
+      <span className={fit.ok ? (fit.state === 'running' ? 'tests-run-state ok' : 'tests-run-state') : 'tests-run-state'}>
+        {fit.ok ? (fit.state === 'running' ? t('run.running') : t('run.off')) : fit.why}
+      </span>
+    </label>
+  );
+
+  const fold = (open: boolean, onToggle: () => void, words: string) => (
+    <button type="button" className={open ? 'tests-run-fold open' : 'tests-run-fold'} aria-expanded={open} onClick={onToggle}>
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+      {words}
+    </button>
+  );
 
   return (
     <aside className="tests-run" aria-label={t('run.title')}>
@@ -579,18 +629,37 @@ function RunPanel({
 
       <fieldset>
         <legend className="tests-label">{t('run.on')}</legend>
-        {sorted.length === 0 ? <p className="muted small">{t('run.noneListed', { app: suite.app })}</p> : null}
-        {sorted.map(({ device, fit }) => (
-          <label key={device.id} className={fit.ok ? 'tests-run-device' : 'tests-run-device unusable'}>
-            <input type="checkbox" checked={fit.ok && chosen.has(device.id)} disabled={!fit.ok} onChange={() => onChoose(device.id)} />
-            <span className="tests-run-device-name">{device.name}</span>
-            <span className={fit.ok ? (fit.state === 'running' ? 'tests-run-state ok' : 'tests-run-state') : 'tests-run-state'}>
-              {fit.ok ? (fit.state === 'running' ? t('run.running') : t('run.off')) : fit.why}
-            </span>
-          </label>
-        ))}
+        {sorted.length === 0 || runningOnes.length + offOnes.length === 0 ? <p className="muted small">{t('run.noneListed', { app: suite.app })}</p> : null}
+        {runningOnes.map(deviceRow)}
+        {offShown.map(deviceRow)}
+        {offOnes.length > 0 && (showOff || offHidden > 0) ? fold(showOff, () => setShowOff(!showOff), showOff ? t('run.lessOff') : t('run.moreOff', { count: offHidden })) : null}
+        {unusable.length > 0 ? fold(showUnusable, () => setShowUnusable(!showUnusable), t('run.unusable', { count: unusable.length })) : null}
+        {showUnusable ? unusable.map(deviceRow) : null}
       </fieldset>
 
+      <div className={optionsOpen ? 'tests-run-options open' : 'tests-run-options'}>
+        <button
+          type="button"
+          className="tests-run-options-head"
+          aria-expanded={optionsOpen}
+          onClick={() => {
+            setOptionsOpen(!optionsOpen);
+
+            try {
+              localStorage.setItem(OptionsOpenKey, String(!optionsOpen));
+            } catch {
+              // Only a convenience.
+            }
+          }}
+        >
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+          <span className="tests-label">{t('run.options')}</span>
+          {optionsOpen ? null : <span className="tests-run-options-said">{optionsSaid}</span>}
+        </button>
+        {optionsOpen ? (
+          <>
       <fieldset>
         <legend className="tests-label">{t('run.before')}</legend>
         <label className="tests-run-field" data-tip={t('run.build')} data-tip-hint={t('run.buildHint')}>
@@ -662,6 +731,9 @@ function RunPanel({
           {t('run.stepShots')}
         </label>
       </fieldset>
+          </>
+        ) : null}
+      </div>
 
       <div className="tests-run-foot">
         {ticked.length === 0 ? (
@@ -673,6 +745,7 @@ function RunPanel({
           showLabel
           tone="primary"
           label={busy ? t('run.starting') : t('run.start', { count: runs })}
+          hint={t('run.where')}
           path={Glyphs.run}
           spinning={busy}
           disabled={busy || ticked.length === 0 || target.count === 0}
@@ -680,13 +753,15 @@ function RunPanel({
         />
         {running.length > 0 ? <IconButton showLabel label={t('run.stopAll')} path={Glyphs.stopAll} onClick={() => void stopAll()} /> : null}
         {note ? <p className={note.problem ? 'problem small' : 'muted small'}>{note.text}</p> : null}
-        <p className="muted small">{t('run.where')}</p>
       </div>
     </aside>
   );
 }
 
 const rank = (fit: Fit) => (fit.ok ? (fit.state === 'running' ? 0 : 1) : 2);
+
+/** Whether the Run panel's options are open, per viewer: a convenience, so browser storage. */
+const OptionsOpenKey = 'fluxon.tests.runOptionsOpen';
 
 /** A build's file cut to its last two folders, as Devices' picker shows it. */
 const shortPath = (file: string) => {

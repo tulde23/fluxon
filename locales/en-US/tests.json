@@ -100,6 +100,22 @@
       "notReady": "not ready ({{state}})",
       "cantBoot": "off: start it from the device"
     },
+    "moreOff": "Switched off · {{count}}",
+    "lessOff": "Hide the switched-off devices",
+    "unusable": "Can't run these flows · {{count}}",
+    "options": "Options",
+    "said": {
+      "build": "installs {{file}}",
+      "clear": "clears app data",
+      "biometrics": "Face ID passes",
+      "retry": "retries failures",
+      "video": {
+        "off": "no video",
+        "failed": "video of failures",
+        "all": "video of every flow"
+      },
+      "stepShots": "a screenshot every step"
+    },
     "before": "Before the run",
     "build": "Build to install",
     "buildHint": "Installed on each ticked device it fits before that device's run. Only builds that fit a ticked device are offered.",

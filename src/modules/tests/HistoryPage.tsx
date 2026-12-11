@@ -7,6 +7,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Device } from '../../shared/types.ts';
+import { isOlder } from '../builds/api.ts';
+import { AgeMenu } from '../../ui/AgeMenu.tsx';
 import { askConfirm } from '../../ui/Confirm.tsx';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
@@ -25,21 +27,27 @@ export function HistoryPage({
   suite,
   runs,
   devices,
+  backLabel,
   onBack,
-  onOpen,
+  onReport,
   onStarted,
+  onChanged,
 }: {
   readonly suite: Suite | undefined;
   readonly runs: readonly TestRun[];
   readonly devices: readonly Device[];
+  readonly backLabel: string;
   readonly onBack: () => void;
-  readonly onOpen: (batch: string) => void;
+  readonly onReport: (runId: string) => void;
   readonly onStarted: (batch: string) => void;
+  readonly onChanged: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [older, setOlder] = useState(false);
   const [note, setNote] = useState<{ text: string; problem?: boolean } | null>(null);
   const [comparing, setComparing] = useState<FlakyFlow | null>(null);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [deleting, setDeleting] = useState(false);
 
   const appRuns = useMemo(() => (suite ? runs.filter((run) => run.app === suite.app) : runs), [runs, suite]);
   const since = Date.now() - KeepDays * 24 * 3600 * 1000;
@@ -105,15 +113,66 @@ export function HistoryPage({
     }
   };
 
+  // Deleting (2026-12-11): ticked runs, or every run older than an age; each its whole folder
+  // (report, screenshots, recording). A batch still running can't be ticked, and main refuses it too.
+  const finished = (batch: Batch) => !batch.running;
+  const shownTicked = shown.filter((batch) => ticked.has(batch.id) && finished(batch));
+  const tickedRuns = shownTicked.flatMap((batch) => batch.runs.map((run) => run.id));
+  const olderOf = (age: Parameters<typeof isOlder>[1]) => batches.filter((batch) => finished(batch) && isOlder(batch.startedAt, age, Date.now()));
+
+  const remove = async (chosen: readonly Batch[], question: string) => {
+    const names = chosen.flatMap((batch) => batch.runs.map((run) => run.id));
+
+    if (names.length === 0 || !(await askConfirm(question, { danger: true }))) {
+      return;
+    }
+
+    setDeleting(true);
+
+    try {
+      const done = await window.fluxon.tests.deleteRuns(names);
+
+      setTicked(new Set());
+      setNote(done.failed.length > 0 ? { text: t('history.delete.partly', { count: done.deleted, failed: done.failed.length }), problem: true } : { text: t('history.delete.done', { count: chosen.length }) });
+      onChanged();
+    } catch (failed) {
+      setNote({ text: message(failed), problem: true });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const comparable = flaky.find((each) => each.lastPass && each.failingCommit && each.lastPass !== each.failingCommit);
 
   return (
     <section className="tests-history">
       <div className="tests-page-head">
-        <IconButton showLabel label={t('history.back')} path={Glyphs.back} onClick={onBack} />
+        <IconButton showLabel label={backLabel} path={Glyphs.back} onClick={onBack} />
         <h1>{suite ? t('history.title', { app: suite.app }) : t('history.titleAll')}</h1>
         <span className="muted small">{older ? t('history.summaryAll', { count: inWindow.length }) : t('history.summary', { days: KeepDays, count: inWindow.length })}</span>
         <span className="spacer" />
+        {shownTicked.length > 0 ? (
+          <IconButton
+            showLabel
+            tone="danger"
+            label={t('history.delete.button', { count: shownTicked.length })}
+            hint={t('history.delete.hint')}
+            path={Glyphs.trash}
+            spinning={deleting}
+            disabled={deleting}
+            onClick={() => void remove(shownTicked, t('history.delete.ask', { count: shownTicked.length, runs: tickedRuns.length }))}
+          />
+        ) : null}
+        <AgeMenu
+          label={t('history.clear.button')}
+          hint={t('history.clear.hint')}
+          ageLabel={(age) => t(`history.clear.ages.${age}`)}
+          countOf={(age) => olderOf(age).length}
+          countWords={(count) => t('history.clear.count', { count })}
+          busy={deleting}
+          disabled={batches.length === 0}
+          onPick={(age) => void remove(olderOf(age), t('history.clear.ask', { count: olderOf(age).length, age: t(`history.clear.ages.${age}`).toLowerCase() }))}
+        />
         <div className="tests-segmented" role="radiogroup" aria-label={t('history.titleAll')}>
           {(['all', 'failed', 'cli'] as const).map((each) => (
             <button key={each} type="button" role="radio" aria-checked={filter === each} className={filter === each ? 'active' : undefined} onClick={() => setFilter(each)}>
@@ -131,6 +190,14 @@ export function HistoryPage({
             <table className="tests-history-table">
               <thead>
                 <tr>
+                  <th scope="col" className="tests-check-col">
+                    <input
+                      type="checkbox"
+                      aria-label={t('history.delete.all')}
+                      checked={shown.some(finished) && shown.filter(finished).every((batch) => ticked.has(batch.id))}
+                      onChange={(event) => setTicked(event.target.checked ? new Set(shown.filter(finished).map((batch) => batch.id)) : new Set())}
+                    />
+                  </th>
                   <th scope="col">{t('history.when')}</th>
                   <th scope="col">{t('history.what')}</th>
                   <th scope="col">{t('history.devices')}</th>
@@ -141,7 +208,26 @@ export function HistoryPage({
               </thead>
               <tbody>
                 {shown.map((batch) => (
-                  <BatchRow key={batch.id} batch={batch} suite={suite} onOpen={() => onOpen(batch.id)} />
+                  <BatchRow
+                    key={batch.id}
+                    batch={batch}
+                    suite={suite}
+                    ticked={ticked.has(batch.id)}
+                    onTick={() =>
+                      setTicked((before) => {
+                        const next = new Set(before);
+
+                        if (next.has(batch.id)) {
+                          next.delete(batch.id);
+                        } else {
+                          next.add(batch.id);
+                        }
+
+                        return next;
+                      })
+                    }
+                    onReport={onReport}
+                  />
                 ))}
               </tbody>
             </table>
@@ -194,7 +280,25 @@ export function HistoryPage({
   );
 }
 
-function BatchRow({ batch, suite, onOpen }: { readonly batch: Batch; readonly suite: Suite | undefined; readonly onOpen: () => void }) {
+/** The run a row opens: its first failure's, else its first; a row is a report, not the Run view. */
+export function reportOf(batch: Batch): string {
+  return (batch.runs.find((run) => run.cases.some((found) => !found.ok)) ?? batch.runs[0]!).id;
+}
+
+function BatchRow({
+  batch,
+  suite,
+  ticked,
+  onTick,
+  onReport,
+}: {
+  readonly batch: Batch;
+  readonly suite: Suite | undefined;
+  readonly ticked: boolean;
+  readonly onTick: () => void;
+  readonly onReport: (runId: string) => void;
+}) {
+  const onOpen = () => onReport(reportOf(batch));
   const counts = batchCounts(batch);
   const names = flowNamesOf(batch.runs[0]!, suite);
   const cancelled = batch.runs.find((run) => run.status === 'cancelled');
@@ -209,7 +313,10 @@ function BatchRow({ batch, suite, onOpen }: { readonly batch: Batch; readonly su
           : t('history.whatAll', { count: names.length });
 
   return (
-    <tr className="clickable" onClick={onOpen}>
+    <tr className={ticked ? 'clickable picked' : 'clickable'} onClick={onOpen}>
+      <td className="tests-check-col" onClick={(event) => event.stopPropagation()}>
+        <input type="checkbox" aria-label={t('history.delete.one', { when: whenWords(batch.startedAt) })} checked={ticked} disabled={batch.running} onChange={onTick} />
+      </td>
       <td>
         <button
           type="button"
@@ -224,7 +331,24 @@ function BatchRow({ batch, suite, onOpen }: { readonly batch: Batch; readonly su
         <div className="muted small">{batch.from === 'cli' ? t('history.fromCli') : t('history.fromWindow')}</div>
       </td>
       <td>{what}</td>
-      <td>{batch.runs.map((run) => run.deviceName ?? run.serial).join(', ')}</td>
+      <td>
+        {/* Each device is its own report. */}
+        {batch.runs.map((run, index) => (
+          <span key={run.id}>
+            {index > 0 ? ', ' : ''}
+            <button
+              type="button"
+              className="link"
+              onClick={(event) => {
+                event.stopPropagation();
+                onReport(run.id);
+              }}
+            >
+              {run.deviceName ?? run.serial}
+            </button>
+          </span>
+        ))}
+      </td>
       <td>
         {batch.running ? (
           <span className="tests-pill">{t('history.running')}</span>

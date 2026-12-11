@@ -629,7 +629,7 @@
     "title": "Devices",
     "find": "Find a device",
     "connectWatch": "Connect a watch",
-    "note": "The same list Tests ticks devices from. Physical devices are in amber.",
+    "note": "The same list Tests ticks devices from. Physical devices are in amber; switched-off simulators fold by family.",
     "kinds": {
       "emulator": "emulator",
       "simulator": "simulator",
@@ -639,6 +639,13 @@
     "links": {
       "usb": "USB",
       "wifi": "Wi-Fi"
+    },
+    "families": {
+      "iphone": "iPhone",
+      "ipad": "iPad",
+      "watch": "Apple Watch",
+      "tv": "Apple TV",
+      "vision": "Apple Vision"
     },
     "states": {
       "running": "running",
@@ -660,7 +667,9 @@
       "folder": "capture folder"
     },
     "sub": "by hand and by tests",
-    "back": "← {{name}}",
+    "back": "{{name}}",
+    "open": "Captures · {{count}}",
+    "openHint": "This device's screenshots, recordings and walkthroughs, by hand and by tests.",
     "from": {
       "hand": "by hand",
       "test": "test"

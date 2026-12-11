@@ -18,6 +18,7 @@ import {
   type IosRunVariant,
   isOrbRecipe,
   type Job,
+  LogsKept,
   PasswordNeeded,
   type ProjectRun,
   type PullReport,
@@ -26,7 +27,9 @@ import {
 } from './api.ts';
 import { HistoryPage } from './BuildsSide.tsx';
 import { appendLines, emptyLog, logOf, problemsOnly as onlyProblems } from './consoleLog.ts';
-import { clock, ConsoleChunkView, hhmm, jobTitle, lastLine, stepOf, type ViewJob, whenShort } from './consoleView.tsx';
+import { clock, ConsoleChunkView, hhmm, jobTitle, lastLine, stepOf, type ViewJob, when, whenShort } from './consoleView.tsx';
+import { BranchMenu } from './BranchMenu.tsx';
+import { type FailureReason, failureReason } from './failure.ts';
 import { PasswordDialog } from './PasswordDialog.tsx';
 import {
   AndroidOption,
@@ -117,9 +120,15 @@ function Builds() {
   const [codeBusy, setCodeBusy] = useState<'refresh' | 'match' | 'pull' | null>(null);
   const [pulls, setPulls] = useState<readonly PullReport[] | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [branchNote, setBranchNote] = useState<string | null>(null);
   const [jobs, setJobs] = useState<ViewJob[]>([]);
   const [history, setHistory] = useState<readonly HistoryBuild[]>([]);
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
+
+  // A build from History in the console (2026-12-11): the chosen row's latest when it isn't a
+  // lane this session, with its kept log (`noLog` when it wasn't kept).
+  const [past, setPast] = useState<(ViewJob & { readonly noLog?: boolean }) | null>(null);
+  const pastTicket = useRef(0);
   const [page, setPage] = useState<'build' | 'history'>('build');
   const [choice, setChoice] = useState<Choice | null>(() => {
     try {
@@ -155,7 +164,10 @@ function Builds() {
   const [againError, setAgainError] = useState<{ jobId: string; text: string } | null>(null);
   const [follow, setFollow] = useState(true);
   const [problemsOnly, setProblemsOnly] = useState(false);
-  const [copied, setCopied] = useState<'log' | 'command' | null>(null);
+
+  // A failed build shows why (WhyItFailed) until its full log is asked for.
+  const [fullLog, setFullLog] = useState(false);
+  const [copied, setCopied] = useState<'log' | 'command' | 'reason' | null>(null);
   const [, setTick] = useState(0);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -251,7 +263,7 @@ function Builds() {
 
   // Test runs are jobs too, but the Tests tab is theirs.
   const builds = jobs.filter((each) => each.run?.kind !== 'test');
-  const job = builds.find((candidate) => candidate.id === selectedJob) ?? null;
+  const job: (ViewJob & { readonly noLog?: boolean }) | null = past ?? builds.find((candidate) => candidate.id === selectedJob) ?? null;
   const anyRunning = builds.some((candidate) => candidate.status === 'running');
 
   // Every running lane shows its time, not only the one on screen.
@@ -267,11 +279,21 @@ function Builds() {
 
   const shown = useMemo(() => (job ? (problemsOnly ? onlyProblems(job.log) : job.log) : emptyLog), [job, problemsOnly]);
 
+  // Why the console's build failed: what History kept with it, else read from its log now.
+  const failed = job?.status === 'failed' ? job : null;
+  const reason = useMemo<FailureReason | undefined>(
+    () => (failed ? ((failed as HistoryBuild).summary?.reason ?? failureReason(failed.log.chunks.flatMap((chunk) => chunk.lines.map((line) => line.text)))) : undefined),
+    [failed?.id, failed?.log.count], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const showWhy = failed !== null && !fullLog && reason !== undefined;
+
+  useEffect(() => setFullLog(false), [job?.id]);
+
   useEffect(() => {
     if (follow) {
       bottom.current?.scrollIntoView({ block: 'end' });
     }
-  }, [shown.count, follow, selectedJob]);
+  }, [shown.count, follow, selectedJob, past?.id]);
 
   /** The running job an orb recipe would have to wait for, the same rule main enforces. */
   const blocker = (recipe: RecipeId) => builds.find((candidate) => candidate.status === 'running' && (isOrbRecipe(candidate.recipe) ? conflicts(candidate.recipe, recipe) : false));
@@ -305,9 +327,69 @@ function Builds() {
   }, [projectRecipes, yamlReady, orbGroups.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = choice && rows.some((row) => keyOf(row) === keyOf(choice)) ? choice : (rows[0] ?? null);
+
+  /** A row's newest build, running or not: a lane this session first, else History's. */
+  const latestOf = (row: Choice): { readonly lane?: ViewJob; readonly kept?: HistoryBuild } | null => {
+    const lane = [...builds].filter((each) => isOf(each, row)).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+    const kept = history.filter((each) => isOf(each, row)).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+
+    if (lane && (!kept || lane.startedAt >= kept.startedAt)) {
+      return { lane };
+    }
+
+    return kept ? { kept } : null;
+  };
+
+  /**
+   * Puts a row's newest build in the console, so choosing TestFlight shows why its last one
+   * failed: its lane when it has one, else its log from History, scrolled to the end.
+   */
+  const showLatest = (row: Choice) => {
+    const latest = latestOf(row);
+    const ticket = ++pastTicket.current;
+
+    setFollow(true);
+
+    if (latest?.lane) {
+      setPast(null);
+      setSelectedJob(latest.lane.id);
+
+      return;
+    }
+
+    const kept = latest?.kept;
+
+    // A row never built: the console says so, rather than keeping the last row's build.
+    if (!kept) {
+      setPast(null);
+      setSelectedJob(null);
+
+      return;
+    }
+
+    setPast({ ...kept, log: emptyLog });
+    window.fluxon.builds.historyLog(kept.id).then(
+      (lines) => ticket === pastTicket.current && setPast({ ...kept, log: lines ? appendLines(emptyLog, lines) : emptyLog, ...(lines ? {} : { noLog: true }) }),
+      () => ticket === pastTicket.current && setPast({ ...kept, log: emptyLog, noLog: true }),
+    );
+  };
+
+  // On opening, with no lane this session, the chosen row's last build is what the console shows.
+  const shownOnce = useRef(false);
+
+  useEffect(() => {
+    if (shownOnce.current || history.length === 0 || builds.length > 0 || !current) {
+      return;
+    }
+
+    shownOnce.current = true;
+    showLatest(current);
+  }, [history.length, builds.length, current === null]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const choose = (next: Choice) => {
     setChoice(next);
     setStartError(null);
+    showLatest(next);
 
     try {
       localStorage.setItem(ChoiceKey, JSON.stringify(next));
@@ -338,6 +420,8 @@ function Builds() {
   const setOption = (recipe: RecipeId, change: Partial<RecipeOptions>) => setOptions((now) => ({ ...now, [recipe]: { ...now[recipe], ...change } }));
 
   const started = (found: Job) => {
+    pastTicket.current++;
+    setPast(null);
     setSelectedJob(found.id);
     setFollow(true);
   };
@@ -465,7 +549,7 @@ function Builds() {
     }
   };
 
-  const copyText = async (text: string, what: 'log' | 'command') => {
+  const copyText = async (text: string, what: 'log' | 'command' | 'reason') => {
     await navigator.clipboard.writeText(text);
     setCopied(what);
     setTimeout(() => setCopied(null), 1500);
@@ -513,8 +597,8 @@ function Builds() {
             ]
           : [common(`machines.${state.machine}`), t('strip.unreachable')];
 
-        return (
-          <span key={state.machine} className={isMac && differs ? 'builds-code-chip differs' : 'builds-code-chip'} data-tip={state.reachable ? state.subject : state.error} data-tip-hint={isMac && differs ? t('strip.differsHint') : undefined}>
+        const inner = (
+          <>
             <span className={`dot ${state.reachable ? 'ok' : 'bad'}`} aria-hidden="true" />
             {parts.map((part, index) => (
               <span key={index} className={index === 2 ? 'mono' : undefined}>
@@ -526,6 +610,22 @@ function Builds() {
             {state.reachable && (state.dirty ?? 0) > 0 ? <span className="warn-text small"> · {t('strip.uncommitted', { count: state.dirty ?? 0 })}</span> : null}
             {!isMac && state.unpushed === null ? <span className="muted small"> · {t('code.noUpstream')}</span> : null}
             {!isMac && (state.unpushed ?? 0) > 0 ? <span className="muted small"> · {t('code.unpushed', { count: state.unpushed ?? 0 })}</span> : null}
+          </>
+        );
+
+        // This PC's chip is its branch, so it opens the branch menu; the Mac follows this PC's
+        // branch and is moved by Put the Mac on this branch.
+        if (!isMac && state.reachable) {
+          return (
+            <BranchMenu key={state.machine} branch={state.branch ?? '?'} disabled={codeBusy !== null} onSaid={setBranchNote}>
+              {inner}
+            </BranchMenu>
+          );
+        }
+
+        return (
+          <span key={state.machine} className={isMac && differs ? 'builds-code-chip differs' : 'builds-code-chip'} data-tip={state.reachable ? state.subject : state.error} data-tip-hint={isMac && differs ? t('strip.differsHint') : undefined}>
+            {inner}
           </span>
         );
       })}
@@ -546,11 +646,15 @@ function Builds() {
         />
       ) : null}
       {codeError ? <span className="problem small">{common('error', { error: codeError })}</span> : null}
+      {branchNote ? (
+        <span className="builds-branch-note small" role="status">
+          {branchNote}
+          <IconButton label={t('pull.dismiss')} path={Glyphs.close} onClick={() => setBranchNote(null)} />
+        </span>
+      ) : null}
       <span className="spacer" />
       {page === 'build' ? (
-        <button type="button" className="link small" onClick={() => setPage('history')}>
-          {t('strip.history')}
-        </button>
+        <IconButton showLabel label={t('strip.history')} hint={t('strip.historyHint')} path={Glyphs.lines} onClick={() => setPage('history')} />
       ) : null}
     </div>
   );
@@ -650,14 +754,31 @@ function Builds() {
 
           <main className="builds-running">
             <div className="builds-running-head">
-              <h1>{t('running.title')}</h1>
-              <span className="muted small">{t('running.count', { building, finished: finishedThisHour })}</span>
+              {/* "Running" only while something is: with nothing building, the console may be showing History. */}
+              <h1>{building > 0 ? t('running.title') : t('running.idleTitle')}</h1>
+              <span className="muted small">
+                {building > 0
+                  ? t('running.count', { building, finished: finishedThisHour })
+                  : finishedThisHour > 0
+                    ? t('running.idleFinished', { finished: finishedThisHour })
+                    : t('running.idle')}
+              </span>
             </div>
             {lanes.length === 0 ? <p className="muted small">{t('running.none')}</p> : null}
             {lanes.length > 0 ? (
               <div className="builds-lanes" role="listbox" aria-label={t('running.lanes')}>
                 {lanes.map((lane) => (
-                  <Lane key={lane.id} lane={lane} selected={lane.id === selectedJob} onSelect={() => setSelectedJob(lane.id)} onClose={() => close(lane.id)} />
+                  <Lane
+                    key={lane.id}
+                    lane={lane}
+                    selected={!past && lane.id === selectedJob}
+                    onSelect={() => {
+                      pastTicket.current++;
+                      setPast(null);
+                      setSelectedJob(lane.id);
+                    }}
+                    onClose={() => close(lane.id)}
+                  />
                 ))}
               </div>
             ) : null}
@@ -667,13 +788,17 @@ function Builds() {
                 {job ? (
                   <>
                     <strong>{jobTitle(job)}</strong>
+                    {past ? <span className="builds-from-history small">{t('console.fromHistory', { when: when(job.startedAt) })}</span> : null}
                     <span className="muted small">{whereOf(job)}</span>
                     <span className={`job-status ${job.status}`}>{t(`console.status.${job.status}`, { elapsed: clock(job.startedAt, job.endedAt), code: job.exitCode ?? '?' })}</span>
-                    {job.status === 'failed' && job.bundle ? <AgainButton bundle={job.bundle} waitingFor={blocker(uploadRecipeFor(job.bundle.form))} onClick={() => void uploadAgain(job)} /> : null}
+                    {job.status === 'failed' && job.bundle && !past ? <AgainButton bundle={job.bundle} waitingFor={blocker(uploadRecipeFor(job.bundle.form))} onClick={() => void uploadAgain(job)} /> : null}
                     {againError?.jobId === job.id ? <span className="problem small">{againError.text}</span> : null}
                   </>
                 ) : null}
                 <span className="spacer" />
+                {failed && reason ? (
+                  <IconButton showLabel label={fullLog ? t('console.why.showReason') : t('console.why.showLog')} path={fullLog ? Glyphs.pulse : Glyphs.lines} onClick={() => setFullLog(!fullLog)} />
+                ) : null}
                 <label className="toggle small">
                   <input type="checkbox" checked={problemsOnly} onChange={(event) => setProblemsOnly(event.target.checked)} />
                   {t('console.problems')}
@@ -700,11 +825,18 @@ function Builds() {
                   }
                 }}
               >
-                {!job ? <p className="muted">{t('console.empty')}</p> : null}
-                {job && problemsOnly && shown.count === 0 ? <p className="muted">{t('console.noProblems')}</p> : null}
-                {shown.chunks.map((chunk) => (
-                  <ConsoleChunkView key={chunk.seq} chunk={chunk} />
-                ))}
+                {!job ? <p className="muted">{current && builds.length + history.length > 0 ? t('console.noneFor', { title: titleOf(current) }) : t('console.empty')}</p> : null}
+                {job?.noLog ? <p className="muted">{t('page.noLog', { count: LogsKept })}</p> : null}
+                {showWhy && reason ? (
+                  <WhyItFailed reason={reason} copied={copied === 'reason'} onCopy={(text) => void copyText(text, 'reason')} onShowLog={() => setFullLog(true)} />
+                ) : (
+                  <>
+                    {job && problemsOnly && shown.count === 0 ? <p className="muted">{t('console.noProblems')}</p> : null}
+                    {shown.chunks.map((chunk) => (
+                      <ConsoleChunkView key={chunk.seq} chunk={chunk} />
+                    ))}
+                  </>
+                )}
                 <div ref={bottom} />
               </div>
               {job ? (
@@ -792,6 +924,30 @@ function Builds() {
   );
 }
 
+/**
+ * Why a build failed, in place of its log (2026-12-11): the step it stopped at, the line that
+ * says why, and what follows it, read by failure.ts. The full log is one button away.
+ */
+function WhyItFailed({ reason, copied, onCopy, onShowLog }: { readonly reason: FailureReason; readonly copied: boolean; readonly onCopy: (text: string) => void; readonly onShowLog: () => void }) {
+  const text = [reason.headline, ...reason.details].join('\n');
+
+  return (
+    <div className="builds-why" role="region" aria-label={t('console.why.title')}>
+      <div className="builds-why-head">
+        <strong>{t('console.why.title')}</strong>
+        {reason.step ? <span className="builds-why-step small">{t('console.why.step', { step: reason.step })}</span> : null}
+      </div>
+      {reason.guess ? <p className="muted small">{t('console.why.guess')}</p> : null}
+      <p className={reason.guess ? 'builds-why-line mono' : 'builds-why-line mono bad'}>{reason.headline}</p>
+      {reason.details.length > 0 ? <pre className="builds-why-details mono">{reason.details.join('\n')}</pre> : null}
+      <div className="builds-why-actions">
+        <IconButton showLabel label={t('console.why.showLog')} path={Glyphs.lines} onClick={onShowLog} />
+        <IconButton showLabel label={copied ? t('console.copied') : t('console.why.copy')} path={copied ? Glyphs.copied : Glyphs.copy} pressed={copied} onClick={() => onCopy(text)} />
+      </div>
+    </div>
+  );
+}
+
 /** A framework as people name it: Expo, React Native, Flutter; one Fluxon doesn't know is shown as written. */
 const Frameworks = ['expo', 'react-native', 'flutter', 'android', 'ios'] as const;
 const frameworkName = (framework: string): string =>
@@ -819,7 +975,45 @@ function whereOf(job: ViewJob): string {
   return step.last ? t('running.where', { machine, step: t('running.step', { count: step.count, step: step.last }) }) : machine;
 }
 
-/** One row of the left column: a square in its platform's colour, its name, and how it stands. */
+/**
+ * Each row's picture, by what the build is for, the same on both platforms: a bug for a debug
+ * build, a box for a release kept here, an upload for one going to a store, a watch for a watch's.
+ */
+const VariantGlyphs: Record<Variant, string> = { debug: Glyphs.bug, release: Glyphs.box, bundle: Glyphs.upload };
+const IosVariantGlyphs: Record<IosRunVariant, string> = { simulator: Glyphs.bug, 'simulator-release': Glyphs.box, testflight: Glyphs.upload };
+const OrbGlyphs: Record<RecipeId, string> = {
+  androidPhone: Glyphs.box,
+  androidWatch: Glyphs.watch,
+  androidBoth: Glyphs.box,
+  androidDebug: Glyphs.bug,
+  androidBundle: Glyphs.upload,
+  androidWearBundle: Glyphs.upload,
+  androidUploadAgain: Glyphs.upload,
+  androidWearUploadAgain: Glyphs.upload,
+  androidRelease: Glyphs.version,
+  syncMac: Glyphs.swap,
+  iosPrebuild: Glyphs.code,
+  iosPods: Glyphs.apps,
+  iosSimulator: Glyphs.bug,
+  iosSimulatorRelease: Glyphs.box,
+  iosWatch: Glyphs.watch,
+  iosRelease: Glyphs.upload,
+};
+
+function glyphOf(row: Choice): string {
+  switch (row.kind) {
+    case 'android':
+      return VariantGlyphs[row.variant];
+    case 'ios':
+      return IosVariantGlyphs[row.variant];
+    case 'recipe':
+      return Glyphs.terminal;
+    case 'orb':
+      return OrbGlyphs[row.id];
+  }
+}
+
+/** One row of the left column: its glyph in its platform's colour, its name, and how it stands. */
 function Row({
   row,
   platform,
@@ -840,7 +1034,9 @@ function Row({
 
   return (
     <button type="button" className={selected ? 'builds-row selected' : 'builds-row'} aria-current={selected ? 'true' : undefined} onClick={() => onChoose(row)}>
-      <span className={`platform-square ${platform}`} aria-hidden="true" />
+      <svg className={`builds-row-glyph ${platform}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={glyphOf(row)} />
+      </svg>
       <span className="builds-row-name">{label}</span>
       {said ? <span className={`builds-row-status ${said.tone}`}>{said.text}</span> : null}
     </button>

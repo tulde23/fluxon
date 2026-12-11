@@ -22,6 +22,36 @@ const isAddress = (value: string) => /^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/.test(valu
  * once with a code, and the one on the main screen, used to connect. They are separate
  * forms here because mixing them up is the usual reason a watch "will not connect".
  */
+/**
+ * Connect a watch as a modal (2026-12-11): it opened inline above the screen and pushed the
+ * device's view down. The window's own `<dialog>`, for the reason Confirm.tsx gives; Escape and
+ * its close button both close it.
+ */
+export function WirelessDialog({ onConnected, onClose }: { onConnected: (deviceId: string | null) => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const shown = dialog.current;
+
+    shown?.showModal();
+
+    return () => shown?.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      className="wireless-dialog"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <WirelessPanel onConnected={onConnected} onClose={onClose} />
+    </dialog>
+  );
+}
+
 export function WirelessPanel({ onConnected, onClose }: { onConnected: (deviceId: string | null) => void; onClose: () => void }) {
   const [scan, setScan] = useState<WirelessScan | null>(null);
   const [connectAddress, setConnectAddress] = useState('');

@@ -237,6 +237,23 @@ export function deleteCapture(id: string, allowed: readonly string[]): void {
   }
 }
 
+/** Several captures at once (2026-12-11), each by `deleteCapture`'s rule; one that can't go is named, never thrown. */
+export function deleteCaptures(ids: readonly string[], allowed: readonly string[]): { deleted: number; failed: string[] } {
+  const failed: string[] = [];
+  let deleted = 0;
+
+  for (const id of ids) {
+    try {
+      deleteCapture(id, allowed);
+      deleted += 1;
+    } catch {
+      failed.push(id);
+    }
+  }
+
+  return { deleted, failed };
+}
+
 /** Removes test runs' recordings older than `KeepDays` that nobody kept; returns how many went. */
 export function pruneRecordings(now: number = Date.now()): number {
   let gone = 0;

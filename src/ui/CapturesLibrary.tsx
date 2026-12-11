@@ -12,6 +12,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import capturesText from '../../locales/en-US/captures.json';
 import type { CaptureItem, RunRecording } from '../modules/tests/api.ts';
 import { createT } from '../shared/i18n.ts';
+import { isOlder } from '../modules/builds/api.ts';
+import { AgeMenu } from './AgeMenu.tsx';
 import { askConfirm } from './Confirm.tsx';
 import { Glyphs } from './glyphs.ts';
 import { IconButton } from './IconButton.tsx';
@@ -136,6 +138,11 @@ export function CapturesLibrary({
   const [error, setError] = useState<string | null>(null);
   const [player, setPlayer] = useState<Opened | null>(null);
 
+  // Deleting several (2026-12-11): ticked ones, or every one older than an age that nobody kept.
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [deleting, setDeleting] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+
   const load = useCallback(() => {
     window.fluxon.tests.captures().then(
       (found) => {
@@ -194,6 +201,31 @@ export function CapturesLibrary({
       }
     });
 
+  const tickedShown = shown.filter((item) => ticked.has(item.id));
+  const olderOf = (age: Parameters<typeof isOlder>[1]) => (items ?? []).filter((item) => !item.kept && isOlder(item.at, age, Date.now()));
+
+  const removeMany = async (chosen: readonly CaptureItem[], question: string) => {
+    if (chosen.length === 0 || !(await askConfirm(question, { danger: true }))) {
+      return;
+    }
+
+    setDeleting(true);
+
+    try {
+      const done = await window.fluxon.tests.deleteCaptures(chosen.map((item) => item.id));
+
+      setTicked(new Set());
+      setChosen(null);
+      setSaid(done.failed.length > 0 ? t('library.deleteMany.partly', { count: done.deleted, failed: done.failed.length }) : t('library.deleteMany.done', { count: done.deleted }));
+      setError(null);
+      load();
+    } catch (failed) {
+      setError(message(failed));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const open = (item: CaptureItem) =>
     void act(async () => {
       const opened = await openingOf(item);
@@ -232,6 +264,33 @@ export function CapturesLibrary({
         <h2>{t('library.title')}</h2>
         {items ? <span className="muted small">{[project, t('library.count', { count: items.length }), t('library.onThisPc', { size: size(total) })].filter(Boolean).join(' · ')}</span> : null}
         <span className="spacer" />
+        {tickedShown.length > 0 ? (
+          <>
+            <button type="button" className="link small" onClick={() => setTicked(new Set())}>
+              {t('library.deleteMany.untick')}
+            </button>
+            <IconButton
+              showLabel
+              tone="danger"
+              label={t('library.deleteMany.button', { count: tickedShown.length })}
+              hint={t('library.deleteMany.hint')}
+              path={Glyphs.trash}
+              spinning={deleting}
+              disabled={deleting}
+              onClick={() => void removeMany(tickedShown, t('library.deleteMany.ask', { count: tickedShown.length }))}
+            />
+          </>
+        ) : null}
+        <AgeMenu
+          label={t('library.clear.button')}
+          hint={t('library.clear.hint')}
+          ageLabel={(age) => t(`library.clear.ages.${age}`)}
+          countOf={(age) => olderOf(age).length}
+          countWords={(count) => t('library.count', { count })}
+          busy={deleting}
+          disabled={(items ?? []).length === 0}
+          onPick={(age) => void removeMany(olderOf(age), t('library.clear.ask', { count: olderOf(age).length, age: t(`library.clear.ages.${age}`).toLowerCase() }))}
+        />
         <label className="captures-find small">
           {t('library.find')}
           <input className="field" type="search" placeholder={t('library.findPlaceholder')} value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -279,6 +338,7 @@ export function CapturesLibrary({
 
         <div className="captures-list">
           {error ? <p className="problem small">{error}</p> : null}
+          {said ? <p className="muted small">{said}</p> : null}
           {items === null ? null : items.length === 0 ? (
             <p className="muted small">{t('library.empty')}</p>
           ) : shown.length === 0 ? (
@@ -289,8 +349,28 @@ export function CapturesLibrary({
                 <h3>{dayHeading(group.day)}</h3>
                 <ul className="captures-grid">
                   {group.items.map((item) => (
-                    <li key={item.id}>
+                    <li key={item.id} className={ticked.has(item.id) ? 'capture-cell ticked' : 'capture-cell'}>
                       <Card item={item} chosen={item.id === chosen} onChoose={() => setChosen(item.id)} onOpen={() => item.videoUrl && open(item)} />
+                      <input
+                        type="checkbox"
+                        className="capture-tick"
+                        aria-label={t('library.deleteMany.tick', { name: item.name })}
+                        data-tip={t('library.deleteMany.tick', { name: item.name })}
+                        checked={ticked.has(item.id)}
+                        onChange={() =>
+                          setTicked((before) => {
+                            const next = new Set(before);
+
+                            if (next.has(item.id)) {
+                              next.delete(item.id);
+                            } else {
+                              next.add(item.id);
+                            }
+
+                            return next;
+                          })
+                        }
+                      />
                     </li>
                   ))}
                 </ul>

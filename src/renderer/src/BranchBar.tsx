@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import shellText from '../../../locales/en-US/shell.json';
 import type { OpenResult, ProjectBranch, WindowProject } from '../../modules/settings/api.ts';
 import { createT } from '../../shared/i18n.ts';
+import { BranchPicker, switchBranchSaying } from '../../ui/BranchPicker.tsx';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import './project.css';
 
@@ -58,15 +59,19 @@ export function useBranch(root: string | undefined): [ProjectBranch, () => void]
  * the default branch. They were the project switcher's, then briefly beside the module
  * tabs, where they read as one of the project's actions; the tab's own menu in the strip
  * has them too. Switch asks first, and both refuse while a build runs in the checkout.
+ * Switch branch (2026-12-11) fetches and lists every branch, this PC's then origin's, to
+ * switch to any of them under the same rules.
  */
 export function CheckoutPanel({ project }: { readonly project: WindowProject }) {
   const [state, load] = useBranch(project.root);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
 
   const act = async (work: () => Promise<string>) => {
-    setAsking(false);
+    setAsking(null);
+    setPicking(false);
     setWorking(true);
     setNotice(null);
 
@@ -87,12 +92,8 @@ export function CheckoutPanel({ project }: { readonly project: WindowProject }) 
       return t(`projects.pullOutcome.${result.outcome}`, { name: project.name, detail: result.detail ?? '', files: (result.blockers ?? []).join(', ') });
     });
 
-  const switchDefault = () =>
-    act(async () => {
-      const report = await window.fluxon.settings.switchToDefault(project.root);
-
-      return t(`projects.outcome.${report.outcome}`, { name: project.name, to: report.to, detail: report.detail ?? '' });
-    });
+  // Asked already, by the panel's own Switch / Keep: the yes is given.
+  const switchTo = (branch: string) => act(async () => (await switchBranchSaying(project, state?.branch ?? null, branch, state?.defaultBranch ?? branch, async () => true)) ?? '');
 
   if (!state) {
     return <p className="muted">{t('projects.notCheckout')}</p>;
@@ -121,12 +122,12 @@ export function CheckoutPanel({ project }: { readonly project: WindowProject }) 
 
       {asking ? (
         <div className="checkout-ask">
-          <p>{t('projects.switchAsk', { name: project.name, from, branch: state.defaultBranch })}</p>
+          <p>{t('projects.switchAsk', { name: project.name, from, branch: asking })}</p>
           <div className="checkout-actions">
-            <button type="button" className="project-git-action" onClick={() => void switchDefault()}>
+            <button type="button" className="project-git-action" onClick={() => void switchTo(asking)}>
               {t('projects.switchYes')}
             </button>
-            <button type="button" className="project-git-action quiet" onClick={() => setAsking(false)}>
+            <button type="button" className="project-git-action quiet" onClick={() => setAsking(null)}>
               {t('projects.switchNo', { from })}
             </button>
           </div>
@@ -142,15 +143,26 @@ export function CheckoutPanel({ project }: { readonly project: WindowProject }) 
             </button>
           ) : null}
           {elsewhere ? (
-            <button type="button" className="project-git-action" disabled={working} data-tip={t('projects.switchHint', { branch: state.defaultBranch, from })} onClick={() => setAsking(true)}>
+            <button type="button" className="project-git-action" disabled={working} data-tip={t('projects.switchHint', { branch: state.defaultBranch, from })} onClick={() => setAsking(state.defaultBranch)}>
               <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M2.5 5h9M9 2.5 11.5 5 9 7.5M13.5 11h-9M7 8.5 4.5 11 7 13.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               {t('projects.switch', { branch: state.defaultBranch })}
             </button>
           ) : null}
+          <button type="button" className="project-git-action quiet" disabled={working} aria-expanded={picking} data-tip={t('projects.pickHint')} onClick={() => setPicking(!picking)}>
+            <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="4" cy="4" r="1.8" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <circle cx="4" cy="12" r="1.8" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <circle cx="12" cy="6" r="1.8" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <path d="M4 6v4M12 8c0 2-3 2-6.5 3" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            </svg>
+            {t('projects.pick')}
+          </button>
         </div>
       )}
+
+      {picking && !asking ? <BranchPicker root={project.root} onPick={(branch) => setAsking(branch)} /> : null}
 
       {working ? <p className="branch-extras">{t('projects.working')}</p> : null}
       {notice ? (
@@ -162,3 +174,4 @@ export function CheckoutPanel({ project }: { readonly project: WindowProject }) 
     </div>
   );
 }
+

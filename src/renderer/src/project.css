@@ -378,7 +378,7 @@
   border: 1px solid var(--line);
   border-radius: 999px;
   color: var(--muted);
-  font-family: var(--mono, ui-monospace, monospace);
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
   font-size: 11px;
   white-space: nowrap;
 }

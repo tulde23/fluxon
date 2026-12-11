@@ -14,7 +14,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { dirname, join } from 'node:path';
 
 import { settingsFile } from '../../engine/settings.ts';
-import { type BuildSummary, type HistoryBuild, type Job, LogsKept, stepName } from './api.ts';
+import { failureReason } from './failure.ts';
+import { buildsToClear, type BuildSummary, type ClearAge, type HistoryBuild, type Job, LogsKept, stepName } from './api.ts';
 
 /** The most kept, across every project: a few weeks of builds. */
 export const HistoryKept = 300;
@@ -110,7 +111,8 @@ export function recordBuild(job: Job, lines: readonly string[] = [], extra: Buil
     const said = summarize(lines);
     const auto = job.run?.kind === 'android' && job.run.on === 'auto';
     const keepLog = lines.length > 0 && SafeId.test(job.id);
-    const summary: BuildSummary = { from: 'window', ...extra, ...said, ...(auto ? { auto } : {}), ...(keepLog ? { log: true } : {}) };
+    const reason = job.status === 'failed' ? failureReason(lines) : undefined;
+    const summary: BuildSummary = { from: 'window', ...extra, ...said, ...(auto ? { auto } : {}), ...(keepLog ? { log: true } : {}), ...(reason ? { reason } : {}) };
     const entry: HistoryBuild = { ...job, summary };
     const kept = [entry, ...readAll().filter((other) => other.id !== job.id)].slice(0, HistoryKept);
 
@@ -144,6 +146,34 @@ export function buildHistory(project: string | undefined): HistoryBuild[] {
     .filter((job) => !job.project || job.project === project)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
     .map((job) => (job.summary?.log && !existsSync(join(logsFolder(), `${job.id}.log`)) ? { ...job, summary: { ...job.summary, log: false } } : job));
+}
+
+/**
+ * Clear history (2026-12-11): removes a project's builds older than `age` (`buildsToClear`,
+ * the rule the page counted with) and their logs. Other projects' builds stay. Written the
+ * way recordBuild writes, through a temporary file; returns how many went.
+ */
+export function clearHistory(project: string | undefined, age: ClearAge, now = Date.now()): number {
+  const all = readAll();
+  const going = new Set(buildsToClear(all, project, age, now).map((job) => job.id));
+
+  if (going.size === 0) {
+    return 0;
+  }
+
+  const file = historyFile();
+  const temp = `${file}.${process.pid}.tmp`;
+
+  writeFileSync(temp, JSON.stringify(all.filter((job) => !going.has(job.id))));
+  renameSync(temp, file);
+
+  for (const id of going) {
+    if (SafeId.test(id)) {
+      rmSync(join(logsFolder(), `${id}.log`), { force: true });
+    }
+  }
+
+  return going.size;
 }
 
 /** A kept build's log, only for a build in the history: null when none was kept. */

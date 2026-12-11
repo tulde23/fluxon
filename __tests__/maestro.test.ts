@@ -196,7 +196,8 @@ describe('planning a run', () => {
 
     const remote = '/tmp/fluxon-tests/2026-12-08T12-00-00-000-phone';
 
-    expect(plan.prepare).toBe(join(dir, 'tests'));
+    // Made first, so a recording written there before the copy back can't push the report down.
+    expect(plan.prepare).toBe(out);
     expect(plan.steps.map((step) => [step.command, step.always === true])).toEqual([
       ['ssh', false],
       ['scp', false],
@@ -209,7 +210,7 @@ describe('planning a run', () => {
     expect(plan.steps[2]?.args.at(-1)).toContain('MAESTRO_CLI_NO_ANALYTICS=1');
     // A driver an earlier run left on this simulator is stopped first, and only on this one.
     expect(plan.steps[2]?.args.at(-1)).toContain(`pkill -f 'maestro-driver-ios-config.xctestrun -destination id=${udid}';`);
-    expect(plan.steps[3]?.args.slice(-2)).toEqual([`mac:${remote}/out`, out]);
+    expect(plan.steps[3]?.args.slice(-2)).toEqual([`mac:${remote}/out/*`, out]);
     expect(plan.steps[4]?.args.at(-1)).toBe(`rm -rf '${remote}'`);
   });
 

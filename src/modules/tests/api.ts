@@ -25,6 +25,8 @@ export const TestsChannels = {
   captureMedia: 'tests:capture-media',
   updateCapture: 'tests:update-capture',
   deleteCapture: 'tests:delete-capture',
+  deleteCaptures: 'tests:delete-captures',
+  deleteRuns: 'tests:delete-runs',
   revealCapture: 'tests:reveal-capture',
   saveFrame: 'tests:save-frame',
   saveWalkthrough: 'tests:save-walkthrough',
@@ -165,6 +167,12 @@ export function flakiness(runs: readonly TestRun[], flow: string): 'flaky' | 'fa
   return results[0]!.found.ok ? 'passing' : 'failing';
 }
 
+/** What a delete removed, and what it couldn't (by name or id). */
+export interface Deleted {
+  readonly deleted: number;
+  readonly failed: readonly string[];
+}
+
 export interface TestsApi {
   /** The project's apps with tests, and their flows. */
   suites(): Promise<readonly Suite[]>;
@@ -202,6 +210,12 @@ export interface TestsApi {
 
   /** Deletes a capture's file: only one Fluxon made, in its own folders. */
   deleteCapture(id: string): Promise<void>;
+
+  /** Several captures at once; what couldn't go comes back by id. */
+  deleteCaptures(ids: readonly string[]): Promise<Deleted>;
+
+  /** Runs, each its whole folder (report, screenshots, recording); never one still running. */
+  deleteRuns(names: readonly string[]): Promise<Deleted>;
   revealCapture(fileOrId: string): Promise<void>;
 
   /** A frame of a recording, as a PNG, into Downloads/Fluxon/screenshots; returns the file. */
@@ -243,6 +257,8 @@ export const testsBridge = ({ invoke }: Transport): TestsApi => ({
   captureMedia: (id) => invoke(TestsChannels.captureMedia, id) as Promise<RunRecording | null>,
   updateCapture: (id, change) => invoke(TestsChannels.updateCapture, id, change) as Promise<void>,
   deleteCapture: (id) => invoke(TestsChannels.deleteCapture, id) as Promise<void>,
+  deleteCaptures: (ids) => invoke(TestsChannels.deleteCaptures, ids) as Promise<Deleted>,
+  deleteRuns: (names) => invoke(TestsChannels.deleteRuns, names) as Promise<Deleted>,
   revealCapture: (fileOrId) => invoke(TestsChannels.revealCapture, fileOrId) as Promise<void>,
   saveFrame: (png, name, deviceName) => invoke(TestsChannels.saveFrame, png, name, deviceName) as Promise<string>,
   saveWalkthrough: (bytes, extension, name, deviceName) => invoke(TestsChannels.saveWalkthrough, bytes, extension, name, deviceName) as Promise<string>,

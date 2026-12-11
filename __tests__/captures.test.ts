@@ -142,3 +142,47 @@ describe('walkthrough cuts', () => {
     expect(cutStretches([0, 1_000, 6_000], 1, 1, 7_000, false)).toEqual([[1_000, 6_000]]);
   });
 });
+
+describe('deleting runs and captures', () => {
+  it("takes a run's whole folder and its retry's, only this project's, never a running one", async () => {
+    const { deleteRuns } = await import('../src/modules/tests/service.ts');
+    const done = run('2026-12-02T10-00-00-000Z-phone', { startedAt: '2026-12-02T10:00:00Z', status: 'failed' });
+    const retry = `${done}-retry`;
+    const live = run('2026-12-03T10-00-00-000Z-phone', { startedAt: '2026-12-03T10:00:00Z', status: 'running' });
+    const other = run('2026-12-04T10-00-00-000Z-phone', { startedAt: '2026-12-04T10:00:00Z', project: 'Q' });
+
+    mkdirSync(retry);
+
+    const result = deleteRuns(['2026-12-02T10-00-00-000Z-phone', '2026-12-03T10-00-00-000Z-phone', '2026-12-04T10-00-00-000Z-phone', '../settings', 'nothing'], 'P');
+
+    expect(result).toEqual({ deleted: 1, failed: ['2026-12-03T10-00-00-000Z-phone', '2026-12-04T10-00-00-000Z-phone', '../settings', 'nothing'] });
+    expect(existsSync(done)).toBe(false);
+    expect(existsSync(retry)).toBe(false);
+    expect(existsSync(live)).toBe(true);
+    expect(existsSync(other)).toBe(true);
+  });
+
+  it('deletes several captures, naming any it may not', async () => {
+    const { deleteCaptures } = await import('../src/engine/captures.ts');
+    const downloads = join(dir, 'Downloads');
+    const shot = join(downloads, 'a.png');
+
+    mkdirSync(downloads);
+    writeFileSync(shot, 'png');
+
+    const made = addCapture({ kind: 'screenshot', source: 'hand', name: 'Home', file: shot, project: 'P', at: '2026-12-01T10:00:00Z' });
+
+    expect(deleteCaptures([made.id, 'not-one'], [downloads])).toEqual({ deleted: 1, failed: ['not-one'] });
+    expect(existsSync(shot)).toBe(false);
+  });
+});
+
+describe("a History row", () => {
+  it("opens its first failure's report, else its first", async () => {
+    const { reportOf } = await import('../src/modules/tests/HistoryPage.tsx');
+    const runOf = (id: string, ok: boolean) => ({ id, cases: [{ name: 'f', ok }] }) as unknown as TestRun;
+
+    expect(reportOf({ runs: [runOf('a', true), runOf('b', false)] } as never)).toBe('b');
+    expect(reportOf({ runs: [runOf('a', true), runOf('b', true)] } as never)).toBe('a');
+  });
+});

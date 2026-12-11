@@ -4,7 +4,7 @@
  * its time, and its last ten; the Run panel on the right, where devices are ticked (an off one
  * boots first), a build installed, and the run's options set.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Device } from '../../shared/types.ts';
 import { FluxSpinner } from '../../ui/FluxSpinner.tsx';
@@ -14,6 +14,7 @@ import { message } from '../../ui/module.ts';
 import type { Build } from '../devices/api.ts';
 import type { Job } from '../builds/api.ts';
 import type { Suite, TestRun } from './api.ts';
+import { FlowDetails } from './FlowDetails.tsx';
 import { batchesOf, caseMark, latestOn, type Mark, trail } from './model.ts';
 import { clock, deviceKind, KeepDays, MarkGlyph, newBatchId, t } from './shared.ts';
 
@@ -115,7 +116,41 @@ export function FlowsPage({
   const [show, setShow] = useState<ShowFilter>('all');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+
+  // Devices taken out of the matrix (2026-12-11): a running emulator that isn't under test.
+  // Per viewer and kept, as a convenience in browser storage.
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(HiddenColumnsKey) ?? '[]');
+
+      return new Set(Array.isArray(saved) ? saved.filter((each): each is string => typeof each === 'string') : []);
+    } catch {
+      return new Set();
+    }
+  });
+  const keepHidden = (next: ReadonlySet<string>) => {
+    setHidden(next);
+
+    try {
+      localStorage.setItem(HiddenColumnsKey, JSON.stringify([...next]));
+    } catch {
+      // Only a convenience.
+    }
+  };
+  const hideColumn = (id: string) => {
+    keepHidden(new Set([...hidden, id]));
+
+    // A column taken away is not run either.
+    if (chosen.has(id)) {
+      setChosen(toggled(chosen, id));
+    }
+  };
   const [open, setOpen] = useState<string | null>(null);
+  const [openAt, setOpenAt] = useState<HTMLElement | null>(null);
+  const closeDetails = useCallback(() => {
+    setOpen(null);
+    setOpenAt(null);
+  }, []);
   const [note, setNote] = useState<{ text: string; problem?: boolean } | null>(null);
   const [naming, setNaming] = useState(false);
 
@@ -144,7 +179,11 @@ export function FlowsPage({
   const ticked = tickable.filter((each) => chosen.has(each.device.id)).map((each) => each.device);
 
   // The columns: every usable device that's running, and any ticked to boot.
-  const columns = tickable.filter((each) => (each.fit.ok && each.fit.state === 'running') || chosen.has(each.device.id)).map((each) => each.device);
+  // A hidden one comes back when it is ticked in the Run panel.
+  const columns = tickable
+    .filter((each) => (each.fit.ok && each.fit.state === 'running' && !hidden.has(each.device.id)) || chosen.has(each.device.id))
+    .map((each) => each.device);
+  const hiddenHere = tickable.filter((each) => each.fit.ok && each.fit.state === 'running' && hidden.has(each.device.id) && !chosen.has(each.device.id)).map((each) => each.device);
 
   const liveOn = (serial: string | undefined) => running.find((job) => job.run?.kind === 'test' && job.run.device === serial && job.run.app === suite.app);
 
@@ -301,7 +340,21 @@ export function FlowsPage({
 
                     return (
                       <th key={device.id} scope="col" className="tests-device-col">
-                        {device.name}
+                        <div className="tests-device-head">
+                          <span className="tests-device-name">{device.name}</span>
+                          <button
+                            type="button"
+                            className="tests-device-hide"
+                            aria-label={t('table.hideDevice', { device: device.name })}
+                            data-tip={t('table.hideDevice', { device: device.name })}
+                            data-tip-hint={t('table.hideDeviceHint')}
+                            onClick={() => hideColumn(device.id)}
+                          >
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+                              <path d={Glyphs.close} />
+                            </svg>
+                          </button>
+                        </div>
                         <span className={`tests-kind ${kind.tone}`}>{kind.word}</span>
                       </th>
                     );
@@ -321,22 +374,38 @@ export function FlowsPage({
                       </td>
                       <td className="tests-flow-cell">
                         <div className="tests-flow-line">
-                          <button type="button" className="tests-flow-name" aria-expanded={expanded} data-tip={t(expanded ? 'table.hideFlow' : 'table.showFlow')} onClick={() => setOpen(expanded ? null : flow.file)}>
+                          <button
+                            type="button"
+                            className="tests-flow-name"
+                            aria-haspopup="dialog"
+                            aria-expanded={expanded}
+                            data-tip={t(expanded ? 'table.hideFlow' : 'table.showFlow')}
+                            onClick={(event) => {
+                              setOpen(expanded ? null : flow.file);
+                              setOpenAt(expanded ? null : event.currentTarget);
+                            }}
+                          >
                             {flow.name}
                           </button>
-                          {flow.tags.map((tag) => (
-                            <span key={tag} className="tests-tag">
-                              #{tag}
-                            </span>
-                          ))}
                           <IconButton label={t('table.editFlow')} hint={t('table.editFlowHint')} path={Glyphs.open} onClick={() => void window.fluxon.devices.openFlow(suite.app, flow.file)} />
                         </div>
-                        <div className="muted small">{flow.description ?? flow.file}</div>
-                        {expanded ? (
-                          <div className="tests-flow-open">
-                            <span className="mono small muted">{flow.file}</span>
-                            <pre className="test-yaml">{flow.text}</pre>
+                        {flow.tags.length > 0 ? (
+                          <div className="tests-flow-tags">
+                            {flow.tags.map((tag) => (
+                              <span key={tag} className="tests-tag">
+                                #{tag}
+                              </span>
+                            ))}
                           </div>
+                        ) : null}
+                        <div className="muted small tests-flow-what">{flow.description ?? flow.file}</div>
+                        {expanded && openAt ? (
+                          <FlowDetails
+                            flow={flow}
+                            anchor={openAt}
+                            onEdit={() => void window.fluxon.devices.openFlow(suite.app, flow.file)}
+                            onClose={closeDetails}
+                          />
                         ) : null}
                       </td>
                       {columns.map((device) => {
@@ -368,6 +437,16 @@ export function FlowsPage({
             </table>
             {shown.length === 0 ? <p className="muted small tests-table-note">{t('table.noMatch')}</p> : null}
             {columns.length === 0 ? <p className="muted small tests-table-note">{t('table.noDevices')}</p> : null}
+            {hiddenHere.length > 0 ? (
+              <div className="tests-hidden-columns">
+                <span className="muted small">{t('table.hiddenDevices', { count: hiddenHere.length })}</span>
+                {hiddenHere.map((device) => (
+                  <button key={device.id} type="button" className="tests-chip" data-tip={t('table.showDevice', { device: device.name })} onClick={() => keepHidden(toggled(hidden, device.id))}>
+                    + {device.name}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
         )}
         <p className="muted small">{t('table.legend')}</p>
@@ -455,6 +534,18 @@ function RunPanel({
   const [record, setRecord] = useState<RecordWhen>('failed');
   const [stepShots, setStepShots] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // Folded until asked for (2026-12-11, the panel was overwhelming): devices that are off,
+  // devices that can't run these flows, and the options, which say what's set when closed.
+  const [showOff, setShowOff] = useState(false);
+  const [showUnusable, setShowUnusable] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(() => {
+    try {
+      return localStorage.getItem(OptionsOpenKey) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [note, setNote] = useState<{ text: string; problem?: boolean } | null>(null);
   const asked = useRef(new Set<string>());
 
@@ -571,6 +662,44 @@ function RunPanel({
   };
 
   const sorted = [...listed].sort((a, b) => rank(a.fit) - rank(b.fit));
+  const runningOnes = sorted.filter(({ fit }) => fit.ok && fit.state === 'running');
+  const offOnes = sorted.filter(({ fit }) => fit.ok && fit.state !== 'running');
+  const unusable = sorted.filter(({ fit }) => !fit.ok);
+
+  // A ticked device that is off stays in view with the fold closed.
+  const offShown = showOff ? offOnes : offOnes.filter(({ device }) => chosen.has(device.id));
+  const offHidden = offOnes.length - offShown.length;
+
+  const chosenBuild = offered.find((each) => each.build.id === build)?.build;
+  const optionsSaid = [
+    chosenBuild ? t('run.said.build', { file: shortPath(chosenBuild.file) }) : '',
+    clear ? t('run.said.clear') : '',
+    suite.ios && biometrics ? t('run.said.biometrics') : '',
+    retry ? t('run.said.retry') : '',
+    t(`run.said.video.${record}`),
+    stepShots ? t('run.said.stepShots') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const deviceRow = ({ device, fit }: { readonly device: Device; readonly fit: Fit }) => (
+    <label key={device.id} className={fit.ok ? 'tests-run-device' : 'tests-run-device unusable'}>
+      <input type="checkbox" checked={fit.ok && chosen.has(device.id)} disabled={!fit.ok} onChange={() => onChoose(device.id)} />
+      <span className="tests-run-device-name">{device.name}</span>
+      <span className={fit.ok ? (fit.state === 'running' ? 'tests-run-state ok' : 'tests-run-state') : 'tests-run-state'}>
+        {fit.ok ? (fit.state === 'running' ? t('run.running') : t('run.off')) : fit.why}
+      </span>
+    </label>
+  );
+
+  const fold = (open: boolean, onToggle: () => void, words: string) => (
+    <button type="button" className={open ? 'tests-run-fold open' : 'tests-run-fold'} aria-expanded={open} onClick={onToggle}>
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+      {words}
+    </button>
+  );
 
   return (
     <aside className="tests-run" aria-label={t('run.title')}>
@@ -579,18 +708,37 @@ function RunPanel({
 
       <fieldset>
         <legend className="tests-label">{t('run.on')}</legend>
-        {sorted.length === 0 ? <p className="muted small">{t('run.noneListed', { app: suite.app })}</p> : null}
-        {sorted.map(({ device, fit }) => (
-          <label key={device.id} className={fit.ok ? 'tests-run-device' : 'tests-run-device unusable'}>
-            <input type="checkbox" checked={fit.ok && chosen.has(device.id)} disabled={!fit.ok} onChange={() => onChoose(device.id)} />
-            <span className="tests-run-device-name">{device.name}</span>
-            <span className={fit.ok ? (fit.state === 'running' ? 'tests-run-state ok' : 'tests-run-state') : 'tests-run-state'}>
-              {fit.ok ? (fit.state === 'running' ? t('run.running') : t('run.off')) : fit.why}
-            </span>
-          </label>
-        ))}
+        {sorted.length === 0 || runningOnes.length + offOnes.length === 0 ? <p className="muted small">{t('run.noneListed', { app: suite.app })}</p> : null}
+        {runningOnes.map(deviceRow)}
+        {offShown.map(deviceRow)}
+        {offOnes.length > 0 && (showOff || offHidden > 0) ? fold(showOff, () => setShowOff(!showOff), showOff ? t('run.lessOff') : t('run.moreOff', { count: offHidden })) : null}
+        {unusable.length > 0 ? fold(showUnusable, () => setShowUnusable(!showUnusable), t('run.unusable', { count: unusable.length })) : null}
+        {showUnusable ? unusable.map(deviceRow) : null}
       </fieldset>
 
+      <div className={optionsOpen ? 'tests-run-options open' : 'tests-run-options'}>
+        <button
+          type="button"
+          className="tests-run-options-head"
+          aria-expanded={optionsOpen}
+          onClick={() => {
+            setOptionsOpen(!optionsOpen);
+
+            try {
+              localStorage.setItem(OptionsOpenKey, String(!optionsOpen));
+            } catch {
+              // Only a convenience.
+            }
+          }}
+        >
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+          <span className="tests-label">{t('run.options')}</span>
+          {optionsOpen ? null : <span className="tests-run-options-said">{optionsSaid}</span>}
+        </button>
+        {optionsOpen ? (
+          <>
       <fieldset>
         <legend className="tests-label">{t('run.before')}</legend>
         <label className="tests-run-field" data-tip={t('run.build')} data-tip-hint={t('run.buildHint')}>
@@ -662,6 +810,9 @@ function RunPanel({
           {t('run.stepShots')}
         </label>
       </fieldset>
+          </>
+        ) : null}
+      </div>
 
       <div className="tests-run-foot">
         {ticked.length === 0 ? (
@@ -673,6 +824,7 @@ function RunPanel({
           showLabel
           tone="primary"
           label={busy ? t('run.starting') : t('run.start', { count: runs })}
+          hint={t('run.where')}
           path={Glyphs.run}
           spinning={busy}
           disabled={busy || ticked.length === 0 || target.count === 0}
@@ -680,13 +832,18 @@ function RunPanel({
         />
         {running.length > 0 ? <IconButton showLabel label={t('run.stopAll')} path={Glyphs.stopAll} onClick={() => void stopAll()} /> : null}
         {note ? <p className={note.problem ? 'problem small' : 'muted small'}>{note.text}</p> : null}
-        <p className="muted small">{t('run.where')}</p>
       </div>
     </aside>
   );
 }
 
 const rank = (fit: Fit) => (fit.ok ? (fit.state === 'running' ? 0 : 1) : 2);
+
+/** The devices taken out of the matrix, per viewer. */
+const HiddenColumnsKey = 'fluxon.tests.hiddenColumns';
+
+/** Whether the Run panel's options are open, per viewer: a convenience, so browser storage. */
+const OptionsOpenKey = 'fluxon.tests.runOptionsOpen';
 
 /** A build's file cut to its last two folders, as Devices' picker shows it. */
 const shortPath = (file: string) => {

@@ -95,4 +95,22 @@ export const Glyphs = {
   version: 'M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01',
   // A plus: make a new one (a flow).
   plus: 'M12 5v14M5 12h14',
+  // A beetle with legs: a debug build.
+  bug: 'M9 7a3 3 0 0 1 6 0M8 9h8v6a4 4 0 0 1-8 0zM12 11v8M3 13h5M16 13h5M4 8l4 2M20 8l-4 2M4 19l4-3M20 19l-4-3',
+  // A box, its lid's edges showing: a release build, packaged.
+  box: 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
+  // A watch face between its straps: a watch build.
+  watch: 'M8 7h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM9 7l1-4h4l1 4M9 17l1 4h4l1-4',
+  // A framed picture with a hill and a sun: captures (screenshots and recordings).
+  gallery: 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM3 16l5-5 4 4 3-3 6 6M15.5 9.5h.01',
+  // A phone: a tall rounded slab with a speaker slot.
+  phone: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
+  // A tablet: a wider slab with a home dot.
+  tablet: 'M5 2h14a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM12 18h.01',
+  // A screen on a stand: a TV.
+  tv: 'M3 5h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 21h8M12 17v4',
+  // A headset's visor: Apple Vision.
+  headset: 'M4 8h16a2 2 0 0 1 2 2v4a3 3 0 0 1-3 3h-3l-2-2h-4l-2 2H5a3 3 0 0 1-3-3v-4a2 2 0 0 1 2-2z',
+  // A prompt in a window: a command the project defines.
+  terminal: 'M4 4h16v16H4zM8 9l3 3-3 3M13 15h4',
 } as const;

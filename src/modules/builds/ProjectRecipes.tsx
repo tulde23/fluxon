@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
+import { Glyphs } from '../../ui/glyphs.ts';
 import { message } from '../../ui/module.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import { type AndroidRunOptions, type BuildOn, BuildOnIds, type IosRunOptions, type IosRunVariant, type Job, type ProjectRecipes as Recipes, type ProjectRun } from './api.ts';
@@ -198,13 +199,22 @@ export function IosOption({ option, ios, checked, onChange }: { readonly option:
   return <StepOption checked={checked && !noKey} disabled={noKey} label={t(`steps.ios.${id}.label`)} hint={t(`steps.ios.${id}.hint`)} onChange={onChange} />;
 }
 
-/** A tick with its words and, under them, the smaller line saying when or why. */
+/**
+ * A step as a card in the run's chain: its own tick, its words and, under them, the smaller line
+ * saying when or why. The checkbox stays a real one (hidden, still focused and read) under the
+ * drawn tick; a line joins two neighbouring cards, cyan when both will run.
+ */
 export function StepOption({ checked, disabled, label, hint, onChange }: { readonly checked: boolean; readonly disabled?: boolean; readonly label: string; readonly hint?: string; readonly onChange: (on: boolean) => void }) {
   return (
-    <label className={disabled ? 'build-step disabled' : 'build-step'}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
-      <span>
-        {label}
+    <label className={['build-step', checked ? 'on' : '', disabled ? 'disabled' : ''].filter(Boolean).join(' ')}>
+      <input className="build-step-input" type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+      <span className="build-step-mark" aria-hidden="true">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d={Glyphs.copied} />
+        </svg>
+      </span>
+      <span className="build-step-text">
+        <span className="build-step-label">{label}</span>
         {hint ? <span className="build-step-hint">{hint}</span> : null}
       </span>
     </label>

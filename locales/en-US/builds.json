@@ -2,6 +2,9 @@
   "title": "Builds",
   "code": {
     "refresh": "Pull and refresh",
+    "switchBranch": "Switch branch",
+    "switchBranchOn": "Switch branch: this PC is on {{branch}}",
+    "switchBranchHint": "Choose the branch this PC builds, from every branch here and on origin. Refused with uncommitted changes or a build running.",
     "refreshHint": "Fetches and fast-forwards this PC and the Mac, each on its own branch. It never merges or rebases: conflicts and uncommitted changes in the way are reported below the bar.",
     "pulling": "Pulling…",
     "branch": "{{branch}} at {{commit}}",
@@ -138,6 +141,16 @@
   "busyHint": "Waiting for {{command}}, which uses the same checkout.",
   "console": {
     "empty": "Run a recipe to see its output here.",
+    "fromHistory": "From history · {{when}}",
+    "noneFor": "No builds of {{title}} yet. Build is on the right.",
+    "why": {
+      "title": "Why it failed",
+      "step": "Stopped at {{step}}",
+      "guess": "No line in the log says why in a way Fluxon recognises. These are the last lines it printed:",
+      "showLog": "Show full log",
+      "showReason": "Show why it failed",
+      "copy": "Copy reason"
+    },
     "follow": "Follow",
     "problems": "Problems only",
     "cancel": "Cancel",
@@ -290,7 +303,8 @@
     "differsHint": "The Mac would build different code from this PC.",
     "unreachable": "not answering",
     "uncommitted": "{{count}} uncommitted",
-    "history": "History and outputs →",
+    "history": "History and outputs",
+    "historyHint": "Every build of this project with its log, and the APKs and bundles they made.",
     "back": "← Builds"
   },
   "what": {
@@ -316,6 +330,9 @@
   "running": {
     "title": "Running",
     "count": "{{building}} building · {{finished}} finished this hour",
+    "idleTitle": "Builds",
+    "idle": "Nothing building",
+    "idleFinished": "Nothing building · {{finished}} finished this hour",
     "none": "Nothing has run yet. Choose what to build on the left; its options and Build are on the right.",
     "lanes": "Builds running and recent",
     "step": "step {{count}} · {{step}}",
@@ -421,6 +438,23 @@
     "build": "build {{number}}",
     "rowNote": "A row opens its whole log, as the console kept it.",
     "older": "Show older builds",
+    "clear": {
+      "button": "Clear history",
+      "hint": "Remove this project's finished builds from History, with their logs. Other projects' history stays; the files the builds made stay too.",
+      "ages": {
+        "day": "Older than a day",
+        "week": "Older than a week",
+        "twoWeeks": "Older than 2 weeks",
+        "month": "Older than a month",
+        "all": "Everything"
+      },
+      "count": "{{count}} builds",
+      "count_one": "1 build",
+      "ask": "Remove {{count}} builds ({{age}}) from this project's history, with their logs? This can't be undone.",
+      "ask_one": "Remove 1 build ({{age}}) from this project's history, with its log? This can't be undone.",
+      "done": "Removed {{count}} builds from the history.",
+      "done_one": "Removed 1 build from the history."
+    },
     "newer": "Only the last {{days}} days",
     "empty": "No builds of this project yet.",
     "emptyFilter": "None of these builds is one.",
@@ -454,6 +488,21 @@
     "installing": "Installing on {{device}}…",
     "installed": "Installed on {{device}}.",
     "reveal": "Show in folder",
+    "delete": "Delete",
+    "deleteHint": "Delete this file. The next build of its app makes it again.",
+    "deleteAsk": "Delete {{file}}? This can't be undone.",
+    "clear": {
+      "button": "Clear outputs",
+      "hint": "Delete this PC's build outputs by age. The Mac's simulator builds stay; the next build of each app makes its file again.",
+      "count": "{{count}} files",
+      "count_one": "1 file",
+      "ask": "Delete {{count}} build outputs ({{age}})? This can't be undone.",
+      "ask_one": "Delete 1 build output ({{age}})? This can't be undone.",
+      "done": "Deleted {{count}} files.",
+      "done_one": "Deleted 1 file.",
+      "failed": "Couldn't delete {{files}}.",
+      "busy": "Not while {{command}} is building: it may be writing one of these files."
+    },
     "upload": "Upload again",
     "uploadHint": "Sends this bundle to Play without building it again.",
     "kinds": {

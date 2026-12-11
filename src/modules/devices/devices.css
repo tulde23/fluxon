@@ -87,6 +87,10 @@ button.sample-chip:hover {
   overflow-y: auto;
   padding: 14px 0 0;
   border-top: 1px solid var(--line);
+
+  /* So a tool's button bars can drop their words when the column is narrow (below). */
+  container-type: inline-size;
+  container-name: tool;
 }
 
 .tool {
@@ -120,6 +124,25 @@ button.sample-chip:hover {
 .button-bar {
   display: flex;
   align-items: center;
+
+  /* Never clipped at the column's edge (2026-12-11: Logs' Follow was cut off): it wraps last. */
+  flex-wrap: wrap;
+  row-gap: 4px;
+  min-width: 0;
+}
+
+/*
+ * In a narrow tools column a bar's buttons are their pictures alone; the words stay the
+ * tooltip and the accessible name, as for every icon button.
+ */
+@container tool (max-width: 560px) {
+  .button-bar > button.icon-button.labelled .icon-button-label {
+    display: none;
+  }
+
+  .button-bar > button.icon-button.labelled {
+    padding-inline: 8px;
+  }
 }
 
 .button-bar > button.icon-button {
@@ -1545,4 +1568,111 @@ button.push-kind.active {
 
 .app-installed {
   margin: 0;
+}
+
+/* Switched-off simulators, folded by family (2026-12-11): a header with its count. */
+.device-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.device-fold-head:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.device-fold-head:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.device-fold-head svg {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.device-fold-head.open svg {
+  transform: rotate(90deg);
+}
+
+.device-fold-count {
+  margin-left: auto;
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.device-fold > ul {
+  margin: 0;
+  padding: 0 0 0 14px;
+  list-style: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .device-fold-head svg {
+    transition: none;
+  }
+}
+
+/* Each row's shape (2026-12-11): phone, tablet, watch, TV or headset, in the kind line's colour. */
+.device-row-shape {
+  flex: none;
+  color: var(--muted);
+}
+
+.device-row-shape.android {
+  color: var(--android);
+}
+
+.device-row-shape.ios {
+  color: var(--apple);
+}
+
+.device-row-shape.physical {
+  color: var(--code-warn);
+}
+
+.device-row:not(.running) .device-row-shape {
+  opacity: 0.7;
+}
+
+.device-fold-shape {
+  flex: none;
+  color: var(--apple);
+  opacity: 0.8;
+}
+
+/* Connect a watch, as a modal (2026-12-11). */
+dialog.wireless-dialog {
+  width: min(760px, calc(100vw - 48px));
+  max-height: calc(100vh - 80px);
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.5);
+}
+
+dialog.wireless-dialog::backdrop {
+  background: var(--scrim);
+}
+
+dialog.wireless-dialog .wireless {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 18px 20px;
 }

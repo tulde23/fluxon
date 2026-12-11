@@ -560,8 +560,56 @@ button.tests-new-flow {
   width: 28px;
 }
 
-.tests-device-col {
-  min-width: 96px;
+/* Device columns get the room (2026-12-11): names wrap rather than widen them. */
+.tests-table thead th.tests-device-col {
+  min-width: 84px;
+  white-space: normal;
+}
+
+.tests-device-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.tests-device-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+button.tests-device-hide {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: -2px -6px 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tests-device-col:hover button.tests-device-hide,
+button.tests-device-hide:focus-visible {
+  opacity: 1;
+}
+
+button.tests-device-hide:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.tests-hidden-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
 }
 
 .tests-kind {
@@ -584,14 +632,33 @@ button.tests-new-flow {
   color: var(--warn);
 }
 
+/* The flow column is narrow and wraps (2026-12-11), so the devices get the width. */
 .tests-flow-cell {
-  min-width: 200px;
+  width: 220px;
+  min-width: 160px;
+  max-width: 220px;
+  overflow-wrap: anywhere;
 }
 
 .tests-flow-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+/* The name wraps; the open-in-editor glyph stays on its row. */
+.tests-flow-line > button.tests-flow-name {
+  min-width: 0;
+}
+
+.tests-flow-line > button.icon-button {
+  flex: none;
+}
+
+.tests-flow-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
 }
 
 button.tests-flow-name {
@@ -1157,5 +1224,438 @@ dialog.tests-dialog h3 {
   .tests-run {
     flex: 1 1 100%;
     border: 0;
+  }
+}
+
+/* The Run panel, folded (2026-12-11): devices off or unusable, and the options. */
+.tests-run-fold,
+.tests-run-options-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tests-run-fold:hover,
+.tests-run-options-head:hover {
+  color: var(--text);
+}
+
+.tests-run-fold svg,
+.tests-run-options-head svg {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.tests-run-fold.open svg,
+.tests-run-options.open .tests-run-options-head svg {
+  transform: rotate(90deg);
+}
+
+.tests-run-options {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.tests-run-options-head {
+  flex-wrap: wrap;
+  padding: 0;
+}
+
+.tests-run-options-said {
+  flex-basis: 100%;
+  padding-left: 18px;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tests-run-fold svg,
+  .tests-run-options-head svg {
+    transition: none;
+  }
+}
+
+/* The flow's details, a card beside its name (2026-12-11). */
+.tests-flow-what {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.flow-details {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(460px, calc(100vw - 16px));
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.45);
+}
+
+.flow-details-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flow-details-what {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.flow-details-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.flow-details-steps {
+  margin: -4px 0 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.flow-details-yaml summary {
+  cursor: pointer;
+}
+
+.flow-details-yaml .test-yaml {
+  margin-top: 6px;
+}
+
+/* A running lane shows its device live (2026-12-11): one card per running device, side by side. */
+.tests-lanes.live {
+  /* One row, centred: one device fills the screen, several share it side by side, and more
+     than fit scroll sideways rather than stacking. */
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(600px, 1fr);
+  align-items: stretch;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.tests-lane.screened {
+  width: 100%;
+  max-width: 1080px;
+  justify-self: center;
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+}
+
+.tests-lane-live {
+  /* The screen gets the wider column (an iPad needs it), the log runs under both. */
+  display: grid;
+  /* The screen is a bounded box a phone or an iPad scales into; the steps take the rest. */
+  grid-template-columns: minmax(220px, 460px) minmax(260px, 1fr);
+  align-items: start;
+  gap: 16px;
+  padding: 12px;
+}
+
+.tests-live-screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: min(calc(100vh - 470px), 560px);
+  min-height: 280px;
+  border-radius: 10px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+/* Fills the box and fits inside it, whatever the device's shape: a percentage max-height
+   doesn't resolve in a grid cell, and the shot showed cropped (2026-12-11). */
+.tests-live-screen img {
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+  object-fit: contain;
+}
+
+.tests-live-badge {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 11px;
+}
+
+.tests-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: tests-live-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes tests-live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.tests-lane-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* The flows, above the screen and the steps beside it. */
+.tests-lane-flows {
+  grid-column: 1 / -1;
+}
+
+.tests-lane-flows > ul {
+  margin: 0;
+}
+
+.tests-lane-now p {
+  margin: 4px 0 0;
+  color: var(--primary);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.tests-lane-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.tests-lane-steps li.done {
+  color: var(--text);
+}
+
+.tests-lane-steps li.current {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* A running card's log, under the screen and the steps (2026-12-11). */
+.lane-log {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--console-bg);
+  overflow: hidden;
+}
+
+.lane-log header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.lane-log.closed header {
+  border-bottom: 0;
+}
+
+button.lane-log-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.lane-log-toggle:hover {
+  color: var(--text);
+}
+
+button.lane-log-toggle svg {
+  flex: none;
+  transform: rotate(90deg);
+  transition: transform 120ms ease;
+}
+
+.lane-log.closed button.lane-log-toggle svg {
+  transform: none;
+}
+
+.lane-log-title {
+  color: var(--text);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+}
+
+.lane-log-count {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--raised);
+  font-size: 11px;
+}
+
+.lane-log-newest {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+  font-size: 11px;
+}
+
+.lane-log-body {
+  height: 170px;
+  overflow: auto;
+  padding: 6px 0 8px;
+  color: var(--console-text);
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.lane-log-body > div {
+  padding: 0 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lane-log-body > div:hover {
+  background: rgb(255 255 255 / 0.03);
+}
+
+.lane-log-empty {
+  display: block;
+  padding: 4px 12px;
+  color: var(--muted);
+}
+
+/* Fluxon's own phases: a marker the eye can scan for. */
+.lane-log-body > .lane-log-phase {
+  margin: 6px 0 2px;
+  padding-left: 10px;
+  border-left: 2px solid var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.lane-log-body > .lane-log-phase:first-child {
+  margin-top: 0;
+}
+
+.lane-log-command {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.lane-log-status {
+  flex: none;
+  min-width: 72px;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.lane-log-command.completed .lane-log-status {
+  color: var(--ok);
+}
+
+.lane-log-command.failed .lane-log-status,
+.lane-log-command.failed {
+  color: var(--danger);
+}
+
+.lane-log-command.running .lane-log-status {
+  color: var(--primary);
+}
+
+.lane-log-command.warned .lane-log-status {
+  color: var(--warn);
+}
+
+.lane-log-command.skipped,
+.lane-log-command.pending {
+  color: var(--muted);
+}
+
+.lane-log-line.tone-error {
+  color: var(--danger);
+}
+
+.lane-log-line.tone-warning {
+  color: var(--warn);
+}
+
+.lane-log-line.tone-success {
+  color: var(--ok);
+}
+
+.lane-log-line.tone-noise {
+  opacity: 0.55;
+}
+
+/* A folded log gives the screen its height. */
+.tests-lane-live:has(.lane-log.closed) .tests-live-screen {
+  height: min(calc(100vh - 300px), 680px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.lane-log-toggle svg {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tests-live-dot {
+    animation: none;
   }
 }

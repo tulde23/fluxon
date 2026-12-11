@@ -3,6 +3,7 @@
  */
 import type { Transport } from '../../shared/module.ts';
 import type { MachineId } from '../../shared/types.ts';
+import type { FailureReason } from './failure.ts';
 import type { PullReport } from './pull.ts';
 import type { BuiltBundle, RecipeId, RecipeOptions } from './recipes.ts';
 
@@ -33,8 +34,10 @@ export const BuildsChannels = {
   startProject: 'builds:start-project',
   history: 'builds:history',
   historyLog: 'builds:history-log',
+  clearHistory: 'builds:clear-history',
   outputs: 'builds:outputs',
   revealOutput: 'builds:reveal-output',
+  deleteOutputs: 'builds:delete-outputs',
 } as const;
 
 /** Build output, a stream. A job's changes are the `job.changed` application event. */
@@ -258,6 +261,9 @@ export interface BuildSummary {
   /** Why an upload didn't go: Play's or App Store Connect's own words. */
   readonly refused?: string;
 
+  /** Why a failed build failed, read from its log when it ended (failure.ts): kept after the log is pruned. */
+  readonly reason?: FailureReason;
+
   /** Its steps, as Fluxon announced them, in order. */
   readonly steps?: readonly string[];
 
@@ -270,6 +276,42 @@ export const LogsKept = 40;
 
 /** A build as the history keeps it: the job, and what its log said. */
 export type HistoryBuild = Job & { readonly summary?: BuildSummary };
+
+/** How old a build must be for Clear history to take it (2026-12-11): the History page's menu. */
+export const ClearAges = ['day', 'week', 'twoWeeks', 'month', 'all'] as const;
+export type ClearAge = (typeof ClearAges)[number];
+
+const Day = 24 * 3600 * 1000;
+const ClearAgeMs: Record<ClearAge, number> = { day: Day, week: 7 * Day, twoWeeks: 14 * Day, month: 30 * Day, all: 0 };
+
+export const isClearAge = (value: unknown): value is ClearAge => typeof value === 'string' && (ClearAges as readonly string[]).includes(value);
+
+/**
+ * The builds Clear history takes: the ones the project's History shows (its own, and those
+ * naming no project), started more than `age` before `now`. The page counts with this and main
+ * deletes with it, so the count asked about is the count removed.
+ */
+export function buildsToClear<T extends Pick<Job, 'project' | 'startedAt'>>(builds: readonly T[], project: string | undefined, age: ClearAge, now: number): T[] {
+  return olderThan(
+    builds.filter((job) => !job.project || job.project === project),
+    age,
+    now,
+  );
+}
+
+/** The builds started more than `age` before `now` (all of them for `all`). */
+export function olderThan<T extends Pick<Job, 'startedAt'>>(builds: readonly T[], age: ClearAge, now: number): T[] {
+  return builds.filter((job) => isOlder(job.startedAt, age, now));
+}
+
+/** Whether a time (ISO) is more than `age` before `now`; always for `all`. */
+export const isOlder = (iso: string, age: ClearAge, now: number): boolean => age === 'all' || Date.parse(iso) < now - ClearAgeMs[age];
+
+/** What Delete or Clear outputs came to: how many files were deleted, and the names of any that weren't. */
+export interface DeletedOutputs {
+  readonly deleted: number;
+  readonly failed: readonly string[];
+}
 
 /**
  * A file a build made, as the History view's Outputs list shows it: an APK or a simulator
@@ -373,11 +415,20 @@ export interface BuildsApi {
   /** A finished build's log as the console kept it, or null when it wasn't kept. */
   historyLog(jobId: string): Promise<readonly string[] | null>;
 
+  /** Removes this project's builds older than `age` from the history, with their logs; how many went. */
+  clearHistory(age: ClearAge): Promise<number>;
+
   /** The Play bundles builds left in `dist/` (APKs and simulator builds come from Devices' list). */
   outputs(): Promise<readonly BuildOutput[]>;
 
   /** Opens the folder holding a build's output on this PC: only a file a build made. */
   revealOutput(file: string): Promise<void>;
+
+  /**
+   * Deletes build outputs on this PC (2026-12-11): each must be one Outputs lists, and none
+   * while a build runs. Delete on one, or Clear outputs by age.
+   */
+  deleteOutputs(files: readonly string[]): Promise<DeletedOutputs>;
   /** Gradle and Kotlin daemons running on this PC, or null when they could not be listed. */
   gradleDaemons(): Promise<readonly GradleDaemon[] | null>;
   /** Stops the chosen ones; refused while a build on this PC is running. The number stopped. */
@@ -410,8 +461,10 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
   jobs: () => invoke(C.jobs) as Promise<readonly JobWithLines[]>,
   history: () => invoke(C.history) as Promise<readonly HistoryBuild[]>,
   historyLog: (jobId) => invoke(C.historyLog, jobId) as Promise<readonly string[] | null>,
+  clearHistory: (age) => invoke(C.clearHistory, age) as Promise<number>,
   outputs: () => invoke(C.outputs) as Promise<readonly BuildOutput[]>,
   revealOutput: (file) => invoke(C.revealOutput, file) as Promise<void>,
+  deleteOutputs: (files) => invoke(C.deleteOutputs, files) as Promise<DeletedOutputs>,
   gradleDaemons: () => invoke(C.gradleDaemons) as Promise<readonly GradleDaemon[] | null>,
   stopGradle: (pids) => invoke(C.stopGradle, pids) as Promise<number>,
   artifacts: () => invoke(C.artifacts) as Promise<Artifacts | null>,

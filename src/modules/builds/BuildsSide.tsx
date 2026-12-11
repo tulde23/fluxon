@@ -4,12 +4,14 @@ import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
 import type { Device } from '../../shared/types.ts';
 import { Glyphs } from '../../ui/glyphs.ts';
+import { askConfirm } from '../../ui/Confirm.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import type { Build } from '../devices/api.ts';
-import { type BuildOutput, type HistoryBuild, type Job, LogsKept } from './api.ts';
+import { AgeMenu } from '../../ui/AgeMenu.tsx';
+import { type BuildOutput, type ClearAge, type DeletedOutputs, type HistoryBuild, isOlder, type Job, LogsKept, olderThan } from './api.ts';
 import { appendLines, emptyLog, type ConsoleLog } from './consoleLog.ts';
 import { clock, ConsoleChunkView, jobTitle, stepOf, type ViewJob, when, whenShort } from './consoleView.tsx';
 
@@ -83,6 +85,7 @@ export function HistoryPage({
   const [older, setOlder] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [cleared, setCleared] = useState<number | null>(null);
   const [, setTick] = useState(0);
 
   const load = useCallback(() => {
@@ -145,7 +148,16 @@ export function HistoryPage({
             </button>
           ))}
         </div>
+        <ClearHistory kept={list ?? []} onCleared={(count) => {
+          setCleared(count);
+          load();
+        }} onError={setError} />
       </header>
+      {cleared !== null ? (
+        <p className="builds-pad small" role="status">
+          {t('page.clear.done', { count: cleared })}
+        </p>
+      ) : null}
 
       <div className="builds-page-body">
         <section className="builds-table-wrap" aria-label={t('page.title')}>
@@ -227,6 +239,50 @@ export function HistoryPage({
         <Outputs jobs={jobs} onStarted={onStarted} />
       </div>
     </div>
+  );
+}
+
+
+/**
+ * Clear history (2026-12-11): this project's kept builds by age (`buildsToClear`, the rule main
+ * deletes with), after the window's own confirm naming the count. Only the history and its logs
+ * go: the files builds made stay.
+ */
+function ClearHistory({ kept, onCleared, onError }: { readonly kept: readonly HistoryBuild[]; readonly onCleared: (count: number) => void; readonly onError: (text: string) => void }) {
+  const [busy, setBusy] = useState(false);
+
+  // The history main sends is already this project's (and those naming none): only age is left.
+  const countOf = (age: ClearAge) => olderThan(kept, age, Date.now()).length;
+
+  const clear = async (age: ClearAge) => {
+    const count = countOf(age);
+
+    if (count === 0 || !(await askConfirm(t('page.clear.ask', { count, age: t(`page.clear.ages.${age}`).toLowerCase() })))) {
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      onCleared(await window.fluxon.builds.clearHistory(age));
+    } catch (failed) {
+      onError(message(failed));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AgeMenu
+      ageLabel={(age) => t(`page.clear.ages.${age}`)}
+      label={t('page.clear.button')}
+      hint={t('page.clear.hint')}
+      countOf={countOf}
+      countWords={(count) => t('page.clear.count', { count })}
+      busy={busy}
+      disabled={kept.length === 0}
+      onPick={(age) => void clear(age)}
+    />
   );
 }
 
@@ -337,14 +393,60 @@ function Outputs({ jobs, onStarted }: { readonly jobs: readonly ViewJob[]; reado
     }
   };
 
+  // Only this PC's files can be deleted; the Mac's simulator builds come from Devices' list.
+  const local = (shown ?? []).filter((output) => output.machine === 'local');
+  const building = jobs.find((job) => job.status === 'running');
+
+  /** Asks, deletes `files`, says what came of it and reads the list again. */
+  const remove = async (files: readonly Shown[], question: string) => {
+    if (files.length === 0 || !(await askConfirm(question))) {
+      return;
+    }
+
+    setBusy('delete');
+
+    try {
+      const result: DeletedOutputs = await window.fluxon.builds.deleteOutputs(files.map((file) => file.id));
+
+      setNote(
+        result.failed.length > 0
+          ? { text: `${t('outputs.clear.done', { count: result.deleted })} ${t('outputs.clear.failed', { files: result.failed.join(', ') })}`, problem: true }
+          : { text: t('outputs.clear.done', { count: result.deleted }) },
+      );
+    } catch (failed) {
+      setNote({ text: message(failed), problem: true });
+    } finally {
+      setBusy(null);
+      void load();
+    }
+  };
+
+  const olderOf = (age: ClearAge) => local.filter((output) => isOlder(output.modified, age, Date.now()));
+
   // A bundle a failed job still held here built, which Upload again can send.
   const failedWith = (output: Shown) => jobs.find((job) => job.status === 'failed' && job.bundle && output.file.endsWith(job.bundle.file));
 
   return (
     <aside className="builds-outputs" aria-label={t('outputs.title')}>
-      <div>
-        <h2>{t('outputs.title')}</h2>
-        <p className="muted small">{t('outputs.intro')}</p>
+      <div className="builds-outputs-head">
+        <div>
+          <h2>{t('outputs.title')}</h2>
+          <p className="muted small">{t('outputs.intro')}</p>
+        </div>
+        <AgeMenu
+      ageLabel={(age) => t(`page.clear.ages.${age}`)}
+          label={t('outputs.clear.button')}
+          hint={building ? t('outputs.clear.busy', { command: building.command }) : t('outputs.clear.hint')}
+          countOf={(age) => olderOf(age).length}
+          countWords={(count) => t('outputs.clear.count', { count })}
+          busy={busy === 'delete'}
+          disabled={local.length === 0 || building !== undefined || busy !== null}
+          onPick={(age) => {
+            const files = olderOf(age);
+
+            void remove(files, t('outputs.clear.ask', { count: files.length, age: t(`page.clear.ages.${age}`).toLowerCase() }));
+          }}
+        />
       </div>
       {note ? <p className={note.problem ? 'problem small' : 'small'}>{note.text}</p> : null}
       {shown !== null && shown.length === 0 ? <p className="muted small">{t('outputs.empty')}</p> : null}
@@ -390,6 +492,16 @@ function Outputs({ jobs, onStarted }: { readonly jobs: readonly ViewJob[]; reado
                 </span>
               ) : output.machine === 'local' ? (
                 <IconButton showLabel label={t('outputs.reveal')} path={Glyphs.folder} onClick={() => void reveal(output)} />
+              ) : null}
+              {output.machine === 'local' ? (
+                <IconButton
+                  tone="danger"
+                  label={t('outputs.delete')}
+                  hint={building ? t('outputs.clear.busy', { command: building.command }) : t('outputs.deleteHint')}
+                  path={Glyphs.trash}
+                  disabled={building !== undefined || busy !== null}
+                  onClick={() => void remove([output], t('outputs.deleteAsk', { file: name }))}
+                />
               ) : null}
             </div>
           </div>

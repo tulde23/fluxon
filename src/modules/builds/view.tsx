@@ -514,8 +514,8 @@ function Builds() {
             ]
           : [common(`machines.${state.machine}`), t('strip.unreachable')];
 
-        return (
-          <span key={state.machine} className={isMac && differs ? 'builds-code-chip differs' : 'builds-code-chip'} data-tip={state.reachable ? state.subject : state.error} data-tip-hint={isMac && differs ? t('strip.differsHint') : undefined}>
+        const inner = (
+          <>
             <span className={`dot ${state.reachable ? 'ok' : 'bad'}`} aria-hidden="true" />
             {parts.map((part, index) => (
               <span key={index} className={index === 2 ? 'mono' : undefined}>
@@ -527,6 +527,25 @@ function Builds() {
             {state.reachable && (state.dirty ?? 0) > 0 ? <span className="warn-text small"> · {t('strip.uncommitted', { count: state.dirty ?? 0 })}</span> : null}
             {!isMac && state.unpushed === null ? <span className="muted small"> · {t('code.noUpstream')}</span> : null}
             {!isMac && (state.unpushed ?? 0) > 0 ? <span className="muted small"> · {t('code.unpushed', { count: state.unpushed ?? 0 })}</span> : null}
+          </>
+        );
+
+        // This PC's chip is its branch, so clicking it switches branch (the checkout's picker);
+        // the Mac follows this PC's branch and is moved by Put the Mac on this branch.
+        if (!isMac && state.reachable) {
+          return (
+            <button key={state.machine} type="button" className="builds-code-chip switchable" aria-label={t('code.switchBranchOn', { branch: state.branch ?? '?' })} data-tip={t('code.switchBranch')} data-tip-hint={t('code.switchBranchHint')} disabled={codeBusy !== null} onClick={openCheckout}>
+              {inner}
+              <svg className="builds-chip-caret" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+          );
+        }
+
+        return (
+          <span key={state.machine} className={isMac && differs ? 'builds-code-chip differs' : 'builds-code-chip'} data-tip={state.reachable ? state.subject : state.error} data-tip-hint={isMac && differs ? t('strip.differsHint') : undefined}>
+            {inner}
           </span>
         );
       })}
@@ -536,7 +555,6 @@ function Builds() {
           <IconButton label={t('code.sync')} hint={t('code.syncHint')} disabled={blocker('syncMac') !== undefined} onClick={() => void startOrb('syncMac')} path={Glyphs.upload} />
         </>
       ) : null}
-      <IconButton label={t('code.switchBranch')} hint={t('code.switchBranchHint')} disabled={codeBusy !== null} onClick={openCheckout} path={Glyphs.swap} />
       <IconButton label={codeBusy === 'pull' ? t('code.pulling') : t('code.refresh')} hint={t('code.refreshHint')} disabled={codeBusy !== null} spinning={codeBusy === 'pull'} onClick={() => void pullCode()} path={Glyphs.download} />
       {version ? (
         <IconButton

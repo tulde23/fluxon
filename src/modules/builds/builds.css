@@ -76,6 +76,48 @@
   white-space: nowrap;
 }
 
+.builds-code-chip.switchable {
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.builds-code-chip.switchable:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.builds-code-chip.switchable:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.builds-code-chip.switchable:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.builds-chip-caret {
+  flex: none;
+  margin-left: 6px;
+  color: var(--muted);
+}
+
+.builds-code-chip.switchable:hover:not(:disabled) .builds-chip-caret {
+  color: var(--primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .builds-code-chip.switchable {
+    transition: none;
+  }
+}
+
 .builds-code-chip.differs {
   border-color: var(--warn);
 }

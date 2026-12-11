@@ -33,6 +33,11 @@ export default defineConfig({
     // The dev server serves the window's root (src/renderer); the mark in assets/ and
     // the trip model in src/trip/ sit outside it.
     server: { fs: { allow: [__dirname] } },
+    // monaco-yaml's worker helper (monaco-worker-manager) imports Monaco's worker by its file
+    // path, which Monaco 0.58's export map no longer lets through: point it at the file.
+    resolve: {
+      alias: [{ find: /^monaco-editor\/esm\/vs\/(.*)$/, replacement: `${resolve(__dirname, 'node_modules/monaco-editor/esm/vs').replace(/\\/g, '/')}/$1` }],
+    },
     build: { rollupOptions: { input: resolve(__dirname, 'src/renderer/index.html') } },
   },
 });

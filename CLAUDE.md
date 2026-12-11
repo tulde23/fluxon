@@ -714,6 +714,17 @@ for people; this file is the rules and the reasons behind them.
   current folder up to the repository's top as git does. Orbit specifics belong in
   Orbit's `fluxon.yaml`, never in Fluxon's code; `versionCodeBase` is Orbit's Wear
   100000 made into a setting.
+- **The project file is edited in Monaco** (2026-12-11, `settings/YamlEditor.tsx`): monaco-yaml
+  with fluxon.yaml's JSON Schema (`project/projectSchema.ts`: completion, hover, a first check), and
+  the loader's own problems as markers on their line and column; the loader still decides what is
+  saved. **The schema can't import the loader** (the window can't load Node code), so
+  `projectSchema.test.ts` holds its closed objects and choices to every key list `project.ts` reads.
+  Monaco loads on first opening (its own chunk), YAML only (`monacoYaml.ts`, generated from Monaco's
+  `editor.main.js` imports: redo after a Monaco update), with workers inlined (`?worker&inline`,
+  blob: URLs the CSP allows, where a worker file beside a file:// page would not start). Both
+  packages are devDependencies: Vite bundles them, so the installer needn't carry their sources. The
+  renderer's `monaco-editor/esm/vs/` alias exists because monaco-yaml's worker helper imports a path
+  Monaco 0.58's export map refuses.
 - **No `"type": "module"` in its package.json.** electron-vite then emits CommonJS for
   main and preload, which a sandboxed preload requires.
 - Its text is in `locales/en-US/`, one file per module plus

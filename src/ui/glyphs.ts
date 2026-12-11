@@ -95,4 +95,12 @@ export const Glyphs = {
   version: 'M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01',
   // A plus: make a new one (a flow).
   plus: 'M12 5v14M5 12h14',
+  // A beetle with legs: a debug build.
+  bug: 'M9 7a3 3 0 0 1 6 0M8 9h8v6a4 4 0 0 1-8 0zM12 11v8M3 13h5M16 13h5M4 8l4 2M20 8l-4 2M4 19l4-3M20 19l-4-3',
+  // A box, its lid's edges showing: a release build, packaged.
+  box: 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
+  // A watch face between its straps: a watch build.
+  watch: 'M8 7h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM9 7l1-4h4l1 4M9 17l1 4h4l1-4',
+  // A prompt in a window: a command the project defines.
+  terminal: 'M4 4h16v16H4zM8 9l3 3-3 3M13 15h4',
 } as const;

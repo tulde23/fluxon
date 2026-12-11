@@ -175,6 +175,19 @@
   background: var(--primary-soft);
 }
 
+.builds-row-glyph {
+  flex: none;
+  color: var(--muted);
+}
+
+.builds-row-glyph.android {
+  color: var(--android);
+}
+
+.builds-row-glyph.ios {
+  color: var(--apple);
+}
+
 .builds-row-name {
   min-width: 0;
   overflow: hidden;
@@ -569,10 +582,11 @@
   gap: 6px;
 }
 
+/* The steps: a chain of cards, each with a drawn tick, joined by a line through the gaps. */
 .builds-steps {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -583,25 +597,117 @@
 }
 
 .build-step {
+  position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
   cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
 }
 
-.build-step input {
-  margin-top: 3px;
+.build-step:hover {
+  border-color: var(--line-strong);
+}
+
+.build-step.on {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  background: var(--primary-soft);
+}
+
+/* The line from the card above, through the gap, at the ticks' centre. */
+.build-step + .build-step::before {
+  content: '';
+  position: absolute;
+  left: 20px;
+  top: -9px;
+  width: 2px;
+  height: 8px;
+  background: var(--line-strong);
+}
+
+.build-step.on + .build-step.on::before {
+  background: var(--primary);
+}
+
+.build-step:has(.build-step-input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* The real checkbox, under the drawn one: still focused, ticked and read out. */
+.build-step-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.build-step-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  color: transparent;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.build-step.on .build-step-mark {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.build-step-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.build-step-label {
+  font-weight: 500;
+}
+
+.build-step-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
 }
 
 .build-step.disabled {
+  border-style: dashed;
+  background: none;
   color: var(--muted);
   cursor: default;
 }
 
-.build-step-hint {
-  display: block;
-  font-size: 12px;
-  color: var(--muted);
+.build-step.disabled:hover {
+  border-color: var(--line);
+}
+
+.build-step.disabled .build-step-mark {
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .build-step,
+  .build-step-mark {
+    transition: none;
+  }
 }
 
 .builds-info {
@@ -634,11 +740,14 @@
 }
 
 /* A segmented choice: Build on, and the History page's filter. */
+/* A track with the chosen option as a solid cyan pill on it, so which one is set reads at a glance. */
 .builds-seg {
   display: inline-flex;
+  gap: 2px;
+  padding: 3px;
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  overflow: hidden;
+  border-radius: 8px;
+  background: var(--bg);
   font-size: 12px;
 }
 
@@ -648,18 +757,39 @@
 
 .builds-seg button {
   flex: 1;
-  padding: 6px 12px;
+  padding: 5px 12px;
   border: 0;
-  border-radius: 0;
+  border-radius: 5px;
   background: none;
   color: var(--muted);
   font: inherit;
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.builds-seg button:not(.active):hover {
+  background: var(--raised);
+  color: var(--text);
 }
 
 .builds-seg button.active {
-  background: var(--raised);
-  color: var(--text);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.builds-seg button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .builds-seg button {
+    transition: none;
+  }
 }
 
 /* ── History and outputs ────────────────────────────────────────────── */

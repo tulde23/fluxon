@@ -819,7 +819,45 @@ function whereOf(job: ViewJob): string {
   return step.last ? t('running.where', { machine, step: t('running.step', { count: step.count, step: step.last }) }) : machine;
 }
 
-/** One row of the left column: a square in its platform's colour, its name, and how it stands. */
+/**
+ * Each row's picture, by what the build is for, the same on both platforms: a bug for a debug
+ * build, a box for a release kept here, an upload for one going to a store, a watch for a watch's.
+ */
+const VariantGlyphs: Record<Variant, string> = { debug: Glyphs.bug, release: Glyphs.box, bundle: Glyphs.upload };
+const IosVariantGlyphs: Record<IosRunVariant, string> = { simulator: Glyphs.bug, 'simulator-release': Glyphs.box, testflight: Glyphs.upload };
+const OrbGlyphs: Record<RecipeId, string> = {
+  androidPhone: Glyphs.box,
+  androidWatch: Glyphs.watch,
+  androidBoth: Glyphs.box,
+  androidDebug: Glyphs.bug,
+  androidBundle: Glyphs.upload,
+  androidWearBundle: Glyphs.upload,
+  androidUploadAgain: Glyphs.upload,
+  androidWearUploadAgain: Glyphs.upload,
+  androidRelease: Glyphs.version,
+  syncMac: Glyphs.swap,
+  iosPrebuild: Glyphs.code,
+  iosPods: Glyphs.apps,
+  iosSimulator: Glyphs.bug,
+  iosSimulatorRelease: Glyphs.box,
+  iosWatch: Glyphs.watch,
+  iosRelease: Glyphs.upload,
+};
+
+function glyphOf(row: Choice): string {
+  switch (row.kind) {
+    case 'android':
+      return VariantGlyphs[row.variant];
+    case 'ios':
+      return IosVariantGlyphs[row.variant];
+    case 'recipe':
+      return Glyphs.terminal;
+    case 'orb':
+      return OrbGlyphs[row.id];
+  }
+}
+
+/** One row of the left column: its glyph in its platform's colour, its name, and how it stands. */
 function Row({
   row,
   platform,
@@ -840,7 +878,9 @@ function Row({
 
   return (
     <button type="button" className={selected ? 'builds-row selected' : 'builds-row'} aria-current={selected ? 'true' : undefined} onClick={() => onChoose(row)}>
-      <span className={`platform-square ${platform}`} aria-hidden="true" />
+      <svg className={`builds-row-glyph ${platform}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={glyphOf(row)} />
+      </svg>
       <span className="builds-row-name">{label}</span>
       {said ? <span className={`builds-row-status ${said.tone}`}>{said.text}</span> : null}
     </button>

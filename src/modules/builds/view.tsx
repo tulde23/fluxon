@@ -18,6 +18,7 @@ import {
   type IosRunVariant,
   isOrbRecipe,
   type Job,
+  LogsKept,
   PasswordNeeded,
   type ProjectRun,
   type PullReport,
@@ -26,7 +27,7 @@ import {
 } from './api.ts';
 import { HistoryPage } from './BuildsSide.tsx';
 import { appendLines, emptyLog, logOf, problemsOnly as onlyProblems } from './consoleLog.ts';
-import { clock, ConsoleChunkView, hhmm, jobTitle, lastLine, stepOf, type ViewJob, whenShort } from './consoleView.tsx';
+import { clock, ConsoleChunkView, hhmm, jobTitle, lastLine, stepOf, type ViewJob, when, whenShort } from './consoleView.tsx';
 import { BranchMenu } from './BranchMenu.tsx';
 import { PasswordDialog } from './PasswordDialog.tsx';
 import {
@@ -122,6 +123,11 @@ function Builds() {
   const [jobs, setJobs] = useState<ViewJob[]>([]);
   const [history, setHistory] = useState<readonly HistoryBuild[]>([]);
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
+
+  // A build from History in the console (2026-12-11): the chosen row's latest when it isn't a
+  // lane this session, with its kept log (`noLog` when it wasn't kept).
+  const [past, setPast] = useState<(ViewJob & { readonly noLog?: boolean }) | null>(null);
+  const pastTicket = useRef(0);
   const [page, setPage] = useState<'build' | 'history'>('build');
   const [choice, setChoice] = useState<Choice | null>(() => {
     try {
@@ -253,7 +259,7 @@ function Builds() {
 
   // Test runs are jobs too, but the Tests tab is theirs.
   const builds = jobs.filter((each) => each.run?.kind !== 'test');
-  const job = builds.find((candidate) => candidate.id === selectedJob) ?? null;
+  const job: (ViewJob & { readonly noLog?: boolean }) | null = past ?? builds.find((candidate) => candidate.id === selectedJob) ?? null;
   const anyRunning = builds.some((candidate) => candidate.status === 'running');
 
   // Every running lane shows its time, not only the one on screen.
@@ -273,7 +279,7 @@ function Builds() {
     if (follow) {
       bottom.current?.scrollIntoView({ block: 'end' });
     }
-  }, [shown.count, follow, selectedJob]);
+  }, [shown.count, follow, selectedJob, past?.id]);
 
   /** The running job an orb recipe would have to wait for, the same rule main enforces. */
   const blocker = (recipe: RecipeId) => builds.find((candidate) => candidate.status === 'running' && (isOrbRecipe(candidate.recipe) ? conflicts(candidate.recipe, recipe) : false));
@@ -307,9 +313,65 @@ function Builds() {
   }, [projectRecipes, yamlReady, orbGroups.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = choice && rows.some((row) => keyOf(row) === keyOf(choice)) ? choice : (rows[0] ?? null);
+
+  /** A row's newest build, running or not: a lane this session first, else History's. */
+  const latestOf = (row: Choice): { readonly lane?: ViewJob; readonly kept?: HistoryBuild } | null => {
+    const lane = [...builds].filter((each) => isOf(each, row)).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+    const kept = history.filter((each) => isOf(each, row)).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+
+    if (lane && (!kept || lane.startedAt >= kept.startedAt)) {
+      return { lane };
+    }
+
+    return kept ? { kept } : null;
+  };
+
+  /**
+   * Puts a row's newest build in the console, so choosing TestFlight shows why its last one
+   * failed: its lane when it has one, else its log from History, scrolled to the end.
+   */
+  const showLatest = (row: Choice) => {
+    const latest = latestOf(row);
+    const ticket = ++pastTicket.current;
+
+    setFollow(true);
+
+    if (latest?.lane) {
+      setPast(null);
+      setSelectedJob(latest.lane.id);
+
+      return;
+    }
+
+    const kept = latest?.kept;
+
+    if (!kept) {
+      return;
+    }
+
+    setPast({ ...kept, log: emptyLog });
+    window.fluxon.builds.historyLog(kept.id).then(
+      (lines) => ticket === pastTicket.current && setPast({ ...kept, log: lines ? appendLines(emptyLog, lines) : emptyLog, ...(lines ? {} : { noLog: true }) }),
+      () => ticket === pastTicket.current && setPast({ ...kept, log: emptyLog, noLog: true }),
+    );
+  };
+
+  // On opening, with no lane this session, the chosen row's last build is what the console shows.
+  const shownOnce = useRef(false);
+
+  useEffect(() => {
+    if (shownOnce.current || history.length === 0 || builds.length > 0 || !current) {
+      return;
+    }
+
+    shownOnce.current = true;
+    showLatest(current);
+  }, [history.length, builds.length, current === null]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const choose = (next: Choice) => {
     setChoice(next);
     setStartError(null);
+    showLatest(next);
 
     try {
       localStorage.setItem(ChoiceKey, JSON.stringify(next));
@@ -340,6 +402,8 @@ function Builds() {
   const setOption = (recipe: RecipeId, change: Partial<RecipeOptions>) => setOptions((now) => ({ ...now, [recipe]: { ...now[recipe], ...change } }));
 
   const started = (found: Job) => {
+    pastTicket.current++;
+    setPast(null);
     setSelectedJob(found.id);
     setFollow(true);
   };
@@ -572,9 +636,7 @@ function Builds() {
       ) : null}
       <span className="spacer" />
       {page === 'build' ? (
-        <button type="button" className="link small" onClick={() => setPage('history')}>
-          {t('strip.history')}
-        </button>
+        <IconButton showLabel label={t('strip.history')} hint={t('strip.historyHint')} path={Glyphs.lines} onClick={() => setPage('history')} />
       ) : null}
     </div>
   );
@@ -681,7 +743,17 @@ function Builds() {
             {lanes.length > 0 ? (
               <div className="builds-lanes" role="listbox" aria-label={t('running.lanes')}>
                 {lanes.map((lane) => (
-                  <Lane key={lane.id} lane={lane} selected={lane.id === selectedJob} onSelect={() => setSelectedJob(lane.id)} onClose={() => close(lane.id)} />
+                  <Lane
+                    key={lane.id}
+                    lane={lane}
+                    selected={!past && lane.id === selectedJob}
+                    onSelect={() => {
+                      pastTicket.current++;
+                      setPast(null);
+                      setSelectedJob(lane.id);
+                    }}
+                    onClose={() => close(lane.id)}
+                  />
                 ))}
               </div>
             ) : null}
@@ -691,9 +763,10 @@ function Builds() {
                 {job ? (
                   <>
                     <strong>{jobTitle(job)}</strong>
+                    {past ? <span className="builds-from-history small">{t('console.fromHistory', { when: when(job.startedAt) })}</span> : null}
                     <span className="muted small">{whereOf(job)}</span>
                     <span className={`job-status ${job.status}`}>{t(`console.status.${job.status}`, { elapsed: clock(job.startedAt, job.endedAt), code: job.exitCode ?? '?' })}</span>
-                    {job.status === 'failed' && job.bundle ? <AgainButton bundle={job.bundle} waitingFor={blocker(uploadRecipeFor(job.bundle.form))} onClick={() => void uploadAgain(job)} /> : null}
+                    {job.status === 'failed' && job.bundle && !past ? <AgainButton bundle={job.bundle} waitingFor={blocker(uploadRecipeFor(job.bundle.form))} onClick={() => void uploadAgain(job)} /> : null}
                     {againError?.jobId === job.id ? <span className="problem small">{againError.text}</span> : null}
                   </>
                 ) : null}
@@ -725,6 +798,7 @@ function Builds() {
                 }}
               >
                 {!job ? <p className="muted">{t('console.empty')}</p> : null}
+                {job?.noLog ? <p className="muted">{t('page.noLog', { count: LogsKept })}</p> : null}
                 {job && problemsOnly && shown.count === 0 ? <p className="muted">{t('console.noProblems')}</p> : null}
                 {shown.chunks.map((chunk) => (
                   <ConsoleChunkView key={chunk.seq} chunk={chunk} />

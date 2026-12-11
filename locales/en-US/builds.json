@@ -141,6 +141,7 @@
   "busyHint": "Waiting for {{command}}, which uses the same checkout.",
   "console": {
     "empty": "Run a recipe to see its output here.",
+    "fromHistory": "From history · {{when}}",
     "follow": "Follow",
     "problems": "Problems only",
     "cancel": "Cancel",
@@ -293,7 +294,8 @@
     "differsHint": "The Mac would build different code from this PC.",
     "unreachable": "not answering",
     "uncommitted": "{{count}} uncommitted",
-    "history": "History and outputs →",
+    "history": "History and outputs",
+    "historyHint": "Every build of this project with its log, and the APKs and bundles they made.",
     "back": "← Builds"
   },
   "what": {

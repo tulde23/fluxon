@@ -1151,3 +1151,11 @@
   color: var(--muted);
   cursor: default;
 }
+
+/* A build from History in the console: said beside its name, in the panel's cyan. */
+.builds-from-history {
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--line));
+  border-radius: 999px;
+  color: var(--primary);
+}

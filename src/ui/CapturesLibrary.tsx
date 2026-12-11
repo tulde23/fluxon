@@ -20,6 +20,7 @@ import { IconButton } from './IconButton.tsx';
 import { message } from './module.ts';
 import { RecordingPlayer, type PlayerPart, type PlayerShot, type PlayerSibling, type PlayerStep } from './RecordingPlayer.tsx';
 import { reportSteps, runShots } from './reportSteps.ts';
+import { type MenuItem, useContextMenu } from './ContextMenu.tsx';
 import { useAppEvent } from './useAppEvent.ts';
 import { clock, groupByDay, type Day } from './walkthrough.ts';
 import './captures.css';
@@ -79,6 +80,30 @@ function tagOf(item: CaptureItem): { text: string; tone: string } {
 /** A hand recording's steps as the player takes them: its parts start at 0, so its steps are their own ms. */
 const handSteps = (item: CaptureItem): PlayerStep[] =>
   (item.steps ?? []).map((step) => ({ at: step.ms, label: step.label, ...(step.status ? { status: step.status } : {}), ...(step.x !== undefined && step.y !== undefined ? { x: step.x, y: step.y } : {}) }));
+
+/**
+ * A capture's right-click menu (2026-12-11), here and on Devices' strip: open it, show its file
+ * in the folder, or delete it after a confirm naming it (by `deleteCapture`'s own rule: only a
+ * file inside the captures folders, never a test run's other files).
+ */
+export function captureMenu(item: CaptureItem, handlers: { onOpen?: () => void; onDeleted: () => void; onError: (error: string) => void }): MenuItem[] {
+  const guarded = (work: () => Promise<unknown>) => () => void work().catch((failed: unknown) => handlers.onError(message(failed)));
+
+  return [
+    ...(handlers.onOpen ? [{ label: t('menu.open'), onSelect: handlers.onOpen }] : []),
+    { label: t('library.reveal'), onSelect: guarded(() => window.fluxon.tests.revealCapture(item.id)) },
+    {
+      label: t('menu.delete'),
+      danger: true,
+      onSelect: guarded(async () => {
+        if (await askConfirm(t('library.deleteConfirm', { name: item.name }), { danger: true })) {
+          await window.fluxon.tests.deleteCapture(item.id);
+          handlers.onDeleted();
+        }
+      }),
+    },
+  ];
+}
 
 /** The player's makings for a capture: its parts, steps and named screenshots, and what its run's app saves them to. */
 interface Opened {
@@ -156,6 +181,9 @@ export function CapturesLibrary({
 
   useEffect(load, [load, refreshKey]);
   useAppEvent('job.changed', (job) => job.status !== 'running' && job.run?.kind === 'test' && load());
+  // Added, renamed or deleted anywhere: this library, Devices' strip, another tab.
+  useAppEvent('captures.changed', () => load());
+  const menu = useContextMenu();
 
   const devices = useMemo(() => [...new Set((items ?? []).flatMap((item) => (item.deviceName ? [item.deviceName] : [])))].sort(), [items]);
 
@@ -255,6 +283,7 @@ export function CapturesLibrary({
 
   return (
     <div className="captures-page">
+      {menu.menu}
       <header className="captures-head">
         {onBack ? (
           <button type="button" className="link small" onClick={onBack}>
@@ -350,7 +379,25 @@ export function CapturesLibrary({
                 <ul className="captures-grid">
                   {group.items.map((item) => (
                     <li key={item.id} className={ticked.has(item.id) ? 'capture-cell ticked' : 'capture-cell'}>
-                      <Card item={item} chosen={item.id === chosen} onChoose={() => setChosen(item.id)} onOpen={() => item.videoUrl && open(item)} />
+                      <Card
+                        item={item}
+                        chosen={item.id === chosen}
+                        onChoose={() => setChosen(item.id)}
+                        onOpen={() => item.videoUrl && open(item)}
+                        onMenu={(event) =>
+                          menu.open(
+                            event,
+                            captureMenu(item, {
+                              onOpen: () => (item.videoUrl ? open(item) : setChosen(item.id)),
+                              onDeleted: () => {
+                                setChosen(null);
+                                load();
+                              },
+                              onError: setError,
+                            }),
+                          )
+                        }
+                      />
                       <input
                         type="checkbox"
                         className="capture-tick"
@@ -414,13 +461,25 @@ function Thumb({ item, onLength }: { readonly item: CaptureItem; readonly onLeng
   return <CaptureGlyph kind={item.kind} />;
 }
 
-function Card({ item, chosen, onChoose, onOpen }: { readonly item: CaptureItem; readonly chosen: boolean; readonly onChoose: () => void; readonly onOpen: () => void }) {
+function Card({
+  item,
+  chosen,
+  onChoose,
+  onOpen,
+  onMenu,
+}: {
+  readonly item: CaptureItem;
+  readonly chosen: boolean;
+  readonly onChoose: () => void;
+  readonly onOpen: () => void;
+  readonly onMenu: (event: React.MouseEvent) => void;
+}) {
   const [length, setLength] = useState<number | null>(null);
   const tag = tagOf(item);
   const badge = length !== null && Number.isFinite(length) ? clock(length) : item.kind === 'folder' ? t('library.files', { count: item.files ?? 0 }) : item.kind === 'video' ? null : (item.format ?? null);
 
   return (
-    <button type="button" className={chosen ? 'capture-card chosen' : 'capture-card'} aria-pressed={chosen} onClick={onChoose} onDoubleClick={onOpen}>
+    <button type="button" className={chosen ? 'capture-card chosen' : 'capture-card'} aria-pressed={chosen} onClick={onChoose} onDoubleClick={onOpen} onContextMenu={onMenu}>
       <span className={`capture-thumb kind-${item.kind}`}>
         <Thumb item={item} onLength={setLength} />
         {badge ? <span className="capture-badge mono">{badge}</span> : null}

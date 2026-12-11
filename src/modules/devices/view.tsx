@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Device, DeviceList } from '../../shared/types.ts';
-import { CapturesLibrary } from '../../ui/CapturesLibrary.tsx';
+import { captureMenu, CapturesLibrary } from '../../ui/CapturesLibrary.tsx';
+import { useContextMenu } from '../../ui/ContextMenu.tsx';
 import { Glyphs } from '../../ui/glyphs.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
 import { FluxSpinner } from '../../ui/FluxSpinner.tsx';
@@ -235,6 +236,9 @@ function Devices() {
   }, []);
 
   useEffect(loadCaptures, [loadCaptures, saved]);
+  // A capture deleted, kept or renamed anywhere (the library, another tab): the strip reads again.
+  useAppEvent('captures.changed', () => loadCaptures());
+  const captureMenuHost = useContextMenu();
   useEffect(loadTests, [loadTests]);
   useAppEvent('job.changed', (job) => {
     if (job.run?.kind === 'test' && job.status !== 'running') {
@@ -906,6 +910,7 @@ function Devices() {
 
           {chosen ? (
             <section className="captured" aria-label={t('recent.title')}>
+              {captureMenuHost.menu}
               <div className="captured-head">
                 <h2>{t('recent.title')}</h2>
                 <span className="spacer" />
@@ -925,6 +930,9 @@ function Devices() {
                       data-tip={item.name}
                       data-tip-hint={new Date(item.at).toLocaleString('en-US')}
                       onClick={() => setLibrary(true)}
+                      onContextMenu={(event) =>
+                        captureMenuHost.open(event, captureMenu(item, { onOpen: () => setLibrary(true), onDeleted: loadCaptures, onError: setError }))
+                      }
                     >
                       <span className="captured-thumb">
                         {item.url && item.kind === 'screenshot' ? (

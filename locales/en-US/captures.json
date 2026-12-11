@@ -92,6 +92,10 @@
     "keepHint": "Kept recordings stay until you delete them.",
     "keepNote": "Recordings older than {{days}} days go, unless kept."
   },
+  "menu": {
+    "open": "Open",
+    "delete": "Delete"
+  },
   "library": {
     "title": "Captures",
     "back": "Back",

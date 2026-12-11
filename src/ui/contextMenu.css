@@ -1,0 +1,37 @@
+/* A right-click menu (ContextMenu.tsx, 2026-12-11), above everything, in the window's own colours. */
+.context-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 170px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 45%);
+}
+
+.context-item {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.context-item:hover:not(:disabled),
+.context-item:focus-visible {
+  outline: none;
+  background: var(--surface);
+}
+
+.context-item.danger {
+  color: var(--danger);
+}
+
+.context-item:disabled {
+  opacity: 0.45;
+}

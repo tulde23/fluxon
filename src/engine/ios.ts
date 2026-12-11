@@ -127,6 +127,22 @@ export async function bootSimulator(udid: string): Promise<{ readonly ready: boo
   });
 }
 
+/**
+ * Erases a simulator back to a new one's state (2026-12-11, `simctl erase`): every app,
+ * setting and file on it. It must be shut down first; simctl refuses a booted one.
+ */
+export async function eraseSimulator(udid: string): Promise<void> {
+  if (!isUdid(udid)) {
+    throw new Error(`Not a simulator UDID: ${udid}`);
+  }
+
+  const result = await runOn('mac', 'xcrun', ['simctl', 'erase', udid], { timeoutMs: 120_000 });
+
+  if (result.code !== 0) {
+    throw new Error(text(result).trim() || 'simctl could not erase it');
+  }
+}
+
 export async function simulatorScreenshot(udid: string): Promise<Buffer> {
   if (!isUdid(udid)) {
     throw new Error(`Not a simulator UDID: ${udid}`);

@@ -158,6 +158,7 @@ export function TabStrip() {
                 ) : tab.root ? (
                   <span className={['strip-dot', tab.setup ? 'setup' : '', halo ?? '', offDefault ? 'warn' : ''].filter(Boolean).join(' ')} aria-hidden="true" />
                 ) : null}
+                {tab.icon ? <img className="strip-icon" src={tab.icon} alt="" aria-hidden="true" draggable={false} /> : null}
                 <span className="strip-name">{tab.name}</span>
                 {tab.setup ? (
                   <span className="strip-branch">{t('tabs.setup')}</span>

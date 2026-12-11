@@ -109,6 +109,8 @@ function TestsTab() {
     }
   });
   useAppEvent('devices.changed', loadDevices);
+  // A flow saved from the viewer, or a new one: its name, tags and description are read again.
+  useAppEvent('flows.changed', load);
 
   // The device list as Devices keeps it: every 10 s, so a booted emulator becomes a column.
   useEffect(() => {

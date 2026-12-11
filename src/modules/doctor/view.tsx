@@ -7,7 +7,7 @@ import type { MachineId } from '../../shared/types.ts';
 import { askConfirm } from '../../ui/Confirm.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
-import type { Check, CheckId, CheckStatus } from './api.ts';
+import { type Check, type CheckId, type CheckStatus, failingChecks } from './api.ts';
 import './doctor.css';
 
 const t = createT(doctorText);
@@ -136,7 +136,7 @@ function Doctor() {
   };
 
   // A tool this project doesn't need is shown, never counted as something to fix.
-  const failing = checks?.filter((check) => check.status !== 'ok' && check.status !== 'optional').length ?? 0;
+  const failing = checks ? failingChecks(checks) : 0;
 
   return (
     <div className="doctor">

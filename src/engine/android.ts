@@ -98,27 +98,36 @@ export async function listAvds(machine: MachineId): Promise<string[]> {
 }
 
 /**
+ * The emulator's arguments. A wipe (2026-12-11) is `-wipe-data`, back to the AVD's factory
+ * state, and `-no-snapshot-load`, a cold boot: the Quick Boot snapshot holds the old data.
+ * Never `-no-snapshot`, which would stop later boots saving one too.
+ */
+export function emulatorArgs(avd: string, wipe: boolean): string[] {
+  return ['-avd', avd, ...(wipe ? ['-wipe-data', '-no-snapshot-load'] : []), '-no-snapshot-save'];
+}
+
+/**
  * Starts an AVD and waits until Android says it has booted, returning its serial.
  *
  * The emulator process is left running on its own: it is the device, and it should
  * outlive this app. "Booted" is `sys.boot_completed`, not adb seeing the serial, which
  * happens long before anything can be installed on it.
  */
-export async function bootAvd(machine: MachineId, avd: string, timeoutMs = 240_000): Promise<string> {
+export async function bootAvd(machine: MachineId, avd: string, timeoutMs = 240_000, options: { readonly wipe?: boolean } = {}): Promise<string> {
   if (!isSafeName(avd)) {
     throw new Error(`Not an AVD name: ${avd}`);
   }
 
+  const args = emulatorArgs(avd, options.wipe === true);
+
   if (machine === 'local') {
-    spawn(localEmulator(), ['-avd', avd, '-no-snapshot-save'], {
+    spawn(localEmulator(), args, {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
     }).unref();
   } else {
-    await runShellOnMac(
-      `nohup emulator -avd ${shellQuote(avd)} -no-snapshot-save >/tmp/fluxon-emulator.log 2>&1 &`,
-    );
+    await runShellOnMac(`nohup emulator ${args.map(shellQuote).join(' ')} >/tmp/fluxon-emulator.log 2>&1 &`);
   }
 
   const deadline = Date.now() + timeoutMs;

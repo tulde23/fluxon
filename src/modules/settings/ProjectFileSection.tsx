@@ -1,4 +1,4 @@
-import { type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import projectText from '../../../locales/en-US/project.json';
 import settingsText from '../../../locales/en-US/settings.json';
@@ -7,6 +7,7 @@ import { createT } from '../../shared/i18n.ts';
 import { message } from '../../ui/module.ts';
 import type { ProjectFileCheck, ProjectFileProblem, ProjectFileView } from './api.ts';
 import './projectFile.css';
+import { YamlEditor, type YamlEditorHandle } from '../../ui/YamlEditor.tsx';
 
 const t = createT(settingsText);
 const tp = createT(projectText);
@@ -80,8 +81,7 @@ export function ProjectFileSection() {
   const [busy, setBusy] = useState<'save' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const area = useRef<HTMLTextAreaElement>(null);
-  const gutter = useRef<HTMLDivElement>(null);
+  const editor = useRef<YamlEditorHandle | null>(null);
 
   const dirty = disk !== null && text !== disk.text;
 
@@ -152,8 +152,7 @@ export function ProjectFileSection() {
   const problems = check?.problems ?? [];
   const errors = problems.filter((problem) => problem.severity === 'error');
   const warnings = problems.filter((problem) => problem.severity === 'warning');
-  const lines = useMemo(() => text.split('\n').length, [text]);
-  const byLine = useMemo(() => new Map(problems.map((problem) => [problem.line, problem.severity])), [problems]);
+  const marks = useMemo(() => problems.map((problem) => ({ severity: problem.severity, line: problem.line, column: problem.column, message: problemWords(problem) })), [problems]);
 
   const save = async () => {
     if (!disk) {
@@ -178,30 +177,8 @@ export function ProjectFileSection() {
     }
   };
 
-  /** Puts the cursor at the start of a line and scrolls it into view. */
-  const goTo = (line: number) => {
-    const element = area.current;
-
-    if (!element) {
-      return;
-    }
-
-    const at = text.split('\n').slice(0, line - 1).reduce((sum, each) => sum + each.length + 1, 0);
-    const end = at + (text.split('\n')[line - 1]?.length ?? 0);
-
-    element.focus();
-    element.setSelectionRange(at, end);
-
-    const height = element.scrollHeight / Math.max(1, lines);
-
-    element.scrollTop = Math.max(0, (line - 4) * height);
-  };
-
-  const scrolled = (event: UIEvent<HTMLTextAreaElement>) => {
-    if (gutter.current) {
-      gutter.current.scrollTop = event.currentTarget.scrollTop;
-    }
-  };
+  /** Puts the cursor on a problem's line and column, centred. */
+  const goTo = (line: number, column?: number) => editor.current?.goTo(line, column);
 
   if (error && !disk) {
     return <p className="problem">{error}</p>;
@@ -256,48 +233,20 @@ export function ProjectFileSection() {
       <div className="pf-body">
         <div className="pf-left">
       <div className="pf-editor">
-        <div className="pf-gutter" ref={gutter} aria-hidden="true">
-          {Array.from({ length: lines }, (_, index) => {
-            const mark = byLine.get(index + 1);
-
-            return (
-              <div key={index} className={mark ? `pf-num ${mark}` : 'pf-num'}>
-                {index + 1}
-              </div>
-            );
-          })}
-        </div>
-        <textarea
-          ref={area}
-          className="pf-text"
-          aria-label={t('projectFile.editor')}
+        <YamlEditor
           value={text}
-          spellCheck={false}
-          wrap="off"
-          onScroll={scrolled}
-          onChange={(event) => {
-            setText(event.target.value);
+          label={t('projectFile.editor')}
+          marks={marks}
+          handle={(handle) => {
+            editor.current = handle;
+          }}
+          onChange={(next) => {
+            setText(next);
             setNotice(null);
           }}
-          onKeyDown={(event) => {
-            // Tab indents with two spaces, as YAML wants, rather than leaving the editor.
-            if (event.key === 'Tab' && !event.shiftKey) {
-              event.preventDefault();
-
-              const element = event.currentTarget;
-              const { selectionStart, selectionEnd } = element;
-              const next = `${text.slice(0, selectionStart)}  ${text.slice(selectionEnd)}`;
-
-              setText(next);
-              requestAnimationFrame(() => element.setSelectionRange(selectionStart + 2, selectionStart + 2));
-            }
-
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-              event.preventDefault();
-
-              if (dirty && errors.length === 0 && !checking) {
-                void save();
-              }
+          onSave={() => {
+            if (dirty && errors.length === 0 && !checking && !moved) {
+              void save();
             }
           }}
         />
@@ -321,7 +270,7 @@ export function ProjectFileSection() {
         <ul className="pf-problems">
           {problems.map((problem, index) => (
             <li key={index} className={problem.severity}>
-              <button type="button" className="link" title={t('projectFile.goTo', { line: problem.line })} onClick={() => goTo(problem.line)}>
+              <button type="button" className="link" title={t('projectFile.goTo', { line: problem.line })} onClick={() => goTo(problem.line, problem.column)}>
                 {t('projectFile.line', { line: problem.line })}
               </button>{' '}
               {problemWords(problem)}

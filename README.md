@@ -30,7 +30,7 @@ The window has a tab per module, and every module has the same commands in the C
 | **Builds** | The project's builds from its `fluxon.yaml`: an Android card per app (Debug APK, Release APK, App Bundle) and an iOS card (Simulator Debug and Release, TestFlight), built by Fluxon itself and signed with the keys the file names, plus the project's `recipes`. Each Android card can **build on** This PC, the Mac, or Auto (the Mac when this PC is busy); a Mac build's APK or bundle is copied back here, so it installs on this PC's emulators and phones. Each build is a lane with its newest line, and the chosen one's output streams into a console with "problems only" filtering; jobs run side by side unless they build in the same place. **History** keeps every build across restarts, with Build again and Upload again (and Clear history, for builds older than a day, a week, two weeks, a month, or all of the project's), and **Outputs** lists the APKs on this PC, with Delete on each and Clear outputs by age (never while a build runs). Orbit also keeps `orb`'s recipes for now. TestFlight unlocks the Mac's keychain in the same ssh session, with the password from Keylo (`mac/keychain`) or asked for, written to stdin and never stored. |
 | **Devices** | Every emulator, phone, simulator and Wear OS watch down the left, addressed by id, never by name. Boot and wait, take a screenshot, tap and type on an Android screen, and record video; the device's recent captures sit under its screen. Seven tools beside it, in two groups. The app: **App** (install, launch, stop, clear, uninstall, crash), **Logs** (Android logcat or iOS `log stream`, in colored columns), **Diagnostics** (exit reasons, who is using GPS, which phone a watch is paired to, crash reports). Around it: **Location** (a single position or a trip along real roads), **Links**, **Conditions** (airplane mode, battery, dark mode, Doze, log buffers), **Push** (simulators). |
 | **Tests** | The app's Maestro flows down the side and the devices across, each cell a flow's last result there. Narrow by tag or search, tick flows and devices, and run them on every device at once, optionally installing the newest build, clearing data, retrying a failure once and recording the screen. A run opens to its report, its recording beside its steps (save a frame, or make a captioned walkthrough video or step-by-step page), its screenshots and its log. **History** keeps every run, the terminal's too, and names the flaky flows; **Captures** holds every screenshot, recording and walkthrough. |
-| **Doctor** | Checks each machine: adb, the emulator and its virtual devices, Keylo, git, Node.js, gh, Flutter and Maestro on this PC, plus ssh, Xcode, the simulators, the Android SDK, the project's checkout, Flutter, CocoaPods, and Java and the Android SDK for Android builds on the Mac. It says how to install what's missing, and **Install** does it when it can: winget on this PC (git, Node.js, gh; each installer opens its own window), Homebrew on the Mac (Flutter, CocoaPods, the Android platform tools), always after asking and showing the command. The Android SDK, Keylo, Flutter on Windows and Xcode get **Download page** instead. `fluxon install-tool <check>` does the same in a terminal. Flutter and CocoaPods count as missing only when the open project uses them; otherwise they show as not needed. When the project pins its Flutter with FVM, Doctor checks that version, and Install runs `fvm install` for it. Each run reads PATH from Windows again, so a tool installed while Fluxon was open is found without restarting it. |
+| **Doctor** (in Settings) | Fluxon's own, not a project's, so it's a section of Settings, and the status bar says **Doctor: N to fix** when it finds something. Checks each machine: adb, the emulator and its virtual devices, Keylo, git, Node.js, gh, Flutter and Maestro on this PC, plus ssh, Xcode, the simulators, the Android SDK, the project's checkout, Flutter, CocoaPods, and Java and the Android SDK for Android builds on the Mac. It says how to install what's missing, and **Install** does it when it can: winget on this PC (git, Node.js, gh; each installer opens its own window), Homebrew on the Mac (Flutter, CocoaPods, the Android platform tools), always after asking and showing the command. The Android SDK, Keylo, Flutter on Windows and Xcode get **Download page** instead. `fluxon install-tool <check>` does the same in a terminal. Flutter and CocoaPods count as missing only when the open project uses them; otherwise they show as not needed. When the project pins its Flutter with FVM, Doctor checks that version, and Install runs `fvm install` for it. Each run reads PATH from Windows again, so a tool installed while Fluxon was open is found without restarting it. |
 | **GitHub** | The repository's Actions runs (filter, select, delete in bulk) and open pull requests (checks, mergeability, merge). |
 | **Settings** | **This project**: its checkout on the Mac and its GitHub account. **Keys**: each signing and store key `fluxon.yaml` uses and whether Keylo has it, with a way to add one or move it in. **App**: the Android SDK, the Mac's ssh host, and the GitHub account a project uses when it doesn't set its own. It also checks for Fluxon updates and installs them. |
 
@@ -54,7 +54,7 @@ A status bar along the bottom shows whether each machine answers, whether both a
 
 ![Settings, Keys: Trailhead's Android signing, Play and App Store Connect keys, each missing from Keylo, with Add to Keylo](docs/media/keys.png)
 
-**Doctor.** What each machine has, and what it's missing.
+**Doctor** (Settings → Doctor). What each machine has, and what it's missing.
 
 ![Doctor: adb, the emulator, virtual devices and Keylo on this PC; ssh, Xcode and simulators on the MacBook, with two things to fix](docs/media/doctor.png)
 
@@ -158,6 +158,7 @@ fluxon <command> [--json]
 |---|---|
 | `devices` | List every device on both machines |
 | `boot <id>` / `shutdown <id>` | Start, or turn off, an emulator or simulator |
+| `wipe <id>` | Erase an emulator or simulator back to factory state, then boot it |
 | `shot <id> [file.png]` | Take a screenshot |
 | `builds <id>` / `install <id>` | List the builds that fit a device, or install the newest |
 | `app <id> <launch\|stop\|clear\|uninstall\|crash\|info>` | Control the app on a device |
@@ -214,6 +215,7 @@ A project describes itself to Fluxon in a `fluxon.yaml` at the top of its reposi
 ```yaml
 fluxon: 1
 name: Orbit
+icon: client/assets/icon.png       # optional: the picture on the project's tab; without it, the app's own icon
 
 apps:
   client:

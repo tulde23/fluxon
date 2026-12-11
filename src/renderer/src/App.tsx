@@ -129,7 +129,7 @@ export function App() {
         onOpenHelp={toggleHelp}
       />
       {/* Settings is a page in the tab; what it covers stays mounted, so nothing under it is lost. */}
-      <SettingsPage section={settings} onSection={setSettings} onClose={() => setSettings(null)} />
+      <SettingsPage section={settings} onSection={setSettings} onClose={() => setSettings(null)} Doctor={Views.doctor.View} />
       <HelpPage topic={help} onTopic={setHelp} onClose={() => setHelp(null)} onGo={choose} hasProject={ready !== null} />
       {project === null ? (
         <div className="page-host" hidden={covered}>
@@ -159,8 +159,8 @@ export function App() {
           );
         })}
       </main>
-      <StatusBar project={ready} onOpenBuilds={() => choose('builds')} onOpenSettings={() => {
-        setSettings('about');
+      <StatusBar project={ready} onOpenBuilds={() => choose('builds')} onOpenSettings={(section = 'about') => {
+        setSettings(section);
         setHelp(null);
       }} />
       <PopoverLayer />

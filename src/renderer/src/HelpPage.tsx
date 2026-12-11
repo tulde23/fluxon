@@ -36,7 +36,7 @@ const GroupOf: Record<HelpTopic, keyof typeof helpText.groups> = {
 };
 
 /** The topics that are a tab, which Help can take you to. */
-const TabOf: Partial<Record<HelpTopic, ModuleId>> = { builds: 'builds', devices: 'devices', tests: 'tests', doctor: 'doctor', github: 'github' };
+const TabOf: Partial<Record<HelpTopic, ModuleId>> = { builds: 'builds', devices: 'devices', tests: 'tests', github: 'github' };
 
 const Mac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
 

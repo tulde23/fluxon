@@ -39,6 +39,7 @@ import { join, relative } from 'node:path';
 
 import { onFinished } from '../engine/exec.ts';
 import { ownScript } from '../modules/builds/ownScript.ts';
+import { shareKeylo } from './keyloSteps.ts';
 import { type KeyloFound, keyloItems } from './keylo.ts';
 import { flutterPin, pinnedFlutter } from './flutterSdk.ts';
 import type { MacAndroidSpec } from './macAndroid.ts';
@@ -538,7 +539,8 @@ export async function planAndroidBuild(
     app: chosen.key,
     variant,
     androidRoot,
-    steps,
+    // One `keylo run` for every step that needs a key, so one Windows Hello check (keyloSteps.ts).
+    steps: options.keylo.ok ? shareKeylo(steps, options.keylo.path, ownScript('keylo-steps.cjs')) : steps,
     outputDir,
     outputExtension: variant === 'bundle' ? '.aab' : '.apk',
     signer,

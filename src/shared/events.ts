@@ -47,6 +47,15 @@ export interface AppEvents {
 
   /** A project's fluxon.yaml was written here: from Settings, or by the setup steps. Its readers read it again. */
   'project.changed': { readonly root: string };
+
+  /** Doctor ran for a project (its needs decide what counts): how many checks need fixing. */
+  'doctor.checked': { readonly root: string; readonly failing: number };
+
+  /** The captures library changed: one added, renamed, kept or deleted (engine/captures.ts). Every list of them reads again. */
+  'captures.changed': { readonly change: 'added' | 'updated' | 'deleted' };
+
+  /** A project's Maestro flows changed here: one saved from the flow viewer, or a new one. Tests and Devices read them again. */
+  'flows.changed': { readonly root: string };
 }
 
 /** A project with a tab open on it. */
@@ -58,7 +67,7 @@ export interface OpenProject {
 export type AppEventName = keyof AppEvents;
 
 /** Every name, for checking what crosses the bridge. Kept in step with `AppEvents`. */
-export const AppEventNames = ['settings.changed', 'job.changed', 'devices.changed', 'update.checked', 'update.progress', 'windows.changed', 'tabs.changed', 'checkout.changed', 'project.changed'] as const satisfies readonly AppEventName[];
+export const AppEventNames = ['settings.changed', 'job.changed', 'devices.changed', 'update.checked', 'update.progress', 'windows.changed', 'tabs.changed', 'checkout.changed', 'project.changed', 'doctor.checked', 'captures.changed', 'flows.changed'] as const satisfies readonly AppEventName[];
 
 export interface AppEvent<K extends AppEventName = AppEventName> {
   readonly name: K;

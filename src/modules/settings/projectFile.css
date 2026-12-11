@@ -80,56 +80,15 @@
   font-size: 13px;
 }
 
-/* The editor: a line-number gutter beside a plain textarea, scrolled together. */
+/* The editor (YamlEditor.tsx, Monaco since 2026-12-11) fills the box and draws its own gutter. */
 .pf-editor {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
   flex: 1;
   min-height: 160px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--console-bg);
   overflow: hidden;
-  font: 13px/20px ui-monospace, 'Cascadia Code', Menlo, monospace;
-}
-
-.pf-gutter {
-  overflow: hidden;
-  padding: 10px 0;
-  border-right: 1px solid var(--line);
-  color: var(--code-dim);
-  text-align: right;
-  user-select: none;
-}
-
-.pf-num {
-  height: 20px;
-  padding: 0 10px 0 14px;
-}
-
-.pf-num.error {
-  color: var(--code-bad);
-  background: color-mix(in srgb, var(--danger) 18%, transparent);
-}
-
-.pf-num.warning {
-  color: var(--code-warn);
-  background: color-mix(in srgb, var(--warn) 14%, transparent);
-}
-
-.pf-text {
-  margin: 0;
-  padding: 10px 14px;
-  border: 0;
-  outline: none;
-  resize: none;
-  background: transparent;
-  color: var(--console-text);
-  font: inherit;
-  line-height: 20px;
-  white-space: pre;
-  overflow: auto;
-  tab-size: 2;
 }
 
 .pf-problems {

@@ -34,7 +34,8 @@ export const TestsChannels = {
   openCapture: 'tests:open-capture',
   capturesProject: 'tests:captures-project',
   newFlow: 'tests:new-flow',
-  studio: 'tests:studio',
+  readFlow: 'tests:read-flow',
+  saveFlow: 'tests:save-flow',
   compare: 'tests:compare',
 } as const;
 
@@ -236,8 +237,11 @@ export interface TestsApi {
   /** Writes a new flow from a template into the app's tests folder, never over a file, and opens it; returns its file name. */
   newFlow(app: string, name: string): Promise<string>;
 
-  /** Starts Maestro Studio on this PC, in its own window. */
-  studio(): Promise<void>;
+  /** A flow's text, for the viewer: only one of the project's flows (an app's tests folder, listed there). */
+  readFlow(app: string, file: string): Promise<string>;
+
+  /** Writes a flow the viewer edited, the same flows only. */
+  saveFlow(app: string, file: string, text: string): Promise<void>;
 
   /** The commits after `from` up to `to` in this checkout, newest first: what changed since a flow last passed. */
   compare(from: string, to: string): Promise<readonly CommitLine[]>;
@@ -266,6 +270,7 @@ export const testsBridge = ({ invoke }: Transport): TestsApi => ({
   openCapture: (id) => invoke(TestsChannels.openCapture, id) as Promise<void>,
   capturesProject: () => invoke(TestsChannels.capturesProject) as Promise<string | null>,
   newFlow: (app, name) => invoke(TestsChannels.newFlow, app, name) as Promise<string>,
-  studio: () => invoke(TestsChannels.studio) as Promise<void>,
+  readFlow: (app, file) => invoke(TestsChannels.readFlow, app, file) as Promise<string>,
+  saveFlow: (app, file, text) => invoke(TestsChannels.saveFlow, app, file, text) as Promise<void>,
   compare: (from, to) => invoke(TestsChannels.compare, from, to) as Promise<readonly CommitLine[]>,
 });

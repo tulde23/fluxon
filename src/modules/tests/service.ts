@@ -6,9 +6,10 @@
  * A run is named by its folder's name and nothing else: every call checks the name and finds
  * the folder itself, so the window can never point at another path.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { publish } from '../../engine/events.ts';
 import { isInside, mediaUrl, runFolders, testsRoot, updateCapture } from '../../engine/captures.ts';
 import { run } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
@@ -190,6 +191,51 @@ export function flowTemplate(name: string, appId: string): string {
   ].join('\n');
 }
 
+/** The largest flow the viewer reads or writes: a Maestro flow is a page of YAML, not megabytes. */
+const FlowBytes = 512 * 1024;
+
+/**
+ * Where one of the project's flows is (2026-12-11, for the viewer): an app's tests folder and a
+ * file listed in it, as Devices' openFlow checks. Nothing else in the project can be read or
+ * written through the viewer.
+ */
+function flowPath(appKey: unknown, file: unknown): string {
+  const { tests, dir } = projectApps();
+  const suite = tests.find((candidate) => candidate.app === appKey);
+
+  if (!dir || !suite || typeof file !== 'string' || !suite.flows.some((flow) => flow.file === file)) {
+    throw new Error("Not one of the project's flows");
+  }
+
+  return join(dir, suite.folder, file);
+}
+
+export function readFlow(appKey: unknown, file: unknown): string {
+  const path = flowPath(appKey, file);
+
+  if (statSync(path).size > FlowBytes) {
+    throw new Error('That flow is too large to show here');
+  }
+
+  return readFileSync(path, 'utf8');
+}
+
+export function saveFlow(appKey: unknown, file: unknown, text: unknown): void {
+  const path = flowPath(appKey, file);
+
+  if (typeof text !== 'string' || Buffer.byteLength(text) > FlowBytes) {
+    throw new Error('Expected the flow as text');
+  }
+
+  writeFileSync(path, text);
+
+  // The checkout changed too: the code bar and the tab's branch see an uncommitted file.
+  const root = currentRoot() ?? '';
+
+  publish('flows.changed', { root });
+  publish('checkout.changed', { root });
+}
+
 /**
  * Writes a new flow into an app's tests folder, never over a file that's there (`wx`);
  * returns its path. Only an app with tests, and a name that makes a file name.
@@ -219,6 +265,8 @@ export function newFlow(appKey: unknown, name: unknown): string {
 
     throw error;
   }
+
+  publish('flows.changed', { root: currentRoot() ?? '' });
 
   return path;
 }

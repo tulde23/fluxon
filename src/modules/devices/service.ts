@@ -7,7 +7,7 @@
  */
 import { androidScreenshot, bootAvd, listAndroid, listAvds, type RunningAndroid } from '../../engine/android.ts';
 import { runOn } from '../../engine/exec.ts';
-import { bootSimulator, listSimulators, simulatorScreenshot } from '../../engine/ios.ts';
+import { bootSimulator, eraseSimulator, listSimulators, simulatorScreenshot } from '../../engine/ios.ts';
 import { isSafeName, isUdid } from '../../engine/parse.ts';
 import { localAdb } from '../../engine/sdk.ts';
 import type { Device, DeviceList, MachineId, MachineStatus } from '../../shared/types.ts';
@@ -216,6 +216,65 @@ export async function shutdownById(id: string): Promise<void> {
   }
 
   last = undefined;
+}
+
+/** How long a shut-down emulator may take to leave adb's list, and the pause after for its lock. */
+const EmulatorExitMs = 60_000;
+const AvdLockMs = 3_000;
+
+/**
+ * Wipe and boot (2026-12-11): an emulator or a simulator back to factory state, then
+ * started, answering as `bootById` does. A running one is shut down first: the emulator
+ * can't wipe an AVD in use, and simctl won't erase a booted simulator. Never a physical
+ * device, refused before anything happens.
+ */
+export async function wipeById(id: string): Promise<{ address: string; ready?: boolean }> {
+  const ref = parseDeviceId(id);
+  const device = await resolveDevice(id);
+
+  if (device.kind === 'physical' || ref.type === 'serial' && !device.avd) {
+    throw new Error(`${device.name} is not an emulator or simulator Fluxon can wipe`);
+  }
+
+  if (device.state === 'running') {
+    await shutdownById(id);
+  }
+
+  if (ref.type === 'sim') {
+    await eraseSimulator(ref.value);
+    last = undefined;
+
+    return { address: ref.value, ...(await bootSimulator(ref.value)) };
+  }
+
+  const avd = ref.type === 'avd' ? ref.value : device.avd!;
+
+  if (ref.type === 'serial') {
+    await waitForEmulatorExit(ref.machine, avd);
+  }
+
+  last = undefined;
+
+  return { address: await bootAvd(ref.machine, avd, undefined, { wipe: true }) };
+}
+
+/** Until no emulator of that AVD is in adb's list, then a moment more for its lock to go. */
+async function waitForEmulatorExit(machine: MachineId, avd: string): Promise<void> {
+  const deadline = Date.now() + EmulatorExitMs;
+
+  while (Date.now() < deadline) {
+    const running = await listAndroid(machine).catch(() => []);
+
+    if (!running.some((each) => each.kind === 'emulator' && each.avd === avd)) {
+      await new Promise((resolve) => setTimeout(resolve, AvdLockMs));
+
+      return;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+
+  throw new Error(`${avd} did not shut down within ${EmulatorExitMs / 1000} s`);
 }
 
 export async function screenshotById(id: string): Promise<Buffer> {

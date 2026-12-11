@@ -27,6 +27,10 @@
       "title": "GitHub",
       "lead": "Which gh account the GitHub tab, releases and updates use."
     },
+    "doctor": {
+      "title": "Doctor",
+      "lead": "What each machine has for building, testing and releasing, and what it's missing. It checks again each time it opens."
+    },
     "about": {
       "title": "About",
       "lead": "This version of Fluxon, and newer ones on GitHub."
@@ -141,7 +145,7 @@
   },
   "groups": {
     "project": "Project",
-    "app": "App"
+    "app": "Fluxon"
   },
   "projectFolder": "Folder",
   "projectRecord": "Saved in {{file}}",

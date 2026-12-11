@@ -159,19 +159,41 @@ export function AppTool({ device, caps, tick, app, onAppInfo }: ToolProps) {
     installFirst: chosenBuild?.needsMetro && info?.source !== 'adbDebug' ? installForDebug : null,
   });
 
+  const installedLine =
+    info === undefined
+      ? t('app.checking')
+      : info === null
+        ? t('app.notInstalled')
+        : [t(`app.sources.${info.source ?? 'unknown'}`, { installer: info.installer ?? '' }), info.build ? `${t('app.buildNumber')} ${info.build}` : '', info.updated ? `${t('app.updated')} ${info.updated}` : '']
+            .filter(Boolean)
+            .join(' · ');
+
   /*
-   * Board 6's order (2026-12-10): the build and what to do with it first, Install and Run
-   * debug build side by side; the everyday actions as one bar, Uninstall apart at its far
-   * end so it cannot be reached by sliding off its neighbour (2026-10-14); a key that will
-   * be refused as an amber box; Metro as one line. What is installed is named in the
-   * screen's header, and here in a line under it all, with where it came from.
+   * The App tool once the panel's tiles install the newest and relaunch (2026-12-11): what is
+   * installed and where it came from; another build than the newest; the debug build and Metro;
+   * then looking after the app, Uninstall apart at the far end so it cannot be reached by sliding
+   * off its neighbour (2026-10-14). Launch went: Relaunch is the panel's.
    */
   return (
     <div className="tool app-tool">
-      <Gate device={device} caps={caps} need="install">
-        <div className="app-build">
-          <span className="field-label">{t('app.buildLabel')}</span>
-          {builds.length === 0 ? (
+      {caps.info ? (
+        <section className="app-installed-card">
+          <h3>{t('app.installedTitle')}</h3>
+          <p className={info === null ? 'muted' : undefined}>{installedLine}</p>
+          {sameKey === false ? <p className="amber-box small">{t('app.differentKey')}</p> : null}
+        </section>
+      ) : null}
+
+      {/*
+        The build to put on, then one bar (2026-12-11): Install this one first and the app's other
+        actions after it, Uninstall apart at the far end so it cannot be reached by sliding off its
+        neighbour (2026-10-14). Launch went: Relaunch is the panel's.
+      */}
+      <Gate device={device} caps={caps} need="launch">
+      <section className="app-build">
+        <h3>{t('app.otherBuild')}</h3>
+        {caps.install ? (
+          builds.length === 0 ? (
             // Says which kind of build this device takes, since the list holds only those
             // (fit.ts): a phone APK beside a watch is not offered, so it is not missing.
             <div className="row">
@@ -183,31 +205,21 @@ export function AppTool({ device, caps, tick, app, onAppInfo }: ToolProps) {
               <BuildPicker builds={builds} value={buildId} onChange={setBuildId} />
               <IconButton label={t('app.refreshBuilds')} path={Glyphs.refresh} onClick={() => void loadBuilds()} />
             </div>
-          )}
-        </div>
-        {builds.length > 0 || debug.runButton ? (
-          <div className="app-main-actions">
-            {builds.length > 0 ? (
-              <IconButton
-                showLabel
-                tone="primary"
-                label={busy === 'install' ? t('app.installing') : t('app.install')}
-                hint={device.kind === 'physical' ? t('app.installHintPhysical') : chosenBuild?.needsMetro ? t('app.installHintMetro') : t('app.installHint')}
-                path={Glyphs.install}
-                disabled={busy !== null || !buildId}
-                onClick={() => void installChosen()}
-              />
-            ) : null}
-            {debug.runButton}
-          </div>
+          )
         ) : null}
-        {installing && <InstallConsole state={installing} />}
-      </Gate>
-
-      <Gate device={device} caps={caps} need="launch">
         <div className="button-bar" role="toolbar" aria-label={t('app.controlHeading')}>
-          <IconButton showLabel label={t('app.launch')} path={Glyphs.run} disabled={busy !== null} onClick={() => void act('launch')} />
-          <IconButton showLabel label={t('app.stop')} path={Glyphs.stop} disabled={busy !== null} onClick={() => void act('stop')} />
+          {caps.install && builds.length > 0 ? (
+            <IconButton
+              showLabel
+              tone="primary"
+              label={busy === 'install' ? t('app.installing') : t('app.installThis')}
+              hint={device.kind === 'physical' ? t('app.installHintPhysical') : chosenBuild?.needsMetro ? t('app.installHintMetro') : t('app.installHint')}
+              path={Glyphs.install}
+              disabled={busy !== null || !buildId}
+              onClick={() => void installChosen()}
+            />
+          ) : null}
+          {caps.launch ? <IconButton showLabel label={t('app.stop')} path={Glyphs.stop} disabled={busy !== null} onClick={() => void act('stop')} /> : null}
           {caps.clear && (
             <IconButton
               showLabel
@@ -233,27 +245,12 @@ export function AppTool({ device, caps, tick, app, onAppInfo }: ToolProps) {
             </>
           )}
         </div>
+        {debug.runButton ? <div className="app-main-actions">{debug.runButton}</div> : null}
+        {installing && <InstallConsole state={installing} />}
+      </section>
       </Gate>
 
-      {sameKey === false && <p className="amber-box small">{t('app.differentKey')}</p>}
-
       {debug.section}
-
-      {caps.info ? (
-        <p className="muted small app-installed">
-          {info === undefined
-            ? t('app.checking')
-            : info === null
-              ? t('app.notInstalled')
-              : [
-                  t(`app.sources.${info.source ?? 'unknown'}`, { installer: info.installer ?? '' }),
-                  info.build ? `${t('app.buildNumber')} ${info.build}` : '',
-                  info.updated ? `${t('app.updated')} ${info.updated}` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-        </p>
-      ) : null}
 
       <Outcome error={error} status={status} />
       {debug.outcome}

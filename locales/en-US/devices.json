@@ -5,6 +5,25 @@
     "adbError": "{{machine}}: adb did not answer. {{error}}"
   },
   "physicalWarning": "A real device. Anything installed on it replaces what is there.",
+  "toolbar": {
+    "label": "The device",
+    "power": "Power",
+    "capture": "Capture"
+  },
+  "quick": {
+    "running": "Running",
+    "shutdown": "Shut down",
+    "shutdownHint": "Running now. Press to shut it down; Boot starts it again.",
+    "bootFirst": "Off. Boot it from the toolbar, then install.",
+    "install": "Install newest & launch",
+    "installing": "Installing…",
+    "installHint": "Installs {{build}}, the newest build that fits this device, launches it and shows its log.",
+    "relaunch": "Relaunch",
+    "relaunching": "Relaunching…",
+    "relaunchHint": "Stops {{app}} and starts it again.",
+    "newest": "Newest: {{build}} · {{when}}",
+    "noBuild": "No build that fits this device yet. Make one in Builds."
+  },
   "actions": {
     "refresh": "Refresh the list",
     "boot": "Boot",
@@ -14,6 +33,10 @@
     "keepRefreshing": "Keep refreshing",
     "shutdown": "Shut down",
     "shuttingDown": "Shutting down…",
+    "wipe": "Wipe and boot",
+    "wiping": "Wiping…",
+    "wipeHint": "Erases everything on it, apps, data and settings, and starts it fresh, as new.",
+    "wipeConfirm": "Wipe {{name}}? Every app, file and setting on it is erased, and it starts again as new. This can't be undone.",
     "screenshotHint": "Takes a fresh picture of the screen and keeps it in the captures library.",
     "live": "Live",
     "liveHint": "Takes a new screenshot every two seconds."
@@ -25,6 +48,7 @@
     "booted": "Booted: {{address}}",
     "bootedNotReady": "It says it's booted, but its home screen hadn't started after a minute. Give it a moment before installing.",
     "booting": "Booting {{id}}. This can take a few minutes.",
+    "wiping": "Wiping {{name}} and booting it fresh. This can take a few minutes.",
     "saved": "Saved {{file}}",
     "empty": "  No devices.",
     "done": "Done.",
@@ -106,6 +130,9 @@
     "virtualOnlyShort": "Emulators and simulators only"
   },
   "app": {
+    "installedTitle": "Installed",
+    "otherBuild": "Another build",
+    "installThis": "Install",
     "notInstalled": "{{app}} is not installed.",
     "installedHeading": "Installed",
     "version": "Version",
@@ -143,7 +170,7 @@
     "installed": "Installed in {{seconds}} s.",
     "installFailed": "Not installed: {{error}}",
     "launch": "Launch",
-    "stop": "Stop",
+    "stop": "Stop app",
     "clear": "Clear data",
     "clearHint": "Wipes {{app}} on this device back to a fresh install, without reinstalling: signs it out and forgets the installation id, so it registers as a new device on next sign-in. The install itself stays.",
     "uninstall": "Uninstall",
@@ -196,7 +223,40 @@
     "waiting": "Waiting for lines…",
     "empty": "The stream is paused. Live starts it again.",
     "ended": "The stream ended.",
-    "restarted": "{{app}} restarted · pid {{from}} → {{to}} · {{at}}"
+    "restarted": "{{app}} restarted · pid {{from}} → {{to}} · {{at}}",
+    "view": "Show",
+    "views": {
+      "log": "Log",
+      "summary": "Summary"
+    },
+    "summary": {
+      "none": "No lines yet. The Summary reads what the log holds.",
+      "span": "{{count}} lines, {{from}} to {{to}}.",
+      "span_one": "1 line, at {{from}}.",
+      "calm": "No crashes or errors.",
+      "crashes": "{{count}} crashes",
+      "crashes_one": "1 crash",
+      "kinds": {
+        "exception": "Exception",
+        "native": "Native crash",
+        "anr": "Not responding",
+        "js": "JavaScript",
+        "uncaught": "Uncaught exception"
+      },
+      "restarts": "Restarted {{count}} times",
+      "restarts_one": "Restarted once",
+      "pid": "pid {{from}} → {{to}}",
+      "errors": "{{count}} different errors",
+      "errors_one": "1 error",
+      "warnings": "{{count}} different warnings",
+      "warnings_one": "1 warning",
+      "times": "×{{count}}",
+      "all": "Show all {{count}}",
+      "fewer": "Show fewer",
+      "tags": "Busiest tags",
+      "tagHint": "Opens the log narrowed to this tag.",
+      "showInLog": "Show in log"
+    }
   },
   "location": {
     "clickSets": "A click on the map sets",
@@ -666,10 +726,9 @@
       "walkthrough": "walkthrough",
       "folder": "capture folder"
     },
-    "sub": "by hand and by tests",
     "back": "{{name}}",
     "open": "Captures · {{count}}",
-    "openHint": "This device's screenshots, recordings and walkthroughs, by hand and by tests.",
+    "openHint": "This device's screenshots, recordings and walkthroughs.",
     "from": {
       "hand": "by hand",
       "test": "test"

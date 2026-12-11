@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { publish } from './events.ts';
 import { settingsFile } from './settings.ts';
 
 export const CaptureKinds = ['video', 'screenshot', 'walkthrough', 'folder'] as const;
@@ -113,11 +114,15 @@ function writeIndex(list: readonly Capture[]): void {
 
 /** Adds a capture Devices just saved; returns it with its id. */
 export function addCapture(capture: Omit<Capture, 'id' | 'at'> & { readonly at?: string }): Capture {
-  const added: Capture = { ...capture, id: randomUUID(), at: capture.at ?? new Date().toISOString() };
+  try {
+    const added: Capture = { ...capture, id: randomUUID(), at: capture.at ?? new Date().toISOString() };
 
-  writeIndex([...readIndex(), added]);
+    writeIndex([...readIndex(), added]);
 
-  return added;
+    return added;
+  } finally {
+    publish('captures.changed', { change: 'added' });
+  }
 }
 
 /** A test run's folder as the library needs it: its run.json, and whether its recording is there. */
@@ -191,19 +196,23 @@ export function listCaptures(project?: string): Capture[] {
 
 /** Renames or keeps a capture; a test run's recording is kept in its run.json. */
 export function updateCapture(id: string, change: { readonly name?: string; readonly kept?: boolean }): void {
-  if (id.startsWith('run:')) {
-    const run = runFolders().find((each) => `run:${each.name}` === id);
+  try {
+    if (id.startsWith('run:')) {
+      const run = runFolders().find((each) => `run:${each.name}` === id);
 
-    if (run && change.kept !== undefined) {
-      writeFileSync(join(run.folder, 'run.json'), JSON.stringify({ ...run.record, kept: change.kept }, null, 2));
+      if (run && change.kept !== undefined) {
+        writeFileSync(join(run.folder, 'run.json'), JSON.stringify({ ...run.record, kept: change.kept }, null, 2));
+      }
+
+      return;
     }
 
-    return;
+    const name = change.name?.replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
+
+    writeIndex(readIndex().map((each) => (each.id === id ? { ...each, ...(name ? { name } : {}), ...(change.kept !== undefined ? { kept: change.kept } : {}) } : each)));
+  } finally {
+    publish('captures.changed', { change: 'updated' });
   }
-
-  const name = change.name?.replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
-
-  writeIndex(readIndex().map((each) => (each.id === id ? { ...each, ...(name ? { name } : {}), ...(change.kept !== undefined ? { kept: change.kept } : {}) } : each)));
 }
 
 /** Whether a path is inside a folder (or is it). */
@@ -218,40 +227,48 @@ export function isInside(folder: string, path: string): boolean {
  * tests folder for a run's recording): the library never deletes anything it didn't make.
  */
 export function deleteCapture(id: string, allowed: readonly string[]): void {
-  const found = listCaptures().find((each) => each.id === id);
+  try {
+    const found = listCaptures().find((each) => each.id === id);
 
-  if (!found || !allowed.some((folder) => isInside(folder, found.file))) {
-    throw new Error('Not a capture Fluxon can delete');
-  }
-
-  rmSync(found.file, { recursive: true, force: true });
-
-  if (!id.startsWith('run:')) {
-    writeIndex(readIndex().filter((each) => each.id !== id));
-  } else {
-    const run = runFolders().find((each) => `run:${each.name}` === id);
-
-    if (run) {
-      writeFileSync(join(run.folder, 'run.json'), JSON.stringify({ ...run.record, recording: false }, null, 2));
+    if (!found || !allowed.some((folder) => isInside(folder, found.file))) {
+      throw new Error('Not a capture Fluxon can delete');
     }
+
+    rmSync(found.file, { recursive: true, force: true });
+
+    if (!id.startsWith('run:')) {
+      writeIndex(readIndex().filter((each) => each.id !== id));
+    } else {
+      const run = runFolders().find((each) => `run:${each.name}` === id);
+
+      if (run) {
+        writeFileSync(join(run.folder, 'run.json'), JSON.stringify({ ...run.record, recording: false }, null, 2));
+      }
+    }
+  } finally {
+    publish('captures.changed', { change: 'deleted' });
   }
 }
 
 /** Several captures at once (2026-12-11), each by `deleteCapture`'s rule; one that can't go is named, never thrown. */
 export function deleteCaptures(ids: readonly string[], allowed: readonly string[]): { deleted: number; failed: string[] } {
-  const failed: string[] = [];
-  let deleted = 0;
+  try {
+    const failed: string[] = [];
+    let deleted = 0;
 
-  for (const id of ids) {
-    try {
-      deleteCapture(id, allowed);
-      deleted += 1;
-    } catch {
-      failed.push(id);
+    for (const id of ids) {
+      try {
+        deleteCapture(id, allowed);
+        deleted += 1;
+      } catch {
+        failed.push(id);
+      }
     }
-  }
 
-  return { deleted, failed };
+    return { deleted, failed };
+  } finally {
+    publish('captures.changed', { change: 'deleted' });
+  }
 }
 
 /** Removes test runs' recordings older than `KeepDays` that nobody kept; returns how many went. */

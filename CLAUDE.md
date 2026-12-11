@@ -101,6 +101,13 @@ for people; this file is the rules and the reasons behind them.
     edits and chosen Keylo keys (names only, `keyCandidates`); the plan is checked field
     by field (`cleanPlan`) and written only with no error, never over a file (`wx`). Such
     a tab has no project scope, so no module mounts.
+  - **A tab shows its project's picture** (2026-12-11, `project/projectIcon.ts`): fluxon.yaml's
+    `icon:` (relative to it, no `..`, a picture: `iconTypes.ts`; `badIcon` otherwise), else the
+    first app's own, as its framework keeps it: Expo's `expo.icon`, Android's `ic_launcher` at the
+    largest density, iOS's AppIcon set's largest PNG. Never a file outside the project. Main
+    (`windows.ts` `projectIcon`) scales PNG, JPEG and ICO to 32 px with `nativeImage` and sends a
+    data URL in the tab's view (SVG, WebP and GIF as they are, up to 128 KB), found again when
+    fluxon.yaml changes.
   - **New project makes one from scratch** (2026-12-02, `NewProject.tsx` from `Welcome`,
     `main/newProject.ts`, `fluxon new`; both run `project/createProject.ts`). **Expo, React
     Native and Flutter come from their own generators** (`create-expo-app`, the React Native
@@ -128,6 +135,13 @@ for people; this file is the rules and the reasons behind them.
     shell is needed for npx and flutter on Windows). **Nothing is deleted on a failure**:
     it stops, says where the half-made project is, and offers to open it. Flutter is the
     one kind not yet run against a real SDK (none on this PC or the Mac).
+  - **Doctor is a section of Settings, in its Fluxon group** (2026-12-11): it checks the machines
+    every build uses, so it is Fluxon's, not a tab of a project's work. It stays a module (bridge,
+    `fluxon doctor`, registries) but `TabModules` leaves it out, and App hands its view to
+    `SettingsPage` (`Doctor` prop), since Settings imports no module's view. Every run publishes
+    `doctor.checked` (the project's root, how many need fixing), and the status bar, which asks
+    once 8 s after a tab opens, shows **Doctor: N to fix**, opening Settings at Doctor. Settings'
+    sections keep to 820 px (Doctor 1,120, the project file its whole width).
   - **Doctor checks, and installs only when asked** (2026-12-02, `doctor/service.ts`,
     `doctor/install.ts`): each problem's hint says what to install, and **Install** runs
     **winget here, always `--interactive`** (the installer's own window, never silent: a
@@ -212,6 +226,11 @@ for people; this file is the rules and the reasons behind them.
     and `AppEventNames` together; the bridge drops any name it doesn't know, and holds one
     IPC listener however many components subscribe. `engine/events.ts` has no Electron,
     so services the CLI runs can publish; nothing listens there.
+  - **CPU and memory on the status bar** (2026-12-11, `SystemMonitor.tsx`, `settings/system.ts`): a
+    sparkline and two numbers, amber over 85% CPU or 90% memory, asked every 2 s only while the
+    window is shown (`os.cpus()` deltas, Electron's app metrics for Fluxon's own share), five minutes
+    kept in the page. It opens a drawer: tiles, a chart each for CPU and memory (one axis, crosshair),
+    each core now.
   - **A status bar along the bottom** (`StatusBar.tsx`) says whether the PC and the Mac
     answer, whether they hold the same commit (compared in full: `--short` differs in
     length between repositories), devices running, Metro, and what is building. Status
@@ -395,7 +414,7 @@ for people; this file is the rules and the reasons behind them.
   the run's log itself and lays out Maestro's report (`readRunReport`: report.xml, then each
   flow's `<stamp>/<flow>/commands.json`, Maestro 2.x's layout) step by step; screenshots and
   logs reach the window only through `testImage`/`openTestFile`, inside that job's folder
-  (`inRun`). A flow's description is the first paragraph of its top comment (`describeFlow`).
+  (`inRun`). A flow's description is the first paragraph of its top comment (`describeFlow`). **A flow is read and edited in the window** (2026-12-11, `FlowViewer.tsx`, the project file's Monaco, plain YAML): main reads and writes only a listed flow (`readFlow`, `saveFlow`), and a save publishes `flows.changed` (Tests and Devices reread) and `checkout.changed`; the viewer says a saved flow is only this checkout's until a commit and a pull request merge it. Open Maestro Studio went: Maestro 2.13 no longer bundles it (it's a desktop app of its own).
   Maestro is a batch file on Windows, so the step runs in a shell with every path quoted
   (`quoted`); `MaestroEnv` turns off its first-run analytics question, which a job can't
   answer. The JUnit report and screenshots go to `testsFolder` (Fluxon's config folder,
@@ -403,6 +422,7 @@ for people; this file is the rules and the reasons behind them.
   shows each flow; `revealTests` opens only that job's folder. Doctor's `maestro` check is
   needed only when an app has tests, and looks in `~/.maestro/bin` as well as the PATH
   (`maestroCommand`).
+  - **The flows table has one Last run column** (2026-12-11, `lastResults`): each device's newest result counted, the worst first, devices named in the popover; a column per device went, since it grew with every running emulator.
   - **The tab is the canvas's boards 1-5 and 7** (2026-12-10, `FlowsPage`, `RunView`,
     `HistoryPage`, `model.ts` pure): flows down the side and devices across; a run panel
     whose devices include off emulators and simulators (booted and waited for first) and
@@ -494,7 +514,15 @@ for people; this file is the rules and the reasons behind them.
     other's views.
 - **Devices is a list, a screen and grouped tools** (2026-12-10): every device down the left
   (`DeviceList.tsx`, the picker went), the screen with the device's recent captures under it,
-  and the tools in two named groups (the app; around it). **Builds has lanes, History and
+  and the tools in two named groups (the app; around it). **Its panel leads with what people
+  come for** (2026-12-11, asked: boot, install, the log): the screen's actions are one toolbar
+  (power, capture, captures, Wipe alone at the end), the tools open on **Install newest &
+  launch** and Relaunch (`tools/QuickActions.tsx`, then Logs; power is the toolbar's "● Running" switch, Shut down under the pointer), and the tools are one strip of
+  tabs, Logs first. **The log has a Summary** (`logStory.ts`, `tools/LogSummary.tsx`, styles
+  shared with the build's in `ui/summary.css`): crashes, restarts, errors and warnings counted
+  once by shape, busiest tags, each with Show in log. **A log stream is a tab's own**
+  (`logs.ts` by the page's id, sent to that page only): one for the whole app let two projects'
+  tabs stop each other's and show the other's filter. **Builds has lanes, History and
   Outputs** (2026-12-10): each job a lane with its newest line, the chosen one's console below;
   finished builds kept in `builds-history.json` beside the settings (`builds/history.ts`, test
   runs left out), with Build again for a fluxon.yaml run and Upload again while the job is still
@@ -530,6 +558,13 @@ for people; this file is the rules and the reasons behind them.
   `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
   a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the
   model, and a physical device is drawn in the warning colour.
+- **Wipe and boot** (2026-12-11, `wipeById` in devices/service.ts, `fluxon wipe <id>`, MCP marked
+  destructive): an emulator or simulator back to factory state, then booted, after a confirm naming
+  it. A running one is shut down first (the emulator won't wipe an AVD in use; simctl won't erase a
+  booted simulator), and an emulator waits to leave adb's list plus a moment for its AVD lock. An
+  emulator starts with `-wipe-data -no-snapshot-load` (`emulatorArgs`): the Quick Boot snapshot holds
+  the old data, and `-no-snapshot` would stop later boots saving one. A simulator is `simctl erase`.
+  Never a physical device, nor a running emulator whose AVD the list doesn't know.
 - **Booting a simulator never waits on `simctl bootstatus`** (2026-12-04, `waitForSimulator`
   in `engine/ios.ts`): over ssh it waited past three minutes with no end, while `simctl boot`
   had returned. It polls `simctl list devices -j` for Booted, bounded (`SimulatorBootMs`,
@@ -605,7 +640,14 @@ for people; this file is the rules and the reasons behind them.
   ported from orb's `play upload` (draft-app retry, changesNotSentForReview, one retry
   when Play never answered). **The Play key reaches the script as a file** (`keylo run
   --file FLUXON_PLAY_KEY=<name>` or the project's own path); Fluxon never holds it.
-  `--push` runs `push-build-number.cjs file <repo> <file> expo|gradle|pubspec`. **Fluxon's
+  `--push` runs `push-build-number.cjs file <repo> <file> expo|gradle|pubspec`.
+  **One Windows Hello check per Android build** (2026-12-11, `project/keyloSteps.ts`): a `keylo run`
+  started without a terminal asks afresh each time, and a store bundle ran three (the version
+  code from Play, Gradle's signing, the upload). `shareKeylo` folds every step from the first
+  keyed one to the last into one `keylo run` of `keylo-steps.cjs`, which runs them in order and
+  gives each only its own secrets (`keep`, `FLUXON_SECRETS`). Steps travel as base64 JSON of names
+  and paths; a step's `env` (local key parts) rides the group's environment, never an argument.
+  A build on the Mac keeps its separate runs (its signing payload goes over ssh in between). **Fluxon's
   helper scripts run under `node`, never `process.execPath`** (in the app that is Fluxon
   itself), found by `ownScript`, and src/project's are packaged too (`extraResources`).
   **iOS builds from fluxon.yaml** (2026-11-30, `src/project/iosBuild.ts`, `fluxon build
@@ -686,6 +728,17 @@ for people; this file is the rules and the reasons behind them.
   current folder up to the repository's top as git does. Orbit specifics belong in
   Orbit's `fluxon.yaml`, never in Fluxon's code; `versionCodeBase` is Orbit's Wear
   100000 made into a setting.
+- **The project file is edited in Monaco** (2026-12-11, `ui/YamlEditor.tsx`; Tests' flow viewer uses it too, schema-less): monaco-yaml
+  with fluxon.yaml's JSON Schema (`project/projectSchema.ts`: completion, hover, a first check), and
+  the loader's own problems as markers on their line and column; the loader still decides what is
+  saved. **The schema can't import the loader** (the window can't load Node code), so
+  `projectSchema.test.ts` holds its closed objects and choices to every key list `project.ts` reads.
+  Monaco loads on first opening (its own chunk), YAML only (`monacoYaml.ts`, generated from Monaco's
+  `editor.main.js` imports: redo after a Monaco update), with workers inlined (`?worker&inline`,
+  blob: URLs the CSP allows, where a worker file beside a file:// page would not start). Both
+  packages are devDependencies: Vite bundles them, so the installer needn't carry their sources. The
+  renderer's `monaco-editor/esm/vs/` alias exists because monaco-yaml's worker helper imports a path
+  Monaco 0.58's export map refuses.
 - **No `"type": "module"` in its package.json.** electron-vite then emits CommonJS for
   main and preload, which a sandboxed preload requires.
 - Its text is in `locales/en-US/`, one file per module plus
@@ -882,6 +935,20 @@ for people; this file is the rules and the reasons behind them.
   because an iOS build builds whatever the Mac has checked out; "Put the Mac on this
   branch" fetches and fast-forwards there, refused when the Mac is dirty or the branch
   is unpushed, and "Sync working tree" is `orb sync mac:~/development/orbit`.
+  - **The console has a Summary and the Log** (2026-12-11, `builds/buildStory.ts`,
+    `BuildSummary.tsx`; the choice is per viewer in localStorage, Summary first). The Summary is
+    why it failed, then its errors (deduplicated, with file and line from clang/swiftc, javac and
+    Kotlin's shapes, a compiler's source and caret kept indented, Gradle's "What went wrong" as one,
+    a store's refusal), its steps down a timeline with their time and milestones (Fluxon's other
+    `fluxon:` lines, the tools' success lines, a Gradle task that FAILED), what it made (`fluxon:
+    built`), and warnings folded. Every item has Show in log, which finds the line by its whole-log
+    index (chunk seq × 256 + offset, `data-seq` on each chunk). Each chunk is read once, as for
+    Problems only. Step times come from when lines arrived in the window (`ConsoleLine.at`), so a
+    log loaded whole (History, a window opened mid-build) has times only where known. Gradle can
+    stop with only FAILED task lines; then they are the errors. **A step is an instruction**:
+    the Mac's script prints steps and narration alike (`say`), so `stepName` refuses narration
+    (`built …`, `archived …`, `the upload failed`) and allows up to seven words ("push the build
+    number to main" is six; it had never counted as a step).
   - **The console holds a job's lines as a chunked log, never one array**
     (2026-11-24, `builds/consoleLog.ts`). Chunks of 256 lines never change once full,
     each line's tone and problem flag are worked out once on arrival, the view memoises

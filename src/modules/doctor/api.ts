@@ -63,3 +63,6 @@ export const doctorBridge = ({ invoke, on }: Transport): DoctorApi => ({
   install: (id) => invoke(DoctorChannels.install, id) as Promise<InstallResult>,
   onInstallOutput: (listener) => on(DoctorEvents.installOutput, (payload) => listener(payload as { id: CheckId; line: string })),
 });
+
+/** The checks that need fixing: a tool the project doesn't need is shown, never counted. */
+export const failingChecks = (checks: readonly Check[]): number => checks.filter((check) => check.status !== 'ok' && check.status !== 'optional').length;

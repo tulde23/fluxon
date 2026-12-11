@@ -15,8 +15,9 @@ import type { Build } from '../devices/api.ts';
 import type { Job } from '../builds/api.ts';
 import type { Suite, TestRun } from './api.ts';
 import { FlowDetails } from './FlowDetails.tsx';
-import { batchesOf, caseMark, latestOn, type Mark, trail } from './model.ts';
-import { clock, deviceKind, KeepDays, MarkGlyph, newBatchId, t } from './shared.ts';
+import { batchesOf, type DeviceResult, lastResults, type Mark, trail } from './model.ts';
+import { FlowViewer } from './FlowViewer.tsx';
+import { clock, KeepDays, MarkGlyph, newBatchId, t } from './shared.ts';
 
 type ShowFilter = 'all' | 'failed' | 'flaky' | 'notRun';
 type RecordWhen = 'off' | 'failed' | 'all';
@@ -117,35 +118,9 @@ export function FlowsPage({
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
 
-  // Devices taken out of the matrix (2026-12-11): a running emulator that isn't under test.
-  // Per viewer and kept, as a convenience in browser storage.
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => {
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem(HiddenColumnsKey) ?? '[]');
-
-      return new Set(Array.isArray(saved) ? saved.filter((each): each is string => typeof each === 'string') : []);
-    } catch {
-      return new Set();
-    }
-  });
-  const keepHidden = (next: ReadonlySet<string>) => {
-    setHidden(next);
-
-    try {
-      localStorage.setItem(HiddenColumnsKey, JSON.stringify([...next]));
-    } catch {
-      // Only a convenience.
-    }
-  };
-  const hideColumn = (id: string) => {
-    keepHidden(new Set([...hidden, id]));
-
-    // A column taken away is not run either.
-    if (chosen.has(id)) {
-      setChosen(toggled(chosen, id));
-    }
-  };
   const [open, setOpen] = useState<string | null>(null);
+  // The flow whose YAML is open in the viewer (2026-12-11).
+  const [viewing, setViewing] = useState<{ file: string; name: string } | null>(null);
   const [openAt, setOpenAt] = useState<HTMLElement | null>(null);
   const closeDetails = useCallback(() => {
     setOpen(null);
@@ -178,26 +153,11 @@ export function FlowsPage({
   const tickable = listed.filter((each) => each.fit.ok);
   const ticked = tickable.filter((each) => chosen.has(each.device.id)).map((each) => each.device);
 
-  // The columns: every usable device that's running, and any ticked to boot.
-  // A hidden one comes back when it is ticked in the Run panel.
-  const columns = tickable
-    .filter((each) => (each.fit.ok && each.fit.state === 'running' && !hidden.has(each.device.id)) || chosen.has(each.device.id))
-    .map((each) => each.device);
-  const hiddenHere = tickable.filter((each) => each.fit.ok && each.fit.state === 'running' && hidden.has(each.device.id) && !chosen.has(each.device.id)).map((each) => each.device);
 
-  const liveOn = (serial: string | undefined) => running.find((job) => job.run?.kind === 'test' && job.run.device === serial && job.run.app === suite.app);
+  // A flow running now on any device, for its Last run cell.
+  const runningNow = (flowFile: string) =>
+    running.some((job) => job.run?.kind === 'test' && job.run.app === suite.app && (!job.run.flows || job.run.flows.includes(flowFile)));
 
-  const markOn = (flowName: string, flowFile: string, device: Device): { mark: Mark; seconds?: number; runId?: string } => {
-    const live = liveOn(device.address);
-
-    if (live && live.run?.kind === 'test' && (!live.run.flows || live.run.flows.includes(flowFile))) {
-      return { mark: 'running' };
-    }
-
-    const latest = device.address ? latestOn(appRuns, flowName, device.address) : undefined;
-
-    return latest ? { mark: caseMark(latest.found), ...(latest.found.seconds !== undefined ? { seconds: latest.found.seconds } : {}), runId: latest.run.id } : { mark: 'notRun' };
-  };
 
   const allTags = [...new Set(suite.flows.flatMap((flow) => flow.tags))].sort();
   const words = query.trim().toLowerCase();
@@ -214,9 +174,9 @@ export function FlowsPage({
       return true;
     }
 
-    const marks = columns.map((device) => markOn(flow.name, flow.file, device).mark);
+    const marks = lastResults(appRuns, flow.name).map((result) => result.mark);
 
-    return show === 'notRun' ? marks.every((mark) => mark === 'notRun') : marks.includes(show);
+    return show === 'notRun' ? marks.length === 0 : (marks as readonly Mark[]).includes(show);
   });
 
   // What a run runs: the ticked flows; else, when a search or Show narrows the list, the shown ones; else by tag; else all.
@@ -238,17 +198,11 @@ export function FlowsPage({
     lastBatch ? t('head.lastRun', { when: clock(lastBatch.startedAt), count: lastBatch.runs.length }) : t('head.neverRun'),
   ].join(' · ');
 
-  const studio = async () => {
-    try {
-      await window.fluxon.tests.studio();
-      setNote({ text: t('side.studioStarted') });
-    } catch (failed) {
-      setNote({ text: message(failed), problem: true });
-    }
-  };
+
 
   return (
     <div className="tests-page">
+      {viewing && suite ? <FlowViewer app={suite.app} file={viewing.file} name={viewing.name} onClose={() => setViewing(null)} /> : null}
       <aside className="tests-side" aria-label={t('side.label')}>
         <label className="tests-side-field">
           <span className="tests-label">{t('side.find')}</span>
@@ -300,9 +254,6 @@ export function FlowsPage({
             </svg>
             {t('side.newFlow')}
           </button>
-          <button type="button" className="tests-ghost" data-tip={t('side.studio')} data-tip-hint={t('side.studioHint')} onClick={() => void studio()}>
-            {t('side.studio')}
-          </button>
           {note ? <p className={note.problem ? 'problem small' : 'muted small'}>{note.text}</p> : null}
         </div>
       </aside>
@@ -335,30 +286,7 @@ export function FlowsPage({
                     />
                   </th>
                   <th scope="col">{t('table.flow')}</th>
-                  {columns.map((device) => {
-                    const kind = deviceKind(device);
-
-                    return (
-                      <th key={device.id} scope="col" className="tests-device-col">
-                        <div className="tests-device-head">
-                          <span className="tests-device-name">{device.name}</span>
-                          <button
-                            type="button"
-                            className="tests-device-hide"
-                            aria-label={t('table.hideDevice', { device: device.name })}
-                            data-tip={t('table.hideDevice', { device: device.name })}
-                            data-tip-hint={t('table.hideDeviceHint')}
-                            onClick={() => hideColumn(device.id)}
-                          >
-                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-                              <path d={Glyphs.close} />
-                            </svg>
-                          </button>
-                        </div>
-                        <span className={`tests-kind ${kind.tone}`}>{kind.word}</span>
-                      </th>
-                    );
-                  })}
+                  <th scope="col" className="tests-last-col">{t('table.lastRun')}</th>
                   <th scope="col">{t('table.last10')}</th>
                 </tr>
               </thead>
@@ -387,7 +315,7 @@ export function FlowsPage({
                           >
                             {flow.name}
                           </button>
-                          <IconButton label={t('table.editFlow')} hint={t('table.editFlowHint')} path={Glyphs.open} onClick={() => void window.fluxon.devices.openFlow(suite.app, flow.file)} />
+                          <IconButton label={t('viewer.view')} hint={t('viewer.viewHint')} path={Glyphs.lines} onClick={() => setViewing({ file: flow.file, name: flow.name })} />
                         </div>
                         {flow.tags.length > 0 ? (
                           <div className="tests-flow-tags">
@@ -404,29 +332,17 @@ export function FlowsPage({
                             flow={flow}
                             anchor={openAt}
                             onEdit={() => void window.fluxon.devices.openFlow(suite.app, flow.file)}
+                            onView={() => {
+                              closeDetails();
+                              setViewing({ file: flow.file, name: flow.name });
+                            }}
                             onClose={closeDetails}
                           />
                         ) : null}
                       </td>
-                      {columns.map((device) => {
-                        const cell = markOn(flow.name, flow.file, device);
-
-                        return (
-                          <td key={device.id}>
-                            <button
-                              type="button"
-                              className={`tests-cell mark-${cell.mark}`}
-                              disabled={!cell.runId}
-                              aria-label={t('table.cell', { flow: flow.name, device: device.name, result: t(`results.${cell.mark}`) })}
-                              data-tip={t(`results.${cell.mark}`)}
-                              onClick={() => cell.runId && onReport(cell.runId)}
-                            >
-                              {cell.mark === 'running' ? <FluxSpinner size={12} /> : <span className="tests-cell-mark">{MarkGlyph[cell.mark]}</span>}
-                              {cell.seconds !== undefined ? <span className="muted">{Math.round(cell.seconds)}s</span> : null}
-                            </button>
-                          </td>
-                        );
-                      })}
+                      <td className="tests-last-col">
+                        <LastRun results={lastResults(appRuns, flow.name)} running={runningNow(flow.file)} flow={flow.name} onReport={onReport} />
+                      </td>
                       <td>
                         <Trail marks={bars} label={trailLabel(flow.name, bars)} />
                       </td>
@@ -436,17 +352,6 @@ export function FlowsPage({
               </tbody>
             </table>
             {shown.length === 0 ? <p className="muted small tests-table-note">{t('table.noMatch')}</p> : null}
-            {columns.length === 0 ? <p className="muted small tests-table-note">{t('table.noDevices')}</p> : null}
-            {hiddenHere.length > 0 ? (
-              <div className="tests-hidden-columns">
-                <span className="muted small">{t('table.hiddenDevices', { count: hiddenHere.length })}</span>
-                {hiddenHere.map((device) => (
-                  <button key={device.id} type="button" className="tests-chip" data-tip={t('table.showDevice', { device: device.name })} onClick={() => keepHidden(toggled(hidden, device.id))}>
-                    + {device.name}
-                  </button>
-                ))}
-              </div>
-            ) : null}
           </div>
         )}
         <p className="muted small">{t('table.legend')}</p>
@@ -840,7 +745,6 @@ function RunPanel({
 const rank = (fit: Fit) => (fit.ok ? (fit.state === 'running' ? 0 : 1) : 2);
 
 /** The devices taken out of the matrix, per viewer. */
-const HiddenColumnsKey = 'fluxon.tests.hiddenColumns';
 
 /** Whether the Run panel's options are open, per viewer: a convenience, so browser storage. */
 const OptionsOpenKey = 'fluxon.tests.runOptionsOpen';
@@ -927,5 +831,38 @@ function NewFlowDialog({ suite, onClose }: { readonly suite: Suite; readonly onC
         </div>
       </form>
     </dialog>
+  );
+}
+
+/**
+ * A flow's Last run (2026-12-11): its newest result on every device that has run it, counted by
+ * result and coloured by the worst, each device named in the popover. A press opens the worst
+ * result's report. It replaced a column per device, which grew with every running emulator.
+ */
+function LastRun({ results, running, flow, onReport }: { results: readonly DeviceResult[]; running: boolean; flow: string; onReport: (runId: string) => void }) {
+  if (results.length === 0) {
+    return running ? <FluxSpinner size={12} /> : <span className="muted">{MarkGlyph.notRun}</span>;
+  }
+
+  const counts = (['failed', 'flaky', 'passed'] as const).map((mark) => ({ mark, count: results.filter((result) => result.mark === mark).length })).filter((each) => each.count > 0);
+  const worst = results[0]!;
+  const each = results.map((result) => t('table.lastRunDevice', { device: result.device, result: t(`results.${result.mark}`) })).join(' · ');
+
+  return (
+    <button
+      type="button"
+      className={`tests-cell tests-last mark-${worst.mark}`}
+      aria-label={t('table.lastRunLabel', { flow, results: each })}
+      data-tip={t('table.lastRunTip', { count: results.length })}
+      data-tip-hint={each}
+      onClick={() => onReport(worst.runId)}
+    >
+      {running ? <FluxSpinner size={12} /> : null}
+      {counts.map(({ mark, count }) => (
+        <span key={mark} className={`tests-last-count mark-${mark}`}>
+          {MarkGlyph[mark]} {count}
+        </span>
+      ))}
+    </button>
   );
 }

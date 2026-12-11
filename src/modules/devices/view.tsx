@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Device, DeviceList } from '../../shared/types.ts';
-import { CapturesLibrary } from '../../ui/CapturesLibrary.tsx';
+import { captureMenu, CapturesLibrary } from '../../ui/CapturesLibrary.tsx';
+import { useContextMenu } from '../../ui/ContextMenu.tsx';
 import { Glyphs } from '../../ui/glyphs.ts';
+import { askConfirm } from '../../ui/Confirm.tsx';
+import { FluxSpinner } from '../../ui/FluxSpinner.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { onOpenModule, openModule } from '../../ui/navigate.ts';
@@ -13,6 +16,7 @@ import { capabilities, type DevicesConfig, type InstalledApp, type Key } from '.
 import { appForDevice } from './deviceApps.ts';
 import { DeviceList as DeviceColumn, overWifi } from './DeviceList.tsx';
 import { AppTool } from './tools/AppTool.tsx';
+import { QuickActions } from './tools/QuickActions.tsx';
 import { ConditionsTool } from './tools/ConditionsTool.tsx';
 import { DiagnosticsTool } from './tools/DiagnosticsTool.tsx';
 import { LinksTool } from './tools/LinksTool.tsx';
@@ -56,7 +60,7 @@ type ToolId = keyof typeof Tools;
  * a card that opens it. A tool missing from both rows fails the typecheck (`Ungrouped`).
  */
 const ToolGroups = [
-  { id: 'app', tools: ['app', 'logs', 'diagnostics'] },
+  { id: 'app', tools: ['logs', 'app', 'diagnostics'] },
   { id: 'around', tools: ['location', 'links', 'conditions', 'push'] },
 ] as const satisfies readonly { readonly id: string; readonly tools: readonly ToolId[] }[];
 
@@ -157,9 +161,9 @@ function Devices() {
   const [tool, setTool] = useState<ToolId>(() => {
     const stored = recall(ToolKey);
 
-    return stored && stored in Tools ? (stored as ToolId) : 'app';
+    return stored && stored in Tools ? (stored as ToolId) : 'logs';
   });
-  const [busy, setBusy] = useState<'boot' | 'shot' | 'shutdown' | null>(null);
+  const [busy, setBusy] = useState<'boot' | 'shot' | 'shutdown' | 'wipe' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shot, setShot] = useState<{ deviceId: string; png: string } | null>(null);
   const [live, setLive] = useState(false);
@@ -232,6 +236,10 @@ function Devices() {
   }, []);
 
   useEffect(loadCaptures, [loadCaptures, saved]);
+  // A capture deleted, kept or renamed anywhere (the library, another tab): the strip reads again.
+  useAppEvent('captures.changed', () => loadCaptures());
+  useAppEvent('flows.changed', loadTests);
+  const captureMenuHost = useContextMenu();
   useEffect(loadTests, [loadTests]);
   useAppEvent('job.changed', (job) => {
     if (job.run?.kind === 'test' && job.status !== 'running') {
@@ -444,6 +452,32 @@ function Devices() {
         choose(`${device.machine}:serial:${address}`);
       }
 
+      await refresh();
+    } catch (caught) {
+      setError(message(caught));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // Wipe and boot: asked first, since it erases the whole device, then it comes up as a serial.
+  const wipe = async (device: Device) => {
+    if (!(await askConfirm(t('actions.wipeConfirm', { name: device.name }), { danger: true }))) {
+      return;
+    }
+
+    setBusy('wipe');
+    setError(null);
+    setLive(false);
+
+    try {
+      const { address } = await window.fluxon.devices.wipe(device.id);
+
+      if (device.platform === 'android') {
+        choose(`${device.machine}:serial:${address}`);
+      }
+
+      setShot(null);
       await refresh();
     } catch (caught) {
       setError(message(caught));
@@ -670,68 +704,98 @@ function Devices() {
             <h1>{chosen ? chosen.name : t('screen.empty')}</h1>
             {meta ? <span className="muted small device-meta">{meta}</span> : null}
             <span className="spacer" />
-            {/* Up here (2026-12-11): the captures strip sits under the screen, below the fold. */}
-            {chosen ? (
-              <IconButton
-                showLabel
-                label={t('recent.open', { count: ofDevice.length })}
-                hint={t('recent.openHint')}
-                path={Glyphs.gallery}
-                onClick={() => setLibrary(true)}
-              />
-            ) : null}
-            {chosen && chosen.state === 'shutdown' && (
-              <IconButton
-                tone="primary"
-                showLabel
-                label={busy === 'boot' ? t('actions.booting') : t('actions.boot')}
-                path={Glyphs.power}
-                spinning={busy === 'boot'}
-                disabled={busy !== null}
-                onClick={() => void boot(chosen)}
-              />
-            )}
-            {chosen && running && (
-              <>
-                <IconButton
-                  label={busy === 'shot' ? t('actions.capturing') : t('actions.screenshot')}
-                  hint={t('actions.screenshotHint')}
-                  path={Glyphs.camera}
-                  disabled={busy !== null}
-                  onClick={() => void takeScreenshot()}
-                />
-                {caps?.record &&
-                  (recordingSince === null ? (
-                    <IconButton
-                      label={t('fab.record')}
-                      hint={chosen.platform === 'android' ? t('fab.recordLimit', { minutes: AndroidRecordMinutes }) : undefined}
-                      path={Glyphs.record}
-                      onClick={() => void toggleRecording()}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      className="record-stop"
-                      aria-label={t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
-                      data-tip={t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
-                      onClick={() => void toggleRecording()}
-                    >
-                      <span className="record-stop-square" aria-hidden="true" />
-                      {elapsed(now - recordingSince)}
-                    </button>
-                  ))}
-                <button type="button" className={live ? 'live-toggle on' : 'live-toggle'} aria-pressed={live} data-tip={t('actions.live')} data-tip-hint={t('actions.liveHint')} onClick={() => setLive(!live)}>
-                  {t('actions.live')}
-                </button>
-              </>
-            )}
-            {chosen && overWifi(chosen) && chosen.machine === 'local' && chosen.kind === 'physical' && (
-              <IconButton label={t('wireless.disconnect')} path={Glyphs.unplug} onClick={() => void disconnectChosen()} />
-            )}
-            {caps?.shutdown && (
-              <IconButton label={busy === 'shutdown' ? t('actions.shuttingDown') : t('actions.shutdown')} path={Glyphs.power} disabled={busy !== null} onClick={() => void shutdown(chosen!)} />
-            )}
           </header>
+
+          {/*
+            The screen's actions as one toolbar (2026-12-11): power, then capture, then the
+            library, and what can't be undone alone at the far end. They sat loose in the heading.
+          */}
+          {chosen ? (
+            <div className="device-toolbar" role="toolbar" aria-label={t('toolbar.label')}>
+              <div className="button-bar" role="group" aria-label={t('toolbar.power')}>
+                {chosen.state === 'shutdown' ? (
+                  <IconButton
+                    tone="primary"
+                    showLabel
+                    label={busy === 'boot' ? t('actions.booting') : t('actions.boot')}
+                    path={Glyphs.power}
+                    spinning={busy === 'boot'}
+                    disabled={busy !== null}
+                    onClick={() => void boot(chosen)}
+                  />
+                ) : null}
+                {/* Running is the switch: it says the state, and a press shuts the device down. */}
+                {caps?.shutdown ? (
+                  <button
+                    type="button"
+                    className="power-toggle"
+                    aria-label={busy === 'shutdown' ? t('actions.shuttingDown') : t('actions.shutdown')}
+                    data-tip={t('actions.shutdown')}
+                    data-tip-hint={t('quick.shutdownHint')}
+                    disabled={busy !== null}
+                    onClick={() => void shutdown(chosen)}
+                  >
+                    {busy === 'shutdown' ? <FluxSpinner size={14} /> : <span className="power-dot" aria-hidden="true" />}
+                    <span className="power-state">{busy === 'shutdown' ? t('actions.shuttingDown') : t('quick.running')}</span>
+                    <span className="power-act">{t('actions.shutdown')}</span>
+                  </button>
+                ) : null}
+                {overWifi(chosen) && chosen.machine === 'local' && chosen.kind === 'physical' ? (
+                  <IconButton showLabel label={t('wireless.disconnect')} path={Glyphs.unplug} onClick={() => void disconnectChosen()} />
+                ) : null}
+              </div>
+              {running ? (
+                <div className="button-bar" role="group" aria-label={t('toolbar.capture')}>
+                  <IconButton
+                    showLabel
+                    label={busy === 'shot' ? t('actions.capturing') : t('actions.screenshot')}
+                    hint={t('actions.screenshotHint')}
+                    path={Glyphs.camera}
+                    disabled={busy !== null}
+                    onClick={() => void takeScreenshot()}
+                  />
+                  {caps?.record &&
+                    (recordingSince === null ? (
+                      <IconButton
+                        showLabel
+                        label={t('fab.record')}
+                        hint={chosen.platform === 'android' ? t('fab.recordLimit', { minutes: AndroidRecordMinutes }) : undefined}
+                        path={Glyphs.record}
+                        onClick={() => void toggleRecording()}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="record-stop"
+                        aria-label={t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
+                        data-tip={t('fab.stopRecording', { elapsed: elapsed(now - recordingSince) })}
+                        onClick={() => void toggleRecording()}
+                      >
+                        <span className="record-stop-square" aria-hidden="true" />
+                        {elapsed(now - recordingSince)}
+                      </button>
+                    ))}
+                  <IconButton showLabel label={t('actions.live')} hint={t('actions.liveHint')} path={Glyphs.live} pressed={live} onClick={() => setLive(!live)} />
+                </div>
+              ) : null}
+              <div className="button-bar" role="group" aria-label={t('recent.title')}>
+                <IconButton showLabel label={t('recent.open', { count: ofDevice.length })} hint={t('recent.openHint')} path={Glyphs.gallery} onClick={() => setLibrary(true)} />
+              </div>
+              <span className="spacer" />
+              {caps?.wipe ? (
+                <IconButton
+                  tone="danger"
+                  showLabel
+                  label={busy === 'wipe' ? t('actions.wiping') : t('actions.wipe')}
+                  hint={t('actions.wipeHint')}
+                  path={Glyphs.erase}
+                  spinning={busy === 'wipe'}
+                  disabled={busy !== null}
+                  onClick={() => void wipe(chosen)}
+                />
+              ) : null}
+            </div>
+          ) : null}
 
           {wirelessPanel}
 
@@ -847,9 +911,9 @@ function Devices() {
 
           {chosen ? (
             <section className="captured" aria-label={t('recent.title')}>
+              {captureMenuHost.menu}
               <div className="captured-head">
                 <h2>{t('recent.title')}</h2>
-                <span className="muted small">{t('recent.sub')}</span>
                 <span className="spacer" />
                 <button type="button" className="link small" onClick={() => setLibrary(true)}>
                   {t('recent.all')}
@@ -867,6 +931,9 @@ function Devices() {
                       data-tip={item.name}
                       data-tip-hint={new Date(item.at).toLocaleString('en-US')}
                       onClick={() => setLibrary(true)}
+                      onContextMenu={(event) =>
+                        captureMenuHost.open(event, captureMenu(item, { onOpen: () => setLibrary(true), onDeleted: loadCaptures, onError: setError }))
+                      }
                     >
                       <span className="captured-thumb">
                         {item.url && item.kind === 'screenshot' ? (
@@ -907,52 +974,62 @@ function Devices() {
               }}
               data-tip={t('panel.resize')}
             />
-            {testable && suite ? (
-              <button type="button" className="device-tests-card" data-tip={t('testsShortcut.label')} data-tip-hint={t('testsShortcut.hint')} onClick={() => openModule({ id: 'tests', device: chosen.id })}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d={Glyphs.check} />
-                </svg>
-                <span className="device-tests-card-text">
-                  <span className="device-tests-card-title">{t('testsShortcut.label')}</span>
-                  <span className="muted small">
-                    {t('testsShortcut.sub', { app: suite.app, count: suite.flows.length })} · {lastWords}
-                  </span>
-                </span>
-                <span className="muted" aria-hidden="true">
-                  →
-                </span>
-              </button>
-            ) : null}
-            <div className="tool-tabs" role="tablist" aria-label={t('panel.tools')}>
-              {ToolGroups.map((group) => (
-                <div key={group.id} className="tool-tab-row">
-                  <div className="tool-tab-bar" role="group" aria-label={t(`toolGroups.${group.id}`)}>
-                  {group.tools.map((id) => {
-                    const off = unavailableTool(id, chosen);
+            <QuickActions
+              device={chosen}
+              caps={caps}
+              tick={tick}
+              running={running}
+              onDone={() => chooseTool('logs')}
+            />
+            {/* One strip of tabs along the panel's top, the two groups parted by a rule, Tests at its end (2026-12-11). */}
+            <div className="tool-strip">
+              <div className="tool-strip-tabs" role="tablist" aria-label={t('panel.tools')}>
+                {ToolGroups.map((group, index) => (
+                  <div key={group.id} className="tool-strip-group" role="group" aria-label={t(`toolGroups.${group.id}`)}>
+                    {index > 0 ? <span className="tool-strip-rule" aria-hidden="true" /> : null}
+                    {group.tools.map((id) => {
+                      const off = unavailableTool(id, chosen);
 
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        role="tab"
-                        aria-selected={id === shownTool}
-                        className={id === shownTool ? 'tool-tab active' : 'tool-tab'}
-                        disabled={off !== null}
-                        aria-description={off?.hint}
-                        data-tip={off?.short}
-                        data-tip-hint={off?.hint}
-                        onClick={() => chooseTool(id)}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d={ToolGlyphs[id]} />
-                        </svg>
-                        <span>{t(`tabs.${id}`)}</span>
-                      </button>
-                    );
-                  })}
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          role="tab"
+                          aria-selected={id === shownTool}
+                          className={id === shownTool ? 'tool-tab active' : 'tool-tab'}
+                          disabled={off !== null}
+                          aria-description={off?.hint}
+                          data-tip={off ? off.short : t(`tabs.${id}`)}
+                          data-tip-hint={off?.hint}
+                          onClick={() => chooseTool(id)}
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d={ToolGlyphs[id]} />
+                          </svg>
+                          <span>{t(`tabs.${id}`)}</span>
+                        </button>
+                      );
+                    })}
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
+              {testable && suite ? (
+                <button
+                  type="button"
+                  className="tool-strip-tests"
+                  aria-label={t('testsShortcut.label')}
+                  data-tip={t('testsShortcut.label')}
+                  data-tip-hint={`${t('testsShortcut.sub', { app: suite.app, count: suite.flows.length })} · ${lastWords}. ${t('testsShortcut.hint')}`}
+                  onClick={() => openModule({ id: 'tests', device: chosen.id })}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d={Glyphs.check} />
+                  </svg>
+                  <span>{t('testsShortcut.short')}</span>
+                  <span className="tool-strip-count">{suite.flows.length}</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              ) : null}
             </div>
             <div className="tool-body" role="tabpanel" aria-label={t(`tabs.${shownTool}`)}>
               <Tool key={chosen.id} device={chosen} caps={caps} tick={tick} app={chosenApp} config={config ?? undefined} onAppInfo={setAppInfo} />

@@ -100,6 +100,15 @@ html:has(.strip) #root {
   outline-offset: -2px;
 }
 
+/* The project's own picture (fluxon.yaml's icon:, else the app's), beside its name. */
+.strip-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  object-fit: contain;
+  border-radius: 3px;
+}
+
 .strip-name {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -85,8 +85,7 @@ button.sample-chip:hover {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 0 0;
-  border-top: 1px solid var(--line);
+  padding: 4px 0 0;
 
   /* So a tool's button bars can drop their words when the column is narrow (below). */
   container-type: inline-size;
@@ -1416,66 +1415,54 @@ button.push-kind.active {
   background: var(--surface);
 }
 
-.device-tests-card {
+/*
+ * The tools' tabs (2026-12-11): one strip along the panel's top, underlined like the window's
+ * own tabs, the app's tools and the ones around it parted by a short rule, and Tests a link at
+ * its far end. It replaced two boxed button grids and a card above them, three borders deep.
+ * When the panel is narrow the words go and the pictures stay (the tooltip names each).
+ */
+.tool-strip {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: none;
-  color: var(--text);
-  text-align: left;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0 -16px;
+  padding: 0 12px;
+  border-block: 1px solid var(--line);
+  background: var(--bar);
+  container-type: inline-size;
+  container-name: toolstrip;
 }
 
-.device-tests-card > svg {
-  flex: none;
-  color: var(--primary);
-}
-
-.device-tests-card:hover {
-  border-color: var(--primary);
-}
-
-.device-tests-card-text {
+.tool-strip-tabs {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
+  align-items: stretch;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.device-tests-card-title {
-  font-weight: 500;
-}
-
-/* The tools: two joined bars, each button its words wide plus a share of the rest, a picture beside each name. */
-.tool-tabs {
+.tool-strip-group {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: stretch;
 }
 
-.tool-tab-row {
-  display: contents;
-}
-
-.tool-tab-bar {
-  display: flex;
-  min-width: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  overflow: hidden;
+.tool-strip-rule {
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--line-strong);
 }
 
 .tool-tab {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: none;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 7px 6px;
+  gap: 7px;
+  padding: 11px 10px 10px;
   border: 0;
+  border-bottom: 2px solid transparent;
   border-radius: 0;
   background: none;
   color: var(--muted);
@@ -1487,30 +1474,66 @@ button.push-kind.active {
   flex: none;
 }
 
-.tool-tab > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tool-tab + .tool-tab {
-  border-left: 1px solid var(--line-strong);
-}
-
 .tool-tab:hover:not(:disabled):not(.active) {
   color: var(--text);
-  background: var(--raised);
 }
 
 .tool-tab.active {
-  background: var(--raised);
-  color: var(--primary);
+  color: var(--text);
   font-weight: 500;
-  box-shadow: inset 0 -2px 0 var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+.tool-tab.active > svg {
+  color: var(--primary);
 }
 
 .tool-tab:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
+}
+
+.tool-strip-tests {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.tool-strip-tests > svg {
+  color: var(--primary);
+}
+
+.tool-strip-tests:hover {
+  border-color: var(--primary);
+}
+
+.tool-strip-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+@container toolstrip (max-width: 470px) {
+  .tool-tab > span,
+  .tool-strip-tests > span:not(.tool-strip-count) {
+    display: none;
+  }
+
+  .tool-tab {
+    padding-inline: 9px;
+  }
 }
 
 /* The App tool, in board 6's order. */
@@ -1675,4 +1698,205 @@ dialog.wireless-dialog .wireless {
   border: 0;
   border-radius: 0;
   padding: 18px 20px;
+}
+
+/* The Logs tool's Summary (2026-12-11, LogSummary.tsx); its parts are ui/summary.css. */
+.log-view-switch {
+  align-self: flex-start;
+}
+
+.log-summary-host {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 13px;
+}
+
+.log-row.jumped {
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
+  transition: background 0.6s;
+}
+
+/* The screen's toolbar (2026-12-11): joined groups, the danger alone at the end. */
+.device-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 0 2px;
+}
+
+/* What the panel is for (candidate A, 2026-12-11): install the newest and launch, relaunch. */
+.quick-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quick-actions-row {
+  display: flex;
+  gap: 8px;
+}
+
+/* A's tiles: the picture over the words, the one that matters wider and filled. */
+.quick-tile {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.quick-tile > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-tile.primary {
+  flex: 1.6;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.quick-tile.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.quick-tile:not(.primary):not(.state):hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.quick-tile:disabled {
+  opacity: 0.5;
+}
+
+.quick-actions-note {
+  margin: 0;
+  min-height: 1.3em;
+}
+
+/* The Logs tool's one row, as candidate A draws it (2026-12-11). */
+.logs-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.log-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.log-pill:hover:not(.on) {
+  color: var(--text);
+}
+
+.log-pill.on {
+  color: var(--text);
+  background: var(--raised);
+  border-color: var(--primary);
+}
+
+.log-pill.live.on {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.logs-filter {
+  min-width: 120px;
+  padding-block: 6px;
+}
+
+.logs-icons {
+  display: flex;
+  gap: 2px;
+}
+
+.logs-sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.log-pill.live.on .live-dot { background: var(--on-primary); }
+
+/* The toolbar's power switch (2026-12-11): "● Running", which says Shut down under the pointer. */
+.power-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.power-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent);
+}
+
+.power-toggle .power-act {
+  display: none;
+}
+
+.power-toggle:hover:not(:disabled),
+.power-toggle:focus-visible {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.power-toggle:hover:not(:disabled) .power-state,
+.power-toggle:focus-visible .power-state {
+  display: none;
+}
+
+.power-toggle:hover:not(:disabled) .power-act,
+.power-toggle:focus-visible .power-act {
+  display: inline;
+}
+
+.power-toggle:hover:not(:disabled) .power-dot,
+.power-toggle:focus-visible .power-dot {
+  background: var(--danger);
+  box-shadow: none;
+}
+
+/* The App tool's first card: what is installed and where it came from (2026-12-11). */
+.app-installed-card {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+.app-installed-card p {
+  margin: 0;
+  font-size: 13px;
 }

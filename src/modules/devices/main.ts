@@ -40,7 +40,7 @@ import { startRoute, setLocation, stopRoute } from './location.ts';
 import { startLogs, stopLogs } from './logs.ts';
 import { planDeviceTrip, startTrip, stopTrip } from './trip.ts';
 import { CruiseOptionsMph, WaitOptionsMinutes } from '../../trip/trip';
-import { bootById, listAll, resolveDevice, screenshotById, shutdownById } from './service.ts';
+import { bootById, listAll, resolveDevice, screenshotById, shutdownById, wipeById } from './service.ts';
 import { coordinate, integerIn, link, point, pushPayload, typedText } from './validate.ts';
 
 function deviceId(value: unknown): string {
@@ -130,6 +130,9 @@ function projectOf(): { readonly project?: string } {
 /** Where downloads, recordings and captures go: the user's Downloads, in a folder of its own. */
 const outputDir = () => join(app.getPath('downloads'), 'Fluxon');
 
+/** The pages that have started a log stream, so each one's ends when it closes. */
+const logOwners = new Set<number>();
+
 export const devicesMain: MainModule = {
   register(ipc, emit) {
     // Any window's listing that differs from the last tells every window (`devices.changed`).
@@ -149,6 +152,7 @@ export const devicesMain: MainModule = {
     });
     ipc.handle(C.boot, (_event, id: unknown) => bootById(deviceId(id)));
     ipc.handle(C.shutdown, async (_event, id: unknown) => shutdownById((await able(id, 'shutdown')).id));
+    ipc.handle(C.wipe, async (_event, id: unknown) => wipeById((await able(id, 'wipe')).id));
     ipc.handle(C.screenshot, async (_event, id: unknown) => (await screenshotById(deviceId(id))).toString('base64'));
     ipc.handle(C.config, () => readConfig());
 
@@ -194,17 +198,30 @@ export const devicesMain: MainModule = {
     // Holds coordinates (the location dumps), so it goes to this PC's disk and nowhere else.
     ipc.handle(C.dump, async (_event, id: unknown) => dumpDevice(join(outputDir(), 'captures'), await able(id, 'dump')));
 
-    ipc.handle(C.logsStart, async (_event, id: unknown, source: unknown) =>
-      startLogs(
+    // A stream is the asking tab's: its lines go to that tab only, and end when it closes.
+    ipc.handle(C.logsStart, async (event, id: unknown, source: unknown) => {
+      const page = event.sender;
+      const owner = page.id;
+
+      if (!logOwners.has(owner)) {
+        logOwners.add(owner);
+        page.once('destroyed', () => {
+          logOwners.delete(owner);
+          stopLogs(owner);
+        });
+      }
+
+      await startLogs(
         await able(id, 'logs'),
         {
-          lines: (from, lines) => emit(DevicesEvents.logLines, { deviceId: from, lines }),
-          end: (from, error) => emit(DevicesEvents.logEnd, { deviceId: from, error }),
+          lines: (from, lines) => !page.isDestroyed() && page.send(DevicesEvents.logLines, { deviceId: from, lines }),
+          end: (from, error) => !page.isDestroyed() && page.send(DevicesEvents.logEnd, { deviceId: from, error }),
         },
         oneOf<LogSource>(source ?? 'app', ['app', 'device']),
-      ),
-    );
-    ipc.handle(C.logsStop, () => stopLogs());
+        owner,
+      );
+    });
+    ipc.handle(C.logsStop, (event) => stopLogs(event.sender.id));
     ipc.handle(C.logsSave, async (_event, id: unknown, lines: unknown) => {
       if (typeof lines !== 'string') {
         throw new Error('Expected text');

@@ -28,6 +28,9 @@ export interface ConsoleLine {
   /** For a step, how many leading characters are its verb (`lineTone`). */
   readonly head?: number;
   readonly problem: boolean;
+
+  /** When it arrived (ms), for a line the window watched arrive; the Summary's step times (buildStory.ts). */
+  readonly at?: number;
 }
 
 export interface ConsoleChunk {
@@ -45,17 +48,18 @@ export interface ConsoleLog {
 
 export const emptyLog: ConsoleLog = { chunks: [], count: 0 };
 
-export function toConsoleLine(text: string): ConsoleLine {
+export function toConsoleLine(text: string, at?: number): ConsoleLine {
   const { tone, head } = lineTone(text);
+  const line: ConsoleLine = head === undefined ? { text, tone, problem: isProblem(text) } : { text, tone, head, problem: isProblem(text) };
 
-  return head === undefined ? { text, tone, problem: isProblem(text) } : { text, tone, head, problem: isProblem(text) };
+  return at === undefined ? line : { ...line, at };
 }
 
 /**
  * The log with `texts` added. Returns a new log whose full chunks are the same objects
  * as before; only the last chunk, and any new ones, are new.
  */
-export function appendLines(log: ConsoleLog, texts: readonly string[], max: number = MaxLines): ConsoleLog {
+export function appendLines(log: ConsoleLog, texts: readonly string[], max: number = MaxLines, at?: number): ConsoleLog {
   if (texts.length === 0) {
     return log;
   }
@@ -70,7 +74,7 @@ export function appendLines(log: ConsoleLog, texts: readonly string[], max: numb
   }
 
   for (const text of texts) {
-    open.push(toConsoleLine(text));
+    open.push(toConsoleLine(text, at));
 
     if (open.length === ChunkLines) {
       chunks.push({ seq, lines: open });

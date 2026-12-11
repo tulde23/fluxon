@@ -73,6 +73,7 @@ export const SettingsChannels = {
   browse: 'settings:browse',
   choices: 'settings:choices',
   version: 'settings:version',
+  system: 'settings:system',
   checkUpdate: 'settings:checkUpdate',
   applyUpdate: 'settings:applyUpdate',
   project: 'settings:project',
@@ -181,6 +182,9 @@ export interface WindowProject {
 
   /** A folder with no fluxon.yaml yet: the tab shows the setup steps instead of the modules. */
   readonly setup?: boolean;
+
+  /** Its picture as a small data URL, as on its tab (windows.ts `projectIcon`); none when it has none. */
+  readonly icon?: string;
 }
 
 /** One tab in a window's strip (src/main/windows.ts). */
@@ -191,6 +195,9 @@ export interface TabView {
   readonly root?: string;
   readonly name: string;
   readonly setup: boolean;
+
+  /** The project's picture as a small data URL (fluxon.yaml's `icon:`, else the app's own); none when it has none. */
+  readonly icon?: string;
 }
 
 /** A window's tabs, in order, and which one is showing. */
@@ -332,6 +339,9 @@ export interface SettingsApi {
   /** This window's version, such as 0.1.12: package.json's, with the build stamped by CI. */
   version(): Promise<string>;
 
+  /** This PC's CPU and memory now, and Fluxon's own share (2026-12-11, the status bar's monitor). */
+  system(): Promise<SystemSample>;
+
   /** Whether a newer Fluxon is released. `fresh` asks GitHub; otherwise the last answer, asking only if there is none. */
   checkUpdate(fresh?: boolean): Promise<UpdateState>;
 
@@ -455,6 +465,7 @@ export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
   browse: (key, current) => invoke(SettingsChannels.browse, key, current) as Promise<string | null>,
   choices: (key) => invoke(SettingsChannels.choices, key) as Promise<readonly string[]>,
   version: () => invoke(SettingsChannels.version) as Promise<string>,
+  system: () => invoke(SettingsChannels.system) as Promise<SystemSample>,
   checkUpdate: (fresh) => invoke(SettingsChannels.checkUpdate, fresh === true) as Promise<UpdateState>,
   applyUpdate: () => invoke(SettingsChannels.applyUpdate) as Promise<void>,
   project: () => invoke(SettingsChannels.project) as Promise<WindowProject | null>,
@@ -495,3 +506,19 @@ export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
   testKey: (kind, apps) => invoke(SettingsChannels.testKey, kind, apps) as Promise<KeyTestView>,
   chooseKeyFile: (kind, part) => invoke(SettingsChannels.chooseKeyFile, kind, part) as Promise<string | null>,
 });
+
+/** One reading of this PC (settings/system.ts): shares are 0 to 1. */
+export interface SystemSample {
+  /** Milliseconds since the epoch. */
+  readonly at: number;
+
+  /** Busy share of all cores since the reading before. */
+  readonly cpu: number;
+  readonly cores: readonly number[];
+  readonly memoryUsed: number;
+  readonly memoryTotal: number;
+
+  /** Fluxon's own processes (window, tabs, main): CPU as a share of the whole PC, memory in bytes. */
+  readonly fluxonCpu: number;
+  readonly fluxonMemory: number;
+}

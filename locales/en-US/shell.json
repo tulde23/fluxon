@@ -1,11 +1,35 @@
 {
   "brand": "Fluxon",
   "nav": "Modules",
+  "system": {
+    "title": "This PC's CPU and memory",
+    "hint": "Opens five minutes of both, each core, and Fluxon's own share.",
+    "item": "CPU {{cpu}} · RAM {{memory}}",
+    "waiting": "Reading this PC…",
+    "cpu": "CPU",
+    "memory": "Memory",
+    "fluxon": "Fluxon itself",
+    "fluxonMemory": "{{memory}} of memory",
+    "cores": "{{count}} cores",
+    "cores_one": "1 core",
+    "memoryOf": "{{used}} of {{total}}",
+    "perCore": "Each core, now",
+    "core": "Core {{number}}: {{value}}",
+    "chartLabel": "{{title}} over the last five minutes, now {{value}}",
+    "ago": "5 min ago",
+    "now": "now",
+    "note": "Read every two seconds while this window is shown. Fluxon itself is its window, tabs and main process; builds, emulators and Gradle count in the PC's numbers."
+  },
   "status": {
     "pc": "This PC",
     "mac": "MacBook",
     "code": "{{branch}} at {{commit}}, same on both",
     "codeDiffers": "Different code: this PC {{pc}}, Mac {{mac}}",
+    "doctor": {
+      "one": "Doctor: 1 to fix",
+      "other": "Doctor: {{count}} to fix"
+    },
+    "doctorHint": "A tool a build or test needs is missing or out of date. Opens Settings → Doctor, which says how to fix it.",
     "devices": {
       "one": "1 device running",
       "other": "{{count}} devices running"

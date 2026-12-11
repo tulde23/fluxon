@@ -560,56 +560,35 @@ button.tests-new-flow {
   width: 28px;
 }
 
-/* Device columns get the room (2026-12-11): names wrap rather than widen them. */
-.tests-table thead th.tests-device-col {
-  min-width: 84px;
-  white-space: normal;
+/* Last run (2026-12-11): one column for every device, counts by result, the worst first. */
+.tests-table th.tests-last-col,
+.tests-table td.tests-last-col {
+  width: 1%;
+  white-space: nowrap;
 }
 
-.tests-device-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
+.tests-last {
+  border-radius: 6px;
 }
 
-.tests-device-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-button.tests-device-hide {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin: -2px -6px 0 auto;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--muted);
-  opacity: 0;
-  cursor: pointer;
-}
-
-.tests-device-col:hover button.tests-device-hide,
-button.tests-device-hide:focus-visible {
-  opacity: 1;
-}
-
-button.tests-device-hide:hover {
+.tests-last:hover {
   background: var(--raised);
-  color: var(--text);
 }
 
-.tests-hidden-columns {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-top: 1px solid var(--line);
+.tests-last-count {
+  font-weight: 600;
+}
+
+.tests-last-count.mark-passed {
+  color: var(--ok);
+}
+
+.tests-last-count.mark-failed {
+  color: var(--code-bad);
+}
+
+.tests-last-count.mark-flaky {
+  color: var(--warn);
 }
 
 .tests-kind {
@@ -1658,4 +1637,66 @@ button.lane-log-toggle svg {
   .tests-live-dot {
     animation: none;
   }
+}
+
+/* A flow's YAML in the window (FlowViewer.tsx, 2026-12-11): a sheet over the page. */
+.flow-viewer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(0 0 0 / 45%);
+}
+
+.flow-viewer {
+  width: min(900px, 92vw);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line-strong);
+  background: var(--surface);
+  box-shadow: -12px 0 32px rgb(0 0 0 / 40%);
+}
+
+.flow-viewer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.flow-viewer-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.flow-viewer-dirty {
+  color: var(--warn);
+}
+
+.flow-viewer-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 10px 0 0;
+  background: var(--console-bg);
+}
+
+.flow-viewer-body > .muted {
+  padding: 0 18px;
+}
+
+.flow-viewer-note {
+  margin: 0;
+  padding: 8px 18px;
+  border-top: 1px solid var(--line);
+}
+
+.flow-viewer-pr {
+  margin: 10px 18px 0;
 }

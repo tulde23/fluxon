@@ -32,7 +32,7 @@ import { setLocation, startRoute } from './location.ts';
 import { startLogs } from './logs.ts';
 import { watchLink } from './watchLink.ts';
 import { connect, discover, discoveryAvailable, pair } from '../../engine/android.ts';
-import { bootById, listAll, resolveDevice, screenshotById, shutdownById } from './service.ts';
+import { bootById, listAll, resolveDevice, screenshotById, shutdownById, wipeById } from './service.ts';
 import { link, parseCoordinate, pushPayload } from './validate.ts';
 
 const baseT = loadT<typeof Devices>('devices');
@@ -153,6 +153,29 @@ const shutdownCommand: CliCommand = {
     guarded(async () => {
       await shutdownById((await device(id, 'shutdown')).id);
       console.log(t('cli.done'));
+
+      return 0;
+    }),
+};
+
+const wipeCommand: CliCommand = {
+  name: 'wipe',
+  usage: 'wipe <id>                        erase an emulator or simulator back to factory state, then boot it',
+  run: ([id], json) =>
+    guarded(async () => {
+      const found = await device(id, 'wipe');
+
+      if (!json) {
+        console.log(t('cli.wiping', { name: found.name }));
+      }
+
+      const result = await wipeById(found.id);
+
+      console.log(json ? JSON.stringify(result) : t('cli.booted', { address: result.address }));
+
+      if (!json && result.ready === false) {
+        console.log(t('cli.bootedNotReady'));
+      }
 
       return 0;
     }),
@@ -906,6 +929,7 @@ export const devicesCli: readonly CliCommand[] = [
   list,
   boot,
   shutdownCommand,
+  wipeCommand,
   shot,
   builds,
   installCommand,

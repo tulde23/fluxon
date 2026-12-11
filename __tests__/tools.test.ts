@@ -176,10 +176,10 @@ describe('capabilities', () => {
     expect(capabilities(device({ kind: 'physical', id: 'local:serial:55271FDCH00C7G' })).shutdown).toBe(false);
   });
 
-  it('does nothing but read crash reports on a device that is off', () => {
+  it('does nothing on a device that is off but be wiped and booted', () => {
     const off = capabilities(device({ state: 'shutdown', id: 'local:avd:Pixel_10_Pro' }));
 
-    expect(Object.entries(off).filter(([, value]) => value).map(([key]) => key)).toEqual([]);
+    expect(Object.entries(off).filter(([, value]) => value).map(([key]) => key)).toEqual(['wipe']);
   });
 });
 

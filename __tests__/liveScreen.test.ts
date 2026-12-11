@@ -24,3 +24,14 @@ describe('a running lane', () => {
     expect(currentStep(steps, 'Scroll')).toBe(-1);
   });
 });
+
+describe("a running card's log", () => {
+  it("reads Fluxon's phases, Maestro's commands and the rest", async () => {
+    const { readLogLine } = await import('../src/modules/tests/LaneLog.tsx');
+
+    expect(readLogLine('fluxon: copy the flows to the Mac')).toEqual({ kind: 'phase', text: 'copy the flows to the Mac' });
+    expect(readLogLine('Take screenshot screen... COMPLETED')).toEqual({ kind: 'command', text: 'Take screenshot screen', status: 'completed' });
+    expect(readLogLine('Tap on id: unlock... FAILED')).toMatchObject({ kind: 'command', status: 'failed' });
+    expect(readLogLine('Running on iPhone 16')).toMatchObject({ kind: 'plain', text: 'Running on iPhone 16' });
+  });
+});

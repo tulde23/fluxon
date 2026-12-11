@@ -1468,22 +1468,185 @@ dialog.tests-dialog h3 {
   font-weight: 600;
 }
 
-.tests-lane-log {
+/* A running card's log, under the screen and the steps (2026-12-11). */
+.lane-log {
   grid-column: 1 / -1;
-  height: 150px;
-  overflow: auto;
-  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--console-bg);
-  color: var(--console-text);
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-  line-height: 1.5;
+  overflow: hidden;
 }
 
-.tests-lane-log .console-line {
+.lane-log header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.lane-log.closed header {
+  border-bottom: 0;
+}
+
+button.lane-log-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.lane-log-toggle:hover {
+  color: var(--text);
+}
+
+button.lane-log-toggle svg {
+  flex: none;
+  transform: rotate(90deg);
+  transition: transform 120ms ease;
+}
+
+.lane-log.closed button.lane-log-toggle svg {
+  transform: none;
+}
+
+.lane-log-title {
+  color: var(--text);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+}
+
+.lane-log-count {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--raised);
+  font-size: 11px;
+}
+
+.lane-log-newest {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+  font-size: 11px;
+}
+
+.lane-log-body {
+  height: 170px;
+  overflow: auto;
+  padding: 6px 0 8px;
+  color: var(--console-text);
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.lane-log-body > div {
+  padding: 0 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.lane-log-body > div:hover {
+  background: rgb(255 255 255 / 0.03);
+}
+
+.lane-log-empty {
+  display: block;
+  padding: 4px 12px;
+  color: var(--muted);
+}
+
+/* Fluxon's own phases: a marker the eye can scan for. */
+.lane-log-body > .lane-log-phase {
+  margin: 6px 0 2px;
+  padding-left: 10px;
+  border-left: 2px solid var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.lane-log-body > .lane-log-phase:first-child {
+  margin-top: 0;
+}
+
+.lane-log-command {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.lane-log-status {
+  flex: none;
+  min-width: 72px;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.lane-log-command.completed .lane-log-status {
+  color: var(--ok);
+}
+
+.lane-log-command.failed .lane-log-status,
+.lane-log-command.failed {
+  color: var(--danger);
+}
+
+.lane-log-command.running .lane-log-status {
+  color: var(--primary);
+}
+
+.lane-log-command.warned .lane-log-status {
+  color: var(--warn);
+}
+
+.lane-log-command.skipped,
+.lane-log-command.pending {
+  color: var(--muted);
+}
+
+.lane-log-line.tone-error {
+  color: var(--danger);
+}
+
+.lane-log-line.tone-warning {
+  color: var(--warn);
+}
+
+.lane-log-line.tone-success {
+  color: var(--ok);
+}
+
+.lane-log-line.tone-noise {
+  opacity: 0.55;
+}
+
+/* A folded log gives the screen its height. */
+.tests-lane-live:has(.lane-log.closed) .tests-live-screen {
+  height: calc(100vh - 300px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.lane-log-toggle svg {
+    transition: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

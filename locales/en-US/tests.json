@@ -162,7 +162,20 @@
     "alt": "{{device}}'s screen",
     "badge": "Live",
     "now": "Now",
-    "log": "The run's newest log lines",
+    "log": "The run's log",
+    "logTitle": "Log",
+    "lines": "{{count}} lines",
+    "lines_one": "1 line",
+    "copy": "Copy the log",
+    "copied": "Copied",
+    "status": {
+      "completed": "done",
+      "running": "running",
+      "failed": "failed",
+      "warned": "warned",
+      "skipped": "skipped",
+      "pending": "pending"
+    },
     "noLog": "Nothing in the log yet.",
     "noDevice": "This device isn't in the device list, so its screen can't be read.",
     "waiting": "Starting Maestro…"

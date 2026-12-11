@@ -15,7 +15,7 @@ import { message } from '../../ui/module.ts';
 import { openModule } from '../../ui/navigate.ts';
 import type { Suite, TestRun } from './api.ts';
 import type { Preparing } from './FlowsPage.tsx';
-import { lineTone } from '../builds/lineTone.ts';
+import { LaneLog } from './LaneLog.tsx';
 import { currentStep, LiveScreen, liveFrameMs, phaseOf } from './LiveScreen.tsx';
 import { type Batch, batchCounts, caseMark, type LaneFlow, parseProgress, tookSeconds } from './model.ts';
 import type { DetailView } from './RunDetail.tsx';
@@ -46,9 +46,6 @@ export function laneFlows(run: TestRun, suite: Suite | undefined, lines: readonl
   return { flows, done: run.cases.length };
 }
 
-/** How many of a running lane's newest log lines it shows. */
-const TailLines = 14;
-
 /**
  * A running lane's body: its device's screen beside the flows, the steps of the flow it's on
  * (the current one marked) and the run's newest log lines.
@@ -76,7 +73,6 @@ function LiveLane({
   const steps = (now && suite?.flows.find((flow) => flow.name === now.name)?.steps) ?? [];
   const at = currentStep(steps, now?.note);
   const phase = phaseOf(lines);
-  const tail = lines.filter((line) => line.trim() !== '').slice(-TailLines);
 
   return (
     <div className="tests-lane-live">
@@ -100,17 +96,7 @@ function LiveLane({
           </ol>
         ) : null}
       </div>
-      <div className="tests-lane-log" aria-label={t('live.log')}>
-        {tail.length === 0 ? (
-          <span className="muted small">{t('live.noLog')}</span>
-        ) : (
-          tail.map((line, index) => (
-            <div key={lines.length - tail.length + index} className={`console-line tone-${lineTone(line).tone}`}>
-              {line}
-            </div>
-          ))
-        )}
-      </div>
+      <LaneLog lines={lines} />
     </div>
   );
 }

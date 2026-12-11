@@ -26,7 +26,9 @@ import {
   type TagSuggestion,
 } from './api.ts';
 import { HistoryPage } from './BuildsSide.tsx';
-import { appendLines, emptyLog, logOf, problemsOnly as onlyProblems } from './consoleLog.ts';
+import { BuildSummary } from './BuildSummary.tsx';
+import { buildStory } from './buildStory.ts';
+import { appendLines, ChunkLines, emptyLog, logOf, MaxLines, problemsOnly as onlyProblems } from './consoleLog.ts';
 import { clock, ConsoleChunkView, hhmm, jobTitle, lastLine, stepOf, type ViewJob, when, whenShort } from './consoleView.tsx';
 import { BranchMenu } from './BranchMenu.tsx';
 import { type FailureReason, failureReason } from './failure.ts';
@@ -68,6 +70,9 @@ import {
 } from './recipes.ts';
 import { VersionDialog } from './VersionDialog.tsx';
 import './builds.css';
+
+/** Whether the console shows the Summary or the raw log, per viewer. */
+const ConsoleViewKey = 'fluxon.builds.consoleView';
 
 const t = createT(buildsText);
 
@@ -165,8 +170,16 @@ function Builds() {
   const [follow, setFollow] = useState(true);
   const [problemsOnly, setProblemsOnly] = useState(false);
 
-  // A failed build shows why (WhyItFailed) until its full log is asked for.
-  const [fullLog, setFullLog] = useState(false);
+  // Summary (buildStory.ts) or the raw lines; remembered, Summary first.
+  const [consoleView, setConsoleViewState] = useState<'summary' | 'log'>(() => (localStorage.getItem(ConsoleViewKey) === 'log' ? 'log' : 'summary'));
+  const setConsoleView = (view: 'summary' | 'log') => {
+    localStorage.setItem(ConsoleViewKey, view);
+    setConsoleViewState(view);
+  };
+
+  // A line the Summary asked to see in the log: its whole-log index.
+  const [jumpTo, setJumpTo] = useState<number | null>(null);
+  const linesBox = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState<'log' | 'command' | 'reason' | null>(null);
   const [, setTick] = useState(0);
   const bottom = useRef<HTMLDivElement>(null);
@@ -226,7 +239,7 @@ function Builds() {
       });
 
     const offOutput = window.fluxon.builds.onOutput((batch) =>
-      setJobs((current) => current.map((job) => (job.id === batch.jobId ? { ...job, log: appendLines(job.log, batch.lines) } : job))),
+      setJobs((current) => current.map((job) => (job.id === batch.jobId ? { ...job, log: appendLines(job.log, batch.lines, MaxLines, Date.now()) } : job))),
     );
     const offJob = window.fluxon.events.on('job.changed', (job: Job) => {
       if (!isOwnJob(job, projectRoot.current) || job.run?.kind === 'test') {
@@ -285,15 +298,45 @@ function Builds() {
     () => (failed ? ((failed as HistoryBuild).summary?.reason ?? failureReason(failed.log.chunks.flatMap((chunk) => chunk.lines.map((line) => line.text)))) : undefined),
     [failed?.id, failed?.log.count], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const showWhy = failed !== null && !fullLog && reason !== undefined;
-
-  useEffect(() => setFullLog(false), [job?.id]);
+  const story = useMemo(
+    () => (job && consoleView === 'summary' ? buildStory(job.log, job) : null),
+    [job?.id, job?.log, job?.status, job?.endedAt, consoleView], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   useEffect(() => {
-    if (follow) {
+    if (follow && consoleView === 'log' && jumpTo === null) {
       bottom.current?.scrollIntoView({ block: 'end' });
     }
-  }, [shown.count, follow, selectedJob, past?.id]);
+  }, [shown.count, follow, selectedJob, past?.id, consoleView, jumpTo]);
+
+  // Show in log: the line's chunk and place in it, centred and lit for a moment.
+  useEffect(() => {
+    if (jumpTo === null || consoleView !== 'log') {
+      return;
+    }
+
+    const chunk = linesBox.current?.querySelector(`.console-chunk[data-seq="${Math.floor(jumpTo / ChunkLines)}"]`);
+    const line = chunk?.children[jumpTo % ChunkLines];
+
+    if (line instanceof HTMLElement) {
+      line.scrollIntoView({ block: 'center' });
+      line.classList.add('jumped');
+      const timer = setTimeout(() => line.classList.remove('jumped'), 2400);
+
+      setJumpTo(null);
+
+      return () => clearTimeout(timer);
+    }
+
+    setJumpTo(null);
+  }, [jumpTo, consoleView]);
+
+  const showLine = (index: number) => {
+    setProblemsOnly(false);
+    setFollow(false);
+    setConsoleView('log');
+    setJumpTo(index);
+  };
 
   /** The running job an orb recipe would have to wait for, the same rule main enforces. */
   const blocker = (recipe: RecipeId) => builds.find((candidate) => candidate.status === 'running' && (isOrbRecipe(candidate.recipe) ? conflicts(candidate.recipe, recipe) : false));
@@ -799,17 +842,25 @@ function Builds() {
                   </>
                 ) : null}
                 <span className="spacer" />
-                {failed && reason ? (
-                  <IconButton showLabel label={fullLog ? t('console.why.showReason') : t('console.why.showLog')} path={fullLog ? Glyphs.pulse : Glyphs.lines} onClick={() => setFullLog(!fullLog)} />
+                {consoleView === 'log' ? (
+                  <>
+                    <label className="toggle small">
+                      <input type="checkbox" checked={problemsOnly} onChange={(event) => setProblemsOnly(event.target.checked)} />
+                      {t('console.problems')}
+                    </label>
+                    <label className="toggle small">
+                      <input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} />
+                      {t('console.follow')}
+                    </label>
+                  </>
                 ) : null}
-                <label className="toggle small">
-                  <input type="checkbox" checked={problemsOnly} onChange={(event) => setProblemsOnly(event.target.checked)} />
-                  {t('console.problems')}
-                </label>
-                <label className="toggle small">
-                  <input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} />
-                  {t('console.follow')}
-                </label>
+                <div className="builds-view-switch" role="group" aria-label={t('console.view')}>
+                  {(['summary', 'log'] as const).map((view) => (
+                    <button key={view} type="button" aria-pressed={consoleView === view} className={consoleView === view ? 'active' : ''} onClick={() => setConsoleView(view)}>
+                      {t(`console.views.${view}`)}
+                    </button>
+                  ))}
+                </div>
                 <IconButton
                   label={copied === 'log' ? t('console.copied') : t('console.copy')}
                   disabled={!job}
@@ -820,7 +871,8 @@ function Builds() {
                 {job?.status === 'running' ? <IconButton tone="danger" label={t('console.cancel')} path={Glyphs.stop} onClick={() => void window.fluxon.builds.cancel(job.id)} /> : null}
               </div>
               <div
-                className="console-lines"
+                ref={linesBox}
+                className={consoleView === 'summary' && job ? 'console-lines summary-host' : 'console-lines'}
                 onWheel={(event) => {
                   // Scrolling up to read is a request to stop following, as in a terminal.
                   if (event.deltaY < 0) {
@@ -830,8 +882,13 @@ function Builds() {
               >
                 {!job ? <p className="muted">{current && builds.length + history.length > 0 ? t('console.noneFor', { title: titleOf(current) }) : t('console.empty')}</p> : null}
                 {job?.noLog ? <p className="muted">{t('page.noLog', { count: LogsKept })}</p> : null}
-                {showWhy && reason ? (
-                  <WhyItFailed reason={reason} copied={copied === 'reason'} onCopy={(text) => void copyText(text, 'reason')} onShowLog={() => setFullLog(true)} />
+                {story && job && !job.noLog ? (
+                  <BuildSummary
+                    story={story}
+                    now={Date.now()}
+                    lead={failed && reason ? <WhyItFailed reason={reason} copied={copied === 'reason'} onCopy={(text) => void copyText(text, 'reason')} onShowLog={() => setConsoleView('log')} /> : undefined}
+                    onShowLine={showLine}
+                  />
                 ) : (
                   <>
                     {job && problemsOnly && shown.count === 0 ? <p className="muted">{t('console.noProblems')}</p> : null}

@@ -479,13 +479,20 @@ export const buildsBridge = ({ invoke, on }: Transport): BuildsApi => ({
  * One of Fluxon's step lines: `fluxon: gradle`, `fluxon: hook beforeBuild` in a job, or
  * `── gradle` as `fluxon build` prints it in a terminal; never a sentence.
  */
-const StepLine = /^(?:fluxon:|──) ([\w@./+()-]+(?: [\w@./+()$-]+){0,4})$/;
+const StepLine = /^(?:fluxon:|──) ([\w@./+()-]+(?: [\w@./+()$-]+){0,6})$/;
+
+/**
+ * Fluxon's narration in the same shape as a step (2026-12-11): the Mac's script says both with
+ * `fluxon: `, but a step is an instruction (`archive`, `export`) and narration says what
+ * happened (`built /Users/…/App.ipa`, `archived 1.2 (40)`, `the upload failed`).
+ */
+const Narration = /^(?:built|archived|uploaded|pushed|moved|moving|deleted|deleting|copying|recording|building|the|this|no|main|up|a|an|another|could|couldn't)\b/i;
 
 /** The step a log line announces, or undefined: what a lane and the History table call "step". */
 export function stepName(line: string): string | undefined {
   const found = StepLine.exec(line.trim());
 
-  return found && !found[1]!.endsWith('.') ? found[1] : undefined;
+  return found && !found[1]!.endsWith('.') && !Narration.test(found[1]!) ? found[1] : undefined;
 }
 
 /** A commit id as people read it: the first seven characters, the same on every machine. */

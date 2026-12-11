@@ -903,6 +903,20 @@ for people; this file is the rules and the reasons behind them.
   because an iOS build builds whatever the Mac has checked out; "Put the Mac on this
   branch" fetches and fast-forwards there, refused when the Mac is dirty or the branch
   is unpushed, and "Sync working tree" is `orb sync mac:~/development/orbit`.
+  - **The console has a Summary and the Log** (2026-12-11, `builds/buildStory.ts`,
+    `BuildSummary.tsx`; the choice is per viewer in localStorage, Summary first). The Summary is
+    why it failed, then its errors (deduplicated, with file and line from clang/swiftc, javac and
+    Kotlin's shapes, a compiler's source and caret kept indented, Gradle's "What went wrong" as one,
+    a store's refusal), its steps down a timeline with their time and milestones (Fluxon's other
+    `fluxon:` lines, the tools' success lines, a Gradle task that FAILED), what it made (`fluxon:
+    built`), and warnings folded. Every item has Show in log, which finds the line by its whole-log
+    index (chunk seq × 256 + offset, `data-seq` on each chunk). Each chunk is read once, as for
+    Problems only. Step times come from when lines arrived in the window (`ConsoleLine.at`), so a
+    log loaded whole (History, a window opened mid-build) has times only where known. Gradle can
+    stop with only FAILED task lines; then they are the errors. **A step is an instruction**:
+    the Mac's script prints steps and narration alike (`say`), so `stepName` refuses narration
+    (`built …`, `archived …`, `the upload failed`) and allows up to seven words ("push the build
+    number to main" is six; it had never counted as a step).
   - **The console holds a job's lines as a chunked log, never one array**
     (2026-11-24, `builds/consoleLog.ts`). Chunks of 256 lines never change once full,
     each line's tone and problem flag are worked out once on arrival, the view memoises

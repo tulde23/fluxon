@@ -18,7 +18,7 @@ export type ViewJob = Job & { readonly log: ConsoleLog };
  */
 export const ConsoleChunkView = memo(function ConsoleChunkView({ chunk }: { chunk: ConsoleChunk }) {
   return (
-    <div className="console-chunk">
+    <div className="console-chunk" data-seq={chunk.seq}>
       {chunk.lines.map((line, index) => (
         <div key={index} className={`console-line tone-${line.tone}`}>
           {line.head ? (

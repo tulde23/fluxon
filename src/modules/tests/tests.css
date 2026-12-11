@@ -560,56 +560,35 @@ button.tests-new-flow {
   width: 28px;
 }
 
-/* Device columns get the room (2026-12-11): names wrap rather than widen them. */
-.tests-table thead th.tests-device-col {
-  min-width: 84px;
-  white-space: normal;
+/* Last run (2026-12-11): one column for every device, counts by result, the worst first. */
+.tests-table th.tests-last-col,
+.tests-table td.tests-last-col {
+  width: 1%;
+  white-space: nowrap;
 }
 
-.tests-device-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
+.tests-last {
+  border-radius: 6px;
 }
 
-.tests-device-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-button.tests-device-hide {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin: -2px -6px 0 auto;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--muted);
-  opacity: 0;
-  cursor: pointer;
-}
-
-.tests-device-col:hover button.tests-device-hide,
-button.tests-device-hide:focus-visible {
-  opacity: 1;
-}
-
-button.tests-device-hide:hover {
+.tests-last:hover {
   background: var(--raised);
-  color: var(--text);
 }
 
-.tests-hidden-columns {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-top: 1px solid var(--line);
+.tests-last-count {
+  font-weight: 600;
+}
+
+.tests-last-count.mark-passed {
+  color: var(--ok);
+}
+
+.tests-last-count.mark-failed {
+  color: var(--code-bad);
+}
+
+.tests-last-count.mark-flaky {
+  color: var(--warn);
 }
 
 .tests-kind {

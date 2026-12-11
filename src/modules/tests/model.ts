@@ -118,6 +118,47 @@ export function latestOn(runs: readonly TestRun[], flow: string, serial: string)
   return undefined;
 }
 
+/** One device's newest result for a flow, as the Last run column lists them. */
+export interface DeviceResult {
+  readonly serial: string;
+  readonly device: string;
+  readonly mark: Exclude<Mark, 'running' | 'notRun'>;
+  readonly runId: string;
+}
+
+/**
+ * A flow's newest result on every device that has run it (2026-12-11), worst first (failed,
+ * flaky, passed), for the flows table's one Last run column, which replaced a column per device.
+ */
+export function lastResults(runs: readonly TestRun[], flow: string): DeviceResult[] {
+  const seen = new Set<string>();
+  const found: DeviceResult[] = [];
+
+  for (const run of runs) {
+    if (seen.has(run.serial)) {
+      continue;
+    }
+
+    const result = run.cases.find((each) => each.name === flow);
+
+    if (!result) {
+      continue;
+    }
+
+    seen.add(run.serial);
+
+    const mark = caseMark(result);
+
+    if (mark !== 'running' && mark !== 'notRun') {
+      found.push({ serial: run.serial, device: run.deviceName ?? run.serial, mark, runId: run.id });
+    }
+  }
+
+  const order = { failed: 0, flaky: 1, passed: 2 } as const;
+
+  return found.sort((a, b) => order[a.mark] - order[b.mark]);
+}
+
 /** A flow's last `count` results anywhere, oldest first, as the trail draws them (runs newest first). */
 export function trail(runs: readonly TestRun[], flow: string, count = 10): Mark[] {
   const marks: Mark[] = [];

@@ -417,6 +417,7 @@ for people; this file is the rules and the reasons behind them.
   shows each flow; `revealTests` opens only that job's folder. Doctor's `maestro` check is
   needed only when an app has tests, and looks in `~/.maestro/bin` as well as the PATH
   (`maestroCommand`).
+  - **The flows table has one Last run column** (2026-12-11, `lastResults`): each device's newest result counted, the worst first, devices named in the popover; a column per device went, since it grew with every running emulator.
   - **The tab is the canvas's boards 1-5 and 7** (2026-12-10, `FlowsPage`, `RunView`,
     `HistoryPage`, `model.ts` pure): flows down the side and devices across; a run panel
     whose devices include off emulators and simulators (booted and waited for first) and

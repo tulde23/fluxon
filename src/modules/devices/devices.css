@@ -1602,3 +1602,31 @@ button.push-kind.active {
     transition: none;
   }
 }
+
+/* Each row's shape (2026-12-11): phone, tablet, watch, TV or headset, in the kind line's colour. */
+.device-row-shape {
+  flex: none;
+  color: var(--muted);
+}
+
+.device-row-shape.android {
+  color: var(--android);
+}
+
+.device-row-shape.ios {
+  color: var(--apple);
+}
+
+.device-row-shape.physical {
+  color: var(--code-warn);
+}
+
+.device-row:not(.running) .device-row-shape {
+  opacity: 0.7;
+}
+
+.device-fold-shape {
+  flex: none;
+  color: var(--apple);
+  opacity: 0.8;
+}

@@ -51,6 +51,37 @@ export function simFamily(device: Pick<Device, 'name' | 'os' | 'formFactor'>): S
   return /ipad/i.test(device.name) ? 'ipad' : 'iphone';
 }
 
+/**
+ * A device's shape, for the glyph on its row (2026-12-11): a phone, a tablet, a watch, a TV or
+ * a headset, whatever runs it (emulator, simulator or the real thing).
+ */
+export type DeviceShape = 'phone' | 'tablet' | 'watch' | 'tv' | 'headset';
+
+export function deviceShape(device: Pick<Device, 'platform' | 'name' | 'os' | 'formFactor' | 'avd'>): DeviceShape {
+  if (device.platform === 'ios') {
+    return ({ iphone: 'phone', ipad: 'tablet', watch: 'watch', tv: 'tv', vision: 'headset' } as const)[simFamily(device)];
+  }
+
+  if (device.formFactor === 'watch') {
+    return 'watch';
+  }
+
+  const names = [device.name, device.avd].filter(Boolean).join(' ');
+
+  return /(^|[^a-z])tv([^a-z]|$)|television/i.test(names) ? 'tv' : /tablet|fold/i.test(names) ? 'tablet' : 'phone';
+}
+
+const ShapeGlyphs: Record<DeviceShape, string> = { phone: Glyphs.phone, tablet: Glyphs.tablet, watch: Glyphs.watch, tv: Glyphs.tv, headset: Glyphs.headset };
+const FamilyShapes: Record<SimFamily, DeviceShape> = { iphone: 'phone', ipad: 'tablet', watch: 'watch', tv: 'tv', vision: 'headset' };
+
+function ShapeGlyph({ shape, className }: { readonly shape: DeviceShape; readonly className: string }) {
+  return (
+    <svg className={className} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={ShapeGlyphs[shape]} />
+    </svg>
+  );
+}
+
 /** Whether a device stays in view when its family is folded: anything not a switched-off simulator, and the chosen one. */
 export const alwaysShown = (device: Device, chosen: string | null): boolean => device.kind !== 'simulator' || device.state !== 'shutdown' || device.id === chosen;
 
@@ -166,6 +197,7 @@ export function DeviceList({
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M9 6l6 6-6 6" />
                       </svg>
+                      <ShapeGlyph shape={FamilyShapes[family]} className="device-fold-shape" />
                       <span>{t(`list.families.${family}`)}</span>
                       <span className="device-fold-count">{folded.length}</span>
                     </button>
@@ -201,6 +233,7 @@ function Row({ device, chosen, onChoose }: { readonly device: Device; readonly c
         onClick={() => onChoose(device.id)}
       >
         <span className={device.state === 'running' ? 'state-dot on' : 'state-dot'} aria-hidden="true" />
+        <ShapeGlyph shape={deviceShape(device)} className={`device-row-shape ${device.kind === 'physical' ? 'physical' : device.platform}`} />
         <span className="device-row-text">
           <span className="device-row-name">{device.name}</span>
           <span className={`device-row-kind ${device.kind === 'physical' ? 'physical' : device.platform}`}>{kindLine(device)}</span>

@@ -4,7 +4,7 @@
  * The window names a setting and offers a value; it never names a file or a command.
  * Main validates both before anything is saved or run (main.ts, service.ts).
  */
-import type { CheckoutState, SwitchReport } from '../../engine/checkout.ts';
+import type { BranchList, CheckoutState, SwitchReport } from '../../engine/checkout.ts';
 import type { CreateEvent, CreateResult } from '../../project/createWords.ts';
 import type { DetectedApp, DetectedDevices } from '../../project/detect.ts';
 import type { RequestProblem } from '../../project/scaffold.ts';
@@ -84,6 +84,8 @@ export const SettingsChannels = {
   projectBranches: 'settings:project-branches',
   pullProject: 'settings:pull-project',
   switchToDefault: 'settings:switch-to-default',
+  projectBranchList: 'settings:project-branch-list',
+  switchBranch: 'settings:switch-branch',
   newTab: 'settings:new-tab',
   tabs: 'settings:tabs',
   selectTab: 'settings:select-tab',
@@ -420,6 +422,12 @@ export interface SettingsApi {
   /** Puts a recent project's checkout on its default branch, up to date (engine/checkout.ts). */
   switchToDefault(root: string): Promise<SwitchReport>;
 
+  /** The branches a recent project's checkout can switch to, after a fetch (engine/checkout.ts). */
+  projectBranchList(root: string): Promise<BranchList>;
+
+  /** Puts a recent project's checkout on one of those branches, up to date. */
+  switchBranch(root: string, branch: string): Promise<SwitchReport>;
+
   /** The project's keys and Keylo's state, from names alone (no value is read). */
   keys(): Promise<KeysView>;
 
@@ -458,6 +466,8 @@ export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
   projectBranches: () => invoke(SettingsChannels.projectBranches) as Promise<Readonly<Record<string, ProjectBranch>>>,
   pullProject: (root) => invoke(SettingsChannels.pullProject, root) as Promise<ProjectPullResult>,
   switchToDefault: (root) => invoke(SettingsChannels.switchToDefault, root) as Promise<SwitchReport>,
+  projectBranchList: (root) => invoke(SettingsChannels.projectBranchList, root) as Promise<BranchList>,
+  switchBranch: (root, branch) => invoke(SettingsChannels.switchBranch, root, branch) as Promise<SwitchReport>,
   newTab: () => invoke(SettingsChannels.newTab) as Promise<void>,
   newProjectStart: () => invoke(SettingsChannels.newProjectStart) as Promise<NewProjectStart>,
   chooseNewParent: (current) => invoke(SettingsChannels.chooseNewParent, current) as Promise<string | null>,

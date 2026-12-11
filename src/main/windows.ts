@@ -25,7 +25,7 @@ import { app, BaseWindow, dialog, ipcMain, type IpcMain, Menu, type MenuItemCons
 
 import shellText from '../../locales/en-US/shell.json';
 import { projectFlags } from '../engine/appLaunch.ts';
-import { checkoutState, switchToDefault } from '../engine/checkout.ts';
+import { checkoutState, listBranches, switchTo, switchToDefault } from '../engine/checkout.ts';
 import { publish } from '../engine/events.ts';
 import { run, text } from '../engine/exec.ts';
 import { inProject, type ProjectScope } from '../engine/projectScope.ts';
@@ -666,10 +666,14 @@ async function pullRoot(root: string): Promise<ProjectPullResult> {
   };
 }
 
-/** Puts a checkout on its default branch, up to date, unless a build is running in it (engine/checkout.ts). */
-async function switchRoot(root: string) {
+/**
+ * Puts a checkout on its default branch, or on `branch` when one is named, up to date, unless a
+ * build is running in it (engine/checkout.ts, which checks the name is a branch it lists).
+ */
+async function switchRoot(root: string, branch?: string) {
   const busy = buildIn(root);
-  const report = await switchToDefault(root, busy ? t('projects.busy', { command: busy }) : undefined);
+  const waiting = busy ? t('projects.busy', { command: busy }) : undefined;
+  const report = branch === undefined ? await switchToDefault(root, waiting) : await switchTo(root, branch, waiting);
 
   if (report.outcome === 'switched' || report.outcome === 'pulled') {
     publish('checkout.changed', { root });
@@ -829,6 +833,16 @@ export function registerWindowHandlers(): void {
   ipcMain.handle(C.pullProject, (_event, raw: unknown): Promise<ProjectPullResult> => pullRoot(recentRoot(raw)));
 
   ipcMain.handle(C.switchToDefault, (_event, raw: unknown) => switchRoot(recentRoot(raw)));
+
+  ipcMain.handle(C.projectBranchList, (_event, raw: unknown) => listBranches(recentRoot(raw)));
+
+  ipcMain.handle(C.switchBranch, (_event, raw: unknown, branch: unknown) => {
+    if (typeof branch !== 'string' || branch.length === 0 || branch.length > 255) {
+      throw new Error('Not a branch name.');
+    }
+
+    return switchRoot(recentRoot(raw), branch);
+  });
 
   ipcMain.handle(C.tabMenu, async (event, id: unknown) => {
     const owner = shellOf(event.sender);

@@ -69,7 +69,7 @@
         },
         "branch": {
           "term": "The branch bar",
-          "text": "Under the tabs: the checkout's branch, what's changed, and Pull and Switch. Right-click a project's tab for the same from anywhere."
+          "text": "Under the tabs: the checkout's branch, what's changed, Pull, Switch to main, and Switch branch to go to any branch here or on origin. Right-click a project's tab for the same from anywhere."
         },
         "status": {
           "term": "The status bar",

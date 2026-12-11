@@ -109,6 +109,24 @@
     "switchAsk": "Switch {{name}} from {{from}} to {{branch}}?",
     "switchYes": "Switch",
     "switchNo": "Keep {{from}}",
+    "pick": "Switch branch",
+    "pickHint": "Fetch and list every branch, here and on origin, to switch this checkout to one. It refuses with uncommitted changes or a build running, as Switch does.",
+    "fetching": "Fetching branches…",
+    "fetchFailed": "Couldn't fetch, so this is as of the last fetch: {{detail}}",
+    "filter": "Filter branches",
+    "noBranches": "No branch matches.",
+    "defaultTag": "default",
+    "currentTag": "current",
+    "groups": {
+      "local": "On this PC",
+      "remote": "On origin only"
+    },
+    "ago": {
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "days": "{{count}} d",
+      "weeks": "{{count}} w"
+    },
     "busy": "Waiting for {{command}}, which is building in this checkout.",
     "working": "Working…",
     "outcome": {

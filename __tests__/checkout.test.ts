@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { checkoutState, defaultFromOriginHead, parseStatusV2, switchToDefault } from '../src/engine/checkout.ts';
+import { checkoutState, defaultFromOriginHead, listBranches, parseBranchRefs, parseStatusV2, switchTo, switchToDefault } from '../src/engine/checkout.ts';
 import { branchExtras } from '../src/renderer/src/BranchBar.tsx';
 
 const git = (cwd: string, ...args: string[]) =>
@@ -36,6 +36,22 @@ describe('reading a checkout', () => {
     expect(branchExtras(base)).toBe('');
     expect(branchExtras({ ...base, branch: 'fix/x', changed: 1, ahead: 2, behind: 4 })).toBe('1 changed · 2 to push · 4 to pull');
     expect(branchExtras(null)).toBe('');
+  });
+});
+
+describe('listing branches', () => {
+  it("puts this PC's branches first, newest first, then origin's it has no branch for", () => {
+    const out = [
+      'refs/heads/main\t2026-12-01T10:00:00+00:00',
+      'refs/heads/feat/new\t2026-12-10T10:00:00+00:00',
+      'refs/remotes/origin/HEAD\t2026-12-01T10:00:00+00:00',
+      'refs/remotes/origin/main\t2026-12-01T10:00:00+00:00',
+      'refs/remotes/origin/fix/old\t2026-11-01T10:00:00+00:00',
+      'refs/remotes/origin/fix/recent\t2026-12-09T10:00:00+00:00',
+      '',
+    ].join('\n');
+
+    expect(parseBranchRefs(out).map((branch) => `${branch.where}:${branch.name}`)).toEqual(['local:feat/new', 'local:main', 'remote:fix/recent', 'remote:fix/old']);
   });
 });
 
@@ -108,5 +124,49 @@ describe('switching to the default branch', { timeout: 60_000 }, () => {
 
     expect(await switchToDefault(clone, undefined)).toMatchObject({ outcome: 'diverged', to: 'main' });
     expect(git(clone, 'rev-parse', 'HEAD')).toBe(head);
+  });
+
+  it("lists origin's branches after fetching, and switches to one as a branch tracking it", async () => {
+    git(other, 'checkout', '--quiet', '-b', 'feat/elsewhere');
+    writeFileSync(join(other, 'else.txt'), 'else\n');
+    git(other, 'add', '.');
+    git(other, 'commit', '--quiet', '-m', 'Elsewhere');
+    git(other, 'push', '--quiet', 'origin', 'feat/elsewhere');
+
+    const list = await listBranches(clone);
+
+    expect(list.fetchError).toBeUndefined();
+    expect(list.branches).toContainEqual(expect.objectContaining({ name: 'feat/elsewhere', where: 'remote' }));
+    expect(list.branches).toContainEqual(expect.objectContaining({ name: 'fix/builder-align', where: 'local' }));
+    expect(list.branches.filter((branch) => branch.name === 'main')).toHaveLength(1);
+
+    expect(await switchTo(clone, 'feat/elsewhere', undefined)).toEqual({ outcome: 'switched', from: 'fix/builder-align', to: 'feat/elsewhere' });
+    expect(git(clone, 'rev-parse', '--abbrev-ref', '@{u}')).toBe('origin/feat/elsewhere');
+    expect(git(clone, 'log', '--format=%s', '-1')).toBe('Elsewhere');
+  });
+
+  it('switches to a branch only this PC has, and back', async () => {
+    git(clone, 'checkout', '--quiet', 'main');
+
+    expect(await switchTo(clone, 'fix/builder-align', undefined)).toEqual({ outcome: 'switched', from: 'main', to: 'fix/builder-align' });
+    expect(git(clone, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('fix/builder-align');
+  });
+
+  it('refuses a name that is no branch, an option, or a commit, and changes nothing', async () => {
+    const head = git(clone, 'rev-parse', 'HEAD');
+
+    for (const name of ['nope', '--orphan=x', '-', head, 'HEAD~1', 'fix/*']) {
+      expect(await switchTo(clone, name, undefined)).toMatchObject({ outcome: 'failed' });
+    }
+
+    expect(git(clone, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('fix/builder-align');
+    expect(git(clone, 'branch', '--list', 'x')).toBe('');
+  });
+
+  it('refuses a switch with uncommitted changes or a build running, as Switch to main does', async () => {
+    writeFileSync(join(clone, 'fix.txt'), 'half done\n');
+    expect(await switchTo(clone, 'main', undefined)).toMatchObject({ outcome: 'dirty' });
+    git(clone, 'checkout', '--', 'fix.txt');
+    expect(await switchTo(clone, 'main', 'Waiting')).toMatchObject({ outcome: 'busy' });
   });
 });

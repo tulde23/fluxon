@@ -74,6 +74,7 @@ Each project opens in a tab, as a browser opens a page in one. A project is a re
 - **Each tab's branch** shows at the left of its project bar, with what there is to push or pull, in amber when it isn't the default branch or has uncommitted changes. Beside it:
   - **Pull** fast-forwards it, never merging or rebasing.
   - **Switch to main** asks first. It then fetches, switches the checkout to the repository's default branch and brings it up to date. The branch you leave keeps its commits. It's refused, saying why, when there are uncommitted changes, when a build is running in that checkout, or when git won't switch (for example, `main` is checked out in another worktree).
+  - **Switch branch** fetches and lists every branch: this PC's first, newest first, then origin's that have no branch here yet, with a filter. Picking one asks first and switches under the same rules as Switch to main; a branch only on origin becomes a local branch tracking it.
 - **From a terminal**, `fluxon open [folder]` opens a project in a tab, or shows its tab.
 - **What each tab owns:** its project's builds, its checkout here and on the Mac, and its GitHub account.
 - **What every tab shares,** since it belongs to no one project (the strip's far end shows the builds running):

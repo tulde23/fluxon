@@ -53,8 +53,11 @@ for people; this file is the rules and the reasons behind them.
     are hidden, so leaving Devices mid-boot or mid-refresh loses nothing.
   - **Each tab's branch in its project bar** (`BranchBar.tsx`, `engine/checkout.ts`, 2026-11-25; the switcher's dropdown went 2026-12-01, the tabs took its other job): read
     from local state only (`git status --porcelain=v2 --branch`, no fetch), with Pull
-    (builds/pull.ts, fast-forward only) and Switch to the default branch (`origin/HEAD`,
-    else main/master). **Switch refuses with tracked changes or a build running in that
+    (builds/pull.ts, fast-forward only), Switch to the default branch (`origin/HEAD`,
+    else main/master), and Switch branch (2026-12-11, `BranchPicker`, `listBranches`): a
+    fetch, then this PC's branches and origin's with none here, to any of them under the same
+    rules; `switchTo` takes only a name it finds as a branch, so a window can't pass an option
+    or a commit. No `fluxon switch`: a terminal can't see the window's running builds. **Switch refuses with tracked changes or a build running in that
     checkout, never discards, never merges or resets**; a local default branch with
     commits of its own is left and said so. The handlers act only on a folder on the
     recent list (`recentRoot`), and announce `checkout.changed`, which the code bar hears.

@@ -1,6 +1,6 @@
 /**
- * A project's checkout on this PC: which branch it is on, and putting it back on its
- * default branch (2026-11-25), for the project switcher.
+ * A project's checkout on this PC: which branch it is on, and putting it on its default branch
+ * (2026-11-25), or any other branch (2026-12-11), for the checkout panel.
  *
  * Several agents and people can share one checkout, and a build builds whatever branch is
  * checked out, so the switcher shows each project's branch, what is uncommitted, and what
@@ -114,13 +114,78 @@ export async function checkoutState(root: string): Promise<CheckoutState | null>
 
 const reason = (result: { stderr: string }, fallback: string) => result.stderr.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? fallback;
 
+/** A branch the picker offers: a local one, or origin's that has no local branch yet. */
+export interface BranchChoice {
+  readonly name: string;
+  readonly where: 'local' | 'remote';
+
+  /** The newest commit's date, ISO. */
+  readonly date: string;
+}
+
+export interface BranchList {
+  readonly branches: readonly BranchChoice[];
+
+  /** Why the fetch first failed, when it did: the list is then as of the last fetch. */
+  readonly fetchError?: string;
+}
+
 /**
- * Puts the checkout on its default branch, up to date. `busy` is the caller's: a build
- * running in this folder, which a switch would pull the files out from under.
+ * `git for-each-ref` lines (`refname<TAB>date`) into the picker's list: local branches, then
+ * origin's that have no local branch of the same name, each newest first. `origin/HEAD` is a
+ * pointer, not a branch.
  */
+export function parseBranchRefs(out: string): readonly BranchChoice[] {
+  const local: BranchChoice[] = [];
+  const remote: BranchChoice[] = [];
+
+  for (const line of out.split(/\r?\n/)) {
+    const [ref, date = ''] = line.split('\t');
+
+    if (ref?.startsWith('refs/heads/')) {
+      local.push({ name: ref.slice('refs/heads/'.length), where: 'local', date });
+    } else if (ref?.startsWith('refs/remotes/origin/') && ref !== 'refs/remotes/origin/HEAD') {
+      remote.push({ name: ref.slice('refs/remotes/origin/'.length), where: 'remote', date });
+    }
+  }
+
+  const named = new Set(local.map((branch) => branch.name));
+  const newest = (a: BranchChoice, b: BranchChoice) => b.date.localeCompare(a.date);
+
+  return [...local.sort(newest), ...remote.filter((branch) => !named.has(branch.name)).sort(newest)];
+}
+
+/**
+ * The branches this checkout can switch to, after fetching origin (pruning branches deleted
+ * there), so one pushed from elsewhere is offered. A failed fetch still lists what is known.
+ */
+export async function listBranches(root: string): Promise<BranchList> {
+  const fetched = await git(root, ['fetch', '--quiet', '--prune', 'origin'], 120_000);
+  const refs = await git(root, ['for-each-ref', '--format=%(refname)%09%(committerdate:iso-strict)', 'refs/heads', 'refs/remotes/origin']);
+
+  if (refs.code !== 0) {
+    throw new Error(reason(refs, 'git could not list the branches'));
+  }
+
+  return { branches: parseBranchRefs(text(refs)), ...(fetched.code === 0 ? {} : { fetchError: reason(fetched, 'git fetch origin failed') }) };
+}
+
+/** Puts the checkout on its default branch, up to date (switchTo). */
 export async function switchToDefault(root: string, busy: string | undefined): Promise<SwitchReport> {
   const state = await checkoutState(root);
-  const to = state?.defaultBranch ?? 'main';
+
+  return switchTo(root, state?.defaultBranch ?? 'main', busy);
+}
+
+/**
+ * Puts the checkout on `to`, up to date with origin's when origin has it. `busy` is the
+ * caller's: a build running in this folder, which a switch would pull the files out from
+ * under. `to` must be a branch `listBranches` offers (checked again here, so a name from the
+ * window can never be an option or a commit), and a remote one becomes a local branch
+ * tracking it.
+ */
+export async function switchTo(root: string, to: string, busy: string | undefined): Promise<SwitchReport> {
+  const state = await checkoutState(root);
 
   if (!state) {
     return { outcome: 'failed', from: null, to, detail: 'Not a git checkout, or git could not read it.' };
@@ -134,10 +199,20 @@ export async function switchToDefault(root: string, busy: string | undefined): P
     return { outcome: 'dirty', from: state.branch, to, detail: String(state.changed) };
   }
 
-  const fetched = await git(root, ['fetch', '--quiet', 'origin', to], 120_000);
+  const known = await git(root, ['for-each-ref', '--format=%(refname)', `refs/heads/${to}`, `refs/remotes/origin/${to}`]);
+  const refs = new Set(text(known).split(/\r?\n/).filter(Boolean));
+  const onOrigin = refs.has(`refs/remotes/origin/${to}`);
 
-  if (fetched.code !== 0) {
-    return { outcome: 'failed', from: state.branch, to, detail: reason(fetched, `git fetch origin ${to} failed`) };
+  if (to.startsWith('-') || (!refs.has(`refs/heads/${to}`) && !onOrigin)) {
+    return { outcome: 'failed', from: state.branch, to, detail: `There's no branch called ${to} here or on origin.` };
+  }
+
+  if (onOrigin) {
+    const fetched = await git(root, ['fetch', '--quiet', 'origin', to], 120_000);
+
+    if (fetched.code !== 0) {
+      return { outcome: 'failed', from: state.branch, to, detail: reason(fetched, `git fetch origin ${to} failed`) };
+    }
   }
 
   const moving = state.branch !== to;
@@ -151,6 +226,11 @@ export async function switchToDefault(root: string, busy: string | undefined): P
     if (switched.code !== 0) {
       return { outcome: 'failed', from: state.branch, to, detail: reason(switched, `git switch ${to} failed`) };
     }
+  }
+
+  // A branch only this PC has: nothing to bring it up to date with.
+  if (!onOrigin) {
+    return { outcome: moving ? 'switched' : 'upToDate', from: state.branch, to };
   }
 
   const before = text(await git(root, ['rev-parse', 'HEAD'])).trim();

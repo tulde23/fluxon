@@ -128,6 +128,7 @@ export function RunView({
   devices,
   lines,
   onBack,
+  backLabel,
   onReport,
   onStarted,
 }: {
@@ -137,6 +138,7 @@ export function RunView({
   readonly devices: readonly Device[];
   readonly lines: Readonly<Record<string, readonly string[]>>;
   readonly onBack: () => void;
+  readonly backLabel: string;
   readonly onReport: (runId: string, view?: DetailView) => void;
   readonly onStarted: (batch: string) => void;
 }) {
@@ -162,7 +164,7 @@ export function RunView({
     return (
       <section className="tests-runview">
         <div className="tests-page-head">
-          <IconButton showLabel label={t('runView.back')} path={Glyphs.back} onClick={onBack} />
+          <IconButton showLabel label={backLabel} path={Glyphs.back} onClick={onBack} />
         </div>
         <p className="muted small">{t('run.starting')}</p>
       </section>
@@ -184,7 +186,7 @@ export function RunView({
   return (
     <section className="tests-runview">
       <div className="tests-page-head">
-        <IconButton showLabel label={t('runView.back')} path={Glyphs.back} onClick={onBack} />
+        <IconButton showLabel label={backLabel} path={Glyphs.back} onClick={onBack} />
         <h1>{t('runView.title', { when: clock(startedAt), what: whatRan(batch ?? {}, suite), flows: t('runView.flowCount', { count: flowCount }), devices: deviceCount, count: deviceCount })}</h1>
         <span className="muted small">
           {[...(batch?.commit ? [t('runView.commit', { commit: batch.commit })] : []), ...(batch?.from === 'cli' ? [t('runView.fromCli')] : [])].join(' · ')}

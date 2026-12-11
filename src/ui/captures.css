@@ -309,3 +309,31 @@
     border-top: 1px solid var(--line);
   }
 }
+
+/* Choosing captures to delete (2026-12-11): a tick over each card's corner. */
+.capture-cell {
+  position: relative;
+}
+
+.capture-tick {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  accent-color: var(--danger);
+}
+
+.capture-cell:hover .capture-tick,
+.capture-tick:focus-visible,
+.capture-cell.ticked .capture-tick {
+  opacity: 1;
+}
+
+.capture-cell.ticked .capture-card {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}

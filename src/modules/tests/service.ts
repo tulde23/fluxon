@@ -6,10 +6,10 @@
  * A run is named by its folder's name and nothing else: every call checks the name and finds
  * the folder itself, so the window can never point at another path.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { mediaUrl, runFolders, testsRoot, updateCapture } from '../../engine/captures.ts';
+import { isInside, mediaUrl, runFolders, testsRoot, updateCapture } from '../../engine/captures.ts';
 import { run } from '../../engine/exec.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { RecordingFile, type Recording } from '../../engine/runRecorder.ts';
@@ -83,6 +83,42 @@ function currentRoot(): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Deletes runs (2026-12-11): each one's whole folder, its report, screenshots and recording with
+ * it, and its retry's folder. Only this project's runs, found by name among the tests folder's,
+ * never one still running; a run that can't go is named, never thrown.
+ */
+export function deleteRuns(names: readonly string[], project: string | undefined = currentRoot()): { deleted: number; failed: string[] } {
+  const failed: string[] = [];
+  let deleted = 0;
+  const ours = new Map(runFolders().filter((run) => project !== undefined && run.record.project === project && RunName.test(run.name)).map((run) => [run.name, run]));
+
+  for (const name of names) {
+    const run = ours.get(name);
+
+    if (!run || (run.record as { readonly status?: string }).status === 'running' || !isInside(testsRoot(), run.folder) || run.folder === testsRoot()) {
+      failed.push(name);
+      continue;
+    }
+
+    try {
+      rmSync(run.folder, { recursive: true, force: true });
+
+      const retry = `${run.folder}-retry`;
+
+      if (existsSync(retry) && isInside(testsRoot(), retry)) {
+        rmSync(retry, { recursive: true, force: true });
+      }
+
+      deleted += 1;
+    } catch {
+      failed.push(name);
+    }
+  }
+
+  return { deleted, failed };
 }
 
 /** A run's folder, from its name: undefined for anything that isn't one of the project's runs. */

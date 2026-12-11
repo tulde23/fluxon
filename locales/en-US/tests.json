@@ -180,6 +180,13 @@
     "noDevice": "This device isn't in the device list, so its screen can't be read.",
     "waiting": "Starting Maestro…"
   },
+  "nav": {
+    "flows": "Flows",
+    "history": "History",
+    "captures": "Captures",
+    "run": "Run",
+    "report": "Report"
+  },
   "runView": {
     "back": "Flows",
     "title": "Run {{when}} · {{what}} · {{flows}} on {{devices}} devices",
@@ -224,6 +231,32 @@
     "startedAgain": "Started {{flow}} again on {{device}}."
   },
   "history": {
+    "delete": {
+      "button": "Delete {{count}}",
+      "hint": "Deletes the ticked runs from this PC: each one's report, screenshots and recording. This can't be undone.",
+      "ask": "Delete {{count}} runs ({{runs}} device runs) with their reports, screenshots and recordings? This can't be undone.",
+      "ask_one": "Delete this run ({{runs}} device runs) with its report, screenshots and recording? This can't be undone.",
+      "all": "Every finished run shown",
+      "one": "The run {{when}}",
+      "done": "Deleted {{count}} runs.",
+      "done_one": "Deleted the run.",
+      "partly": "Deleted {{count}}; {{failed}} couldn't be (still running, or not this project's)."
+    },
+    "clear": {
+      "button": "Clear history",
+      "hint": "Deletes runs by age, with their reports, screenshots and recordings.",
+      "ages": {
+        "day": "Older than a day",
+        "week": "Older than a week",
+        "twoWeeks": "Older than 2 weeks",
+        "month": "Older than a month",
+        "all": "Everything"
+      },
+      "count": "{{count}} runs",
+      "count_one": "1 run",
+      "ask": "Delete {{count}} runs, {{age}}, with their reports, screenshots and recordings? This can't be undone.",
+      "ask_one": "Delete 1 run, {{age}}, with its report, screenshots and recording? This can't be undone."
+    },
     "back": "Flows",
     "title": "History · {{app}}",
     "titleAll": "History",

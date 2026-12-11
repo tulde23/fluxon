@@ -18,13 +18,28 @@ import './tests.css';
 /** Maestro's own guide to writing flows; opens in the browser (windows.ts lets https through). */
 const MaestroDocs = 'https://docs.maestro.dev/';
 
-/** Where the tab is: the flows, History, Captures, a run across devices, or one device's report. */
+/**
+ * Where the tab is: the flows, History, Captures, a run across devices, or one device's report.
+ * Every page but the flows remembers the one it was opened from (2026-12-11), so Back goes there
+ * and says so: Back went to the flows from everywhere, which lost the reader's place.
+ */
 type Page =
   | { readonly kind: 'flows' }
+  | { readonly kind: 'history'; readonly back: Page }
+  | { readonly kind: 'captures'; readonly back: Page }
+  | { readonly kind: 'batch'; readonly id: string; readonly back: Page }
+  | { readonly kind: 'report'; readonly id: string; readonly view?: DetailView; readonly back: Page };
+
+/** A page to open, before it knows what's under it. */
+type Opened =
   | { readonly kind: 'history' }
   | { readonly kind: 'captures' }
   | { readonly kind: 'batch'; readonly id: string }
-  | { readonly kind: 'report'; readonly id: string; readonly view?: DetailView; readonly back: Page };
+  | { readonly kind: 'report'; readonly id: string; readonly view?: DetailView };
+
+/** What Back says: the page it goes to. */
+const backWords = (to: Page): string =>
+  to.kind === 'flows' ? t('nav.flows') : to.kind === 'history' ? t('nav.history') : to.kind === 'captures' ? t('nav.captures') : to.kind === 'batch' ? t('nav.run') : t('nav.report');
 
 /**
  * The Tests tab (2026-12-10, laid out as artboards 1 to 4): an app's Maestro flows by the
@@ -118,7 +133,10 @@ function TestsTab() {
     () =>
       onOpenModule((request) => {
         if (request.id === 'tests') {
-          setPage(request.view === 'captures' ? { kind: 'captures' } : request.view === 'history' ? { kind: 'history' } : { kind: 'flows' });
+          // Arriving from another tab, Back goes to the flows.
+          const flows: Page = { kind: 'flows' };
+
+          setPage(request.view === 'captures' ? { kind: 'captures', back: flows } : request.view === 'history' ? { kind: 'history', back: flows } : flows);
 
           if (request.device) {
             setPreselect(request.device);
@@ -155,8 +173,13 @@ function TestsTab() {
     });
   }, [runs, devices]);
 
-  const openBatch = (id: string) => setPage({ kind: 'batch', id });
-  const openReport = (id: string, view?: DetailView) => setPage({ kind: 'report', id, ...(view ? { view } : {}), back: page.kind === 'report' ? page.back : page });
+  // Opening a page puts the current one under it; the same page again replaces it rather than
+  // stacking a copy (a report's other view, the same run's batch).
+  const open = (next: Opened) => setPage({ ...next, back: page.kind === next.kind ? (page as Exclude<Page, { kind: 'flows' }>).back : page } as Page);
+  const goBack = () => setPage(page.kind === 'flows' ? page : page.back);
+  const backLabel = page.kind === 'flows' ? '' : backWords(page.back);
+  const openBatch = (id: string) => open({ kind: 'batch', id });
+  const openReport = (id: string, view?: DetailView) => open({ kind: 'report', id, ...(view ? { view } : {}) });
 
   const body = (() => {
     switch (page.kind) {
@@ -164,7 +187,17 @@ function TestsTab() {
         const run = runs.find((each) => each.id === page.id || each.job === page.id);
 
         return run ? (
-          <RunDetail key={`${run.id}|${page.view ?? ''}`} run={run} lines={lines[run.job] ?? []} suites={suites ?? []} initial={page.view} onBack={() => setPage(page.back)} onChanged={load} onOpenCaptures={() => setPage({ kind: 'captures' })} />
+          <RunDetail
+            key={`${run.id}|${page.view ?? ''}`}
+            run={run}
+            lines={lines[run.job] ?? []}
+            suites={suites ?? []}
+            initial={page.view}
+            backLabel={backLabel}
+            onBack={goBack}
+            onChanged={load}
+            onOpenCaptures={() => open({ kind: 'captures' })}
+          />
         ) : (
           <p className="muted small">{t('detail.checking')}</p>
         );
@@ -178,17 +211,18 @@ function TestsTab() {
             suites={suites ?? []}
             devices={devices}
             lines={lines}
-            onBack={() => setPage({ kind: 'flows' })}
+            backLabel={backLabel}
+            onBack={goBack}
             onReport={openReport}
             onStarted={openBatch}
           />
         );
 
       case 'history':
-        return <HistoryPage suite={suite} runs={runs} devices={devices} onBack={() => setPage({ kind: 'flows' })} onOpen={openBatch} onStarted={openBatch} />;
+        return <HistoryPage suite={suite} runs={runs} devices={devices} backLabel={backLabel} onBack={goBack} onReport={openReport} onStarted={openBatch} onChanged={load} />;
 
       case 'captures':
-        return <CapturesLibrary onBack={() => setPage({ kind: 'flows' })} backLabel={t('runView.back')} />;
+        return <CapturesLibrary onBack={goBack} backLabel={backLabel} />;
 
       default:
         return suites === null ? null : suites.length === 0 ? (
@@ -214,8 +248,8 @@ function TestsTab() {
             onApp={setApp}
             preselect={preselect}
             onReport={(id) => openReport(id)}
-            onHistory={() => setPage({ kind: 'history' })}
-            onCaptures={() => setPage({ kind: 'captures' })}
+            onHistory={() => open({ kind: 'history' })}
+            onCaptures={() => open({ kind: 'captures' })}
             onRefresh={() => {
               load();
               loadDevices();

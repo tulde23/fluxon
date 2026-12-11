@@ -8,7 +8,7 @@ import { app, dialog, shell, type BaseWindow } from 'electron';
 import testsText from '../../../locales/en-US/tests.json';
 import { createT } from '../../shared/i18n.ts';
 
-import { addCapture, deleteCapture, isInside, listCaptures, mediaUrl, pruneRecordings, updateCapture } from '../../engine/captures.ts';
+import { addCapture, deleteCapture, deleteCaptures, isInside, listCaptures, mediaUrl, pruneRecordings, updateCapture } from '../../engine/captures.ts';
 import { mediaRoots } from '../../main/media.ts';
 
 import { repoRoot } from '../../engine/repo.ts';
@@ -19,7 +19,7 @@ import { ProjectFileName, readProject } from '../../project/project.ts';
 import type { MainModule } from '../../shared/module.ts';
 import { TestsChannels as C } from './api.ts';
 import { captureItems, registerCaptureCalls } from './capturesMain.ts';
-import { compare, history, keep, newFlow, recording, report, runFolder, suites } from './service.ts';
+import { compare, deleteRuns, history, keep, newFlow, recording, report, runFolder, suites } from './service.ts';
 
 const t = createT(testsText);
 
@@ -56,6 +56,15 @@ async function saveShotsFrom(owner: BaseWindow | undefined, folder: string, app:
 
   return { folder: shown && !shown.startsWith('..') && !isAbsolute(shown) ? shown.split(sep).join('/') : into, count: written.length };
 }
+
+/** A list of names or ids from the page: strings only, a bounded number of them. */
+const names = (raw: unknown, problem: string): string[] => {
+  if (!Array.isArray(raw) || raw.length > 500 || !raw.every((each) => typeof each === 'string' && each.length > 0 && each.length <= 300)) {
+    throw new Error(problem);
+  }
+
+  return raw as string[];
+};
 
 const folderOf = (runId: unknown): string => {
   const folder = runFolder(runId);
@@ -211,6 +220,8 @@ export const testsMain: MainModule = {
 
       deleteCapture(id, mediaRoots());
     });
+    ipc.handle(C.deleteCaptures, (_event, ids: unknown) => deleteCaptures(names(ids, 'Expected captures'), mediaRoots()));
+    ipc.handle(C.deleteRuns, (_event, runs: unknown) => deleteRuns(names(runs, 'Expected runs')));
     // A capture by its id, or a file the page was just told it saved: only inside Fluxon's folders.
     ipc.handle(C.revealCapture, (_event, fileOrId: unknown) => {
       if (typeof fileOrId !== 'string') {

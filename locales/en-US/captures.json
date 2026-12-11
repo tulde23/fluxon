@@ -98,6 +98,30 @@
     "count": "{{count}} items",
     "count_one": "1 item",
     "onThisPc": "{{size}} on this PC",
+    "deleteMany": {
+      "tick": "Choose {{name}}",
+      "untick": "Clear the choice",
+      "button": "Delete {{count}}",
+      "hint": "Deletes the chosen captures' files from this PC. A test run's report stays; only its recording goes.",
+      "ask": "Delete {{count}} captures from this PC? This can't be undone.",
+      "ask_one": "Delete this capture from this PC? This can't be undone.",
+      "done": "Deleted {{count}} captures.",
+      "done_one": "Deleted 1 capture.",
+      "partly": "Deleted {{count}}; {{failed}} couldn't be."
+    },
+    "clear": {
+      "button": "Clear captures",
+      "hint": "Deletes captures by age. Kept ones stay.",
+      "ages": {
+        "day": "Older than a day",
+        "week": "Older than a week",
+        "twoWeeks": "Older than 2 weeks",
+        "month": "Older than a month",
+        "all": "Everything not kept"
+      },
+      "ask": "Delete {{count}} captures, {{age}}? Kept ones stay. This can't be undone.",
+      "ask_one": "Delete 1 capture, {{age}}? Kept ones stay. This can't be undone."
+    },
     "find": "Find",
     "findPlaceholder": "Flow, device or name",
     "filters": "Filters",

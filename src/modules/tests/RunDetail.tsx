@@ -41,6 +41,7 @@ export function RunDetail({
   lines,
   suites,
   onBack,
+  backLabel,
   onChanged,
   initial,
   onOpenCaptures,
@@ -49,6 +50,7 @@ export function RunDetail({
   readonly lines: readonly string[];
   readonly suites: readonly Suite[];
   readonly onBack: () => void;
+  readonly backLabel: string;
   readonly onChanged: () => void;
   readonly initial?: DetailView;
   readonly onOpenCaptures?: () => void;
@@ -89,8 +91,9 @@ export function RunDetail({
         if (current) {
           setRecording(found);
 
-          // A failed run with a recording opens on it: that's what it was kept for.
-          if (found && !initial && run.cases.some((each) => !each.ok)) {
+          // A run with a recording opens on it (2026-12-11; a failed one only, before): watching
+          // the run says more than the report's table, which is a tab away.
+          if (found && !initial) {
             setView('recording');
           }
         }
@@ -144,7 +147,7 @@ export function RunDetail({
   return (
     <section className="tests-detail">
       <div className="tests-detail-head">
-        <IconButton label={t('detail.back')} path={Glyphs.back} onClick={onBack} />
+        <IconButton showLabel label={backLabel} path={Glyphs.back} onClick={onBack} />
         <span className={`platform-dot ${run.platform}`} />
         <strong>{run.deviceName ?? run.serial}</strong>
         <span className="muted small">{whenWords(run.startedAt)}</span>
@@ -194,7 +197,7 @@ export function RunDetail({
             parts={recording.parts}
             steps={reportSteps(report, run.cases.filter((each) => each.flaky).map((each) => each.name))}
             name={run.flows?.length === 1 ? run.flows[0]!.replace(/\.ya?ml$/i, '') : `${run.app}-tests`}
-            back={{ label: t('detail.back'), onClick: onBack }}
+            back={{ label: backLabel, onClick: onBack }}
             shots={playerShots}
             {...(shotsFolder !== undefined ? { shotsFolder } : {})}
             {...(onOpenCaptures ? { onOpenCaptures } : {})}

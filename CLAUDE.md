@@ -482,6 +482,13 @@ for people; this file is the rules and the reasons behind them.
     start (`pruneRecordings`); nothing in Downloads ever goes by itself.** A hand recording keeps
     the taps, keys and typing sent through Fluxon as its steps; typing as a length only, since it
     may be a password.
+  - **Deleting is asked for, in bulk too** (2026-12-11): History ticks runs (or Clear history by
+    age, `ui/AgeMenu.tsx`, shared with Builds) and `deleteRuns` removes each run's whole folder and
+    its `-retry`, only this project's and never one whose run.json says running; Captures ticks
+    several (`deleteCaptures`, each by `deleteCapture`'s rule) or clears by age, never a kept one.
+  - **Every Tests page remembers where it was opened from** (2026-12-11, `Page.back` in
+    `tests/view.tsx`), and Back says where it goes. A History row opens its report (the first
+    failed device's), each device name its own; a report with a recording opens on it.
   - **One screen asks for another through `ui/navigate.ts`** (a page event App listens to):
     Devices' Tests shortcut opens Tests with that device chosen. Modules never import each
     other's views.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import buildsText from '../../../locales/en-US/builds.json';
 import { createT } from '../../shared/i18n.ts';
@@ -10,7 +10,8 @@ import { message } from '../../ui/module.ts';
 import { common } from '../../ui/text.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
 import type { Build } from '../devices/api.ts';
-import { type BuildOutput, type ClearAge, ClearAges, type DeletedOutputs, type HistoryBuild, isOlder, type Job, LogsKept, olderThan } from './api.ts';
+import { AgeMenu } from '../../ui/AgeMenu.tsx';
+import { type BuildOutput, type ClearAge, type DeletedOutputs, type HistoryBuild, isOlder, type Job, LogsKept, olderThan } from './api.ts';
 import { appendLines, emptyLog, type ConsoleLog } from './consoleLog.ts';
 import { clock, ConsoleChunkView, jobTitle, stepOf, type ViewJob, when, whenShort } from './consoleView.tsx';
 
@@ -241,77 +242,6 @@ export function HistoryPage({
   );
 }
 
-/**
- * A menu of ages for clearing (2026-12-11): Clear history and Clear outputs. Each age shows how
- * many it would take (`countOf`); one with none can't be picked. `onPick` asks and does the work.
- */
-function AgeMenu({
-  label,
-  hint,
-  countOf,
-  countWords,
-  busy,
-  disabled,
-  onPick,
-}: {
-  readonly label: string;
-  readonly hint: string;
-  readonly countOf: (age: ClearAge) => number;
-  readonly countWords: (count: number) => string;
-  readonly busy: boolean;
-  readonly disabled: boolean;
-  readonly onPick: (age: ClearAge) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const host = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const outside = (event: PointerEvent) => host.current && !host.current.contains(event.target as Node) && setOpen(false);
-    const escape = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false);
-
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('keydown', escape);
-
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [open]);
-
-  return (
-    <span ref={host} className="builds-menu-host">
-      <IconButton tone="danger" label={label} hint={hint} path={Glyphs.trash} expanded={open} spinning={busy} disabled={busy || disabled} onClick={() => setOpen(!open)} />
-      {open ? (
-        <span className="builds-menu" role="menu">
-          {ClearAges.map((age) => {
-            const count = countOf(age);
-
-            return (
-              <button
-                key={age}
-                type="button"
-                role="menuitem"
-                disabled={count === 0}
-                onClick={() => {
-                  setOpen(false);
-                  onPick(age);
-                }}
-              >
-                <span>{t(`page.clear.ages.${age}`)}</span>
-                <span className="spacer" />
-                <span className="muted small">{countWords(count)}</span>
-              </button>
-            );
-          })}
-        </span>
-      ) : null}
-    </span>
-  );
-}
 
 /**
  * Clear history (2026-12-11): this project's kept builds by age (`buildsToClear`, the rule main
@@ -344,6 +274,7 @@ function ClearHistory({ kept, onCleared, onError }: { readonly kept: readonly Hi
 
   return (
     <AgeMenu
+      ageLabel={(age) => t(`page.clear.ages.${age}`)}
       label={t('page.clear.button')}
       hint={t('page.clear.hint')}
       countOf={countOf}
@@ -503,6 +434,7 @@ function Outputs({ jobs, onStarted }: { readonly jobs: readonly ViewJob[]; reado
           <p className="muted small">{t('outputs.intro')}</p>
         </div>
         <AgeMenu
+      ageLabel={(age) => t(`page.clear.ages.${age}`)}
           label={t('outputs.clear.button')}
           hint={building ? t('outputs.clear.busy', { command: building.command }) : t('outputs.clear.hint')}
           countOf={(age) => olderOf(age).length}

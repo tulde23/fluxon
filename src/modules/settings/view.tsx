@@ -437,7 +437,9 @@ export function SettingsPage({
 
   // A window with no project has no This project; it opens on the first of the app's.
   const sections = SettingsSections.filter((id) => (id !== 'project' && id !== 'keys' && id !== 'projectFile') || snapshot?.project);
-  const shown: SettingsSection | null = (section === 'project' || section === 'keys' || section === 'projectFile') && snapshot && !snapshot.project ? 'android' : section;
+  // A name that isn't a section (2026-12-14: a status bar item handed over its click event) opens About, never an empty page.
+  const known: SettingsSection | null = section === null || (SettingsSections as readonly unknown[]).includes(section) ? section : 'about';
+  const shown: SettingsSection | null = (known === 'project' || known === 'keys' || known === 'projectFile') && snapshot && !snapshot.project ? 'android' : known;
   const appKeys = shown && shown !== 'about' && shown !== 'project' && shown !== 'keys' && shown !== 'projectFile' && shown !== 'doctor' ? AppKeys[shown] : [];
 
   return (

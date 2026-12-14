@@ -235,13 +235,13 @@ export function StatusBar({
         ) : null}
 
         {version ? (
-          <Item tone="plain" title={t('status.versionHint')} onClick={onOpenSettings}>
+          <Item tone="plain" title={t('status.versionHint')} onClick={() => onOpenSettings('about')}>
             {t('status.version', { version })}
           </Item>
         ) : null}
 
         {update?.available && update.latest ? (
-          <Item tone="ok" title={t('status.updateHint')} onClick={onOpenSettings}>
+          <Item tone="ok" title={t('status.updateHint')} onClick={() => onOpenSettings('about')}>
             {t('status.update', { version: update.latest })}
           </Item>
         ) : null}

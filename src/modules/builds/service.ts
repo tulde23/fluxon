@@ -9,7 +9,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 import { macCheckout, MacPath, macHost, NoMacCheckout, onFinished, onLines, requireMacCheckout, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
-import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild } from '../../project/androidBuild.ts';
+import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild, putBackVersion } from '../../project/androidBuild.ts';
 import { type IosPlan, type IosPlanProblem, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
 import { type BusyReason, busyReason, cpuBusy, macAndroidScript, MacAndroidTools, macOutput, missesEmulator, OutputMarker, AbiMarker, type PcLoad, SigningFiles } from '../../project/macAndroid.ts';
 import { findKeylo } from '../../project/keylo.ts';
@@ -26,6 +26,7 @@ import type { MachineId } from '../../shared/types.ts';
 import { discardAndPull, type GitRunner, pull as pullCheckout, type PullReport } from './pull.ts';
 import { androidBuilds } from '../devices/app.ts';
 import { AndroidRunOptionIds, type AndroidRunOptions, type Artifacts, type BuildOn, type CodeState, type GradleDaemon, isOrbRecipe, type Job, type JobWithLines, type ProjectRecipes, type ProjectRun, type TagSuggestion, type TestResults, type VersionChange } from './api.ts';
+import { type DaemonReading, DaemonTracker, psSeconds } from './daemonStats.ts';
 import {
   type BuiltBundle,
   builtBundleIn,
@@ -561,18 +562,29 @@ const DaemonPattern = 'GradleDaemon|KotlinCompileDaemon';
  * could not be listed. Picked by command line, as `stopGradleDaemons` does: several sit
  * idle after a build, each holding memory, until the next phone build stops them.
  */
+const daemonTracker = new DaemonTracker(cpus().length);
+
+/** Whether a build runs on this PC now: it may be using a daemon. */
+const buildingHere = () => [...jobs.values()].find((entry) => entry.job.status === 'running' && entry.job.machine === 'local');
+
 export async function gradleDaemons(): Promise<GradleDaemon[] | null> {
+  const readings = await readDaemons();
+
+  return readings ? daemonTracker.update(readings, Date.now(), buildingHere() !== undefined) : null;
+}
+
+async function readDaemons(): Promise<DaemonReading[] | null> {
   if (process.platform !== 'win32') {
-    const result = await run('ps', ['-Ao', 'pid=,rss=,command='], { timeoutMs: 20_000 });
+    const result = await run('ps', ['-Ao', 'pid=,rss=,time=,command='], { timeoutMs: 20_000 });
 
     if (result.code !== 0) {
       return null;
     }
 
     return text(result).split('\n')
-      .map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/))
-      .filter((m): m is RegExpMatchArray => m !== null && new RegExp(DaemonPattern).test(m[3] ?? ''))
-      .map((m) => describeDaemon(Number(m[1]), m[3] ?? '', null, Math.round(Number(m[2]) / 1024), null));
+      .map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/))
+      .filter((m): m is RegExpMatchArray => m !== null && new RegExp(DaemonPattern).test(m[4] ?? ''))
+      .map((m) => describeDaemon(Number(m[1]), m[4] ?? '', null, Math.round(Number(m[2]) / 1024), null, psSeconds(m[3] ?? '')));
   }
 
   const result = await run('powershell', [
@@ -582,7 +594,7 @@ export async function gradleDaemons(): Promise<GradleDaemon[] | null> {
     `@(Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -match '${DaemonPattern}' } | `
       + 'ForEach-Object { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; '
       + '[pscustomobject]@{ pid = $_.ProcessId; cmd = $_.CommandLine; threads = $p.Threads.Count; '
-      + 'mb = [math]::Round($p.WorkingSet64 / 1MB); started = $p.StartTime.ToString("o") } }) | ConvertTo-Json -Compress',
+      + 'mb = [math]::Round($p.WorkingSet64 / 1MB); cpu = $p.CPU; started = $p.StartTime.ToString("o") } }) | ConvertTo-Json -Compress',
   ], { timeoutMs: 20_000 });
 
   if (result.code !== 0) {
@@ -596,37 +608,37 @@ export async function gradleDaemons(): Promise<GradleDaemon[] | null> {
   }
 
   const parsed = JSON.parse(raw) as unknown;
-  const rows = (Array.isArray(parsed) ? parsed : [parsed]) as { pid: number; cmd: string; threads: number; mb: number; started: string }[];
+  const rows = (Array.isArray(parsed) ? parsed : [parsed]) as { pid: number; cmd: string; threads: number; mb: number; cpu: number | null; started: string }[];
 
-  return rows.map((row) => describeDaemon(row.pid, row.cmd, row.threads, row.mb, row.started));
+  return rows.map((row) => describeDaemon(row.pid, row.cmd, row.threads, row.mb, row.started, typeof row.cpu === 'number' ? row.cpu : null));
 }
 
 /** What a daemon's command line says it is: Gradle or Kotlin, and Gradle's version. */
-function describeDaemon(pid: number, command: string, threads: number | null, memoryMb: number, startedAt: string | null): GradleDaemon {
+function describeDaemon(pid: number, command: string, threads: number | null, memoryMb: number, startedAt: string | null, cpuSeconds: number | null): DaemonReading {
   const kotlin = /KotlinCompileDaemon/.test(command);
   const version = command.match(/gradle-daemon-main-([\d.]+)\.jar/)?.[1] ?? command.match(/gradle-([\d.]+)/)?.[1] ?? null;
 
-  return { pid, kind: kotlin ? 'kotlin' : 'gradle', version: kotlin ? null : version, threads, memoryMb, startedAt };
+  return { pid, kind: kotlin ? 'kotlin' : 'gradle', version: kotlin ? null : version, threads, memoryMb, startedAt, cpuSeconds };
 }
 
 /**
- * Stops the chosen daemons, from the status bar's panel. Refused while a build on this PC
- * is running: it is using one of them, and stopping it kills the build halfway, which
- * during a prebuild leaves `client/android` half-deleted (CLAUDE.md).
+ * Stops the chosen daemons, from the status bar's panel. While a build on this PC runs,
+ * only daemons it can't be using (`locked` false, daemonStats.ts): stopping the one it uses
+ * kills the build halfway, which during a prebuild leaves `client/android` half-deleted
+ * (CLAUDE.md). Refused, and said, when every one chosen is locked.
  *
  * Only ids that are daemons right now are stopped. The window sends numbers, and this
  * must not become a way to end any process on the PC that it names.
  */
 export async function stopGradleDaemonsById(pids: readonly number[]): Promise<number> {
-  const building = [...jobs.values()].find((entry) => entry.job.status === 'running' && entry.job.machine === 'local');
-
-  if (building) {
-    throw new Error(`Waiting for ${building.job.command}, which is using Gradle`);
-  }
-
   const daemons = await gradleDaemons();
-  const allowed = new Set((daemons ?? []).map((daemon) => daemon.pid));
+  const allowed = new Set((daemons ?? []).filter((daemon) => !daemon.locked).map((daemon) => daemon.pid));
   const chosen = pids.filter((pid) => allowed.has(pid));
+  const building = buildingHere();
+
+  if (building && chosen.length === 0 && pids.length > 0) {
+    throw new Error(`Waiting for ${building.job.command}, which may be using them`);
+  }
 
   for (const pid of chosen) {
     try {
@@ -1857,6 +1869,11 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
       dropRecording(tests.recording.folder);
     }
 
+    // A version code from the store goes back out of the file, whether the build worked or not.
+    if (planned.android && !planned.android.mac) {
+      putBackVersion(planned.android, push);
+    }
+
     if (code === 0 && planned.android && !entry.cancelled) {
       const built = builtOutputs(planned.android, started)[0];
 
@@ -2131,6 +2148,15 @@ function copyFromMac(from: string, to: string, push: (line: string) => void, onC
  * remaining steps (the signer check, the upload, the push). Resolves with the exit code.
  */
 export async function runAndroidOnMac(plan: AndroidPlan, hooks: MacAndroidHooks): Promise<number> {
+  try {
+    return await androidOnMac(plan, hooks);
+  } finally {
+    // This PC's copy of the version file, which the Mac's script was handed; the Mac puts back its own.
+    putBackVersion(plan, hooks.push);
+  }
+}
+
+async function androidOnMac(plan: AndroidPlan, hooks: MacAndroidHooks): Promise<number> {
   const mac = plan.mac;
   const checkout = macCheckout();
 

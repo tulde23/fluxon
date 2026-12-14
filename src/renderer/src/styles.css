@@ -299,6 +299,10 @@ button.status-item.clickable:hover {
   z-index: 21;
 }
 
+.drawer.wide {
+  width: min(880px, 96vw);
+}
+
 .drawer.open {
   transform: translateX(0);
   visibility: visible;

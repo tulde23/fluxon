@@ -231,6 +231,16 @@ for people; this file is the rules and the reasons behind them.
     window is shown (`os.cpus()` deltas, Electron's app metrics for Fluxon's own share), five minutes
     kept in the page. It opens a drawer: tiles, a chart each for CPU and memory (one axis, crosshair),
     each core now.
+  - **The Gradle daemons drawer** (2026-12-14, `GradlePanel.tsx`, `builds/daemonStats.ts`; artboard
+    "Fluxon: Gradle daemons panel"): a wide drawer (`Drawer`'s `wide`) with tiles (how many, CPU
+    now, memory held against the PC), the PC's memory bar with the daemons' part, and a table: a
+    minute of CPU as a sparkline, memory, Working or Idle (and for how long), and Stop per row;
+    Stop idle and Stop all below. CPU is processor time between readings (`$p.CPU` on Windows,
+    `ps`'s `time` elsewhere), so main keeps a `DaemonTracker`; the drawer reads every 2 s while
+    open, the bar every 30. **While a build runs here**, Fluxon can't see which daemon it holds,
+    so only a Gradle daemon of another version than a working one may be stopped (`locked`);
+    Kotlin daemons, the working version, and everything before any works stay locked, in the
+    window and in `stopGradleDaemonsById`, which used to refuse every stop during a build.
   - **A status bar along the bottom** (`StatusBar.tsx`) says whether the PC and the Mac
     answer, whether they hold the same commit (compared in full: `--short` differs in
     length between repositories), devices running, Metro, and what is building. Status
@@ -998,6 +1008,14 @@ for people; this file is the rules and the reasons behind them.
     checkout moved onto origin's main; any other uncommitted change leaves it alone.
     A failure there is reported as the checkout not catching up, never as the number
     not reaching main, and does not fail the build.
+  - **Without `--push`, a store number is the build's only** (2026-12-14, `putBack` in
+    androidBuild.ts). A fluxon.yaml project with `numbers: store` asks Play every build, so
+    the number in the file no longer matters, and pushing it meant a credential that could
+    write to a release branch. The plan keeps the version file's text from before the build,
+    and `putBackVersion` writes it back however the build ends (`runAndroidBuild`'s finally,
+    the job loop, `runAndroidOnMac`'s finally), but only when numbers are all that changed:
+    anything else is someone's edit and is left and named. The window unticks Push by
+    default for such an app (`variantDefaults`' `storeNumbers`). iOS is unchanged.
   - **Raise the version is the tag button in the code bar** (2026-10-31, `set-version.cjs`,
     `fluxon set-version <x.y.z>`). Apple takes no new builds of a version once it is
     approved, and said so only at upload: build 89 was archived twice at 1.0.1 a week

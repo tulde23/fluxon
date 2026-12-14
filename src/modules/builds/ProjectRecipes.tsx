@@ -58,12 +58,14 @@ export function variantOptions(variant: Variant, framework: string): OptionId[] 
  * puts the new number on main, since that is what a bundle is built for. Without a Play key
  * nothing would take the upload, so only the prebuild is ticked.
  */
-export function variantDefaults(variant: Variant, framework: string, track: string | undefined): AndroidRunOptions {
+export function variantDefaults(variant: Variant, framework: string, track: string | undefined, storeNumbers = false): AndroidRunOptions {
   if (variant !== 'bundle') {
     return {};
   }
 
-  return { ...(framework === 'expo' ? { prebuild: true } : {}), ...(track ? { bump: true, upload: true, push: true } : {}) };
+  // With `numbers: store` the version code is the store's next, every build, and the file is
+  // put back afterwards (androidBuild.ts `putBack`): nothing to push to main unless asked.
+  return { ...(framework === 'expo' ? { prebuild: true } : {}), ...(track ? { bump: true, upload: true, ...(storeNumbers ? {} : { push: true }) } : {}) };
 }
 
 /** The `fluxon build` line a row runs, as the job will be named. */
@@ -186,7 +188,9 @@ export function useProjectRecipes() {
  */
 export function AndroidOption({ option, android, checked, onChange }: { readonly option: OptionId; readonly android: AndroidApp; readonly checked: boolean; readonly onChange: (on: boolean) => void }) {
   const noPlay = option === 'upload' && !android.track;
-  const id = option === 'upload' ? (noPlay ? 'uploadNoKey' : 'upload') : option === 'bump' && android.storeNumbers && android.track ? 'bumpStore' : option;
+  const fromStore = android.storeNumbers && android.track !== undefined;
+  // From the store, the number needn't reach main: without Push the file is put back (androidBuild.ts `putBack`).
+  const id = option === 'upload' ? (noPlay ? 'uploadNoKey' : 'upload') : fromStore && (option === 'bump' || option === 'push') ? (option === 'bump' ? 'bumpStore' : 'pushStore') : option;
 
   return <StepOption checked={checked && !noPlay} disabled={noPlay} label={t(`steps.android.${id}.label`, { track: android.track ?? '' })} hint={t(`steps.android.${id}.hint`)} onChange={onChange} />;
 }

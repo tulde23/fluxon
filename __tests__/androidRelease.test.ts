@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { type AndroidPlan, gradleSigningScript, planAndroidBuild, versionCodeCeiling } from '../src/project/androidBuild.ts';
+import { type AndroidPlan, gradleSigningScript, planAndroidBuild, putBackVersion, runAndroidBuild, versionCodeCeiling } from '../src/project/androidBuild.ts';
 import { parseProject } from '../src/project/project.ts';
 import { androidLine, variantDefaults, variantOptions } from '../src/modules/builds/ProjectRecipes.tsx';
 import { androidCommand } from '../src/modules/builds/service.ts';
@@ -124,6 +124,8 @@ describe('a bundle for Play', () => {
 
   it('ticks the whole release for a bundle with a Play track, only the prebuild without one', () => {
     expect(variantDefaults('bundle', 'expo', 'internal')).toEqual({ prebuild: true, bump: true, upload: true, push: true });
+    // A number from the store each build: nothing to push to main unless asked.
+    expect(variantDefaults('bundle', 'expo', 'internal', true)).toEqual({ prebuild: true, bump: true, upload: true });
     expect(variantDefaults('bundle', 'android', 'internal')).toEqual({ bump: true, upload: true, push: true });
     expect(variantDefaults('bundle', 'expo', undefined)).toEqual({ prebuild: true });
     expect(variantDefaults('release', 'expo', 'internal')).toEqual({});
@@ -204,5 +206,60 @@ describe('the version code (play-release.cjs)', () => {
     expect(out).toContain('version code 1 -> 2 in app.json');
     expect(release.readCode(readFileSync(join(dir, 'app.json'), 'utf8'), 'expo')).toBe(2);
     expect(readFileSync(join(dir, 'android', 'app', 'build.gradle'), 'utf8')).toContain('versionCode 2');
+  });
+});
+
+describe('a version code from the store is the build\'s only', () => {
+  const app = '{ "expo": { "android": {\n  "package": "com.ink.app",\n  "versionCode": 17 } } }';
+  const playYaml = () => `play: { key: file:${join(dir, 'keys', 'play.json').replace(/\\/g, '/')}, track: internal }`;
+  const storeProject = () => project(Ink(playYaml()).replace('apps:', 'versions:\n  numbers: store\napps:'));
+
+  beforeEach(() => {
+    put(`android/${gradlew}`);
+    put('app.json', app);
+    put('keys/play.json', '{}');
+  });
+
+  it('remembers the file to put back, unless the number is pushed or the file is where numbers are kept', async () => {
+    const kept = (await planAndroidBuild(storeProject(), dir, undefined, 'bundle', { keylo: noKeylo, upload: true })) as AndroidPlan;
+
+    expect(kept.putBack).toEqual({ file: join(dir, 'app.json'), text: app });
+
+    const pushed = (await planAndroidBuild(storeProject(), dir, undefined, 'bundle', { keylo: noKeylo, upload: true, push: true })) as AndroidPlan;
+
+    expect(pushed.putBack).toBeUndefined();
+
+    const fromFile = (await planAndroidBuild(project(Ink(playYaml()).replace('apps:', 'versions:\n  numbers: file\napps:')), dir, undefined, 'bundle', { keylo: noKeylo, bump: true })) as AndroidPlan;
+
+    expect(fromFile.putBack).toBeUndefined();
+  });
+
+  it('puts the file back when only the number changed, and leaves an edit of anyone\'s alone', () => {
+    const file = join(dir, 'app.json');
+    const plan = { putBack: { file, text: app }, versionFile: 'app.json' } as unknown as AndroidPlan;
+    const said: string[] = [];
+
+    writeFileSync(file, app.replace('17', '18'));
+    putBackVersion(plan, (line) => said.push(line));
+    expect(readFileSync(file, 'utf8')).toBe(app);
+    expect(said).toEqual(['fluxon: put app.json back; the store sets the version code each build']);
+
+    const edited = app.replace('17', '18').replace('com.ink.app', 'com.ink.other');
+
+    writeFileSync(file, edited);
+    putBackVersion(plan, (line) => said.push(line));
+    expect(readFileSync(file, 'utf8')).toBe(edited);
+    expect(said.at(-1)).toBe('fluxon: app.json changed during the build, so it was left as it is');
+  });
+
+  it('puts it back after a build that fails, too', async () => {
+    const file = join(dir, 'app.json');
+    const step = (label: string, code: number) => ({ label, command: 'node', args: ['-e', `require('fs').writeFileSync(${JSON.stringify(file)}, ${JSON.stringify(app.replace('17', '18'))}); process.exit(${code})`], cwd: dir });
+    const plan = { steps: [step('version code', 0), step('gradle', 1)], putBack: { file, text: app }, versionFile: 'app.json', outputDir: dir, outputExtension: '.aab' } as unknown as AndroidPlan;
+
+    const result = await runAndroidBuild(plan, () => undefined, () => undefined);
+
+    expect(result.code).toBe(1);
+    expect(readFileSync(file, 'utf8')).toBe(app);
   });
 });

@@ -22,7 +22,10 @@
  * take its version code from the store (one past the highest Play holds for this app,
  * when `versions.numbers` is `store` and a Play key is named) and raise it by one
  * (`bump`); be checked for the debug key after Gradle; go to the Play track the file
- * names (`upload`); and put its new version code on main (`push`). The Play key reaches
+ * names (`upload`); and put its new version code on main (`push`). Without `push`, a number
+ * taken from the store is the build's only (2026-12-14, `putBack`): the version file is put
+ * back as it was when the build ends, however it ends, so nothing is left for a pull to trip
+ * on and nothing needs pushing to main. The store sets the next one again. The Play key reaches
  * the script as a file, by `keylo run --file` or the project's own path, and Fluxon never
  * holds it. Fluxon's helper scripts run under `node`, never `process.execPath`, which in
  * the app is Fluxon itself.
@@ -33,7 +36,7 @@
  * runs here once the output is back: the signer check, the upload and the push.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 
@@ -105,6 +108,12 @@ export interface AndroidPlan {
 
   /** Where its version code is, relative to the project: app.json for Expo, else the module's Gradle file. */
   readonly versionFile?: string;
+
+  /**
+   * The version file as it was before the build, to put back when it ends (`putBackVersion`):
+   * a number from the store that isn't pushed to main is this build's only.
+   */
+  readonly putBack?: { readonly file: string; readonly text: string };
 
   /** The Play track an upload goes to, when it uploads. */
   readonly track?: string;
@@ -545,6 +554,7 @@ export async function planAndroidBuild(
     outputExtension: variant === 'bundle' ? '.aab' : '.apk',
     signer,
     ...(where ? { versionFile: relative(dir, where.file) } : {}),
+    ...(where && store && !options.push ? { putBack: { file: where.file, text: readFileSync(where.file, 'utf8') } } : {}),
     ...(bundle && options.upload && android.play ? { track: android.play.track } : {}),
     ...(onMac
       ? {
@@ -620,19 +630,54 @@ export function builtOutputs(plan: AndroidPlan, since: number): string[] {
     .map((entry) => entry.file);
 }
 
-/** Runs every step in turn, stopping at the first that fails. */
+/** Runs every step in turn, stopping at the first that fails; the version file is put back however it ends. */
 export async function runAndroidBuild(plan: AndroidPlan, out: (line: string) => void, onStep: (step: BuildStep) => void): Promise<{ code: number; outputs: string[] }> {
   const started = Date.now();
 
-  for (const step of plan.steps) {
-    onStep(step);
+  try {
+    for (const step of plan.steps) {
+      onStep(step);
 
-    const code = await runStep(step, out);
+      const code = await runStep(step, out);
 
-    if (code !== 0) {
-      return { code, outputs: [] };
+      if (code !== 0) {
+        return { code, outputs: [] };
+      }
     }
+
+    return { code: 0, outputs: builtOutputs(plan, started) };
+  } finally {
+    putBackVersion(plan, out);
+  }
+}
+
+/**
+ * Puts the version file back as it was before the build (`AndroidPlan.putBack`), when the
+ * only change since is a number: the version code this build took from the store. Anything
+ * else changed in it meanwhile is someone's edit, and the file is left alone and named.
+ */
+export function putBackVersion(plan: AndroidPlan, out: (line: string) => void): void {
+  const back = plan.putBack;
+
+  if (!back || !existsSync(back.file)) {
+    return;
   }
 
-  return { code: 0, outputs: builtOutputs(plan, started) };
+  const now = readFileSync(back.file, 'utf8');
+
+  if (now === back.text) {
+    return;
+  }
+
+  const name = plan.versionFile ?? back.file;
+  const numbersOnly = (text: string) => text.replace(/\d+/g, '#');
+
+  if (numbersOnly(now) !== numbersOnly(back.text)) {
+    out(`fluxon: ${name} changed during the build, so it was left as it is`);
+
+    return;
+  }
+
+  writeFileSync(back.file, back.text, 'utf8');
+  out(`fluxon: put ${name} back; the store sets the version code each build`);
 }

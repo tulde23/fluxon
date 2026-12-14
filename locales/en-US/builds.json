@@ -405,6 +405,10 @@
       "push": {
         "label": "Push the version code to main",
         "hint": "once it all works"
+      },
+      "pushStore": {
+        "label": "Push the version code to main",
+        "hint": "not needed: Play gives each build its number, and without this the version file is put back afterwards"
       }
     },
     "ios": {

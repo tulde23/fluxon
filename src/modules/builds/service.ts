@@ -9,7 +9,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 import { macCheckout, MacPath, macHost, NoMacCheckout, onFinished, onLines, requireMacCheckout, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
-import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild } from '../../project/androidBuild.ts';
+import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild, putBackVersion } from '../../project/androidBuild.ts';
 import { type IosPlan, type IosPlanProblem, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
 import { type BusyReason, busyReason, cpuBusy, macAndroidScript, MacAndroidTools, macOutput, missesEmulator, OutputMarker, AbiMarker, type PcLoad, SigningFiles } from '../../project/macAndroid.ts';
 import { findKeylo } from '../../project/keylo.ts';
@@ -1857,6 +1857,11 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
       dropRecording(tests.recording.folder);
     }
 
+    // A version code from the store goes back out of the file, whether the build worked or not.
+    if (planned.android && !planned.android.mac) {
+      putBackVersion(planned.android, push);
+    }
+
     if (code === 0 && planned.android && !entry.cancelled) {
       const built = builtOutputs(planned.android, started)[0];
 
@@ -2131,6 +2136,15 @@ function copyFromMac(from: string, to: string, push: (line: string) => void, onC
  * remaining steps (the signer check, the upload, the push). Resolves with the exit code.
  */
 export async function runAndroidOnMac(plan: AndroidPlan, hooks: MacAndroidHooks): Promise<number> {
+  try {
+    return await androidOnMac(plan, hooks);
+  } finally {
+    // This PC's copy of the version file, which the Mac's script was handed; the Mac puts back its own.
+    putBackVersion(plan, hooks.push);
+  }
+}
+
+async function androidOnMac(plan: AndroidPlan, hooks: MacAndroidHooks): Promise<number> {
   const mac = plan.mac;
   const checkout = macCheckout();
 

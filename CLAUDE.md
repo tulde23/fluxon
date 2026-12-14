@@ -998,6 +998,14 @@ for people; this file is the rules and the reasons behind them.
     checkout moved onto origin's main; any other uncommitted change leaves it alone.
     A failure there is reported as the checkout not catching up, never as the number
     not reaching main, and does not fail the build.
+  - **Without `--push`, a store number is the build's only** (2026-12-14, `putBack` in
+    androidBuild.ts). A fluxon.yaml project with `numbers: store` asks Play every build, so
+    the number in the file no longer matters, and pushing it meant a credential that could
+    write to a release branch. The plan keeps the version file's text from before the build,
+    and `putBackVersion` writes it back however the build ends (`runAndroidBuild`'s finally,
+    the job loop, `runAndroidOnMac`'s finally), but only when numbers are all that changed:
+    anything else is someone's edit and is left and named. The window unticks Push by
+    default for such an app (`variantDefaults`' `storeNumbers`). iOS is unchanged.
   - **Raise the version is the tag button in the code bar** (2026-10-31, `set-version.cjs`,
     `fluxon set-version <x.y.z>`). Apple takes no new builds of a version once it is
     approved, and said so only at upload: build 89 was archived twice at 1.0.1 a week

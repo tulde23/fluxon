@@ -345,7 +345,7 @@ Opening a folder with no `fluxon.yaml` opens the setup steps in its tab: `fluxon
 4. Gradle: `assembleDebug`, `assembleRelease` or `bundleRelease`.
 5. For a bundle, a check that it isn't signed with the debug key, then with `--upload`, the upload to the Play track `fluxon.yaml` names.
 6. The `afterBuild` hook. Fluxon then names the APK or App Bundle it made.
-7. With `--push`, the new version code goes to main as a one-line commit.
+7. With `--push`, the new version code goes to main as a one-line commit. Without it, a code taken from the store is put back out of the version file when the build ends, whether it worked or not, so the checkout is left as it was and nothing needs pushing: the store gives the next build its number again. With `numbers: store`, the Builds tab leaves Push unticked.
 
 The Builds tab offers the same options on each Android row: open the row to tick them, and it shows the `fluxon build` line it will run.
 

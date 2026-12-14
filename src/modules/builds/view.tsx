@@ -1211,7 +1211,7 @@ function Options({
 
     if (app && android) {
       const offered = variantOptions(choice.variant, app.framework);
-      const options = chosen[key] ?? variantDefaults(choice.variant, app.framework, android.track);
+      const options = chosen[key] ?? variantDefaults(choice.variant, app.framework, android.track, android.storeNumbers);
       const on: BuildOn = recipes?.mac ? (buildOn[app.key] ?? rememberedBuildOn(recipes.file ?? '', app.key)) : 'local';
       const place = (next: BuildOn) => {
         rememberBuildOn(recipes?.file ?? '', app.key, next);

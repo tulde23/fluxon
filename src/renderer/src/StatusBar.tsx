@@ -6,14 +6,12 @@ import type { UpdateState, WindowProject } from '../../modules/settings/api.ts';
 import type { SettingsSection } from '../../modules/settings/view.tsx';
 import type { DeviceList } from '../../shared/types.ts';
 import { createT } from '../../shared/i18n.ts';
-import { Glyphs } from '../../ui/glyphs.ts';
-import { IconButton } from '../../ui/IconButton.tsx';
-import { message } from '../../ui/module.ts';
 import testsText from '../../../locales/en-US/tests.json';
 import { batchCounts, batchesOf } from '../../modules/tests/model.ts';
 import { openModule } from '../../ui/navigate.ts';
 import { CheckoutPanel } from './BranchBar.tsx';
 import { Drawer } from './Drawer.tsx';
+import { GradleOpenRefreshMs, GradlePanel } from './GradlePanel.tsx';
 import { SystemItem, SystemPanel, useSystemMonitor } from './SystemMonitor.tsx';
 
 const t = createT(shellText);
@@ -162,6 +160,18 @@ export function StatusBar({
     };
   }, [readDaemons]);
 
+  // While the daemons' drawer is open it follows them closely: their CPU is a change between readings.
+  useEffect(() => {
+    if (panel !== 'gradle') {
+      return undefined;
+    }
+
+    readDaemons();
+    const timer = setInterval(readDaemons, GradleOpenRefreshMs);
+
+    return () => clearInterval(timer);
+  }, [panel, readDaemons]);
+
   const machine = (id: 'local' | 'mac') => devices?.machines.find((m) => m.id === id);
   const running = devices?.devices.filter((device) => device.state === 'running').length ?? null;
 
@@ -274,8 +284,8 @@ export function StatusBar({
         <SystemPanel samples={system} />
       </Drawer>
 
-      <Drawer open={panel === 'gradle'} title={t('gradle.title')} onClose={() => setPanel(null)}>
-        <GradlePanel daemons={daemons ?? []} building={active.length > 0} onChanged={readDaemons} />
+      <Drawer open={panel === 'gradle'} wide title={t('gradle.title')} onClose={() => setPanel(null)}>
+        <GradlePanel daemons={daemons ?? []} building={active.some((job) => job.machine === 'local')} system={system} onChanged={readDaemons} />
       </Drawer>
     </>
   );
@@ -313,114 +323,6 @@ function BuildList({ jobs, onOpen }: { readonly jobs: readonly Job[]; readonly o
         </li>
       ))}
     </ul>
-  );
-}
-
-/**
- * The Gradle and Kotlin daemons on this PC, each with a box, and a way to stop the
- * chosen ones or all of them. Refused, and said, while a build on this PC is running:
- * stopping a daemon a build is using kills the build halfway.
- */
-function GradlePanel({
-  daemons,
-  building,
-  onChanged,
-}: {
-  readonly daemons: readonly GradleDaemon[];
-  readonly building: boolean;
-  readonly onChanged: () => void;
-}) {
-  const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
-  const [working, setWorking] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-
-  const stop = async (pids: readonly number[]) => {
-    setWorking(true);
-    setNote(null);
-
-    try {
-      const stopped = await window.fluxon.builds.stopGradle(pids);
-
-      setNote(stopped === 1 ? t('gradle.stopped.one') : t('gradle.stopped.other', { count: stopped }));
-      setChosen(new Set());
-    } catch (error) {
-      setNote(message(error));
-    } finally {
-      setWorking(false);
-      onChanged();
-    }
-  };
-
-  const toggle = (pid: number) =>
-    setChosen((previous) => {
-      const next = new Set(previous);
-
-      if (next.has(pid)) {
-        next.delete(pid);
-      } else {
-        next.add(pid);
-      }
-
-      return next;
-    });
-
-  return (
-    <div className="gradle-panel">
-      <p className="muted small">{t('gradle.lead')}</p>
-
-      {daemons.length === 0 ? (
-        <p className="muted">{t('gradle.none')}</p>
-      ) : (
-        <ul className="drawer-list">
-          {daemons.map((daemon) => (
-            <li key={daemon.pid}>
-              <label className="drawer-row checkable">
-                <input type="checkbox" checked={chosen.has(daemon.pid)} onChange={() => toggle(daemon.pid)} />
-                <span>
-                  <strong>
-                    {daemon.kind === 'kotlin'
-                      ? t('gradle.kotlin')
-                      : daemon.version
-                        ? t('gradle.gradleVersion', { version: daemon.version })
-                        : t('gradle.gradle')}
-                  </strong>
-                  <span className="muted small">
-                    {' '}
-                    {t('gradle.detail', {
-                      pid: daemon.pid,
-                      memory: daemon.memoryMb,
-                      threads: daemon.threads ?? '?',
-                      time: daemon.startedAt
-                        ? new Date(daemon.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                        : '?',
-                    })}
-                  </span>
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {building ? <p className="warn small">{t('gradle.building')}</p> : null}
-      {note ? <p className="small">{note}</p> : null}
-
-      <div className="drawer-actions">
-        <IconButton
-          label={t('gradle.stopChosen', { count: chosen.size })}
-          path={Glyphs.stop}
-          disabled={working || building || chosen.size === 0}
-          onClick={() => void stop([...chosen])}
-        />
-        <IconButton
-          tone="primary"
-          label={t('gradle.stopAll')}
-          path={Glyphs.stopAll}
-          disabled={working || building || daemons.length === 0}
-          onClick={() => void stop(daemons.map((daemon) => daemon.pid))}
-        />
-      </div>
-    </div>
   );
 }
 

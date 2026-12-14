@@ -36,7 +36,7 @@ The window has a tab per module, and every module has the same commands in the C
 
 **Help** at the right of the bar (or F1) says what each tab does and lists the keys; hovering a tab gives its one line.
 
-A status bar along the bottom shows whether each machine answers, whether both are on the same commit, how many devices are running, Metro, and what is building.
+A status bar along the bottom shows whether each machine answers, whether both are on the same commit, how many devices are running, Metro, and what is building. Its Gradle daemons count opens a drawer with each daemon's CPU over the last minute, its memory, whether it's working or idle, and Stop; while a build runs, the daemons it may be using can't be stopped.
 
 ### A look around
 

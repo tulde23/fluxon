@@ -337,6 +337,22 @@ export interface GradleDaemon {
   readonly threads: number | null;
   readonly memoryMb: number;
   readonly startedAt: string | null;
+
+  /** Its CPU since the reading before, as a share of the whole PC (0–100); null on its first reading. */
+  readonly cpuPercent: number | null;
+
+  /** The last minute or so of `cpuPercent`, oldest first (daemonStats.ts). */
+  readonly history: readonly number[];
+
+  /** Working now: above a little CPU within the last 20 seconds. */
+  readonly busy: boolean;
+
+  /** Idle this long, in seconds; null while busy. With `idleAtLeast`, Fluxon never saw it work. */
+  readonly idleSeconds: number | null;
+  readonly idleAtLeast: boolean;
+
+  /** A build on this PC may be using it, so it can't be stopped now. */
+  readonly locked: boolean;
 }
 
 export interface JobWithLines extends Job {

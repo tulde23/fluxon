@@ -231,6 +231,16 @@ for people; this file is the rules and the reasons behind them.
     window is shown (`os.cpus()` deltas, Electron's app metrics for Fluxon's own share), five minutes
     kept in the page. It opens a drawer: tiles, a chart each for CPU and memory (one axis, crosshair),
     each core now.
+  - **The Gradle daemons drawer** (2026-12-14, `GradlePanel.tsx`, `builds/daemonStats.ts`; artboard
+    "Fluxon: Gradle daemons panel"): a wide drawer (`Drawer`'s `wide`) with tiles (how many, CPU
+    now, memory held against the PC), the PC's memory bar with the daemons' part, and a table: a
+    minute of CPU as a sparkline, memory, Working or Idle (and for how long), and Stop per row;
+    Stop idle and Stop all below. CPU is processor time between readings (`$p.CPU` on Windows,
+    `ps`'s `time` elsewhere), so main keeps a `DaemonTracker`; the drawer reads every 2 s while
+    open, the bar every 30. **While a build runs here**, Fluxon can't see which daemon it holds,
+    so only a Gradle daemon of another version than a working one may be stopped (`locked`);
+    Kotlin daemons, the working version, and everything before any works stay locked, in the
+    window and in `stopGradleDaemonsById`, which used to refuse every stop during a build.
   - **A status bar along the bottom** (`StatusBar.tsx`) says whether the PC and the Mac
     answer, whether they hold the same commit (compared in full: `--short` differs in
     length between repositories), devices running, Metro, and what is building. Status

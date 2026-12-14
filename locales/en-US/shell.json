@@ -76,15 +76,50 @@
   },
   "gradle": {
     "title": "Gradle daemons",
-    "lead": "Gradle and Kotlin keep these running after a build so the next one starts faster. Each holds memory. A phone build stops them all before it starts.",
-    "none": "None running.",
+    "lead": "Gradle and Kotlin keep these running after a build so the next one starts faster. Each holds memory until it's stopped. A phone build stops them all before it starts.",
+    "none": "None running. The next build starts its own.",
     "kotlin": "Kotlin daemon",
     "gradle": "Gradle daemon",
     "gradleVersion": "Gradle {{version}}",
-    "detail": "pid {{pid}} · {{memory}} MB · {{threads}} threads · started {{time}}",
-    "building": "A build is running on this PC. Stopping a daemon now would stop it halfway.",
-    "stopChosen": "Stop selected ({{count}})",
+    "meta": "pid {{pid}} · started {{time}} · {{threads}} threads",
+    "tiles": {
+      "running": "Running",
+      "runningSub": "{{gradle}} Gradle · {{kotlin}} Kotlin",
+      "cpu": "CPU now",
+      "cpuSub": "of this PC's {{cores}} cores",
+      "memory": "Memory held",
+      "memorySub": "{{share}} of this PC's {{total}}"
+    },
+    "memoryBar": {
+      "title": "Memory on this PC",
+      "detail": "{{used}} in use · {{daemons}} by daemons",
+      "other": "Everything else",
+      "daemons": "Gradle and Kotlin daemons"
+    },
+    "columns": {
+      "daemon": "Daemon",
+      "cpu": "CPU · last minute",
+      "memory": "Memory",
+      "state": "State",
+      "stop": "Stop"
+    },
+    "cpuLabel": "CPU over the last minute, now {{cpu}}",
+    "state": {
+      "working": "Working",
+      "idle": "Idle",
+      "new": "Just found",
+      "idleFor": "for {{time}}",
+      "idleAtLeast": "for at least {{time}}",
+      "inUse": "a build may be using it"
+    },
+    "stop": "Stop",
+    "stopOne": "Stop {{name}} (pid {{pid}})",
+    "lockedOne": "{{name}} may be in use by the running build",
+    "building": "A build is running on this PC. The daemons it may be using can't be stopped until it ends: stopping one would end the build halfway. A Gradle daemon of another version can be.",
+    "stopIdle": "Stop idle ({{count}})",
     "stopAll": "Stop all",
+    "stopAllFree": "Stop all not in use",
+    "updates": "Updates every 2 seconds while this is open.",
     "stopped": {
       "one": "Stopped 1 daemon.",
       "other": "Stopped {{count}} daemons."

@@ -17,9 +17,13 @@ export function Drawer({
   open,
   title,
   onClose,
+  wide = false,
   children,
 }: {
   readonly open: boolean;
+
+  /** Twice the width, for a panel that holds a table (the Gradle daemons). */
+  readonly wide?: boolean;
   readonly title: string;
   readonly onClose: () => void;
   readonly children: ReactNode;
@@ -43,7 +47,7 @@ export function Drawer({
   return (
     <>
       <div className={open ? 'drawer-scrim open' : 'drawer-scrim'} onClick={onClose} aria-hidden="true" />
-      <aside className={open ? 'drawer open' : 'drawer'} aria-label={title} aria-hidden={!open} inert={!open}>
+      <aside className={['drawer', open ? 'open' : '', wide ? 'wide' : ''].filter(Boolean).join(' ')} aria-label={title} aria-hidden={!open} inert={!open}>
         <header className="drawer-head">
           <h2>{title}</h2>
           <button className="drawer-close" onClick={onClose} aria-label={t('drawer.close')} data-tip={t('drawer.close')}>

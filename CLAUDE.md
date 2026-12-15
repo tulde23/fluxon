@@ -564,6 +564,21 @@ for people; this file is the rules and the reasons behind them.
   Electron**, serve `out/renderer` to headless Chrome with a stand-in `window.fluxon`
   whose calls never settle, and pause every `document.getAnimations()` at a chosen
   `currentTime`: `--virtual-time-budget` alone does not move them.
+- **A screen is shown the way it's turned, portrait or landscape** (2026-12-15, `screenTurn.ts`,
+  control.ts `orientation`): the window asks every 3 s while shown, and a change re-takes the
+  screenshot; a wider-than-tall picture gets a wide frame with the Android keys in a line under it
+  (the "On the screen" box went: its words are the screen's tooltip, and a simulator, which takes
+  no input from here, shows nothing there). Android says its rotation (`dumpsys input`, else
+  `dumpsys window displays`; `parseRotation` reads every way it has been printed) and its
+  screenshot comes already turned. **A simulator's screenshot and recording never turn** (checked:
+  an iPad in LandscapeRight still gave 2064 x 2752, sideways), so its turn is Simulator's saved
+  window rotation (`defaults read com.apple.iphonesimulator DevicePreferences`,
+  `parseSimulatorTurn`, read whole, no udid on the Mac's command line), and the window turns the
+  picture on a canvas. **Saved captures are turned as seen**: a screenshot by the window
+  (`turnPng`) before it's saved; a simulator's recording, by hand or in a test run, by its MP4's
+  display matrix (`engine/mp4Rotate.ts`, no re-encoding; Chromium and QuickTime honour it), at
+  the turn it had when recording began. `fluxon screenshot` from a terminal still saves the
+  simulator's own picture.
 - **A device is addressed by id, never by name** — `local:serial:emulator-5554`,
   `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
   a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the

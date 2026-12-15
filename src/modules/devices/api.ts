@@ -61,6 +61,7 @@ export const DevicesChannels = {
   swipe: 'devices:swipe',
   type: 'devices:type',
   key: 'devices:key',
+  orientation: 'devices:orientation',
   push: 'devices:push',
   pushPreset: 'devices:push-preset',
   wirelessScan: 'devices:wireless-scan',
@@ -329,6 +330,9 @@ export function capabilities(device: Device) {
 
     /** The emulator console's `rotate`: a physical phone is turned by hand. */
     rotate: running && android && device.kind === 'emulator',
+
+    /** Which way the screen is turned: Android asks the device, a simulator Simulator's window. */
+    orientation: running && (android || device.kind === 'simulator'),
     push: running && ios,
 
     /** Only what Boot could have started: never a physical device. */
@@ -415,6 +419,9 @@ export interface DevicesApi {
   swipe(deviceId: string, from: { readonly x: number; readonly y: number }, to: { readonly x: number; readonly y: number }): Promise<void>;
   type(deviceId: string, text: string): Promise<void>;
   key(deviceId: string, key: Key): Promise<void>;
+
+  /** Which way the screen is turned, and how far to turn its screenshot; null when it can't say. */
+  orientation(deviceId: string): Promise<Orientation | null>;
   push(deviceId: string, payload: string): Promise<void>;
 
   /** One of the project's notifications (fluxon.yaml `devices.pushes`), its payload read from its file. */
@@ -490,6 +497,7 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   swipe: (id, from, to) => invoke(C.swipe, id, from.x, from.y, to.x, to.y) as Promise<void>,
   type: (id, text) => invoke(C.type, id, text) as Promise<void>,
   key: (id, key) => invoke(C.key, id, key) as Promise<void>,
+  orientation: (id) => invoke(C.orientation, id) as Promise<Orientation | null>,
   push: (id, payload) => invoke(C.push, id, payload) as Promise<void>,
   pushPreset: (name) => invoke(C.pushPreset, name) as Promise<string>,
   wirelessScan: () => invoke(C.wirelessScan) as Promise<WirelessScan>,
@@ -506,3 +514,12 @@ export const devicesBridge = ({ invoke, on }: Transport): DevicesApi => ({
   onMetroLines: (listener) => on(DevicesEvents.metroLines, (payload) => listener(payload as readonly string[])),
   onMetroEnd: (listener) => on(DevicesEvents.metroEnd, (payload) => listener(payload as number | null)),
 });
+
+/** A screen's turn (control.ts `orientation`): quarter turns, 0 to 3. */
+export interface Orientation {
+  /** From its natural way up. */
+  readonly rotation: number;
+
+  /** How far the window turns the screenshot clockwise to show it as it looks (a simulator's never turns). */
+  readonly turn: number;
+}

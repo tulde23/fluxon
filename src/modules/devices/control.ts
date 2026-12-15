@@ -4,9 +4,10 @@
  */
 import { adbShell, runAdb } from '../../engine/android.ts';
 import { runOn, shellQuote, text } from '../../engine/exec.ts';
-import { type AppLinkState, defaultLogBufferBytes, parseAppLinks, parseLogBuffers, parseOldestEpoch } from '../../engine/parse.ts';
+import { type AppLinkState, defaultLogBufferBytes, parseAppLinks, parseLogBuffers, parseOldestEpoch, parseRotation } from '../../engine/parse.ts';
+import { simulatorTurn } from '../../engine/ios.ts';
 import type { Device } from '../../shared/types.ts';
-import { type Condition, type Key, type LogBuffers, suggestedLogBufferSize } from './api.ts';
+import { type Condition, type Key, type LogBuffers, type Orientation, suggestedLogBufferSize } from './api.ts';
 import { appOn } from './projectApps.ts';
 
 type Result = { code: number; stdout: Buffer; stderr: string };
@@ -140,6 +141,31 @@ export async function setCondition(device: Device, condition: Condition): Promis
 }
 
 const KeyCodes: Record<Exclude<Key, 'rotate'>, number> = { back: 4, home: 3, recents: 187, enter: 66, delete: 67 };
+
+/**
+ * Which way the screen is turned now (2026-12-15), asked every few seconds by the window so a
+ * device turned by hand, or from the emulator's or Simulator's own window, redraws.
+ * `rotation` is quarter turns from its natural way up; `turn` is how far the window must turn
+ * the screenshot clockwise to show it as it looks. Android's screenshot comes already turned
+ * (`turn` 0), read with one grep on the device, never the whole dump across adb. A simulator's
+ * never turns, so it is Simulator's saved window rotation, read whole and parsed here: no udid
+ * reaches the Mac's shell.
+ */
+export async function orientation(device: Device): Promise<Orientation | null> {
+  if (device.platform === 'ios') {
+    const turn = await simulatorTurn(device.address ?? '');
+
+    return { rotation: turn, turn };
+  }
+
+  const result = await shell(
+    device,
+    "dumpsys input | grep -m 2 -E 'SurfaceOrientation|Viewport.*orientation=' || dumpsys window displays | grep -m 2 -E 'mCurrentRotation|mRotation='",
+  );
+  const rotation = parseRotation(text(result));
+
+  return rotation === undefined ? null : { rotation, turn: 0 };
+}
 
 export async function tap(device: Device, x: number, y: number): Promise<void> {
   check('Tap', await shell(device, `input tap ${x} ${y}`));

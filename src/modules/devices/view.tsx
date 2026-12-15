@@ -24,6 +24,7 @@ import { LocationTool } from './tools/LocationTool.tsx';
 import { LogsTool } from './tools/LogsTool.tsx';
 import { PushTool } from './tools/PushTool.tsx';
 import { reason, setAppName, t, type ToolProps } from './tools/shared.tsx';
+import { turnPng, useScreenTurn, useTurnedPicture } from './screenTurn.ts';
 import { WirelessDialog } from './WirelessPanel.tsx';
 import './devices.css';
 
@@ -526,6 +527,8 @@ function Devices() {
     });
 
   /** Screenshot: a fresh picture of the screen, kept in the captures library. */
+  // The chosen screen's turn, for saving; set where the turn is read, further down.
+  const turnRef = useRef(0);
   const takeScreenshot = () =>
     guard(async () => {
       if (!chosen) {
@@ -535,7 +538,8 @@ function Devices() {
       const png = await screenshot(chosen);
 
       if (png) {
-        setSaved((await window.fluxon.devices.download(chosen.id, png)).file);
+        // Saved as it's seen: a sideways simulator's picture turned (2026-12-15).
+        setSaved((await window.fluxon.devices.download(chosen.id, await turnPng(png, turnRef.current))).file);
       }
     });
 
@@ -623,6 +627,32 @@ function Devices() {
   });
 
   const png = shot && chosen && shot.deviceId === chosen.id ? shot.png : null;
+  // Which way it's turned (2026-12-15): a turn seen redraws the screen, and a simulator's
+  // picture, which never turns itself, is turned here.
+  const turn = useScreenTurn(chosen ?? null, Boolean(running && caps?.orientation), () => chosen && void screenshot(chosen, true));
+  const picture = useTurnedPicture(png, turn);
+  turnRef.current = turn;
+  const [shape, setShape] = useState<{ width: number; height: number } | null>(null);
+  const landscape = Boolean(shape && chosen?.formFactor !== 'watch' && shape.width > shape.height * 1.15);
+  // The quarter-turn animation plays only when the same device flips, never on choosing one.
+  const lastLandscape = useRef<{ id: string; landscape: boolean } | null>(null);
+  const [turnedIn, setTurnedIn] = useState(false);
+
+  useEffect(() => {
+    setShape(null);
+    setTurnedIn(false);
+  }, [chosen?.id]);
+
+  useEffect(() => {
+    if (!shape || !chosen) {
+      return;
+    }
+
+    const before = lastLandscape.current;
+
+    setTurnedIn(Boolean(before && before.id === chosen.id && before.landscape !== landscape));
+    lastLandscape.current = { id: chosen.id, landscape };
+  }, [landscape, shape]); // eslint-disable-line react-hooks/exhaustive-deps
   // A remembered tab that this device cannot use shows App instead, and stays remembered.
   const shownTool: ToolId = chosen && unavailableTool(tool, chosen) ? 'app' : tool;
   const Tool = Tools[shownTool];
@@ -823,12 +853,15 @@ function Devices() {
           )}
 
           <div className="screen-row">
-            <div className="screen-area">
-              {png && chosen ? (
-                <div className={`phone-frame ${chosen.formFactor}`}>
+            <div className={landscape ? 'screen-area landscape' : 'screen-area'}>
+              {png && picture && chosen ? (
+                <div key={landscape ? 'landscape' : 'portrait'} className={`phone-frame ${chosen.formFactor}${landscape ? ' landscape' : ' portrait'}${turnedIn ? ' turned-in' : ''}`}>
                   <img
                     className={caps?.input ? 'screen tappable' : 'screen'}
-                    src={`data:image/png;base64,${png}`}
+                    src={picture}
+                    data-tip={t('screen.alt', { name: chosen.name })}
+                    data-tip-hint={caps?.input ? t('screen.explain') : t('screen.explainIos')}
+                    onLoad={(event) => setShape({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
                     alt={t('screen.alt', { name: chosen.name })}
                     draggable={false}
                     onPointerDown={(event) => {
@@ -851,60 +884,61 @@ function Devices() {
               )}
             </div>
 
-            {chosen && running && png ? (
-              <div className="on-screen">
-                <span className="field-label">{t('screen.onTitle')}</span>
-                <p className="muted small">{caps?.input ? t('screen.explain') : t('screen.explainIos')}</p>
-                {caps?.input ? (
-                  <>
-                    <div className="row">
-                      {(['back', 'home', 'recents'] as const).map((key) => (
-                        <IconButton key={key} label={t(`input.${key}`)} path={Glyphs[key]} onClick={() => void press(key)} />
-                      ))}
-                      {caps.rotate ? <IconButton label={t('input.rotate')} path={RotateGlyph} onClick={() => void press('rotate')} /> : null}
-                    </div>
-                    <div className="row">
-                      <input
-                        className="field"
-                        placeholder={t('input.typePlaceholder')}
-                        ref={typeBox}
-                        data-tip={t('input.typePlaceholder')}
-                        data-tip-hint={t('input.typeHint')}
-                        aria-description={t('input.typeHint')}
-                        value={text}
-                        onChange={(event) => setText(event.target.value)}
-                        onKeyDown={(event) => event.key === 'Enter' && void sendText()}
-                      />
-                      <IconButton tone="primary" label={t('input.send')} path={Glyphs.send} disabled={!text} onClick={() => void sendText()} />
-                    </div>
-                    {/*
-                      Chips, always in view: a <datalist> offered the same values and gave no
-                      sign it was there, so the box read as a bare text field.
-                    */}
-                    <div className="type-samples" role="group" aria-label={t('input.samples')} hidden={(config?.typing ?? []).length === 0}>
-                      <span className="muted small">{t('input.samples')}</span>
-                      {(config?.typing ?? []).map((sample) => (
-                        <button
-                          key={sample}
-                          type="button"
-                          className="sample-chip"
-                          onClick={() => {
-                            setText(sample);
-                            typeBox.current?.focus();
-                          }}
-                        >
-                          {sample}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ) : null}
-                {recordingSince !== null ? (
-                  <div className="recording-card">
-                    <span>{t('recording.card', { elapsed: elapsed(now - recordingSince), count: recordedSteps })}</span>
-                    <span className="muted small">{chosen.platform === 'android' ? t('recording.limit', { minutes: AndroidRecordMinutes }) : t('recording.limitIos')}</span>
-                  </div>
-                ) : null}
+            {/*
+              Android's keys and typing, under the screen with no box or heading (2026-12-15): the box's
+              explanation became the screen's tooltip, and a simulator, which takes no input from
+              here, shows nothing.
+            */}
+            {chosen && running && png && caps?.input ? (
+              <div className="on-screen" role="group" aria-label={t('screen.onTitle')}>
+                <div className="row">
+                  {(['back', 'home', 'recents'] as const).map((key) => (
+                    <IconButton key={key} label={t(`input.${key}`)} path={Glyphs[key]} onClick={() => void press(key)} />
+                  ))}
+                  {caps.rotate ? <IconButton label={t('input.rotate')} path={RotateGlyph} onClick={() => void press('rotate')} /> : null}
+                </div>
+                <div className="row">
+                  <input
+                    className="field"
+                    placeholder={t('input.typePlaceholder')}
+                    ref={typeBox}
+                    data-tip={t('input.typePlaceholder')}
+                    data-tip-hint={t('input.typeHint')}
+                    aria-description={t('input.typeHint')}
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                    onKeyDown={(event) => event.key === 'Enter' && void sendText()}
+                  />
+                  <IconButton tone="primary" label={t('input.send')} path={Glyphs.send} disabled={!text} onClick={() => void sendText()} />
+                </div>
+                {/*
+                  Chips, always in view: a <datalist> offered the same values and gave no
+                  sign it was there, so the box read as a bare text field.
+                */}
+                <div className="type-samples" role="group" aria-label={t('input.samples')} hidden={(config?.typing ?? []).length === 0}>
+                  <span className="muted small">{t('input.samples')}</span>
+                  {(config?.typing ?? []).map((sample) => (
+                    <button
+                      key={sample}
+                      type="button"
+                      className="sample-chip"
+                      onClick={() => {
+                        setText(sample);
+                        typeBox.current?.focus();
+                      }}
+                    >
+                      {sample}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Recording, on any device that records: a simulator too. */}
+            {chosen && running && png && recordingSince !== null ? (
+              <div className="recording-card">
+                <span>{t('recording.card', { elapsed: elapsed(now - recordingSince), count: recordedSteps })}</span>
+                <span className="muted small">{chosen.platform === 'android' ? t('recording.limit', { minutes: AndroidRecordMinutes }) : t('recording.limitIos')}</span>
               </div>
             ) : null}
           </div>

@@ -35,7 +35,7 @@ import { projectApps } from './projectApps.ts';
 import { watchLink } from './watchLink.ts';
 import { connectToMetro, metroStatus, startMetro, stopMetro } from './metro.ts';
 import { downloadScreenshot, saveLog, startRecording, stopRecording, wasSaved } from './capture.ts';
-import { appLinks, key, openLink, push, readLogBuffers, setCondition, swipe, tap, type } from './control.ts';
+import { appLinks, key, openLink, orientation, push, readLogBuffers, setCondition, swipe, tap, type } from './control.ts';
 import { startRoute, setLocation, stopRoute } from './location.ts';
 import { startLogs, stopLogs } from './logs.ts';
 import { planDeviceTrip, startTrip, stopTrip } from './trip.ts';
@@ -364,6 +364,7 @@ export const devicesMain: MainModule = {
       await type(device, text);
       noteStep(device, words('handSteps.type', { count: text.length }));
     });
+    ipc.handle(C.orientation, async (_event, id: unknown) => orientation(await able(id, 'orientation')));
     ipc.handle(C.key, async (_event, id: unknown, name: unknown) => {
       const pressed = oneOf<Key>(name, ['back', 'home', 'recents', 'enter', 'delete', 'rotate']);
       const device = await able(id, pressed === 'rotate' ? 'rotate' : 'input');

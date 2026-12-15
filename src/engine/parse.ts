@@ -352,6 +352,57 @@ export function defaultLogBufferBytes(props: { persist: string; ro: string; lowR
  * back a buffer actually reaches, which its "consumed" figure does not say (logd
  * counts that in chunks of a quarter of the buffer, so it jumps rather than grows).
  */
+/**
+ * Which way an Android screen is turned, in quarter turns from its natural way up (0 to 3),
+ * from `dumpsys input` or `dumpsys window displays` (2026-12-15). Android has printed it as
+ * `SurfaceOrientation: 1` (input, to 11), `orientation=1` on the display's viewport (input,
+ * 12 on), `mCurrentRotation=ROTATION_90` or `=1`, and `mRotation=1` (window). Undefined when
+ * none is there.
+ */
+export function parseRotation(stdout: string): 0 | 1 | 2 | 3 | undefined {
+  const found =
+    /SurfaceOrientation:\s*([0-3])\b/.exec(stdout) ??
+    /Viewport[^\n]*\borientation=([0-3])\b/.exec(stdout) ??
+    /mCurrentRotation=(?:ROTATION_)?(0|90|180|270|[0-3])\b/.exec(stdout) ??
+    /\bmRotation=(?:ROTATION_)?(0|90|180|270|[0-3])\b/.exec(stdout);
+
+  if (!found) {
+    return undefined;
+  }
+
+  const value = Number(found[1]);
+
+  return (value >= 90 ? value / 90 : value) as 0 | 1 | 2 | 3;
+}
+
+/**
+ * A simulator's turn, in quarter turns clockwise (0 to 3), from Simulator's saved
+ * `DevicePreferences` (`defaults read com.apple.iphonesimulator DevicePreferences`): its
+ * window's `SimulatorWindowRotationAngle` is counter-clockwise (LandscapeRight is -90). The
+ * simulator's screenshot never turns (checked 2026-12-15: an iPad in LandscapeRight still
+ * gave 2064 x 2752, sideways), so this is also how far the window turns the picture. 0 when
+ * Simulator has nothing saved for it.
+ */
+export function parseSimulatorTurn(stdout: string, udid: string): 0 | 1 | 2 | 3 {
+  const at = stdout.toUpperCase().indexOf(udid.toUpperCase());
+
+  if (at < 0) {
+    return 0;
+  }
+
+  const end = stdout.indexOf('};', at);
+  const block = stdout.slice(at, end < 0 ? undefined : end);
+  const angle = /SimulatorWindowRotationAngle\s*=\s*"?(-?\d+(?:\.\d+)?)"?/.exec(block);
+
+  if (!angle) {
+    return 0;
+  }
+
+  const quarters = Math.round(-Number(angle[1]) / 90);
+
+  return ((((quarters % 4) + 4) % 4) as 0 | 1 | 2 | 3);
+}
+
 export function parseOldestEpoch(stdout: string): number | undefined {
   for (const raw of stdout.split(/\r?\n/)) {
     const match = /^\s*(\d+)\.(\d{3})\s/.exec(raw);

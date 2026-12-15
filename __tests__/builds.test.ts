@@ -204,7 +204,12 @@ describe('pushing the build number to main', () => {
     expect(script).toContain("'worktree', 'add', '--quiet', '--detach', dir, 'origin/main'");
     expect(script).toContain("'push', '--quiet', 'origin', 'HEAD:main'");
     expect(script).not.toContain('--force-with-lease');
-    expect(script).not.toMatch(/'push'[^)]*'(?:--force|-f)'/);
+    // The one forced push is to Fluxon's own branch, where main takes only pull requests
+    // (2026-12-15): a retry replaces it. Main itself is never forced.
+    const forced = [...script.matchAll(/'push'[^)\n]*'(?:--force|-f)'[^)\n]*/g)].map((found) => found[0]);
+
+    expect(forced).toHaveLength(1);
+    expect(forced[0]).toContain("'origin', `HEAD:refs/heads/${branch}`");
     expect(script).toContain('uploaded <= onMain');
   });
 });

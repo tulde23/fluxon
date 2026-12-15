@@ -227,6 +227,35 @@ const mainVersion = () => {
   return first ? readVersion(git('show', `origin/main:${first.file}`), first) : undefined;
 };
 
+// <push-main> The same in set-version.cjs and push-build-number.cjs (they run alone on the Mac); a test holds them together.
+/**
+ * Pushes HEAD of `dir` to main. Where main takes changes only by pull request (GitHub's
+ * protected branch, GH006, or a ruleset, GH013), the same commit goes to `branch` instead,
+ * and one line says so, from which Fluxon opens the pull request as the project's account:
+ * the token stays on the PC. Never forced onto main; the branch is Fluxon's own and holds only
+ * this change, so a retry may replace it. 'main' or 'branch'; any other refusal throws.
+ */
+function pushMain(dir, branch, title) {
+  try {
+    execFileSync('git', ['-C', dir, 'push', '--quiet', 'origin', 'HEAD:main'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+    return 'main';
+  } catch (error) {
+    const said = `${error.stderr || ''}${error.stdout || ''}`;
+
+    if (!/GH006|GH013|protected branch|repository rule|pull request/i.test(said)) {
+      throw error;
+    }
+  }
+
+  execFileSync('git', ['-C', dir, 'push', '--quiet', '--force', 'origin', `HEAD:refs/heads/${branch}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  console.log(`fluxon: pull-request ${branch} :: ${title}`);
+
+  return 'branch';
+}
+// </push-main>
+
+/** One commit on the latest main, pushed there or, where main takes pull requests, to a branch: 'main' or 'branch'. */
 function pushVersion(version) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fluxon-version-'));
 
@@ -244,7 +273,8 @@ function pushVersion(version) {
     }
 
     git('-C', dir, 'commit', '--quiet', '-am', `Raise the app version to ${version}`);
-    git('-C', dir, 'push', '--quiet', 'origin', 'HEAD:main');
+
+    return pushMain(dir, `fluxon/version-${version}`, `Raise the app version to ${version}`);
   } finally {
     git('worktree', 'remove', '--force', dir);
   }
@@ -381,7 +411,14 @@ function main() {
         throw new Error(`main is already at ${current}; a version only goes up`);
       }
 
-      pushVersion(version);
+      if (pushVersion(version) === 'branch') {
+        // Main takes it only by pull request: nothing on main yet, so neither checkout moves.
+        console.log(`main takes changes only by pull request: ${version} (was ${current}) is on the branch fluxon/version-${version}. Merge its pull request, then pull.`);
+        process.exitCode = 3;
+
+        return;
+      }
+
       console.log(`pushed ${version} to main (was ${current}): ${Edits.map((edit) => edit.file).join(', ')}.`);
     }
 
@@ -400,4 +437,4 @@ if (require.main === module || module.id === '[stdin]') {
   main();
 }
 
-module.exports = { jsonStringAt, readVersion, writeVersion, onlyNumbers, parseArgs };
+module.exports = { jsonStringAt, readVersion, writeVersion, onlyNumbers, parseArgs, pushMain };

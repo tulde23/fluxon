@@ -18,7 +18,8 @@ import { adbPath } from '../../engine/android.ts';
 import { dropRecording, type RunRecorder, startRunRecording } from '../../engine/runRecorder.ts';
 import { ProjectFileName, readProject } from '../../project/project.ts';
 import { currentVersion, type VersionEdit, versionEdits, versionIn } from '../../project/versionFiles.ts';
-import { currentProject } from '../../engine/projectScope.ts';
+import { openedLines, openPullRequest, pullRequestAsked } from './pullRequest.ts';
+import { currentProject, inProject } from '../../engine/projectScope.ts';
 import { projectName } from '../../engine/projects.ts';
 import { repoRoot, repoSetting } from '../../engine/repo.ts';
 import { isToolTag } from '../../shared/release.ts';
@@ -244,6 +245,24 @@ export async function setVersion(version: string): Promise<VersionChange> {
   // 1 is the push failing; 2 is only this PC not following, and the Mac still should.
   if (pushed.code === 1) {
     return { ok: false, lines };
+  }
+
+  // 3: main takes changes only by pull request, so the version is on a branch of Fluxon's and
+  // neither checkout moves until it's merged. The pull request is opened here, as the owner.
+  if (pushed.code === 3) {
+    const ask = lines.map(pullRequestAsked).find(Boolean);
+
+    if (!ask) {
+      return { ok: false, lines };
+    }
+
+    try {
+      const opened = await openPullRequest(ask);
+
+      return { ok: true, lines: [...lines.filter((line) => !pullRequestAsked(line)), ...openedLines(opened).map((line) => line.replace(/^fluxon: /, ''))], pullRequest: opened };
+    } catch (error) {
+      return { ok: false, lines: [...lines, `Could not open the pull request for ${ask.branch}: ${error instanceof Error ? error.message : String(error)}. Open it on GitHub.`] };
+    }
   }
 
   // A project with no checkout on the Mac has nothing there to move; never the default's.
@@ -522,7 +541,37 @@ interface Running {
 
   /** The places it builds in (`orbWorkspaces`, `planProjectJob`): two jobs sharing one wait. */
   workspaces: string[];
+
+  /** Pull requests being opened for its lines (`withPullRequests`): its end waits for them. */
+  pending?: Promise<void>[];
 }
+
+/**
+ * A job's line-adder that also opens the pull request a line asks for (pullRequest.ts): a
+ * version or build number main refused, pushed to a branch instead. Opened in the job's project,
+ * as its repository's owner; what happened joins the log, and the job's end waits for it.
+ */
+function withPullRequests(entry: Running, push: (line: string) => void): (line: string) => void {
+  const project = currentProject();
+
+  return (line) => {
+    push(line);
+
+    const ask = pullRequestAsked(stripAnsi(line));
+
+    if (ask) {
+      const opening = inProject(project, () => openPullRequest(ask)).then(
+        (opened) => openedLines(opened).forEach(push),
+        (error: unknown) => push(`fluxon: could not open the pull request for ${ask.branch}: ${error instanceof Error ? error.message : String(error)}. Open it on GitHub.`),
+      );
+
+      entry.pending = [...(entry.pending ?? []), opening];
+    }
+  };
+}
+
+/** Waits for a job's pull requests, so their lines are in the log before it ends. */
+const pullRequestsSettled = (entry: Running) => Promise.allSettled(entry.pending ?? []);
 
 const jobs = new Map<string, Running>();
 
@@ -948,7 +997,7 @@ function launch(
   }
 
   let batch: string[] = [];
-  const push = (line: string) => {
+  const pushLine = (line: string) => {
     const clean = stripAnsi(line);
 
     batch.push(clean);
@@ -960,6 +1009,7 @@ function launch(
       entry.lines.splice(0, entry.lines.length - MaxLines);
     }
   };
+  const push = withPullRequests(entry, pushLine);
 
   for (const note of notes) {
     push(note);
@@ -1012,6 +1062,7 @@ function launch(
       );
     }
 
+    await pullRequestsSettled(entry);
     clearInterval(flush);
 
     if (batch.length > 0) {
@@ -1646,7 +1697,7 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
   }
 
   let batch: string[] = [];
-  const push = (line: string) => {
+  const pushLine = (line: string) => {
     const clean = stripAnsi(line);
 
     batch.push(clean);
@@ -1656,6 +1707,7 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
       entry.lines.splice(0, entry.lines.length - MaxLines);
     }
   };
+  const push = withPullRequests(entry, pushLine);
   const flush = setInterval(() => {
     if (batch.length > 0) {
       sink.output(job.id, batch);
@@ -1706,7 +1758,8 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
         entry.mac = files;
       },
       cancelled: () => entry.cancelled,
-    }).then((code) => {
+    }).then(async (code) => {
+      await pullRequestsSettled(entry);
       clearInterval(flush);
 
       if (batch.length > 0) {
@@ -1743,7 +1796,8 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
 
         return step(current);
       },
-    }).then((code) => {
+    }).then(async (code) => {
+      await pullRequestsSettled(entry);
       clearInterval(flush);
 
       if (batch.length > 0) {
@@ -1889,6 +1943,7 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
       );
     }
 
+    await pullRequestsSettled(entry);
     clearInterval(flush);
 
     if (batch.length > 0) {

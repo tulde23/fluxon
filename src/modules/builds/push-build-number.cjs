@@ -189,8 +189,44 @@ function reconcileMain() {
   }
 }
 
+// <push-main> The same in set-version.cjs and push-build-number.cjs (they run alone on the Mac); a test holds them together.
+/**
+ * Pushes HEAD of `dir` to main. Where main takes changes only by pull request (GitHub's
+ * protected branch, GH006, or a ruleset, GH013), the same commit goes to `branch` instead,
+ * and one line says so, from which Fluxon opens the pull request as the project's account:
+ * the token stays on the PC. Never forced onto main; the branch is Fluxon's own and holds only
+ * this change, so a retry may replace it. 'main' or 'branch'; any other refusal throws.
+ */
+function pushMain(dir, branch, title) {
+  try {
+    execFileSync('git', ['-C', dir, 'push', '--quiet', 'origin', 'HEAD:main'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+    return 'main';
+  } catch (error) {
+    const said = `${error.stderr || ''}${error.stdout || ''}`;
+
+    if (!/GH006|GH013|protected branch|repository rule|pull request/i.test(said)) {
+      throw error;
+    }
+  }
+
+  execFileSync('git', ['-C', dir, 'push', '--quiet', '--force', 'origin', `HEAD:refs/heads/${branch}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  console.log(`fluxon: pull-request ${branch} :: ${title}`);
+
+  return 'branch';
+}
+// </push-main>
+
+/** Where a pull request carries the number: `fluxon/<label as words>-<number>`. */
+const numberBranch = () => `fluxon/${label.replace(/^the /, '').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-${uploaded}`;
+
 function pushOwnCommit() {
-  git('push', '--quiet', 'origin', 'HEAD:main');
+  if (pushMain('.', numberBranch(), `Bump ${label} to ${uploaded}`) === 'branch') {
+    console.log(`main takes changes only by pull request: build ${uploaded} is on the branch ${numberBranch()}; merge it before the next upload.`);
+
+    return;
+  }
+
   console.log(`pushed build ${uploaded} to main, as the commit the release made.`);
 }
 
@@ -212,7 +248,12 @@ function pushOneLine(onMain) {
 
     fs.writeFileSync(file, next);
     git('-C', dir, 'commit', '--quiet', '-am', `Bump ${label} to ${uploaded}`);
-    git('-C', dir, 'push', '--quiet', 'origin', 'HEAD:main');
+    if (pushMain(dir, numberBranch(), `Bump ${label} to ${uploaded}`) === 'branch') {
+      console.log(`main takes changes only by pull request: build ${uploaded} (main has ${onMain}) is on the branch ${numberBranch()}; merge it before the next upload.`);
+
+      return;
+    }
+
     console.log(`pushed build ${uploaded} to main (was ${onMain}).`);
   } finally {
     git('worktree', 'remove', '--force', dir);

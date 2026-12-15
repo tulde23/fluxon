@@ -1,6 +1,32 @@
 {
   "brand": "Fluxon",
   "nav": "Modules",
+  "macSystem": {
+    "title": "The Mac's CPU and memory",
+    "hint": "Opens five minutes of both, and what's busiest on the Mac.",
+    "item": "Mac CPU {{cpu}} · RAM {{memory}}",
+    "waiting": "Asking the Mac…",
+    "lead": "Read over ssh every five seconds while this window is shown. Simulators, Xcode and the iOS builds all count here.",
+    "tiles": {
+      "cpu": "CPU",
+      "cpuSub": "of {{cores}} cores",
+      "memory": "Memory used",
+      "memorySub": "{{share}} of {{total}}",
+      "busiest": "Busiest now",
+      "busiestSub": "{{cpu}} of one core"
+    },
+    "memoryBar": {
+      "title": "Memory",
+      "detail": "{{used}} used · {{free}} free"
+    },
+    "columns": {
+      "process": "Process",
+      "cpu": "CPU",
+      "memory": "Memory"
+    },
+    "pid": "pid {{pid}}",
+    "note": "The busiest by CPU, then by memory. CPU is of one core, as macOS counts it, so a busy process can pass 100%. Memory used is app memory, wired and compressed, as Activity Monitor counts it; macOS may hide some system processes' memory from ssh."
+  },
   "system": {
     "title": "This PC's CPU and memory",
     "hint": "Opens five minutes of both, each core, and Fluxon's own share.",

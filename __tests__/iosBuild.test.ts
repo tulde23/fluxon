@@ -301,6 +301,44 @@ describe.skipIf(!sh)('the script on the Mac', { timeout: 120_000 }, () => {
     expect(execFileSync('git', ['--git-dir', origin, 'ls-tree', '--name-only', 'main'], { encoding: 'utf8' })).not.toContain('other.txt');
   });
 
+  /** From now on origin's main takes only pull requests, refused in GitHub's words (GH013). */
+  const protect = (origin: string) => {
+    const hook = join(origin, 'hooks', 'pre-receive');
+
+    writeFileSync(hook, '#!/bin/sh\nwhile read old new ref; do if [ "$ref" = refs/heads/main ]; then echo "remote: error: GH013: Repository rule violations found for refs/heads/main." >&2; exit 1; fi; done\nexit 0\n');
+    chmodSync(hook, 0o755);
+  };
+
+  it('where main takes only pull requests, puts the number on a branch and asks for one (2026-12-15)', () => {
+    const { checkout, origin } = repository();
+
+    protect(origin);
+
+    const run = runScript(plan(), { highest: 100 }, checkout);
+
+    expect(run.code, run.out).toBe(0);
+    expect(run.out).toContain('fluxon: pull-request fluxon/ios-build-number-101 :: Bump the iOS build number to 101');
+    expect(run.out).toContain('merge it before the next upload');
+    expect(execFileSync('git', ['--git-dir', origin, 'show', 'main:app.json'], { encoding: 'utf8' })).toContain('"buildNumber": "96"');
+    expect(execFileSync('git', ['--git-dir', origin, 'show', 'fluxon/ios-build-number-101:app.json'], { encoding: 'utf8' })).toContain('"buildNumber": "101"');
+  });
+
+  it('on a branch where main takes only pull requests, the one commit goes to a branch too', () => {
+    const { checkout, origin } = repository();
+
+    git(checkout, 'checkout', '--quiet', '-b', 'feature');
+    writeFileSync(join(checkout, 'other.txt'), 'work in progress');
+    git(checkout, 'add', 'other.txt');
+    git(checkout, 'commit', '--quiet', '-m', 'Work');
+    protect(origin);
+
+    const run = runScript(plan(), { highest: 100 }, checkout);
+
+    expect(run.code, run.out).toBe(0);
+    expect(run.out).toContain('fluxon: pull-request fluxon/ios-build-number-101 ::');
+    expect(execFileSync('git', ['--git-dir', origin, 'ls-tree', '--name-only', 'fluxon/ios-build-number-101'], { encoding: 'utf8' })).not.toContain('other.txt');
+  });
+
   it('stops before building when the Mac builds another version than the store was asked about', () => {
     const { checkout } = repository();
     const run = runScript(plan(), { highest: 100, checked: '1.0.6' }, checkout);

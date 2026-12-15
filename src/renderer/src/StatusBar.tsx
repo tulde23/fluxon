@@ -12,7 +12,8 @@ import { openModule } from '../../ui/navigate.ts';
 import { CheckoutPanel } from './BranchBar.tsx';
 import { Drawer } from './Drawer.tsx';
 import { GradleOpenRefreshMs, GradlePanel } from './GradlePanel.tsx';
-import { SystemItem, SystemPanel, useSystemMonitor } from './SystemMonitor.tsx';
+import { MacPanel } from './MacPanel.tsx';
+import { SystemItem, SystemPanel, useMacMonitor, useSystemMonitor } from './SystemMonitor.tsx';
 
 const t = createT(shellText);
 const testsT = createT(testsText);
@@ -20,7 +21,7 @@ const testsT = createT(testsText);
 /** How often the machines, the code, the devices and Gradle are read again. Builds push their own. */
 const RefreshMs = 30_000;
 
-type Panel = 'builds' | 'gradle' | 'checkout' | 'system' | null;
+type Panel = 'builds' | 'gradle' | 'checkout' | 'system' | 'mac' | null;
 
 /**
  * A thin bar along the bottom saying how things stand, whichever module is open
@@ -57,6 +58,8 @@ export function StatusBar({
   const [daemons, setDaemons] = useState<readonly GradleDaemon[] | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const system = useSystemMonitor();
+  // The Mac's, over ssh, only while it answers (the device list says whether it does).
+  const macSystem = useMacMonitor(Boolean(devices?.machines.find((each) => each.id === 'mac')?.reachable));
   const [update, setUpdate] = useState<UpdateState | null>(null);
 
   // Doctor lives in Settings now (2026-12-11), so the bar says when it found something to fix:
@@ -227,6 +230,7 @@ export function StatusBar({
         <span className="statusbar-spacer" />
 
         <SystemItem samples={system} onOpen={() => setPanel('system')} />
+        <SystemItem machine="mac" samples={macSystem} onOpen={() => setPanel('mac')} />
 
         {doctorFailing > 0 ? (
           <Item tone="warn" title={t('status.doctorHint')} onClick={() => onOpenSettings('doctor')}>
@@ -278,6 +282,10 @@ export function StatusBar({
             onOpenBuilds();
           }}
         />
+      </Drawer>
+
+      <Drawer open={panel === 'mac'} title={t('macSystem.title')} onClose={() => setPanel(null)}>
+        <MacPanel samples={macSystem} />
       </Drawer>
 
       <Drawer open={panel === 'system'} title={t('system.title')} onClose={() => setPanel(null)}>

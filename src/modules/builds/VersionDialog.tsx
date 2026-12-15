@@ -83,7 +83,9 @@ export function VersionDialog({ current, onClose }: { current: string; onClose: 
         <p className="confirm-text">{t('version.title')}</p>
         {finished ? (
           <>
-            <p className={state.ok ? 'muted small' : 'problem small'}>{state.ok ? t('version.done') : t('version.failed')}</p>
+            <p className={state.ok ? 'muted small' : 'problem small'}>
+              {!state.ok ? t('version.failed') : state.pullRequest ? t(state.pullRequest.autoMerge ? 'version.prAuto' : 'version.pr') : t('version.done')}
+            </p>
             <pre className="address block small">{state.lines.join('\n')}</pre>
           </>
         ) : (

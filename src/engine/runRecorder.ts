@@ -23,6 +23,8 @@ import { join } from 'node:path';
 
 import { adbPath, adbShell, runAdb } from './android.ts';
 import { onLines, runShellOnMac, shellQuote, spawnOn } from './exec.ts';
+import { simulatorTurn } from './ios.ts';
+import { rotateMp4 } from './mp4Rotate.ts';
 import type { MachineId } from '../shared/types.ts';
 
 /** One file of a recording, and when (ms since 1970) its first frame was asked for. */
@@ -117,6 +119,8 @@ async function startAndroid(machine: MachineId, serial: string, folder: string):
 
 async function startSimulator(udid: string, folder: string): Promise<RunRecorder> {
   const base = `/tmp/fluxon-run-${udid}`;
+  // A sideways simulator's recording is saved turned, as it stood when the run began (capture.ts).
+  const turn = await simulatorTurn(udid).catch(() => 0);
   // The Mac's time in ms as recording starts (perl ships with macOS; `date` has no milliseconds there).
   const started = await runShellOnMac(
     `rm -f ${base}.mp4; perl -MTime::HiRes=time -e 'printf "%d\\n", time*1000'; `
@@ -138,7 +142,7 @@ async function startSimulator(udid: string, folder: string): Promise<RunRecorder
         return undefined;
       }
 
-      writeFileSync(join(folder, 'part-0.mp4'), video.stdout);
+      writeFileSync(join(folder, 'part-0.mp4'), (turn ? rotateMp4(video.stdout, turn) : undefined) ?? video.stdout);
 
       return written(folder, { platform: 'ios', parts: [{ file: 'part-0.mp4', startedAt }] });
     },

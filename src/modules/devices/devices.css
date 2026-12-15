@@ -1264,6 +1264,53 @@ button.push-kind.active {
   border-radius: 50%;
 }
 
+/*
+ * A screen turned sideways (2026-12-15): sized by width rather than height, the frame taking
+ * the column's whole row and the on-screen controls wrapping beneath it. The width comes
+ * from the row (a container), since a percentage of a shrink-wrapped frame is circular.
+ */
+.screen-row .screen-area.landscape {
+  flex: 1 1 100%;
+  container-type: inline-size;
+}
+
+.phone-frame.landscape .screen {
+  height: auto;
+  width: min(820px, calc(100cqw - 18px));
+  max-height: calc(100vh - 300px);
+  object-fit: contain;
+}
+
+/* A turn plays a quarter turn in, so the change reads as the device turning, not a new picture. */
+.phone-frame.turned-in.landscape {
+  animation: screen-turn-landscape 0.35s ease-out;
+}
+
+.phone-frame.turned-in.portrait {
+  animation: screen-turn-portrait 0.35s ease-out;
+}
+
+@keyframes screen-turn-landscape {
+  from {
+    transform: rotate(90deg) scale(0.6);
+    opacity: 0.3;
+  }
+}
+
+@keyframes screen-turn-portrait {
+  from {
+    transform: rotate(-90deg) scale(0.6);
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-frame.landscape,
+  .phone-frame.portrait {
+    animation: none;
+  }
+}
+
 .rec-badge {
   position: absolute;
   left: 14px;
@@ -1278,22 +1325,26 @@ button.push-kind.active {
 
 /* A card beside the screen, as wide as a short paragraph reads well, never the rest of the row. */
 .on-screen {
-  flex: 0 1 340px;
+  flex: 0 1 300px;
   min-width: 220px;
-  max-width: 360px;
+  max-width: 340px;
   align-self: flex-start;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
 }
 
-.on-screen p {
-  margin: 0;
-  line-height: 1.5;
+/* Under a sideways screen the keys and typing sit in one line across, not a column. */
+.screen-area.landscape ~ .on-screen {
+  flex: 1 1 100%;
+  max-width: none;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.screen-area.landscape ~ .on-screen .row:nth-child(2) {
+  flex: 1 1 320px;
 }
 
 .on-screen .row {

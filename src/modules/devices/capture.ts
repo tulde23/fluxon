@@ -12,6 +12,8 @@ import { join } from 'node:path';
 
 import { adbPath, adbShell, runAdb } from '../../engine/android.ts';
 import { runShellOnMac, shellQuote, spawnOn } from '../../engine/exec.ts';
+import { simulatorTurn } from '../../engine/ios.ts';
+import { rotateMp4 } from '../../engine/mp4Rotate.ts';
 import { isPng } from '../../engine/parse.ts';
 import type { Device } from '../../shared/types.ts';
 
@@ -102,6 +104,9 @@ export async function startRecording(device: Device): Promise<void> {
   // simctl records until interrupted, and closing ssh does not interrupt a process that
   // writes nothing to it, so it runs detached on the Mac with its pid kept to stop it.
   const base = `/tmp/fluxon-${serial}`;
+  // Simulator records its screen never turned: a sideways one is saved turned (2026-12-15),
+  // by its MP4's display matrix, as it stood when recording began.
+  const turn = await simulatorTurn(serial).catch(() => 0);
   const started = await runShellOnMac(
     `rm -f ${base}.mp4; nohup xcrun simctl io ${shellQuote(serial)} recordVideo --codec=h264 --force ${base}.mp4 `
       + `>/dev/null 2>&1 & echo $! > ${base}.pid`,
@@ -120,7 +125,7 @@ export async function startRecording(device: Device): Promise<void> {
 
       const video = await runShellOnMac(`cat ${base}.mp4 && rm -f ${base}.mp4 ${base}.pid`, { timeoutMs: 120_000 });
 
-      return video.stdout;
+      return (turn ? rotateMp4(video.stdout, turn) : undefined) ?? video.stdout;
     },
   });
 }

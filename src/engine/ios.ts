@@ -7,7 +7,19 @@
  * back over the same ssh connection, and the file is removed.
  */
 import { runOn, runShellOnMac, shellQuote, text } from './exec.ts';
-import { isPng, isUdid, parseSimctlDevices, type Simulator } from './parse.ts';
+import { isPng, isUdid, parseSimctlDevices, parseSimulatorTurn, type Simulator } from './parse.ts';
+
+/**
+ * How far a simulator is turned, in quarter turns clockwise, as Simulator's window shows it
+ * (parse.ts `parseSimulatorTurn`): its screenshots and recordings never turn, so this is how
+ * far to turn them. Read whole and parsed here, so no udid reaches the Mac's shell; 0 when
+ * the Mac can't say.
+ */
+export async function simulatorTurn(udid: string): Promise<number> {
+  const result = await runOn('mac', 'defaults', ['read', 'com.apple.iphonesimulator', 'DevicePreferences']);
+
+  return result.code === 0 ? parseSimulatorTurn(text(result), udid) : 0;
+}
 
 export async function listSimulators(): Promise<Simulator[]> {
   const result = await runOn('mac', 'xcrun', ['simctl', 'list', 'devices', 'available', '-j'], {

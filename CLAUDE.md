@@ -241,6 +241,14 @@ for people; this file is the rules and the reasons behind them.
     so only a Gradle daemon of another version than a working one may be stopped (`locked`);
     Kotlin daemons, the working version, and everything before any works stay locked, in the
     window and in `stopGradleDaemonsById`, which used to refuse every stop during a build.
+  - **The Mac's CPU and memory beside this PC's** (2026-12-15, `engine/macStats.ts`, `MacPanel.tsx`):
+    one ssh call every 5 s, one at a time, only while the window is shown and the device list says
+    the Mac answers (a call it doesn't answer waits 30 s). `MacStatsScript` is read-only and takes
+    no input: cores, memory and page size, `top -l 2`'s second CPU line, `vm_stat` (used = active,
+    wired and compressed, as Activity Monitor counts it) and `ps`; parsed here. Its drawer is the
+    Gradle drawer's pieces: tiles, the memory bar, a chart each, the busiest processes by CPU then
+    memory (CPU of one core, as macOS counts it). Nothing on the Mac is changed from it. Chromium on
+    Windows marks a fully covered window hidden, so both monitors pause behind other windows too.
   - **A status bar along the bottom** (`StatusBar.tsx`) says whether the PC and the Mac
     answer, whether they hold the same commit (compared in full: `--short` differs in
     length between repositories), devices running, Metro, and what is building. Status

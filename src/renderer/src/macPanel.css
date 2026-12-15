@@ -1,0 +1,50 @@
+/* The Mac's drawer (MacPanel.tsx, 2026-12-15): the Gradle drawer's pieces, a bar beside each number. */
+.gradle-mem-bar.mac-bar {
+  margin-top: 0;
+}
+
+.gradle-mem-bar.mac-bar span.cpu {
+  background: var(--primary);
+}
+
+.gradle-tile strong.mac-busiest {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+}
+
+/* The drawer is narrow: a long process name is cut, whole in its tooltip, and the bars are short. */
+.mac-panel .gradle-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.mac-panel .gradle-table th:first-child {
+  width: 46%;
+}
+
+.mac-panel .gradle-who > div {
+  min-width: 0;
+}
+
+.mac-process {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gradle-mem-bar.mac-bar {
+  width: 48px;
+  flex: none;
+}
+
+.mac-panel .gradle-cpu {
+  gap: 8px;
+}
+
+.mac-panel .gradle-num {
+  min-width: 52px;
+}

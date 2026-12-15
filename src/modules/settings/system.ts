@@ -8,6 +8,8 @@ import { cpus, freemem, totalmem } from 'node:os';
 
 import { app } from 'electron';
 
+import { runShellOnMac, text } from '../../engine/exec.ts';
+import { type MacSample, MacStatsScript, parseMacStats } from '../../engine/macStats.ts';
 import { cpuBusy } from '../../project/macAndroid.ts';
 import type { SystemSample } from './api.ts';
 
@@ -33,4 +35,11 @@ export function systemSample(): SystemSample {
     fluxonCpu: Math.min(1, fluxonCpu),
     fluxonMemory,
   };
+}
+
+/** The Mac's CPU, memory and busiest processes (engine/macStats.ts): one ssh call, null when it doesn't answer. */
+export async function macSystemSample(): Promise<MacSample | null> {
+  const result = await runShellOnMac(MacStatsScript, { timeoutMs: 15_000 });
+
+  return result.code === 0 ? (parseMacStats(text(result), Date.now()) ?? null) : null;
 }

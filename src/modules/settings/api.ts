@@ -4,6 +4,7 @@
  * The window names a setting and offers a value; it never names a file or a command.
  * Main validates both before anything is saved or run (main.ts, service.ts).
  */
+import type { MacSample } from '../../engine/macStats.ts';
 import type { BranchList, CheckoutState, SwitchReport } from '../../engine/checkout.ts';
 import type { CreateEvent, CreateResult } from '../../project/createWords.ts';
 import type { DetectedApp, DetectedDevices } from '../../project/detect.ts';
@@ -74,6 +75,7 @@ export const SettingsChannels = {
   choices: 'settings:choices',
   version: 'settings:version',
   system: 'settings:system',
+  macSystem: 'settings:mac-system',
   checkUpdate: 'settings:checkUpdate',
   applyUpdate: 'settings:applyUpdate',
   project: 'settings:project',
@@ -342,6 +344,9 @@ export interface SettingsApi {
   /** This PC's CPU and memory now, and Fluxon's own share (2026-12-11, the status bar's monitor). */
   system(): Promise<SystemSample>;
 
+  /** The Mac's CPU, memory and busiest processes, over ssh; null when it doesn't answer (2026-12-15). */
+  macSystem(): Promise<MacSample | null>;
+
   /** Whether a newer Fluxon is released. `fresh` asks GitHub; otherwise the last answer, asking only if there is none. */
   checkUpdate(fresh?: boolean): Promise<UpdateState>;
 
@@ -466,6 +471,7 @@ export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
   choices: (key) => invoke(SettingsChannels.choices, key) as Promise<readonly string[]>,
   version: () => invoke(SettingsChannels.version) as Promise<string>,
   system: () => invoke(SettingsChannels.system) as Promise<SystemSample>,
+  macSystem: () => invoke(SettingsChannels.macSystem) as Promise<MacSample | null>,
   checkUpdate: (fresh) => invoke(SettingsChannels.checkUpdate, fresh === true) as Promise<UpdateState>,
   applyUpdate: () => invoke(SettingsChannels.applyUpdate) as Promise<void>,
   project: () => invoke(SettingsChannels.project) as Promise<WindowProject | null>,
@@ -522,3 +528,5 @@ export interface SystemSample {
   readonly fluxonCpu: number;
   readonly fluxonMemory: number;
 }
+
+export type { MacProcess, MacSample } from '../../engine/macStats.ts';

@@ -1,7 +1,7 @@
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
 
 import shellText from '../../../locales/en-US/shell.json';
-import type { SystemSample } from '../../modules/settings/api.ts';
+import type { MacSample, SystemSample } from '../../modules/settings/api.ts';
 import { createT } from '../../shared/i18n.ts';
 import './systemMonitor.css';
 
@@ -53,8 +53,70 @@ export function useSystemMonitor(): readonly SystemSample[] {
   return samples;
 }
 
-/** The status bar's item: a sparkline of CPU and the two numbers. Amber when either is high. */
-export function SystemItem({ samples, onOpen }: { samples: readonly SystemSample[]; onOpen: () => void }) {
+/** What a status bar item and a chart need of a reading: this PC's or the Mac's. */
+type Reading = Pick<SystemSample, 'at' | 'cpu' | 'memoryUsed' | 'memoryTotal'>;
+
+/** The Mac's: one ssh call each, so every five seconds; five minutes kept, as for this PC. */
+export const MacSampleMs = 5_000;
+export const MacKept = 60;
+
+/** After the Mac doesn't answer, how long before asking again. */
+const MacQuietMs = 30_000;
+
+/**
+ * The last five minutes of the Mac's CPU and memory (2026-12-15), asked over ssh every five
+ * seconds while the window is shown and the Mac answers (`reachable`), one call at a time. A
+ * question it doesn't answer waits half a minute before the next.
+ */
+export function useMacMonitor(reachable: boolean): readonly MacSample[] {
+  const [samples, setSamples] = useState<readonly MacSample[]>([]);
+
+  useEffect(() => {
+    if (!reachable) {
+      return;
+    }
+
+    let stopped = false;
+    let asking = false;
+    let quietUntil = 0;
+
+    const read = async () => {
+      if (asking || document.hidden || Date.now() < quietUntil) {
+        return;
+      }
+
+      asking = true;
+
+      try {
+        const sample = await window.fluxon.settings.macSystem();
+
+        if (!sample) {
+          quietUntil = Date.now() + MacQuietMs;
+        } else if (!stopped) {
+          setSamples((current) => [...current, sample].slice(-MacKept));
+        }
+      } catch {
+        quietUntil = Date.now() + MacQuietMs;
+      } finally {
+        asking = false;
+      }
+    };
+
+    void read();
+
+    const timer = setInterval(() => void read(), MacSampleMs);
+
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [reachable]);
+
+  return samples;
+}
+
+/** The status bar's item: a sparkline of CPU and the two numbers, this PC's or the Mac's. Amber when either is high. */
+export function SystemItem({ samples, onOpen, machine = 'pc' }: { samples: readonly Reading[]; onOpen: () => void; machine?: 'pc' | 'mac' }) {
   const now = samples.at(-1);
 
   if (!now) {
@@ -67,12 +129,17 @@ export function SystemItem({ samples, onOpen }: { samples: readonly SystemSample
   const line = recent.map((sample, index) => `${index === 0 ? 'M' : 'L'}${(index / Math.max(1, recent.length - 1)) * 40},${11 - sample.cpu * 10}`).join(' ');
 
   return (
-    <button className={busy ? 'status-item clickable warn system-item' : 'status-item clickable plain system-item'} data-tip={t('system.title')} data-tip-hint={t('system.hint')} onClick={onOpen}>
+    <button
+      className={busy ? 'status-item clickable warn system-item' : 'status-item clickable plain system-item'}
+      data-tip={machine === 'mac' ? t('macSystem.title') : t('system.title')}
+      data-tip-hint={machine === 'mac' ? t('macSystem.hint') : t('system.hint')}
+      onClick={onOpen}
+    >
       {busy ? <span className="status-dot" aria-hidden="true" /> : null}
       <svg className="system-spark" width="40" height="12" viewBox="0 0 40 12" aria-hidden="true">
         <path d={line} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
       </svg>
-      {t('system.item', { cpu: percent(now.cpu), memory: percent(memory) })}
+      {t(machine === 'mac' ? 'macSystem.item' : 'system.item', { cpu: percent(now.cpu), memory: percent(memory) })}
     </button>
   );
 }
@@ -113,7 +180,7 @@ export function SystemPanel({ samples }: { samples: readonly SystemSample[] }) {
   );
 }
 
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
+export function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div className="system-tile">
       <span className="muted small">{label}</span>
@@ -131,10 +198,24 @@ const H = 110;
  * Five minutes of one share, 0 to 100% on one axis: a 2 px line over a faint fill, grid at a
  * quarter, half and three quarters, and a crosshair with the value and time under the pointer.
  */
-function AreaChart({ title, samples, value, tone, detail }: { title: string; samples: readonly SystemSample[]; value: (sample: SystemSample) => number; tone: 'cpu' | 'memory'; detail?: (sample: SystemSample) => string }) {
+export function AreaChart<T extends { readonly at: number }>({
+  title,
+  samples,
+  value,
+  tone,
+  detail,
+  kept = Kept,
+}: {
+  title: string;
+  samples: readonly T[];
+  value: (sample: T) => number;
+  tone: 'cpu' | 'memory';
+  detail?: (sample: T) => string;
+  kept?: number;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   const box = useRef<SVGSVGElement>(null);
-  const span = Kept - 1;
+  const span = kept - 1;
   // The newest reading sits at the right edge; an empty stretch on the left until five minutes fill.
   const x = (index: number) => W - ((samples.length - 1 - index) / span) * W;
   const y = (share: number) => H - share * H;

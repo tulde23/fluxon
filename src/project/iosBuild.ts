@@ -506,6 +506,9 @@ export function iosScript(plan: IosPlan, prepared: Prepared, where: { readonly c
     `trap 'c=$?; rm -f "$J/asc.p8"; echo $c > ${quote(where.exitFile)}' EXIT`,
     `say() { printf '\\nfluxon: %s\\n' "$*"; }`,
     `fail() { printf 'fluxon: %s\\n' "$*" >&2; exit 1; }`,
+    // Push HEAD of $1 to main; where main takes only pull requests (GH006, GH013), to the branch $2
+    // instead, with the line Fluxon opens the pull request from (set-version.cjs's pushMain).
+    `push_main() { O=$(git -C "$1" push --quiet origin HEAD:main 2>&1) && return 0; case "$O" in *GH006*|*GH013*|*[Pp]rotected\\ branch*|*repository\\ rule*|*[Pp]ull\\ request*) ;; *) printf '%s\\n' "$O" >&2; return 1;; esac; git -C "$1" push --quiet --force origin "HEAD:refs/heads/$2" || return 1; printf 'fluxon: pull-request %s :: %s\\n' "$2" "$3"; return 2; }`,
     // CocoaPods dies on a non-UTF-8 locale, which is what a non-interactive ssh gets.
     'case "$LC_ALL$LC_CTYPE$LANG" in *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) ;; *) export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 ;; esac',
     `cd ${macFolder(where.checkout)} || fail "no checkout at ${where.checkout.replace(/"/g, '')} on this Mac"`,
@@ -735,16 +738,17 @@ export function iosScript(plan: IosPlan, prepared: Prepared, where: { readonly c
       `  OWN=$(git diff --name-only origin/main HEAD | sort | tr '\\n' ' ')`,
       // Main with only this build's bump ahead of origin: that commit, as it is.
       `  if [ "$BR" = main ] && git merge-base --is-ancestor origin/main HEAD && [ "$OWN" = ${quote(sorted)} ]; then`,
-      '    git push --quiet origin HEAD:main || fail "could not push build $NEXT to main"',
-      '    echo "fluxon: pushed build $NEXT to main, as the commit this build made"',
+      '    push_main . "fluxon/ios-build-number-$NEXT" "Bump the iOS build number to $NEXT"; R=$?',
+      '    [ $R = 1 ] && fail "could not push build $NEXT to main"',
+      '    if [ $R = 2 ]; then echo "fluxon: main takes changes only by pull request: build $NEXT is on fluxon/ios-build-number-$NEXT; merge it before the next upload"; else echo "fluxon: pushed build $NEXT to main, as the commit this build made"; fi',
       // Anywhere else: one commit on the latest main, changing only the number. Never forced.
       '  else',
       '    T=$(mktemp -d /tmp/fluxon-number.XXXXXX) || fail "no temporary folder"',
       '    git worktree add --quiet --detach "$T" origin/main || fail "could not check out main"',
-      '    (write_all "$T" "$NEXT" && git -C "$T" commit --quiet -am "Bump the iOS build number to $NEXT" && git -C "$T" push --quiet origin HEAD:main); R=$?',
+      '    (write_all "$T" "$NEXT" && git -C "$T" commit --quiet -am "Bump the iOS build number to $NEXT" || exit 1; push_main "$T" "fluxon/ios-build-number-$NEXT" "Bump the iOS build number to $NEXT"); R=$?',
       '    git worktree remove --force "$T"',
-      '    [ $R = 0 ] || fail "could not push build $NEXT to main"',
-      '    echo "fluxon: pushed build $NEXT to main as one commit (it said $MAINN)"',
+      '    [ $R = 0 ] || [ $R = 2 ] || fail "could not push build $NEXT to main"',
+      '    if [ $R = 2 ]; then echo "fluxon: main takes changes only by pull request: build $NEXT is on fluxon/ios-build-number-$NEXT; merge it before the next upload"; else echo "fluxon: pushed build $NEXT to main as one commit (it said $MAINN)"; fi',
       '  fi',
       // The Mac's own main onto origin's when all it has of its own is this number, so its
       // next pull doesn't stop at divergent branches.

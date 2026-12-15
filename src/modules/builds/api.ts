@@ -75,6 +75,9 @@ export interface CodeState {
 export interface VersionChange {
   readonly ok: boolean;
   readonly lines: readonly string[];
+
+  /** Main takes changes only by pull request: the one opened for the version (2026-12-15). */
+  readonly pullRequest?: { readonly url: string; readonly autoMerge: boolean };
 }
 
 export type JobStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';

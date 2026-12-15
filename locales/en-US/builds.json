@@ -215,6 +215,8 @@
     "submit": "Raise to {{version}}",
     "working": "Pushing the version and moving both machines…",
     "done": "Main, this PC and the Mac are on the new version.",
+    "pr": "Main takes changes only by pull request, so Fluxon opened one with the new version. Merge it, then Pull on each machine.",
+    "prAuto": "Main takes changes only by pull request, so Fluxon opened one with the new version; GitHub will merge it once its checks pass. Then Pull on each machine.",
     "close": "Close",
     "failed": "Not finished. What happened:"
   },

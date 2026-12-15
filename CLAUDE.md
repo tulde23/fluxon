@@ -1051,6 +1051,19 @@ for people; this file is the rules and the reasons behind them.
     when it is what main holds. Other work is left alone and named. Refused while any
     build runs. `orb ios release` now asks App Store Connect first and stops before the
     archive for an approved version.
+  - **Where main takes changes only by pull request, a version or build number goes in one**
+    (2026-12-15, `builds/pullRequest.ts`; Keylo's main requires one, so both failed there). Every
+    script that pushes to main (set-version.cjs, push-build-number.cjs, the iOS script's
+    `push_main`) tries main first; refused with GitHub's GH006 or GH013 (or "protected branch",
+    "repository rule", "pull request"), it pushes the same commit to its own `fluxon/…` branch
+    (forced: only ever Fluxon's branch, so a retry replaces it; main is never forced) and prints
+    `fluxon: pull-request <branch> :: <title>`. **Main opens the pull request on this PC** from that
+    line (`withPullRequests` on a job's lines; `setVersion` on exit code 3), as the repository's
+    owner account (`ghEnv`), so no token goes to the Mac and nothing there needs gh; then turns on
+    auto-merge where the repository allows it. Any other refusal still fails. `pushMain` is the same
+    text in both .cjs scripts (they run alone on the Mac), held together by a test. A raised version
+    on a branch moves neither checkout; they follow with Pull once it's merged. A build number on a
+    branch must be merged before the next upload.
   - **A bundle that was built and not uploaded gets Upload again** (2026-10-13, after
     `Play refused: fetch failed` twice). When a bundle job's `orb` fails after printing
     `✔   orbit-…-<code>.aab (N MB) in dist/` and the file is still there, the job

@@ -681,14 +681,16 @@ for people; this file is the rules and the reasons behind them.
   gives each only its own secrets (`keep`, `FLUXON_SECRETS`). Steps travel as base64 JSON of names
   and paths; a step's `env` (local key parts) rides the group's environment, never an argument.
   A build on the Mac keeps its separate runs (its signing payload goes over ssh in between).
-  **One Windows Hello check per iOS build too** (2026-12-16, `keylo.ts` `keyloReadAll`, `keylo-read.cjs`):
-  the App Store Connect key's parts and `mac/keychain` were a `keylo get` each, four prompts. Now one
-  `keylo run --file <key> --env <keyId> … -- node keylo-read.cjs`, read in the main process before the job
-  starts (`keychain.ts` `iosSecretsFromKeylo`, handed to `runIosJob` as `secrets`). **The values come back
-  over a named pipe (a socket in a private folder off Windows) with a nonce, never stdout**: Keylo redacts
-  a run's output, base64 included. Errors carry Keylo's last stderr line (names only), never a value. A
-  secret whose command rule names Fluxon but not `node` refuses that run; inside an app Keylo launched
-  (`KEYLO_APP`) Fluxon then falls back to a `keylo get` each, which ride the launch key without a prompt.
+  **One Windows Hello check per iOS build too** (2026-12-16, `keylo.ts` `keyloReadAll`): the App Store
+  Connect key's parts and `mac/keychain` were a `keylo get` each, four prompts. Now one
+  `keylo get <key> <keyId> <issuer> mac/keychain --json` (Keylo's one-approval multi-read, which prints one
+  JSON object keyed by the names as given), read in the main process before the job starts (`keychain.ts`
+  `iosSecretsFromKeylo`, handed to `runIosJob` as `secrets`); Settings → Keys' Test reads the same way.
+  **stdout is never logged or put in an error** (a non-JSON answer is "Keylo's answer wasn't JSON"), and
+  its buffer is zeroed after parsing. Errors carry Keylo's last stderr line (names only). **A Keylo from
+  before multi-read** answers "Unknown option --json." / "Unexpected argument": then a `keylo get` each, as
+  before; any other failure (declined) asks no more. It's `get`, so command rules apply to Fluxon's own
+  program, as before, and inside a Keylo-launched Fluxon it rides the launch key.
   **Started by Keylo, an update restarts through Keylo** (`update.ts` `keyloRestart`, `Swap`'s `-Keylo`/
   `-KeyloApp`): `keylo launch "<KEYLO_APP>" -- --project=…`, with `KEYLO_ACCESS_KEY` and the other
   `KEYLO_*` run variables removed first (Keylo refuses a launch from inside a launched app). Keylo asks to

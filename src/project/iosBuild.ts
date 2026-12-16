@@ -46,8 +46,7 @@ import { type AppStoreCredentials, AppStoreClient, type Fetch } from './appStore
 import { flutterPin, macPinnedFlutter } from './flutterSdk.ts';
 import { hookEnv, shellExports } from './hookEnv.ts';
 import { macJsDeps } from './jsDeps.ts';
-import { ownScript } from '../modules/builds/ownScript.ts';
-import { type KeyloFound, type KeyloReadAll, type KeyloWanted, keyloItems, keyloReadAllOrEach } from './keylo.ts';
+import { type KeyloFound, type KeyloReadAll, keyloItems, keyloReadAll } from './keylo.ts';
 import { localSource } from './keys.ts';
 import { type App, type AppStoreKey, type Hooks, type IosTarget, type Project, pubspecVersion, type SecretRef, type Value } from './project.ts';
 
@@ -392,30 +391,30 @@ export interface IosSecrets {
 }
 
 /**
- * The key's parts and any `more` Keylo names (the Mac's keychain password) in ONE `keylo run`,
- * so a build asks for one identity check, not one per part (2026-12-16). The .p8 is handed over
- * as a file, as a private key should be; the rest as variables. Parts fluxon.yaml gives as a
+ * The key's parts and any `more` Keylo names (the Mac's keychain password) in ONE
+ * `keylo get … --json`, so a build asks for one identity check, not one per part (2026-12-16;
+ * a Keylo too old for that gets a `keylo get` each, keylo.ts). Parts fluxon.yaml gives as a
  * file or text on this PC are read here, without Keylo, as before. Never printed by anybody.
  */
 export async function readIosSecrets(
   source: KeySource | undefined,
   keylo: KeyloFound,
   more: readonly string[] = [],
-  read: (path: string, wanted: readonly KeyloWanted[]) => Promise<KeyloReadAll> = (path, wanted) => keyloReadAllOrEach(path, wanted, ownScript('keylo-read.cjs')),
+  read: (path: string, names: readonly string[]) => Promise<KeyloReadAll> = (path, names) => keyloReadAll(path, names),
 ): Promise<IosSecrets> {
-  const wanted: KeyloWanted[] = [];
+  const wanted: string[] = [];
 
   for (const name of ['key', 'keyId', 'issuer'] as const) {
     const part = source?.[name];
 
-    if (part && 'keylo' in part && !wanted.some((want) => want.name === part.keylo)) {
-      wanted.push({ name: part.keylo, ...(name === 'key' ? { file: true } : {}) });
+    if (part && 'keylo' in part && !wanted.includes(part.keylo)) {
+      wanted.push(part.keylo);
     }
   }
 
   for (const name of more) {
-    if (!wanted.some((want) => want.name === name)) {
-      wanted.push({ name });
+    if (!wanted.includes(name)) {
+      wanted.push(name);
     }
   }
 

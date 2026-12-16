@@ -39,7 +39,7 @@ export async function keychainFromKeylo(): Promise<{ readonly password: string; 
 }
 
 /**
- * Everything an iOS build reads from Keylo, in one `keylo run` (2026-12-16): the App Store
+ * Everything an iOS build reads from Keylo, in one `keylo get … --json` (2026-12-16): the App Store
  * Connect key's parts, and with `keychain` the Mac's password too, which used to be a
  * `keylo get` each, so four Windows Hello prompts where one does. Read in the main process,
  * before the job starts, so the window can still be told to ask for the password when Keylo

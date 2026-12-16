@@ -34,6 +34,12 @@ export interface SwapLaunch {
 
   /** What the step's window says while Fluxon is closed (update.window). */
   readonly message: string;
+
+  /**
+   * When Keylo started this Fluxon (`KEYLO_APP`): the Keylo to start the new one through and the
+   * app's name there, so it keeps riding Keylo's unlock (update.ts `keyloRestart`).
+   */
+  readonly keylo?: { readonly path: string; readonly app: string };
 }
 
 /** The update step's whole command line, as Windows will run it. */
@@ -61,6 +67,11 @@ export function swapCommandLine(launch: SwapLaunch): string {
     '-Message',
     // Locale text, so a quote can't be ruled out the way it is for paths.
     quoted(launch.message.replace(/"/g, "'")),
+    '-Keylo',
+    quoted(launch.keylo?.path ?? 'none'),
+    '-KeyloApp',
+    // A Keylo app name is the user's, so a quote can't be ruled out: keyloRestart refuses one.
+    quoted(launch.keylo?.app.replace(/"/g, "'") ?? 'none'),
   ].join(' ');
 }
 

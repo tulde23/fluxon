@@ -50,6 +50,7 @@ import { app } from 'electron';
 import { reopenArguments } from '../../engine/appLaunch.ts';
 import settingsText from '../../../locales/en-US/settings.json';
 import { on, publish } from '../../engine/events.ts';
+import { findKeylo, type KeyloFound } from '../../project/keylo.ts';
 import { run, text } from '../../engine/exec.ts';
 import { compareVersions, newestReleaseVersion, ReleaseRepo, ReleaseTagPrefix } from '../../shared/release.ts';
 import { ghEnv } from '../builds/service.ts';
@@ -212,6 +213,7 @@ export async function applyUpdate(): Promise<void> {
     waits: swapWaits(copy.kind, process.pid, process.ppid),
     reopen,
     message: t('update.window', { version }),
+    ...((keylo) => (keylo ? { keylo } : {}))(await keyloRestart()),
   });
 
   // Outside Fluxon's process job, or it dies with Fluxon (outliveApp.ts). If it can't be
@@ -225,6 +227,36 @@ export async function applyUpdate(): Promise<void> {
 
   publish('update.progress', { stage: 'restarting', version });
   app.quit();
+}
+
+/**
+ * When Keylo started this Fluxon (`keylo launch` sets KEYLO_APP to the app's name there, and
+ * KEYLO_EXE to its own path), the Keylo to start the updated one through and that name, so the
+ * new Fluxon gets a launch key of its own and its builds keep reading keys without a prompt
+ * each (2026-12-16). Started directly, it would have none. Undefined otherwise, or when no
+ * Keylo is found: then the step starts Fluxon itself, as before.
+ */
+export async function keyloRestart(env: NodeJS.ProcessEnv = process.env, find: () => Promise<KeyloFound> = findKeylo): Promise<{ readonly path: string; readonly app: string } | undefined> {
+  const name = env['KEYLO_APP']?.trim();
+
+  // Goes on a command line in quotes, so never a name holding one.
+  if (!name || name.includes('"')) {
+    return undefined;
+  }
+
+  const own = env['KEYLO_EXE'];
+
+  if (own && !own.includes('"') && existsSync(own)) {
+    return { path: own, app: name };
+  }
+
+  try {
+    const found = await find();
+
+    return found.ok && !found.path.includes('"') ? { path: found.path, app: name } : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** What gh has written into the download folder so far (it may write under a temporary name). */
@@ -248,7 +280,9 @@ function folderBytes(folder: string): number {
  * is in; `-Mode portable` copies the .exe over `-Target`. `-Waits` is this process, and
  * for a portable copy its parent (the launcher); `-Reopen` the
  * `--project=<folder>` arguments joined with `|`, which no Windows path holds, or `none`;
- * `-Message` what its window says.
+ * `-Message` what its window says; `-Keylo` and `-KeyloApp` the Keylo that started this Fluxon
+ * and its name for it (`keyloRestart`), or `none`: the new one is started through it then,
+ * and directly if Keylo declines or fails, so there is always a Fluxon afterwards.
  * Started outside Fluxon's process job (outliveApp.ts), or it would die as Fluxon quits.
  *
  * Its window is a WinForms form with a marquee bar, kept moving by `Pump` while the step
@@ -257,7 +291,7 @@ function folderBytes(folder: string): number {
  * another and exited, or after 30 seconds. If the form can't be made, the update goes on
  * without it: a window is never worth a failed update.
  */
-export const Swap = String.raw`param([string]$Mode, [string]$Source, [string]$Target, [string]$Waits, [string]$Reopen, [string]$Message)
+export const Swap = String.raw`param([string]$Mode, [string]$Source, [string]$Target, [string]$Waits, [string]$Reopen, [string]$Message, [string]$Keylo = 'none', [string]$KeyloApp = 'none')
 $form = $null
 try {
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -300,8 +334,29 @@ if ($Mode -eq 'installed') {
   }
 }
 $arguments = @($Reopen -split '\|' | Where-Object { $_ -and $_ -ne 'none' } | ForEach-Object { '"' + $_ + '"' })
-if ($arguments.Count -gt 0) { $started = Start-Process -FilePath $Target -ArgumentList $arguments -PassThru } else { $started = Start-Process -FilePath $Target -PassThru }
-if ($form -and $started) { Until { $started.Refresh(); $started.HasExited -or $started.MainWindowHandle -ne [IntPtr]::Zero } 30 }
+$started = $null
+$viaKeylo = $false
+if ($Keylo -ne 'none' -and $KeyloApp -ne 'none') {
+  # Started by Keylo: start the new one through it, so it gets a launch key of its own. Nothing of
+  # the old one's run may reach it (Keylo refuses a launch from inside a launched app). Keylo asks
+  # once to approve the new version, so the window steps back while it does.
+  foreach ($name in @('KEYLO_ACCESS_KEY', 'KEYLO_APP', 'KEYLO_EXE', 'KEYLO_NO_AMBIENT', 'KEYLO_DESKTOP_RUN', 'KEYLO_SHELL_KEY')) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
+  if ($form) { $form.TopMost = $false }
+  $launch = @('launch', ('"' + $KeyloApp + '"'))
+  if ($arguments.Count -gt 0) { $launch += @('--') + $arguments }
+  try { $started = Start-Process -FilePath $Keylo -ArgumentList $launch -WindowStyle Hidden -PassThru -ErrorAction Stop; $null = $started.Handle } catch { $started = $null }
+  if ($started) {
+    # keylo has no window and waits for Fluxon to close, so the new Fluxon's own window is looked for.
+    $names = @([System.IO.Path]::GetFileNameWithoutExtension($Target), 'Fluxon') | Select-Object -Unique
+    Until { $started.HasExited -or (Get-Process -Name $names -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }) } 180
+    # Declined, or Keylo couldn't start it: Fluxon starts without Keylo, so there is always one.
+    if ($started.HasExited -and $started.ExitCode -ne 0) { $started = $null } else { $viaKeylo = $true }
+  }
+}
+if (-not $started) {
+  if ($arguments.Count -gt 0) { $started = Start-Process -FilePath $Target -ArgumentList $arguments -PassThru } else { $started = Start-Process -FilePath $Target -PassThru }
+}
+if ($form -and $started -and -not $viaKeylo) { Until { $started.Refresh(); $started.HasExited -or $started.MainWindowHandle -ne [IntPtr]::Zero } 30 }
 if ($form) { $form.Close(); $form.Dispose() }
 Remove-Item -LiteralPath (Split-Path -Parent $Source) -Recurse -Force -ErrorAction SilentlyContinue
 `;

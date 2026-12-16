@@ -680,7 +680,22 @@ for people; this file is the rules and the reasons behind them.
   keyed one to the last into one `keylo run` of `keylo-steps.cjs`, which runs them in order and
   gives each only its own secrets (`keep`, `FLUXON_SECRETS`). Steps travel as base64 JSON of names
   and paths; a step's `env` (local key parts) rides the group's environment, never an argument.
-  A build on the Mac keeps its separate runs (its signing payload goes over ssh in between). **Fluxon's
+  A build on the Mac keeps its separate runs (its signing payload goes over ssh in between).
+  **One Windows Hello check per iOS build too** (2026-12-16, `keylo.ts` `keyloReadAll`): the App Store
+  Connect key's parts and `mac/keychain` were a `keylo get` each, four prompts. Now one
+  `keylo get <key> <keyId> <issuer> mac/keychain --json` (Keylo's one-approval multi-read, which prints one
+  JSON object keyed by the names as given), read in the main process before the job starts (`keychain.ts`
+  `iosSecretsFromKeylo`, handed to `runIosJob` as `secrets`); Settings → Keys' Test reads the same way.
+  **stdout is never logged or put in an error** (a non-JSON answer is "Keylo's answer wasn't JSON"), and
+  its buffer is zeroed after parsing. Errors carry Keylo's last stderr line (names only). **A Keylo from
+  before multi-read** answers "Unknown option --json." / "Unexpected argument": then a `keylo get` each, as
+  before; any other failure (declined) asks no more. It's `get`, so command rules apply to Fluxon's own
+  program, as before, and inside a Keylo-launched Fluxon it rides the launch key.
+  **Started by Keylo, an update restarts through Keylo** (`update.ts` `keyloRestart`, `Swap`'s `-Keylo`/
+  `-KeyloApp`): `keylo launch "<KEYLO_APP>" -- --project=…`, with `KEYLO_ACCESS_KEY` and the other
+  `KEYLO_*` run variables removed first (Keylo refuses a launch from inside a launched app). Keylo asks to
+  approve the changed program once; declined or failed, the step starts Fluxon directly, as before.
+  `KEYLO_EXE` (the launching Keylo) is the second place `findKeylo` looks, after `FLUXON_KEYLO`. **Fluxon's
   helper scripts run under `node`, never `process.execPath`** (in the app that is Fluxon
   itself), found by `ownScript`, and src/project's are packaged too (`extraResources`).
   **iOS builds from fluxon.yaml** (2026-11-30, `src/project/iosBuild.ts`, `fluxon build

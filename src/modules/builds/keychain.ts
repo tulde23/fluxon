@@ -9,6 +9,7 @@
  *
  * Read in the main process: a password from Keylo never reaches the window.
  */
+import { type IosPlan, type IosSecrets, readIosSecrets } from '../../project/iosBuild.ts';
 import { findKeylo, keyloItems, keyloReadText } from '../../project/keylo.ts';
 import { KeychainSecret } from '../../project/keyStatus.ts';
 
@@ -34,5 +35,39 @@ export async function keychainFromKeylo(): Promise<{ readonly password: string; 
     return password ? { password, name: KeychainSecret } : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * Everything an iOS build reads from Keylo, in one `keylo get … --json` (2026-12-16): the App Store
+ * Connect key's parts, and with `keychain` the Mac's password too, which used to be a
+ * `keylo get` each, so four Windows Hello prompts where one does. Read in the main process,
+ * before the job starts, so the window can still be told to ask for the password when Keylo
+ * hasn't got it. `password` is undefined then; `secrets` goes to the job (`runIosJob`).
+ */
+export async function iosSecretsFromKeylo(
+  plan: IosPlan,
+  keychain: boolean,
+): Promise<{ readonly secrets?: IosSecrets; readonly password?: { readonly password: string; readonly name: string } }> {
+  try {
+    const keylo = await findKeylo();
+    const items = keychain && keylo.ok ? await keyloItems(keylo.path) : undefined;
+    const more = items?.has(KeychainSecret) ? [KeychainSecret] : [];
+
+    // No password in Keylo: the window asks for it first, and the key is read once it's given.
+    if (keychain && more.length === 0) {
+      return {};
+    }
+
+    if (!plan.key && more.length === 0) {
+      return {};
+    }
+
+    const secrets = await readIosSecrets(plan.key, keylo, more);
+    const password = secrets.values.get(KeychainSecret);
+
+    return { secrets, ...(password ? { password: { password, name: KeychainSecret } } : {}) };
+  } catch {
+    return {};
   }
 }

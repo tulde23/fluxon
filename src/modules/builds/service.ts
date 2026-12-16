@@ -10,7 +10,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { macCheckout, MacPath, macHost, NoMacCheckout, onFinished, onLines, requireMacCheckout, run, runShellOnMac, shellQuote, SshOptions, text } from '../../engine/exec.ts';
 import { refreshWindowsEnv } from '../../engine/windowsEnv.ts';
 import { type AndroidPlan, type BuildStep, builtOutputs, type PlanProblem, planAndroidBuild, putBackVersion } from '../../project/androidBuild.ts';
-import { type IosPlan, type IosPlanProblem, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
+import { type IosPlan, type IosPlanProblem, type IosSecrets, iosCommand, iosScript, planIosBuild, prepareIos } from '../../project/iosBuild.ts';
 import { type BusyReason, busyReason, cpuBusy, macAndroidScript, MacAndroidTools, macOutput, missesEmulator, OutputMarker, AbiMarker, type PcLoad, SigningFiles } from '../../project/macAndroid.ts';
 import { findKeylo } from '../../project/keylo.ts';
 import { describeFlows, maestroCommand, planTests, readJunit, type RecordWhen, type TestCase, testLines, type TestsPlan, type TestsProblem, withRetry } from '../../project/maestro.ts';
@@ -1542,6 +1542,9 @@ export interface IosRunHooks {
 
   /** The Mac's login password, for a TestFlight build's keychain; never logged. */
   readonly password?: string;
+
+  /** The key, already read from Keylo with the password in one check (keychain.ts); read here otherwise. Never logged. */
+  readonly secrets?: IosSecrets;
   readonly push: (line: string) => void;
   readonly onChild: (child: ChildProcess) => void;
   readonly onMacFiles?: (files: MacJobFiles) => void;
@@ -1558,7 +1561,7 @@ export interface IosRunHooks {
  * script; the log is followed until its exit code appears. Resolves with that code.
  */
 export async function runIosJob(plan: IosPlan, hooks: IosRunHooks): Promise<number> {
-  const prepared = await prepareIos(plan, await findKeylo(), hooks.push);
+  const prepared = await prepareIos(plan, await findKeylo(), hooks.push, undefined, hooks.secrets);
 
   if ('error' in prepared) {
     hooks.push(`fluxon: ${prepared.error}`);
@@ -1670,7 +1673,7 @@ function followOnMac(log: string, files: MacJobFiles, hooks: Pick<IosRunHooks, '
  * batches, Cancel ending its current step's process tree, and the places it builds in
  * kept from anything else that would build there meanwhile.
  */
-export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: readonly string[] = [], password?: string): Job {
+export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: readonly string[] = [], password?: string, secrets?: IosSecrets): Job {
   const blocker = blockerFor(planned.workspaces);
 
   if (blocker) {
@@ -1750,6 +1753,7 @@ export function startPlannedJob(planned: PlannedJob, sink: JobSink, notes: reado
     void runIosJob(planned.ios, {
       jobId: job.id,
       ...(password ? { password } : {}),
+      ...(secrets ? { secrets } : {}),
       push,
       onChild: (child) => {
         entry.child = child;

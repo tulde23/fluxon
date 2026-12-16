@@ -24,7 +24,7 @@ import { IosVariants, type IosVariant, iosCommand, planIosBuild } from '../../pr
 import { findKeylo } from '../../project/keylo.ts';
 import { type Project, ProjectFileName, readProject } from '../../project/project.ts';
 import { macCheckout } from '../../engine/exec.ts';
-import { keychainFromKeylo } from './keychain.ts';
+import { iosSecretsFromKeylo } from './keychain.ts';
 import { runIosJob } from './service.ts';
 import type { CliCommand } from '../../shared/module.ts';
 import { loadT } from '../../shared/nodeText.ts';
@@ -71,7 +71,9 @@ async function buildIos(dir: string, project: Project, app: string | undefined, 
     return 1;
   }
 
-  const fromKeylo = plan.keychain && process.platform !== 'darwin' ? await keychainFromKeylo() : undefined;
+  // The App Store Connect key and the Mac's password in one Keylo read: one identity check.
+  const read = await iosSecretsFromKeylo(plan, plan.keychain && process.platform !== 'darwin');
+  const fromKeylo = read.password;
 
   console.log(iosCommand(plan.app, plan.variant, options));
   console.log(t(process.platform === 'darwin' ? 'build.iosHere' : 'build.iosOnMac'));
@@ -79,6 +81,7 @@ async function buildIos(dir: string, project: Project, app: string | undefined, 
   const code = await runIosJob(plan, {
     jobId: randomUUID(),
     ...(fromKeylo ? { password: fromKeylo.password } : {}),
+    ...(read.secrets ? { secrets: read.secrets } : {}),
     push: (line) => console.log(line),
     onChild: () => undefined,
     cancelled: () => false,

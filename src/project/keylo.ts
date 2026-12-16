@@ -10,8 +10,10 @@
  * (which never decrypts a value), and save a value it was given (from a file Keylo
  * reads itself, or on stdin; never in an argument, which `ps` and shell history show).
  */
-import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { run } from '../engine/exec.ts';
@@ -56,7 +58,9 @@ export function keyloCandidates(env: NodeJS.ProcessEnv = process.env, platform: 
         ? [join(home, '.local', 'bin', 'keylo'), join(home, 'Applications', 'Keylo.app', 'Contents', 'MacOS', 'keylo')]
         : [join(home, '.local', 'bin', 'keylo')];
 
-  return [env.FLUXON_KEYLO, ...places.filter((place): place is string => Boolean(place) && existsSync(place as string)), 'keylo'].filter(
+  // KEYLO_EXE: the Keylo that started this Fluxon (`keylo launch` sets it), whose launch key
+  // the reads should ride.
+  return [env.FLUXON_KEYLO, env.KEYLO_EXE, ...places.filter((place): place is string => Boolean(place) && existsSync(place as string)), 'keylo'].filter(
     (candidate, index, all): candidate is string => Boolean(candidate) && all.indexOf(candidate) === index,
   );
 }
@@ -131,6 +135,145 @@ export async function keyloReadText(path: string, name: string): Promise<string 
   const value = result.stdout.toString('utf8').replace(/\r?\n$/, '');
 
   return value.length > 0 ? value : undefined;
+}
+
+/** A secret `keyloReadAll` reads: `file` hands it over as a file (a private key), as `keylo run --file` does. */
+export interface KeyloWanted {
+  readonly name: string;
+  readonly file?: boolean;
+}
+
+export type KeyloReadAll = { readonly values: ReadonlyMap<string, string> } | { readonly error: string };
+
+/** The longest answer `keyloReadAll` takes: a few keys and passwords, never this much. */
+const ReadLimit = 1024 * 1024;
+
+/**
+ * Several secrets' values as text, in ONE `keylo run` (2026-12-16), so one identity check
+ * where a `keylo get` each asked once each (an iOS build's App Store Connect key, key id and
+ * issuer, and the Mac's keychain password: four Windows Hello prompts). The keyloSteps.ts
+ * pattern: `keylo run --file … --env … -- node keylo-read.cjs`, which sends the values back
+ * over a pipe this process listens on for the length of the run (Keylo redacts stdout).
+ *
+ * Every name must be in Keylo (check with `keyloItems` first): Keylo refuses the whole run for
+ * one it can't find. An error is Keylo's or the helper's message, names only: never a value.
+ * `runner` is for tests.
+ */
+export async function keyloReadAll(path: string, wanted: readonly KeyloWanted[], helper: string, runner: typeof run = run): Promise<KeyloReadAll> {
+  if (wanted.length === 0) {
+    return { values: new Map() };
+  }
+
+  const variables = wanted.map((_, index) => `FLUXON_READ_${index}`);
+  const nonce = randomBytes(32).toString('hex');
+  const folder = process.platform === 'win32' ? undefined : mkdtempSync(join(tmpdir(), 'fluxon-keylo-'));
+  const address = folder ? join(folder, 'return.sock') : `\\\\.\\pipe\\fluxon-keylo-${randomBytes(16).toString('hex')}`;
+  let answer: Record<string, unknown> | undefined;
+
+  const server = createServer((socket) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+
+    socket.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+
+      if (size > ReadLimit) {
+        socket.destroy();
+      } else {
+        chunks.push(chunk);
+      }
+    });
+    socket.on('end', () => {
+      try {
+        const sent = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { nonce?: unknown; values?: unknown };
+
+        if (answer === undefined && sent.nonce === nonce && typeof sent.values === 'object' && sent.values !== null) {
+          answer = sent.values as Record<string, unknown>;
+        }
+      } catch {
+        // Not the helper's: ignored, and the run's own answer still counts.
+      }
+
+      socket.end();
+    });
+    socket.on('error', () => undefined);
+  });
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(address, () => resolve());
+    });
+
+    const args = ['run', ...wanted.flatMap((want, index) => [want.file ? '--file' : '--env', `${variables[index]}=${want.name}`]), '--', 'node', helper];
+    const result = await runner(path, args, {
+      timeoutMs: 180_000,
+      env: {
+        FLUXON_KEYLO_RETURN: address,
+        FLUXON_KEYLO_NONCE: nonce,
+        FLUXON_SECRETS: variables.join(','),
+        FLUXON_FILES: variables.filter((_, index) => wanted[index]!.file).join(','),
+      },
+    });
+
+    if (result.code !== 0 || !answer) {
+      // Keylo's own refusal (names only), or the helper's fixed text; values Keylo redacts anyway.
+      const said = result.stderr.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).at(-1);
+
+      return { error: (said ?? `keylo run exited with ${result.code}`).slice(0, 400) };
+    }
+
+    const values = new Map<string, string>();
+
+    for (const [index, want] of wanted.entries()) {
+      const sent = answer[variables[index]!];
+
+      if (typeof sent !== 'string') {
+        return { error: `Keylo didn't hand over ${want.name}` };
+      }
+
+      values.set(want.name, Buffer.from(sent, 'base64').toString('utf8'));
+    }
+
+    return { values };
+  } catch (error) {
+    return { error: `Keylo couldn't be asked (${(error as NodeJS.ErrnoException).code ?? 'error'})` };
+  } finally {
+    server.close();
+
+    if (folder) {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+}
+
+/**
+ * `keyloReadAll`, and when that is refused in an app Keylo started (`KEYLO_APP`), a `keylo get`
+ * each, which there ride Keylo's unlock without a prompt. A secret whose command rule lists
+ * Fluxon but not `node` is read that way: `keylo get` is checked against Fluxon's own program,
+ * `keylo run -- node` against node. Outside such an app each `get` would ask again, so not there.
+ */
+export async function keyloReadAllOrEach(path: string, wanted: readonly KeyloWanted[], helper: string, env: NodeJS.ProcessEnv = process.env, runner: typeof run = run): Promise<KeyloReadAll> {
+  const all = await keyloReadAll(path, wanted, helper, runner);
+
+  if ('values' in all || !env.KEYLO_APP) {
+    return all;
+  }
+
+  const values = new Map<string, string>();
+
+  for (const want of wanted) {
+    const result = await runner(path, ['get', want.name], { timeoutMs: 120_000 });
+    const value = result.code === 0 ? result.stdout.toString('utf8').replace(/\r?\n$/, '') : '';
+
+    if (value.length === 0) {
+      return all;
+    }
+
+    values.set(want.name, value);
+  }
+
+  return { values };
 }
 
 export type KeyloValue = { readonly file: string } | { readonly text: string };

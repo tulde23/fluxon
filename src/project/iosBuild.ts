@@ -46,7 +46,8 @@ import { type AppStoreCredentials, AppStoreClient, type Fetch } from './appStore
 import { flutterPin, macPinnedFlutter } from './flutterSdk.ts';
 import { hookEnv, shellExports } from './hookEnv.ts';
 import { macJsDeps } from './jsDeps.ts';
-import { type KeyloFound, keyloItems, keyloReadText } from './keylo.ts';
+import { ownScript } from '../modules/builds/ownScript.ts';
+import { type KeyloFound, type KeyloReadAll, type KeyloWanted, keyloItems, keyloReadAllOrEach } from './keylo.ts';
 import { localSource } from './keys.ts';
 import { type App, type AppStoreKey, type Hooks, type IosTarget, type Project, pubspecVersion, type SecretRef, type Value } from './project.ts';
 
@@ -366,8 +367,8 @@ export async function planIosBuild(
   };
 }
 
-/** A part's value, read now: from Keylo, a file on this PC, or as written. */
-async function partValue(part: KeyPart, keylo: KeyloFound): Promise<string | undefined> {
+/** A part's value: from what Keylo handed over, a file on this PC, or as written. */
+function partValue(part: KeyPart, fromKeylo: ReadonlyMap<string, string>): string | undefined {
   if ('text' in part) {
     return part.text;
   }
@@ -376,14 +377,74 @@ async function partValue(part: KeyPart, keylo: KeyloFound): Promise<string | und
     return readIfThere(part.file);
   }
 
-  return keylo.ok ? keyloReadText(keylo.path, part.keylo) : undefined;
+  return fromKeylo.get(part.keylo);
+}
+
+export type KeyRead = AppStoreCredentials | { readonly missing: string };
+
+/** What `readIosSecrets` read: the key (when there is one), the other names asked for, and Keylo's refusal if any. */
+export interface IosSecrets {
+  readonly credentials?: KeyRead;
+  readonly values: ReadonlyMap<string, string>;
+
+  /** Why Keylo handed nothing over (its own message, names only); absent when it did or wasn't asked. */
+  readonly problem?: string;
+}
+
+/**
+ * The key's parts and any `more` Keylo names (the Mac's keychain password) in ONE `keylo run`,
+ * so a build asks for one identity check, not one per part (2026-12-16). The .p8 is handed over
+ * as a file, as a private key should be; the rest as variables. Parts fluxon.yaml gives as a
+ * file or text on this PC are read here, without Keylo, as before. Never printed by anybody.
+ */
+export async function readIosSecrets(
+  source: KeySource | undefined,
+  keylo: KeyloFound,
+  more: readonly string[] = [],
+  read: (path: string, wanted: readonly KeyloWanted[]) => Promise<KeyloReadAll> = (path, wanted) => keyloReadAllOrEach(path, wanted, ownScript('keylo-read.cjs')),
+): Promise<IosSecrets> {
+  const wanted: KeyloWanted[] = [];
+
+  for (const name of ['key', 'keyId', 'issuer'] as const) {
+    const part = source?.[name];
+
+    if (part && 'keylo' in part && !wanted.some((want) => want.name === part.keylo)) {
+      wanted.push({ name: part.keylo, ...(name === 'key' ? { file: true } : {}) });
+    }
+  }
+
+  for (const name of more) {
+    if (!wanted.some((want) => want.name === name)) {
+      wanted.push({ name });
+    }
+  }
+
+  let values: ReadonlyMap<string, string> = new Map();
+  let problem: string | undefined;
+
+  if (wanted.length > 0) {
+    const answer = keylo.ok ? await read(keylo.path, wanted) : { error: 'Keylo was not found' };
+
+    if ('values' in answer) {
+      values = answer.values;
+    } else {
+      problem = answer.error;
+    }
+  }
+
+  return { ...(source ? { credentials: credentialsOf(source, values) } : {}), values, ...(problem ? { problem } : {}) };
 }
 
 /** The key's three parts, read, or why not. Never printed by anybody. */
-export async function readKey(source: KeySource, keylo: KeyloFound): Promise<AppStoreCredentials | { readonly missing: string }> {
-  const key = await partValue(source.key, keylo);
-  const keyId = (await partValue(source.keyId, keylo))?.trim();
-  const issuer = (await partValue(source.issuer, keylo))?.trim();
+export async function readKey(source: KeySource, keylo: KeyloFound): Promise<KeyRead> {
+  return (await readIosSecrets(source, keylo)).credentials!;
+}
+
+/** The key's three parts from what was read, checked, or which part is missing. */
+function credentialsOf(source: KeySource, fromKeylo: ReadonlyMap<string, string>): KeyRead {
+  const key = partValue(source.key, fromKeylo);
+  const keyId = partValue(source.keyId, fromKeylo)?.trim();
+  const issuer = partValue(source.issuer, fromKeylo)?.trim();
 
   if (!key || !key.includes('PRIVATE KEY')) {
     return { missing: 'key' };
@@ -423,14 +484,21 @@ export async function prepareIos(
   keylo: KeyloFound,
   say: (line: string) => void,
   fetchImpl?: Fetch,
+  given?: IosSecrets,
 ): Promise<Prepared | { readonly error: string }> {
   if (!plan.key) {
     return {};
   }
 
-  const credentials = await readKey(plan.key, keylo);
+  // Read with the keychain password before the job started (one identity check), or now.
+  const read = given?.credentials ? given : await readIosSecrets(plan.key, keylo);
+  const credentials = read.credentials!;
 
   if ('missing' in credentials) {
+    if (read.problem) {
+      say(`fluxon: Keylo: ${read.problem}`);
+    }
+
     return { error: `the App Store Connect key's ${credentials.missing} couldn't be read; "fluxon keys" shows where fluxon.yaml says it is` };
   }
 

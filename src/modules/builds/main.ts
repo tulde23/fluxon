@@ -23,7 +23,7 @@ import type { MainModule } from '../../shared/module.ts';
 import projectText from '../../../locales/en-US/project.json';
 import { AndroidRunOptionIds, type BuildOn, BuildOnIds, BuildsChannels as C, BuildsEvents, type DeletedOutputs, IosRunOptionIds, isClearAge, type Job, PasswordNeeded, type ProjectRun } from './api.ts';
 import { problemValues } from '../../project/androidBuild.ts';
-import { keychainFromKeylo } from './keychain.ts';
+import { iosSecretsFromKeylo, keychainFromKeylo } from './keychain.ts';
 import { RecipeIds, type RecipeId, type RecipeOptions, Recipes } from './recipes.ts';
 import {
   allCode,
@@ -218,7 +218,9 @@ export const buildsMain: MainModule = {
       const signer = planned.android?.signer;
       const given = typeof password === 'string' && password.length > 0 && password.length <= 256 ? password : undefined;
       const needsPassword = planned.ios?.keychain === true && process.platform !== 'darwin';
-      const fromKeylo = needsPassword && !given ? await keychainFromKeylo() : undefined;
+      // The App Store Connect key and the Mac's password in one Keylo read: one identity check.
+      const read = planned.ios ? await iosSecretsFromKeylo(planned.ios, needsPassword && !given) : undefined;
+      const fromKeylo = read?.password;
 
       if (needsPassword && !given && !fromKeylo) {
         throw new Error(PasswordNeeded);
@@ -231,7 +233,7 @@ export const buildsMain: MainModule = {
         ...((placed) => (placed ? [`fluxon: ${placed}`] : []))(planned.placement ? placementNote(planned.placement, (key, values) => words(key as never, values)) : undefined),
       ];
 
-      return startPlannedJob(planned, { output: (jobId, lines) => emit(BuildsEvents.output, { jobId, lines }), job: (job) => publish('job.changed', job) }, notes, given ?? fromKeylo?.password);
+      return startPlannedJob(planned, { output: (jobId, lines) => emit(BuildsEvents.output, { jobId, lines }), job: (job) => publish('job.changed', job) }, notes, given ?? fromKeylo?.password, read?.secrets);
     });
     ipc.handle(C.uploadAgain, (_event, jobId: unknown) => {
       if (typeof jobId !== 'string') {

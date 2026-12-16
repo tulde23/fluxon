@@ -108,6 +108,8 @@ If you'd rather not install anything, `fluxon-<version>.exe` from the same relea
 2. runs the new installer in the background, or swaps in the new portable .exe;
 3. reopens every project you had open.
 
+If Keylo started Fluxon (`keylo launch`, or Keylo's Apps list), the new version starts through Keylo too, so builds keep reading keys without asking each time. Keylo asks once to approve the new version. If you decline, or Keylo can't be found, Fluxon starts on its own as before.
+
 A portable copy from before the installer (0.1.8 or older) updates to the new portable .exe. To switch to the installed app, download the installer once.
 
 ### The command line and the MCP server
@@ -378,6 +380,7 @@ A release or bundle is signed with the upload key `fluxon.yaml` names, whatever 
   7. With `--push`, the new number goes to main: the build's own commit when the Mac is on main with nothing else ahead, otherwise one commit on the latest main. The Mac's main is then moved onto origin's so its next pull doesn't diverge.
 - **On the Mac** a build runs detached under `script`, so it keeps going if the window or the ssh session closes. Its whole log is `/tmp/fluxon/<project>/<job>/ios.log` (and `/tmp/ios.log`). Cancel ends it there.
 - **Signing** a TestFlight build needs the Mac's keychain unlocked in the same ssh session. The login password comes from Keylo (`mac/keychain`) or the window asks for it, and it goes to the session's stdin only. The App Store Connect key goes over stdin too, into a private file in the job's folder on the Mac that the build deletes when it ends.
+- **One Windows Hello prompt per build.** Fluxon reads everything a build needs from Keylo in one go: the App Store Connect key, its id and issuer, and the keychain password. A small Node helper receives them inside one `keylo run` and hands them back to Fluxon, never through the console. If a command rule in Keylo limits one of these secrets to certain programs, add `node` to that rule, as Android signing already needs.
 
 The Builds tab's iOS tab offers each app's three builds, with the same options. TestFlight starts with the build number, the upload and the push ticked when the app has an App Store Connect key.
 
@@ -394,7 +397,7 @@ The Builds tab's iOS tab offers each app's three builds, with the same options. 
 3. **Reads each value back** through `keylo run --file`, as a build will, and compares it with the original by SHA-256, so no value is ever shown.
 4. **Only then points `fluxon.yaml` at Keylo:** `signing: keylo:orbit/android-signing`.
 
-The originals stay where they were until you delete them. `--dry-run` shows what would move and from where. `fluxon keys` checks every reference by name alone, so it never asks for an identity check. A key is found by its name, whichever folder Keylo shows it in. Fluxon finds a new enough Keylo even when an older one is earlier on your PATH; `FLUXON_KEYLO=<path>` names the one to use.
+The originals stay where they were until you delete them. `--dry-run` shows what would move and from where. `fluxon keys` checks every reference by name alone, so it never asks for an identity check. A key is found by its name, whichever folder Keylo shows it in. Fluxon finds a new enough Keylo even when an older one is earlier on your PATH; `FLUXON_KEYLO=<path>` names the one to use. When Keylo started Fluxon, the Keylo that started it comes next.
 
 **Settings → Keys** shows the same in the window: each key `fluxon.yaml` uses, the apps sharing it, and whether Keylo has every part. **Stored in** says where each key is: a Keylo folder of parts (`orbit/app-store`: key, keyId, issuer) or one Keylo secret (`orbit/play`). **Test** uses a key in Keylo the way a build would, without building: it opens the keystore, asks Google and App Store Connect whether the key still works for each app, or unlocks the Mac's keychain, and says each step without showing a value. A key Keylo lacks can be added there, which is the way in once Keylo is newly installed: choose its file (keystore, Play `.json`, `.p8`), which Keylo reads itself, and type the rest, which goes to Keylo on stdin and is never shown. A key `fluxon.yaml` doesn't name yet is saved under the project's name and the file is pointed at it. A key kept in an env file or a file has **Move into Keylo**, which is the import above. A part Keylo already has is never replaced; change it in Keylo. A project with iOS also lists the **Mac keychain password** (`mac/keychain`), which TestFlight builds unlock the Mac's keychain with: without it they ask in a dialog each time. Doctor says whether Keylo is installed.
 

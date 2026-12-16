@@ -680,7 +680,20 @@ for people; this file is the rules and the reasons behind them.
   keyed one to the last into one `keylo run` of `keylo-steps.cjs`, which runs them in order and
   gives each only its own secrets (`keep`, `FLUXON_SECRETS`). Steps travel as base64 JSON of names
   and paths; a step's `env` (local key parts) rides the group's environment, never an argument.
-  A build on the Mac keeps its separate runs (its signing payload goes over ssh in between). **Fluxon's
+  A build on the Mac keeps its separate runs (its signing payload goes over ssh in between).
+  **One Windows Hello check per iOS build too** (2026-12-16, `keylo.ts` `keyloReadAll`, `keylo-read.cjs`):
+  the App Store Connect key's parts and `mac/keychain` were a `keylo get` each, four prompts. Now one
+  `keylo run --file <key> --env <keyId> … -- node keylo-read.cjs`, read in the main process before the job
+  starts (`keychain.ts` `iosSecretsFromKeylo`, handed to `runIosJob` as `secrets`). **The values come back
+  over a named pipe (a socket in a private folder off Windows) with a nonce, never stdout**: Keylo redacts
+  a run's output, base64 included. Errors carry Keylo's last stderr line (names only), never a value. A
+  secret whose command rule names Fluxon but not `node` refuses that run; inside an app Keylo launched
+  (`KEYLO_APP`) Fluxon then falls back to a `keylo get` each, which ride the launch key without a prompt.
+  **Started by Keylo, an update restarts through Keylo** (`update.ts` `keyloRestart`, `Swap`'s `-Keylo`/
+  `-KeyloApp`): `keylo launch "<KEYLO_APP>" -- --project=…`, with `KEYLO_ACCESS_KEY` and the other
+  `KEYLO_*` run variables removed first (Keylo refuses a launch from inside a launched app). Keylo asks to
+  approve the changed program once; declined or failed, the step starts Fluxon directly, as before.
+  `KEYLO_EXE` (the launching Keylo) is the second place `findKeylo` looks, after `FLUXON_KEYLO`. **Fluxon's
   helper scripts run under `node`, never `process.execPath`** (in the app that is Fluxon
   itself), found by `ownScript`, and src/project's are packaged too (`extraResources`).
   **iOS builds from fluxon.yaml** (2026-11-30, `src/project/iosBuild.ts`, `fluxon build

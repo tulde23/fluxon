@@ -76,6 +76,12 @@
     "versionHint": "This window's version. Its last number is the GitHub build it came from; a copy run from the source says 0. Opens Settings.",
     "update": "Fluxon {{version}} available",
     "updateHint": "Opens Settings, where Update and restart installs it.",
+    "keylo": "Started without Keylo",
+    "keyloHint": "Keylo may ask you to approve each key a build reads. Click to restart Fluxon through Keylo.",
+    "keyloConfirm": "Restart Fluxon through Keylo? Keylo asks you to approve once, then builds can read their keys without asking each time while Keylo is unlocked. Your open projects come back.",
+    "keyloConfirmBusy": "Restart Fluxon through Keylo? Builds running now may stop. Keylo asks you to approve once, and your open projects come back.",
+    "keyloRestarting": "Restarting through Keylo…",
+    "keyloFailed": "Couldn't restart: {{error}}",
     "gradle": {
       "one": "1 Gradle daemon",
       "other": "{{count}} Gradle daemons"

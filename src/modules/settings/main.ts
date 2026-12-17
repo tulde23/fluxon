@@ -20,7 +20,7 @@ import { createKey, importKey, isKeyKind, keyFileFilters, keysView, testKey } fr
 import { checkProjectText, MaxProjectFileBytes, readProjectFile, saveProjectFile } from './projectFile.ts';
 import { repoRoot } from '../../engine/repo.ts';
 import { checkSetting, isSettingKey, resetProjectValue, resetValue, saveProjectValue, saveValue, settingChoices, snapshot } from './service.ts';
-import { applyUpdate, checkForUpdate, lastUpdateState, removeReplacedExe, UpdateCheckMs } from './update.ts';
+import { applyUpdate, checkForUpdate, keyloStart, lastUpdateState, removeReplacedExe, restartThroughKeylo, UpdateCheckMs } from './update.ts';
 import { macSystemSample, systemSample } from './system.ts';
 import { settled, watchSettings } from './watch.ts';
 
@@ -124,6 +124,12 @@ export const settingsMain: MainModule = {
       return state;
     });
     ipc.handle(C.applyUpdate, () => applyUpdate());
+    ipc.handle(C.keyloStart, async () => {
+      const start = await keyloStart();
+
+      return start ? { app: start.app } : null;
+    });
+    ipc.handle(C.keyloRestart, () => restartThroughKeylo());
 
     // Fluxon's own updates (update.ts): tidy up after the last one, then look for the
     // next shortly after starting, so the window opens first, and every few hours after.

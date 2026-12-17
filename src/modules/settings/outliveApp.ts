@@ -22,7 +22,9 @@ const quoted = (value: string): string => `"${value}"`;
 
 export interface SwapLaunch {
   readonly script: string;
-  readonly mode: 'installed' | 'portable';
+
+  /** Which copy to update, or `restart`: replace nothing, only start Fluxon again. */
+  readonly mode: 'installed' | 'portable' | 'restart';
   readonly source: string;
   readonly target: string;
 

@@ -9,10 +9,10 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { RunResult } from '../src/engine/exec.ts';
+import type { run, RunResult } from '../src/engine/exec.ts';
 import { type KeySource, readIosSecrets } from '../src/project/iosBuild.ts';
 import { keyloCandidates, keyloReadAll } from '../src/project/keylo.ts';
-import { keyloRestart, Swap } from '../src/modules/settings/update.ts';
+import { keyloRestart, keyloStart, Swap } from '../src/modules/settings/update.ts';
 import { swapCommandLine } from '../src/modules/settings/outliveApp.ts';
 
 const pem = '-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQg\n-----END PRIVATE KEY-----\n';
@@ -155,6 +155,42 @@ describe('the Keylo that started Fluxon', () => {
     expect(await keyloRestart({ KEYLO_APP: 'Flu"xon', KEYLO_EXE: own }, none)).toBeUndefined();
     expect(await keyloRestart({ KEYLO_APP: 'Fluxon' }, none)).toBeUndefined();
     expect(await keyloRestart({ KEYLO_APP: 'Fluxon' }, () => Promise.resolve({ ok: true, path: '/usr/bin/keylo', version: '2.6.0' }))).toEqual({ path: '/usr/bin/keylo', app: 'Fluxon' });
+  });
+
+  it('offers a restart only when Keylo lists this copy and did not start it', async () => {
+    const exe = String.raw`C:\Users\x\AppData\Local\Programs\Fluxon\Fluxon.exe`;
+    const found = () => Promise.resolve({ ok: true, path: 'keylo', version: '2.6.0' } as const);
+    const asked: string[][] = [];
+    const says = (stdout: string, code = 0) =>
+      ((_command: string, args: readonly string[]) => {
+        asked.push([...args]);
+
+        return Promise.resolve({ code, stdout: Buffer.from(stdout), stderr: '' });
+      }) as unknown as typeof run;
+    const listed = JSON.stringify([
+      { name: 'Other', program: String.raw`C:\other.exe` },
+      { name: 'My Fluxon', program: String.raw`c:/users/x/AppData/Local/Programs/Fluxon/fluxon.exe` },
+    ]);
+
+    expect(await keyloStart({}, exe, found, says(listed))).toEqual({ app: 'My Fluxon', path: 'keylo' });
+    expect(asked).toEqual([['apps', '--json']]);
+
+    // Keylo started it, or it runs inside an app Keylo started: nothing to offer, and Keylo isn't asked.
+    expect(await keyloStart({ KEYLO_APP: 'My Fluxon' }, exe, found, says(listed))).toBeNull();
+    expect(await keyloStart({ KEYLO_ACCESS_KEY: 'k' }, exe, found, says(listed))).toBeNull();
+    // From the source.
+    expect(await keyloStart({}, '', found, says(listed))).toBeNull();
+    expect(asked).toHaveLength(1);
+
+    expect(await keyloStart({}, exe, () => Promise.resolve({ ok: false } as const), says(listed))).toBeNull();
+    expect(await keyloStart({}, String.raw`C:\portable\fluxon.exe`, found, says(listed))).toBeNull();
+    expect(await keyloStart({}, exe, found, says('', 2))).toBeNull();
+    expect(await keyloStart({}, exe, found, says('No apps yet.'))).toBeNull();
+    expect(await keyloStart({}, exe, found, says(JSON.stringify([null, 3, { name: 'Flu"xon', program: exe }])))).toBeNull();
+  });
+
+  it('restarts without touching the .exe', () => {
+    expect(Swap).toContain("} elseif ($Mode -eq 'portable') {");
   });
 
   it("gives the step Keylo and the app's name, and the step falls back to starting Fluxon itself", () => {

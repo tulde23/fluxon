@@ -12,7 +12,7 @@
  */
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 
 import { run } from '../engine/exec.ts';
 
@@ -116,6 +116,28 @@ export async function keyloItems(path: string): Promise<Map<string, string | und
   return new Map(
     items.filter((item): item is { name: string; category?: unknown } => typeof item.name === 'string').map((item) => [item.name, typeof item.category === 'string' ? item.category : undefined]),
   );
+}
+
+/**
+ * The name Keylo's Apps page has for the program at `exe`, from `keylo apps --json`, or undefined
+ * when it has none. A name with a quote is left out: it goes on a command line in quotes.
+ */
+export function keyloAppFor(json: string, exe: string): string | undefined {
+  const same = (path: string): string => win32.normalize(path).toLowerCase();
+
+  try {
+    const apps = JSON.parse(json) as unknown;
+
+    if (!Array.isArray(apps)) {
+      return undefined;
+    }
+
+    return (apps as readonly ({ name?: unknown; program?: unknown } | null)[])
+      .filter((app): app is { name: string; program: string } => typeof app?.name === 'string' && typeof app.program === 'string')
+      .find((app) => same(app.program) === same(exe) && app.name.trim() !== '' && !app.name.includes('"'))?.name;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

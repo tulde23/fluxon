@@ -66,6 +66,11 @@ export interface UpdateProgress {
   readonly total?: number;
 }
 
+/** Fluxon is on Keylo's Apps page, as `app`, but wasn't started through Keylo (update.ts `keyloStart`). */
+export interface KeyloStart {
+  readonly app: string;
+}
+
 export const SettingsChannels = {
   list: 'settings:list',
   save: 'settings:save',
@@ -78,6 +83,8 @@ export const SettingsChannels = {
   macSystem: 'settings:mac-system',
   checkUpdate: 'settings:checkUpdate',
   applyUpdate: 'settings:applyUpdate',
+  keyloStart: 'settings:keylo-start',
+  keyloRestart: 'settings:keylo-restart',
   project: 'settings:project',
   projects: 'settings:projects',
   openProject: 'settings:open-project',
@@ -353,6 +360,12 @@ export interface SettingsApi {
   /** Downloads the newest release, replaces this .exe with it and restarts. */
   applyUpdate(): Promise<void>;
 
+  /** Set when Fluxon could have been started through Keylo and wasn't; null otherwise. */
+  keyloStart(): Promise<KeyloStart | null>;
+
+  /** Closes Fluxon and starts it again through Keylo, with the same projects open. */
+  keyloRestart(): Promise<void>;
+
   /** This window's project (src/main/windows.ts). */
   project(): Promise<WindowProject | null>;
 
@@ -474,6 +487,8 @@ export const settingsBridge = ({ invoke, on }: Transport): SettingsApi => ({
   macSystem: () => invoke(SettingsChannels.macSystem) as Promise<MacSample | null>,
   checkUpdate: (fresh) => invoke(SettingsChannels.checkUpdate, fresh === true) as Promise<UpdateState>,
   applyUpdate: () => invoke(SettingsChannels.applyUpdate) as Promise<void>,
+  keyloStart: () => invoke(SettingsChannels.keyloStart) as Promise<KeyloStart | null>,
+  keyloRestart: () => invoke(SettingsChannels.keyloRestart) as Promise<void>,
   project: () => invoke(SettingsChannels.project) as Promise<WindowProject | null>,
   projects: () => invoke(SettingsChannels.projects) as Promise<readonly RecentProject[]>,
   openProject: (root, where) => invoke(SettingsChannels.openProject, root, where) as Promise<OpenResult>,

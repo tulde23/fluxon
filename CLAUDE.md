@@ -728,6 +728,9 @@ for people; this file is the rules and the reasons behind them.
   `-KeyloApp`): `keylo launch "<KEYLO_APP>" -- --project=…`, with `KEYLO_ACCESS_KEY` and the other
   `KEYLO_*` run variables removed first (Keylo refuses a launch from inside a launched app). Keylo asks to
   approve the changed program once; declined or failed, the step starts Fluxon directly, as before.
+  **Started without Keylo though it's on Keylo's Apps page** (2026-12-17, `keyloStart`): the status bar
+  says so and offers the restart, which is the same step with `-Mode restart` (replaces nothing). `keylo
+  apps --json` is names and paths, so it never asks; matched by program path. A status item, never a dialog at start.
   `KEYLO_EXE` (the launching Keylo) is the second place `findKeylo` looks, after `FLUXON_KEYLO`. **Fluxon's
   helper scripts run under `node`, never `process.execPath`** (in the app that is Fluxon
   itself), found by `ownScript`, and src/project's are packaged too (`extraResources`).

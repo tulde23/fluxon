@@ -115,6 +115,8 @@ If you'd rather not install anything, `fluxon-<version>.exe` from the same relea
 
 If Keylo started Fluxon (`keylo launch`, or Keylo's Apps list), the new version starts through Keylo too, so builds keep reading keys without asking each time. Keylo asks once to approve the new version. If you decline, or Keylo can't be found, Fluxon starts on its own as before.
 
+If Fluxon is on Keylo's Apps page but you opened it another way, such as from its own folder, the status bar says **Started without Keylo**. Click it to restart Fluxon through Keylo with the same projects open. Keylo asks you to approve once. If you decline, Fluxon opens on its own again.
+
 A portable copy from before the installer (0.1.8 or older) updates to the new portable .exe. To switch to the installed app, download the installer once.
 
 ### The command line and the MCP server

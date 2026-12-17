@@ -74,7 +74,7 @@
         },
         "status": {
           "term": "The status bar",
-          "text": "Along the bottom: whether this PC and the Mac answer and hold the same commit, devices running, Metro, and what's building."
+          "text": "Along the bottom: whether this PC and the Mac answer and hold the same commit, devices running, Metro, and what's building. If it says Started without Keylo, click it to restart Fluxon through Keylo."
         },
         "rings": {
           "term": "Build rings",

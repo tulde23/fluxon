@@ -83,6 +83,10 @@
     "restarting": "Downloaded Fluxon {{version}}. Closing to install it: a small window shows the update until Fluxon reopens.",
     "window": "Updating Fluxon to {{version}}. It reopens by itself when the update is installed."
   },
+  "keyloStart": {
+    "window": "Restarting Fluxon through Keylo. Approve it when Keylo asks.",
+    "gone": "Keylo no longer lists this Fluxon on its Apps page, so Fluxon didn't restart."
+  },
   "saved": "Saved.",
   "reset": "Saved value removed.",
   "keys": {

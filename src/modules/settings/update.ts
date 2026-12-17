@@ -50,11 +50,11 @@ import { app } from 'electron';
 import { reopenArguments } from '../../engine/appLaunch.ts';
 import settingsText from '../../../locales/en-US/settings.json';
 import { on, publish } from '../../engine/events.ts';
-import { findKeylo, type KeyloFound } from '../../project/keylo.ts';
+import { findKeylo, keyloAppFor, type KeyloFound } from '../../project/keylo.ts';
 import { run, text } from '../../engine/exec.ts';
 import { compareVersions, newestReleaseVersion, ReleaseRepo, ReleaseTagPrefix } from '../../shared/release.ts';
 import { ghEnv } from '../builds/service.ts';
-import type { UpdateState } from './api.ts';
+import type { KeyloStart, UpdateState } from './api.ts';
 import { startOutsideApp, swapCommandLine, swapWaits } from './outliveApp.ts';
 import { saveValue, snapshot } from './service.ts';
 import { createT } from '../../shared/i18n.ts';
@@ -259,6 +259,78 @@ export async function keyloRestart(env: NodeJS.ProcessEnv = process.env, find: (
   }
 }
 
+/**
+ * Whether Fluxon should have been started through Keylo and wasn't (2026-12-17): it's on Keylo's
+ * Apps page, but something started it directly (its folder, an old shortcut, `fluxon open`), so it
+ * has no launch key and every read asks. Null when Keylo started it, doesn't know this copy, or
+ * isn't found, and for a copy the restart step can't start (from the source, a Mac). Never throws.
+ * `keylo apps` reads only names and paths, so it asks for no identity check.
+ */
+export async function keyloStart(
+  env: NodeJS.ProcessEnv = process.env,
+  exe: string | undefined = thisCopy()?.exe,
+  find: () => Promise<KeyloFound> = findKeylo,
+  runner: typeof run = run,
+): Promise<(KeyloStart & { readonly path: string }) | null> {
+  if (!exe || env['KEYLO_APP'] || env['KEYLO_ACCESS_KEY']) {
+    return null;
+  }
+
+  try {
+    const keylo = await find();
+
+    if (!keylo.ok || keylo.path.includes('"')) {
+      return null;
+    }
+
+    const listed = await runner(keylo.path, ['apps', '--json'], { timeoutMs: 15_000 });
+    const name = listed.code === 0 ? keyloAppFor(text(listed), exe) : undefined;
+
+    return name ? { app: name, path: keylo.path } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Closes Fluxon and starts it again through Keylo, with every project that was open. The same
+ * step as an update's, replacing nothing: it must start after this process has gone, or the new
+ * Fluxon hands itself to this one. Declined in Keylo, Fluxon starts directly, as it was.
+ */
+export async function restartThroughKeylo(): Promise<void> {
+  const copy = thisCopy();
+  const keylo = await keyloStart();
+
+  if (!copy || !keylo) {
+    throw new Error(t('keyloStart.gone'));
+  }
+
+  const folder = mkdtempSync(join(tmpdir(), 'fluxon-restart-'));
+  const script = join(folder, 'swap.ps1');
+
+  try {
+    writeFileSync(script, Swap, 'utf8');
+    startOutsideApp(
+      swapCommandLine({
+        script,
+        mode: 'restart',
+        // Nothing to install: the step deletes the folder this is in when it's done.
+        source: script,
+        target: copy.exe,
+        waits: swapWaits(copy.kind, process.pid, process.ppid),
+        reopen: reopenArguments(openRoots).join('|'),
+        message: t('keyloStart.window'),
+        keylo: { path: keylo.path, app: keylo.app },
+      }),
+    );
+  } catch (error) {
+    rmSync(folder, { recursive: true, force: true });
+    throw error;
+  }
+
+  app.quit();
+}
+
 /** What gh has written into the download folder so far (it may write under a temporary name). */
 function folderBytes(folder: string): number {
   try {
@@ -277,7 +349,8 @@ function folderBytes(folder: string): number {
 /**
  * The detached step that puts the new version in place once Fluxon has quit (see the top
  * of this file). `-Mode installed` runs the installer silently into the folder `-Target`
- * is in; `-Mode portable` copies the .exe over `-Target`. `-Waits` is this process, and
+ * is in; `-Mode portable` copies the .exe over `-Target`; `-Mode restart` replaces nothing
+ * (`restartThroughKeylo`). `-Waits` is this process, and
  * for a portable copy its parent (the launcher); `-Reopen` the
  * `--project=<folder>` arguments joined with `|`, which no Windows path holds, or `none`;
  * `-Message` what its window says; `-Keylo` and `-KeyloApp` the Keylo that started this Fluxon
@@ -327,7 +400,7 @@ if ($Mode -eq 'installed') {
   # NSIS: /S is silent, and /D= (last, unquoted) is the folder to install into.
   $installer = Start-Process -FilePath $Source -ArgumentList @('/S', ('/D=' + (Split-Path -Parent $Target))) -PassThru
   Until { $installer.HasExited } 600
-} else {
+} elseif ($Mode -eq 'portable') {
   $copied = $false
   for ($try = 0; $try -lt 120 -and -not $copied; $try++) {
     try { Copy-Item -LiteralPath $Source -Destination $Target -Force -ErrorAction Stop; $copied = $true } catch { Pump 1000 }

@@ -2,12 +2,13 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
 import shellText from '../../../locales/en-US/shell.json';
 import { shortCommit, type CodeState, type GradleDaemon, type Job } from '../../modules/builds/api.ts';
-import type { UpdateState, WindowProject } from '../../modules/settings/api.ts';
+import type { KeyloStart, UpdateState, WindowProject } from '../../modules/settings/api.ts';
 import type { SettingsSection } from '../../modules/settings/view.tsx';
 import type { DeviceList } from '../../shared/types.ts';
 import { createT } from '../../shared/i18n.ts';
 import testsText from '../../../locales/en-US/tests.json';
 import { batchCounts, batchesOf } from '../../modules/tests/model.ts';
+import { askConfirm } from '../../ui/Confirm.tsx';
 import { openModule } from '../../ui/navigate.ts';
 import { CheckoutPanel } from './BranchBar.tsx';
 import { Drawer } from './Drawer.tsx';
@@ -114,6 +115,27 @@ export function StatusBar({
 
     return window.fluxon.events.on('update.checked', setUpdate);
   }, []);
+
+  // On Keylo's Apps page, but started without it (settings/update.ts `keyloStart`): offer the restart.
+  const [keylo, setKeylo] = useState<(KeyloStart & { readonly state?: 'restarting'; readonly error?: string }) | null>(null);
+
+  useEffect(() => {
+    void window.fluxon.settings.keyloStart().then(setKeylo).catch(() => undefined);
+  }, []);
+
+  const restartThroughKeylo = async (start: KeyloStart, building: boolean) => {
+    if (!(await askConfirm(t(building ? 'status.keyloConfirmBusy' : 'status.keyloConfirm'), { danger: building }))) {
+      return;
+    }
+
+    setKeylo({ app: start.app, state: 'restarting' });
+
+    try {
+      await window.fluxon.settings.keyloRestart();
+    } catch (caught) {
+      setKeylo({ app: start.app, error: caught instanceof Error ? caught.message : String(caught) });
+    }
+  };
 
   const readDaemons = useCallback(() => {
     void window.fluxon.builds.gradleDaemons().then(setDaemons).catch(() => setDaemons(null));
@@ -235,6 +257,18 @@ export function StatusBar({
         {doctorFailing > 0 ? (
           <Item tone="warn" title={t('status.doctorHint')} onClick={() => onOpenSettings('doctor')}>
             {doctorFailing === 1 ? t('status.doctor.one') : t('status.doctor.other', { count: doctorFailing })}
+          </Item>
+        ) : null}
+
+        {keylo?.state === 'restarting' ? (
+          <Item tone="busy">{t('status.keyloRestarting')}</Item>
+        ) : keylo ? (
+          <Item
+            tone="warn"
+            title={keylo.error ? t('status.keyloFailed', { error: keylo.error }) : t('status.keyloHint')}
+            onClick={() => void restartThroughKeylo(keylo, active.length > 0)}
+          >
+            {t('status.keylo')}
           </Item>
         ) : null}
 

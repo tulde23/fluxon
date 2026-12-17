@@ -1,0 +1,93 @@
+{
+  "title": "Stores",
+  "heading": "{{project}} in the stores",
+  "readAt": "Read {{at}}",
+  "refresh": "Refresh",
+  "refreshHint": "Asks both stores. Keylo may ask you to approve it.",
+  "waiting": "Waiting for your approval in Keylo. The prompt may be behind another window.",
+  "noProject": "Fluxon can't read this project's fluxon.yaml. Check it in Settings, Project file.",
+  "uploading": "A bundle is building or uploading. Refresh once it ends: reading Google Play now could interrupt the upload.",
+  "first": {
+    "title": "Nothing read yet",
+    "text": "Fluxon reads both stores with the keys fluxon.yaml names. Keylo may ask you to approve it, then the answer stays here until you refresh.",
+    "read": "Read the stores"
+  },
+  "none": "Nothing uploaded yet.",
+  "stale": "It didn't answer, so this is from {{at}}. {{detail}}",
+  "openKeys": "Open Keys in Settings",
+  "rejected": "{{store}} rejected {{app}} {{version}}.",
+  "rejectedWhy": "The reasons are on the store's site.",
+  "site": {
+    "exact": "Open this app in {{site}}",
+    "front": "Open {{site}}",
+    "appStore": "Refresh to link to this app: App Store Connect gives its page when it answers.",
+    "play": "To link to this app, copy its address from Play Console into fluxon.yaml, as console under the app's play."
+  },
+  "sites": {
+    "appStore": "App Store Connect",
+    "play": "Play Console"
+  },
+  "where": {
+    "testFlight": "TestFlight",
+    "internal": "Internal test",
+    "alpha": "Closed test",
+    "beta": "Open test"
+  },
+  "sub": {
+    "phased": "Day {{day}} of 7, {{percent}}% of automatic updates",
+    "percent": "{{percent}}% of people",
+    "build": "Uploaded {{uploaded}}, expires {{expires}}",
+    "track": "Track: {{track}}"
+  },
+  "shot": {
+    "none": "No screenshot yet. Take one on Devices",
+    "tip": "From {{device}}",
+    "hint": "The newest screenshot taken on the Devices tab.",
+    "alt": "{{app}} on a device"
+  },
+  "stores": {
+    "appStore": "App Store",
+    "play": "Google Play"
+  },
+  "stages": {
+    "live": "Live",
+    "review": "Review",
+    "testing": "Testing"
+  },
+  "states": {
+    "released": "Released",
+    "rollingOut": "Rolling out",
+    "paused": "Paused",
+    "draft": "Draft",
+    "notSent": "Ready to send",
+    "queued": "Queued for review",
+    "waiting": "Waiting for review",
+    "inReview": "In review",
+    "approved": "Approved, not released",
+    "rejected": "Rejected",
+    "withdrawn": "Withdrawn",
+    "processing": "Processing",
+    "testing": "Testing",
+    "failed": "Failed processing",
+    "removed": "Removed from sale",
+    "other": "Other"
+  },
+  "problems": {
+    "noKey": "fluxon.yaml names no key for this store. Add one in Settings, Keys.",
+    "keyNotFound": "The key isn't there: {{detail}}",
+    "noKeylo": "Keylo wasn't found, and the key is kept in it.",
+    "notAllowed": "The store refused the key: {{detail}}",
+    "notFound": "The store has no such app, or the key can't see it: {{detail}}",
+    "failed": "The store couldn't be read: {{detail}}"
+  },
+  "cli": {
+    "app": "{{app}}",
+    "store": "  {{store}}  {{id}}",
+    "release": "    {{stage}} {{version}} {{state}} {{where}}",
+    "none": "    Nothing uploaded yet.",
+    "problem": "    {{problem}}",
+    "percent": "{{state}} {{percent}}%",
+    "noProject": "There's no fluxon.yaml here that Fluxon can read. Run fluxon project to check it.",
+    "noApp": "This project has no app called {{app}}. It has: {{apps}}."
+  }
+}

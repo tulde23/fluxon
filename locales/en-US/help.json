@@ -16,6 +16,7 @@
     "builds": "Build, sign and upload the project's apps on this PC and the Mac, from its fluxon.yaml.",
     "devices": "Every emulator, simulator, phone and watch: its live screen, and tools to install, log, move and test it.",
     "tests": "The app's Maestro flows on many devices at once, with recordings, history and the flows that are flaky.",
+    "stores": "What's live, in review and in testing on the App Store and Google Play, for each of the project's apps.",
     "doctor": "In Settings: checks each machine's tools and says what's missing and how to fix it.",
     "github": "The repository's Actions runs and open pull requests.",
     "settings": "This project's Mac checkout, keys and project file, and the app's own settings and updates."
@@ -227,6 +228,24 @@
         "text": "Doctor checks for it when an app has tests, and for Maestro and Java on the Mac when one of them has an iOS side. On the Devices tab, a device's Run this device's tests opens here with it ticked."
       },
       "keys": "F1 opens Help on what is on screen · Esc goes back"
+    },
+    "stores": {
+      "title": "Stores",
+      "lead": "What each store holds for the project's apps. It only reads: nothing here releases or changes anything.",
+      "points": {
+        "read": {
+          "term": "Reading them",
+          "text": "Refresh asks both stores with the keys fluxon.yaml names, and Keylo may ask you to approve it once. What they said stays here until the next refresh. It waits while a bundle is building or uploading, since reading Google Play could interrupt the upload."
+        },
+        "cards": {
+          "term": "The cards",
+          "text": "One per app and store: the live version and how far it has rolled out, what's in review, and what testers have. A rejection is named at the top; its reasons are only on the store's site."
+        },
+        "picture": {
+          "term": "The picture",
+          "text": "The newest screenshot you took on the Devices tab, on that platform. Take another there to change it."
+        }
+      }
     },
     "doctor": {
       "title": "Doctor",

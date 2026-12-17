@@ -4,7 +4,7 @@ import { type ModuleId, ModuleIds } from '../../shared/module.ts';
 import { ConfirmLayer } from '../../ui/Confirm.tsx';
 import { onOpenModule } from '../../ui/navigate.ts';
 import { PopoverLayer } from '../../ui/Popover.tsx';
-import { SettingsPage, type SettingsSection } from '../../modules/settings/view.tsx';
+import { SettingsPage, type SettingsSection, SettingsSections } from '../../modules/settings/view.tsx';
 import { HelpPage, type HelpTopic, HelpTopics } from './HelpPage.tsx';
 import { TabModules, Views } from './modules.ts';
 import { SetupSteps } from './SetupSteps.tsx';
@@ -98,7 +98,17 @@ export function App() {
   };
 
   // Another tab's screen asking for a module (ui/navigate.ts): Devices opening Tests for a device.
-  useEffect(() => onOpenModule((request) => choose(request.id)));
+  // Settings is a page, not a tab: its section is the view asked for (Stores' missing key opens Keys).
+  useEffect(() =>
+    onOpenModule((request) => {
+      if (request.id === 'settings') {
+        setSettings(SettingsSections.find((section) => section === request.view) ?? 'project');
+        setHelp(null);
+      } else {
+        choose(request.id);
+      }
+    }),
+  );
 
   // F1 opens Help from anywhere in the tab, and closes it again.
   useEffect(() => {

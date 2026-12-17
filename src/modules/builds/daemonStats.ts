@@ -39,7 +39,12 @@ interface Track {
 export class DaemonTracker {
   private readonly tracks = new Map<number, Track>();
 
-  constructor(private readonly cores: number) {}
+  private readonly cores: number;
+
+  // Written out: the CLI strips types only, and refuses a parameter property.
+  constructor(cores: number) {
+    this.cores = cores;
+  }
 
   /**
    * The daemons with what changed since the last reading. `building` is whether a build runs on

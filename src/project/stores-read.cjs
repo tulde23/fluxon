@@ -52,18 +52,25 @@ async function readPlay(token, id) {
   );
 }
 
+/** The Play key in that variable's file. `playKey` reads FLUXON_PLAY_KEY, set and read with no wait between. */
+function keyOf(env) {
+  process.env.FLUXON_PLAY_KEY = process.env[env] || '';
+  const key = playKey();
+
+  if (!key) {
+    throw new Error("the Play key wasn't handed over");
+  }
+
+  return key;
+}
+
+const openPlay = async ({ env }) => accessToken(keyOf(env));
+
 async function play({ env, ids }) {
   let token;
 
   try {
-    process.env.FLUXON_PLAY_KEY = process.env[env] || '';
-    const key = playKey();
-
-    if (!key) {
-      throw new Error("the Play key wasn't handed over");
-    }
-
-    token = await accessToken(key);
+    token = await openPlay({ env });
   } catch (error) {
     ids.forEach((id) => failed('play', id, error));
 
@@ -88,13 +95,19 @@ function appleToken(key, keyId, issuer) {
   return `${unsigned}.${sign('sha256', Buffer.from(unsigned), { key: createPrivateKey(key), dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
 }
 
-async function apple(token, path) {
-  const response = await fetch(`${AppleApi}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+async function apple(token, path, { method = 'GET', json, accept } = {}) {
+  const response = await fetch(`${AppleApi}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, ...(accept ? { Accept: accept } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}) },
+    ...(json ? { body: JSON.stringify(json) } : {}),
+  });
   const body = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    const first = (body.errors || [])[0];
-    const error = new Error((first && (first.detail || first.title)) || `App Store Connect answered ${response.status}`);
+    // A refused submission's reasons, one for each thing missing, are in the associated errors.
+    const told = (body.errors || []).flatMap((each) => [each, ...Object.values((each.meta || {}).associatedErrors || {}).flat()]);
+    const words = [...new Set(told.map((each) => each.detail || each.title).filter(Boolean))].join(' ');
+    const error = new Error(words || `App Store Connect answered ${response.status}`);
 
     error.status = response.status;
     throw error;
@@ -103,8 +116,8 @@ async function apple(token, path) {
   return body;
 }
 
-async function readApple(token, bundleId) {
-  const app = (await apple(token, `/apps?filter[bundleId]=${encodeURIComponent(bundleId)}&fields[apps]=bundleId&limit=200`)).data.find((each) => each.attributes.bundleId === bundleId);
+async function findApp(token, bundleId) {
+  const app = (await apple(token, `/apps?filter[bundleId]=${encodeURIComponent(bundleId)}&fields[apps]=bundleId,primaryLocale&limit=200`)).data.find((each) => each.attributes.bundleId === bundleId);
 
   if (!app) {
     const error = new Error(`App Store Connect has no app with the bundle id ${bundleId}`);
@@ -113,7 +126,31 @@ async function readApple(token, bundleId) {
     throw error;
   }
 
-  const [versions, builds] = await Promise.all([
+  return app;
+}
+
+/** What App Review holds for the app now: the newest submission not finished, and what is in it. */
+async function readSubmission(token, appId) {
+  const open = (await apple(token, `/apps/${encodeURIComponent(appId)}/reviewSubmissions?filter[platform]=IOS&filter[state]=WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES&limit=10`)).data;
+  const [newest] = open.sort((a, b) => String(b.attributes.submittedDate || '').localeCompare(String(a.attributes.submittedDate || '')));
+
+  if (!newest) {
+    return undefined;
+  }
+
+  const items = (await apple(token, `/reviewSubmissions/${encodeURIComponent(newest.id)}/items?limit=50&include=appStoreVersion,inAppPurchaseVersion,subscriptionVersion,appEvent,appCustomProductPageVersion`)).data;
+
+  return {
+    id: newest.id,
+    state: newest.attributes.state,
+    submitted: newest.attributes.submittedDate,
+    items: items.map((item) => ({ state: item.attributes.state, kind: (Object.entries(item.relationships || {}).find(([, to]) => to && to.data) || ['other'])[0] })),
+  };
+}
+
+async function readApple(token, bundleId) {
+  const app = await findApp(token, bundleId);
+  const [versions, builds, submission] = await Promise.all([
     apple(
       token,
       `/apps/${encodeURIComponent(app.id)}/appStoreVersions?filter[platform]=IOS&limit=10&include=build,appStoreVersionPhasedRelease` +
@@ -124,6 +161,8 @@ async function readApple(token, bundleId) {
       `/builds?filter[app]=${encodeURIComponent(app.id)}&sort=-uploadedDate&limit=5&include=preReleaseVersion,buildBetaDetail` +
         '&fields[builds]=version,uploadedDate,expirationDate,expired,processingState,preReleaseVersion,buildBetaDetail&fields[preReleaseVersions]=version,platform&fields[buildBetaDetails]=internalBuildState,externalBuildState',
     ),
+    // Only the rejection's details are lost when this isn't answered.
+    readSubmission(token, app.id).catch(() => undefined),
   ]);
   const linked = (body, item, name) => {
     const to = item.relationships && item.relationships[name] && item.relationships[name].data;
@@ -134,7 +173,9 @@ async function readApple(token, bundleId) {
 
   return {
     appId: app.id,
+    ...(submission ? { submission } : {}),
     versions: versions.data.map((item) => ({
+      id: item.id,
       version: item.attributes.versionString,
       state: item.attributes.appVersionState || item.attributes.appStoreState,
       build: (linked(versions, item, 'build') || {}).version,
@@ -142,6 +183,7 @@ async function readApple(token, bundleId) {
     })),
     builds: builds.data.map((item) => ({
       ...item.attributes,
+      id: item.id,
       build: item.attributes.version,
       version: (linked(builds, item, 'preReleaseVersion') || {}).version,
       platform: (linked(builds, item, 'preReleaseVersion') || {}).platform,
@@ -150,15 +192,25 @@ async function readApple(token, bundleId) {
   };
 }
 
-async function appStore({ key, keyId, issuer, ids }) {
+/** A token from the key's three parts. */
+function openApple({ key, keyId, issuer }) {
   const value = (part) => (part.text !== undefined ? part.text : fs.readFileSync(process.env[part.env] || '', 'utf8')).trim();
+
+  try {
+    return appleToken(fs.readFileSync(process.env[key] || '', 'utf8'), value(keyId), value(issuer));
+  } catch {
+    // Never the parser's own words: they can quote what it was given.
+    throw new Error("the App Store Connect key couldn't be read");
+  }
+}
+
+async function appStore({ ids, ...key }) {
   let token;
 
   try {
-    token = appleToken(fs.readFileSync(process.env[key] || '', 'utf8'), value(keyId), value(issuer));
-  } catch {
-    // Never the parser's own words: they can quote what it was given.
-    ids.forEach((id) => failed('appStore', id, new Error("the App Store Connect key couldn't be read")));
+    token = openApple(key);
+  } catch (error) {
+    ids.forEach((id) => failed('appStore', id, error));
 
     return;
   }
@@ -186,4 +238,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { main };
+module.exports = { main, apple, findApp, keyOf, openApple, openPlay };

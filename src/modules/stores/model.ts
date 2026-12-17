@@ -32,12 +32,27 @@ export interface StoreRelease {
   readonly day?: number;
   readonly uploaded?: string;
   readonly expires?: string;
+  /** App Store Connect's ids, which an action names: the version's, or the TestFlight build's. */
+  readonly versionId?: string;
+  readonly buildId?: string;
+  /** Apple approved it and waits for somebody to release it. */
+  readonly held?: boolean;
+  /** Apple refused the listing's words or pictures, not the build. */
+  readonly listingOnly?: boolean;
+}
+
+/** What App Review holds: when it was sent, and what is in it. */
+export interface AppleSubmission {
+  readonly id: string;
+  readonly state?: string;
+  readonly submitted?: string;
+  readonly items: readonly { readonly state?: string; readonly kind: string }[];
 }
 
 export type StoreId = 'appStore' | 'play';
 
 export type StoreView = { readonly store: StoreId; readonly id: string } & (
-  | { readonly ok: true; readonly appId?: string; readonly releases: readonly StoreRelease[] }
+  | { readonly ok: true; readonly appId?: string; readonly submission?: AppleSubmission; readonly releases: readonly StoreRelease[] }
   | { readonly ok: false; readonly problem: 'noKey' | 'keyNotFound' | 'noKeylo' | 'notAllowed' | 'notFound' | 'failed'; readonly detail?: string }
 );
 
@@ -48,8 +63,10 @@ export interface PlayTrack {
 }
 
 export interface AppleAnswer {
-  readonly versions: readonly { readonly version?: string; readonly state?: string; readonly build?: string; readonly phased?: { readonly phasedReleaseState?: string; readonly currentDayNumber?: number } }[];
+  readonly submission?: AppleSubmission;
+  readonly versions: readonly { readonly id?: string; readonly version?: string; readonly state?: string; readonly build?: string; readonly phased?: { readonly phasedReleaseState?: string; readonly currentDayNumber?: number } }[];
   readonly builds: readonly {
+    readonly id?: string;
     readonly version?: string;
     readonly build?: string;
     readonly platform?: string;
@@ -132,9 +149,13 @@ const AppleStates: Readonly<Record<string, ReleaseState>> = {
 /** Apple's phased release, by day: the share of automatic updates. */
 const PhasedPercent = [1, 2, 5, 10, 20, 50, 100] as const;
 
+const byVersion = (a: { readonly version?: string }, b: { readonly version?: string }): number => (a.version ?? '').localeCompare(b.version ?? '', 'en', { numeric: true });
+
 export function appleReleases({ versions, builds }: AppleAnswer): StoreRelease[] {
+  // Apple goes on calling a version people were moved off READY_FOR_DISTRIBUTION (seen 2026-12-17), so only the highest is live.
+  const live = versions.filter((each) => AppleStates[each.state ?? ''] === 'released').sort(byVersion).at(-1);
   const found = versions
-    .filter((each) => each.state !== 'REPLACED_WITH_NEW_VERSION')
+    .filter((each) => each.state !== 'REPLACED_WITH_NEW_VERSION' && (each === live || AppleStates[each.state ?? ''] !== 'released'))
     .map((each): StoreRelease => {
       const known = AppleStates[each.state ?? ''] ?? 'other';
       const phase = known === 'released' ? each.phased?.phasedReleaseState : undefined;
@@ -149,6 +170,9 @@ export function appleReleases({ versions, builds }: AppleAnswer): StoreRelease[]
         ...(each.build ? { build: each.build } : {}),
         state: phase === 'ACTIVE' ? 'rollingOut' : phase === 'PAUSED' ? 'paused' : known,
         ...(known === 'other' ? { raw: each.state ?? '' } : {}),
+        ...(each.id ? { versionId: each.id } : {}),
+        ...(each.state === 'PENDING_DEVELOPER_RELEASE' ? { held: true } : {}),
+        ...(each.state === 'METADATA_REJECTED' ? { listingOnly: true } : {}),
         ...(day !== undefined ? { day } : {}),
         ...(percent !== undefined ? { percent } : {}),
       };
@@ -162,6 +186,7 @@ export function appleReleases({ versions, builds }: AppleAnswer): StoreRelease[]
       ...(newest.version ? { version: newest.version } : {}),
       ...(newest.build ? { build: newest.build } : {}),
       ...betaState(newest.processingState, newest.beta),
+      ...(newest.id && newest.processingState === 'VALID' ? { buildId: newest.id } : {}),
       ...(newest.uploadedDate ? { uploaded: newest.uploadedDate } : {}),
       ...(newest.expirationDate ? { expires: newest.expirationDate } : {}),
     });

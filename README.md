@@ -9,11 +9,11 @@
 
 <h1 align="center">Fluxon</h1>
 
-<p align="center">Your emulators, simulators, devices and builds, across every machine.</p>
+<p align="center">Your emulators, simulators, devices, builds and store releases, across every machine.</p>
 
 ![The Fluxon splash: field lines converging on the mark](docs/splash.png)
 
-Fluxon is a desktop app and a command line for mobile developers who work across more than one machine. It puts the Android emulators and phones on your PC and the iOS simulators on your Mac in one list. From there you can boot them, look at their screens, install builds, read their logs, and run builds and store releases on whichever machine has the toolchain.
+Fluxon is a desktop app and a command line for mobile developers who work across more than one machine. It puts the Android emulators and phones on your PC and the iOS simulators on your Mac in one list. From there you can boot them, look at their screens, install builds, read their logs, and run builds on whichever machine has the toolchain. Then you can release them: promote a build on Google Play, submit one to App Review, and follow its downloads, crashes and reviews.
 
 > **Fluxon needs [Keylo](https://github.com/tulde23/keylo)** (2.4.32 or later) for your signing keys, store keys and the Mac's keychain password. Fluxon stores none of them itself: `fluxon.yaml` names each key, and Keylo keeps it in a vault that syncs between your PC and your Mac. Install Keylo first. Doctor tells you when it's missing, and Settings → Keys shows which keys Keylo still needs.
 
@@ -30,7 +30,7 @@ The window has a tab per module, and every module has the same commands in the C
 | **Builds** | The project's builds from its `fluxon.yaml`: an Android card per app (Debug APK, Release APK, App Bundle) and an iOS card (Simulator Debug and Release, TestFlight), built by Fluxon itself and signed with the keys the file names, plus the project's `recipes`. Each Android card can **build on** This PC, the Mac, or Auto (the Mac when this PC is busy); a Mac build's APK or bundle is copied back here, so it installs on this PC's emulators and phones. Each build is a lane with its newest line, and the chosen one's output streams into a console with "problems only" filtering; jobs run side by side unless they build in the same place. **History** keeps every build across restarts, with Build again and Upload again (and Clear history, for builds older than a day, a week, two weeks, a month, or all of the project's), and **Outputs** lists the APKs on this PC, with Delete on each and Clear outputs by age (never while a build runs). Orbit also keeps `orb`'s recipes for now. TestFlight unlocks the Mac's keychain in the same ssh session, with the password from Keylo (`mac/keychain`) or asked for, written to stdin and never stored. |
 | **Devices** | Every emulator, phone, simulator and Wear OS watch down the left, addressed by id, never by name. Boot and wait, take a screenshot, tap and type on an Android screen, and record video; the device's recent captures sit under its screen. Seven tools beside it, in two groups. The app: **App** (install, launch, stop, clear, uninstall, crash), **Logs** (Android logcat or iOS `log stream`, in colored columns), **Diagnostics** (exit reasons, who is using GPS, which phone a watch is paired to, crash reports). Around it: **Location** (a single position or a trip along real roads), **Links**, **Conditions** (airplane mode, battery, dark mode, Doze, log buffers), **Push** (simulators). |
 | **Tests** | The app's Maestro flows down the side and the devices across, each cell a flow's last result there. Narrow by tag or search, tick flows and devices, and run them on every device at once, optionally installing the newest build, clearing data, retrying a failure once and recording the screen. A run opens to its report, its recording beside its steps (save a frame, or make a captioned walkthrough video or step-by-step page), its screenshots and its log. **History** keeps every run, the terminal's too, and names the flaky flows; **Captures** holds every screenshot, recording and walkthrough. |
-| **Stores** | What the App Store and Google Play hold for each of the project's apps: the live version and its rollout, what's in review, and what testers have, beside the newest screenshot from Devices. It only reads, and only when you press Refresh, with the keys `fluxon.yaml` names. |
+| **Stores** | What the App Store and Google Play hold for each of the project's apps: the live version and its rollout, what's in review, and what testers have, beside the newest screenshot from Devices. It asks the stores only when you press something, with the keys `fluxon.yaml` names. From there you can promote a Play build and change its rollout, submit a TestFlight build to App Review, and release or cancel it, with What's New drafted from your commits. Each is confirmed first. **Health** has downloads, crashes, freezes and reviews, which you can reply to. |
 | **Doctor** (in Settings) | Fluxon's own, not a project's, so it's a section of Settings, and the status bar says **Doctor: N to fix** when it finds something. Checks each machine: adb, the emulator and its virtual devices, Keylo, git, Node.js, gh, Flutter and Maestro on this PC, plus ssh, Xcode, the simulators, the Android SDK, the project's checkout, Flutter, CocoaPods, and Java and the Android SDK for Android builds on the Mac. It says how to install what's missing, and **Install** does it when it can: winget on this PC (git, Node.js, gh; each installer opens its own window), Homebrew on the Mac (Flutter, CocoaPods, the Android platform tools), always after asking and showing the command. The Android SDK, Keylo, Flutter on Windows and Xcode get **Download page** instead. `fluxon install-tool <check>` does the same in a terminal. Flutter and CocoaPods count as missing only when the open project uses them; otherwise they show as not needed. When the project pins its Flutter with FVM, Doctor checks that version, and Install runs `fvm install` for it. Each run reads PATH from Windows again, so a tool installed while Fluxon was open is found without restarting it. |
 | **GitHub** | The repository's Actions runs (filter, select, delete in bulk) and open pull requests (checks, mergeability, merge). |
 | **Settings** | **This project**: its checkout on the Mac and its GitHub account. **Keys**: each signing and store key `fluxon.yaml` uses and whether Keylo has it, with a way to add one or move it in. **App**: the Android SDK, the Mac's ssh host, and the GitHub account a project uses when it doesn't set its own. It also checks for Fluxon updates and installs them. |
@@ -46,6 +46,10 @@ A status bar along the bottom shows whether each machine answers, whether both a
 ![Devices: a Pixel emulator's live screen switching between light and dark, with a low-battery notification and airplane mode](docs/media/devices.gif)
 
 ![The device list: Android emulators on this PC and iOS and watchOS simulators on the MacBook](docs/media/devices-picker.png)
+
+**Stores.** Each app's releases on the App Store and Google Play, with buttons for what each one allows. A rejection is named at the top, and Apple's message can be kept with the build.
+
+![Stores: Trailhead's App Store and Google Play cards, with a rollout under way, a rejected version and a build ready to promote](docs/media/stores.png)
 
 **Settings → Project file.** `fluxon.yaml` in an editor that checks it as you type, beside what Fluxon read from it. It saves only when there are no errors.
 
@@ -362,6 +366,19 @@ The Builds tab offers the same options on each Android row: open the row to tick
 - **The Mac needs** Java (`brew install openjdk@17`, or any JDK `java_home` finds) and the Android SDK (Android Studio's, or `brew install --cask android-commandlinetools`), with its licenses accepted once with `sdkmanager --licenses` in a terminal there. Gradle downloads the platforms it needs after that. Doctor checks both and installs them with Homebrew.
 
 **The version code.** Play refuses a code it has ever been given, and says so only after the upload. So with `versions: { numbers: store }` (the default) and a Play key named, Fluxon asks Play for the highest code it holds for this app before Gradle runs, and sets the app's code one past that when Play has caught up. It never lowers it. Codes are counted from the app's `versionCodeBase` up to the next app's on the same listing, so a Wear app at 100000 is told apart from its phone. `--bump` adds one first. The code is in an Expo app's `app.json` (added to `expo.android` if it isn't there; Expo's default is 1), a Flutter app's `pubspec.yaml` (the `+N` of its version, added if it isn't there), or the module's Gradle file, edited as text so nothing else in the file changes.
+
+**What the Stores tab's keys need.** Reading needs no more than uploading does. Beyond that:
+
+| To do this | The key needs |
+|---|---|
+| Promote to production or change its rollout | The Play service account's "Release to production" permission for the app |
+| Reply to Play reviews | "Reply to reviews" |
+| See Play's crashes and freezes | "View app information", and the Google Play Developer Reporting API turned on in the key's Google Cloud project |
+| See Play's downloads | "View app information and download bulk reports" for the whole account, and `console` in `fluxon.yaml` (below). The files can be a few days behind |
+| Submit to App Review and release | An App Store Connect key with the App Manager or Admin role |
+| Turn on Apple's download and crash reports | The Admin role, once. The first reports take a day or two |
+
+Neither store's API gives the reasons for a rejection. The card links to them, and keeps the message with that build if you paste it there.
 
 **The Stores tab's links** open each app's own page. App Store Connect's comes from the store. Google gives no way to look up Play Console's, so open the app there, copy the address and add it as `play: { key: …, console: <address> }`; without it the link opens Play Console's front page.
 

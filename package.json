@@ -2,7 +2,7 @@
   "name": "fluxon",
   "version": "0.1.0",
   "private": true,
-  "description": "Your emulators, simulators, devices and builds, across every machine.",
+  "description": "Your emulators, simulators, devices, builds and store releases, across every machine.",
   "main": "./out/main/index.js",
   "bin": {
     "fluxon": "bin/fluxon.cjs"

@@ -530,7 +530,7 @@ for people; this file is the rules and the reasons behind them.
   - **One screen asks for another through `ui/navigate.ts`** (a page event App listens to):
     Devices' Tests shortcut opens Tests with that device chosen. Modules never import each
     other's views.
-- **Stores is a tab, and only reads** (2026-12-17, `modules/stores/`, `fluxon stores [app]`; artboard
+- **Stores is a tab** (2026-12-17, `modules/stores/`, `fluxon stores [app]`; artboard
   "Fluxon Stores tab", board A): a card per app and store. **One `keylo run` of `project/stores-read.cjs`
   reads both stores**, so one identity check and no key in Fluxon's process; `planStores` hands each key
   over once by name. **Never read unasked**: opening the tab shows `stores.json` (beside the settings,
@@ -541,7 +541,28 @@ for people; this file is the rules and the reasons behind them.
   apps on one listing are told apart by `versionCodeBase`. The picture is the newest Devices screenshot
   of the project on that platform and form. **Links open the app's own page** (`storeSite`): Apple's by
   the id a read gives; Play's from fluxon.yaml's `play.console`, since its address holds a developer
-  and an app number no API gives (`playDashboard` keeps only those). Not offered over MCP. Releasing isn't built yet.
+  and an app number no API gives (`playDashboard` keeps only those). Not offered over MCP.
+  - **Every change is one confirmed action** (`actions.ts` `StoreAction`, `project/stores-act.cjs`): promote a
+    Play build up its tracks, change a rollout, submit a TestFlight build, cancel a review, release, pause a
+    phased release, reply to a review. Main checks each field (`parseAction`), then one `keylo run` does it
+    **and reads that store again**, so it's one approval, with only that store's key (`narrowed`). **The
+    script finds what the action names in the store as it is now, and refuses if it moved on**: the page may
+    be old. Play's changes are one edit, deleted on a refusal. A track's content is replaced whole, so one
+    that would drop another app's codes is refused (`keepOthers`). Apple's are separate calls: what can be
+    refused is checked before the first, and each step done is shown. An open Apple submission holding
+    anything but a version is refused, since submitting sends it all. A rejected version goes back in its own
+    submission, each item `resolved`. **Never over MCP, and no CLI command**: a person presses it.
+    `storesAct.test.ts` runs the script against fake stores; no test reaches a real one.
+  - **No store's API gives a rejection's message** (checked in Apple's OpenAPI 4.6.1 and Google's discovery
+    document, 2026-12-17). The person pastes it, and `stores.json` keeps it by store, app and build.
+  - **Release notes are drafted from git** (`notes.ts`): the app's folder since the commit that set the live
+    build's number ("build number to N", "version code to N"), else 30 days; a pull request's "What's new"
+    section, else the title. Play takes 500 characters. A first App Store release has no What's New.
+  - **Health** (`metrics.ts`, `project/stores-metrics.cjs`) is its own read and approval. Each part is asked
+    separately, since each needs its own permission. Google's crash data is the Play Developer Reporting API,
+    which must be on in the key's Cloud project; its downloads are CSV files in `pubsite_prod_<developer>`,
+    the number from `play.console`. Apple's downloads and crashes need an ongoing analytics request first
+    (the page's Turn on reports, an Admin key). **A report's signed address is never sent the token.**
 - **Devices is a list, a screen and grouped tools** (2026-12-10): every device down the left
   (`DeviceList.tsx`, the picker went), the screen with the device's recent captures under it,
   and the tools in two named groups (the app; around it). **Its panel leads with what people

@@ -52,6 +52,12 @@ describe('App Store', () => {
     ]);
   });
 
+  it('calls only the highest released version live', () => {
+    const versions = ['1.0.9', '1.0.10', '1.0'].map((version) => ({ version, state: 'READY_FOR_DISTRIBUTION' }));
+
+    expect(appleReleases({ versions: [{ version: '1.1', state: 'PREPARE_FOR_SUBMISSION' }, ...versions], builds: [] }).map((each) => [each.stage, each.version])).toEqual([['live', '1.0.10'], ['review', '1.1']]);
+  });
+
   it('shows a state it does not know in the store\'s own word', () => {
     expect(appleReleases({ versions: [{ version: '1.0', state: 'SOMETHING_NEW' }], builds: [] })).toMatchObject([{ state: 'other', raw: 'SOMETHING_NEW' }]);
   });

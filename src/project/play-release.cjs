@@ -296,11 +296,11 @@ function playKey() {
   }
 }
 
-async function accessToken(key) {
+async function accessToken(key, scope = 'https://www.googleapis.com/auth/androidpublisher') {
   const now = Math.floor(Date.now() / 1000);
   const claims = {
     iss: key.client_email,
-    scope: 'https://www.googleapis.com/auth/androidpublisher',
+    scope,
     aud: key.token_uri || 'https://oauth2.googleapis.com/token',
     iat: now,
     exp: now + 3600,

@@ -7,8 +7,11 @@ import { IconButton } from '../../ui/IconButton.tsx';
 import { message, type ModuleView } from '../../ui/module.ts';
 import { openModule } from '../../ui/navigate.ts';
 import { useAppEvent } from '../../ui/useAppEvent.ts';
-import type { StoresAnswer, StoresSnapshot } from './api.ts';
-import type { ReleaseState, StoreRelease } from './model.ts';
+import type { ActionResult, StoreAction } from './actions.ts';
+import type { MetricsAnswer, StoresAnswer, StoresProblem, StoresSnapshot } from './api.ts';
+import { HealthPage } from './HealthPage.tsx';
+import { named } from './ReleaseDialogs.tsx';
+import { type Doing, ReleaseRow } from './ReleaseRow.tsx';
 import './stores.css';
 
 const t = createT(storesText);
@@ -16,58 +19,8 @@ const t = createT(storesText);
 type AppView = StoresSnapshot['apps'][number];
 type Store = AppView['stores'][number];
 
-const Tones: Partial<Record<ReleaseState, 'ok' | 'warn' | 'bad' | 'info'>> = {
-  released: 'ok',
-  rollingOut: 'ok',
-  approved: 'ok',
-  paused: 'warn',
-  draft: 'warn',
-  notSent: 'warn',
-  queued: 'warn',
-  waiting: 'warn',
-  inReview: 'warn',
-  processing: 'warn',
-  rejected: 'bad',
-  failed: 'bad',
-  removed: 'bad',
-  testing: 'info',
-};
-
 const day = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const time = (iso: string): string => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const named = (release: StoreRelease): string => [release.version, release.build && `(${release.build})`].filter(Boolean).join(' ');
-
-/** A test track by the name Play Console gives it; another (a closed track people name) by its own. */
-function stageWords({ stage, where }: StoreRelease): string {
-  if (where === 'testFlight') {
-    return t('where.testFlight');
-  }
-
-  if (stage !== 'testing') {
-    return t(`stages.${stage}`);
-  }
-
-  const track = where.replace(/^[^:]+:/, '');
-
-  return track === 'internal' || track === 'alpha' || track === 'beta' ? t(`where.${track}`) : track;
-}
-
-function subWords(release: StoreRelease): string {
-  if (release.day !== undefined && release.percent !== undefined) {
-    return t('sub.phased', { day: release.day, percent: release.percent });
-  }
-
-  if (release.percent !== undefined) {
-    return t('sub.percent', { percent: release.percent });
-  }
-
-  if (release.where === 'testFlight') {
-    return release.uploaded && release.expires ? t('sub.build', { uploaded: day(release.uploaded), expires: day(release.expires) }) : '';
-  }
-
-  return release.where === 'appStore' ? '' : t('sub.track', { track: release.where });
-}
-
 /** The app's own page on the store's site, or its front page, saying what would make it the app's. */
 function SiteLink({ store }: { readonly store: Store }) {
   const name = t(`sites.${store.store}`);
@@ -76,28 +29,6 @@ function SiteLink({ store }: { readonly store: Store }) {
     <a href={store.site.url} target="_blank" rel="noreferrer" data-tip={store.site.exact ? t('site.exact', { site: name }) : t('site.front', { site: name })} {...(!store.site.exact ? { 'data-tip-hint': t(`site.${store.store}`) } : {})}>
       {name}
     </a>
-  );
-}
-
-function Release({ release }: { readonly release: StoreRelease }) {
-  const sub = subWords(release);
-
-  return (
-    <li className="store-release">
-      <span className="muted">{stageWords(release)}</span>
-      <div>
-        <div className="store-release-head">
-          <strong>{named(release)}</strong>
-          <span className={`store-state ${Tones[release.state] ?? ''}`}>{release.state === 'other' && release.raw ? release.raw : t(`states.${release.state}`)}</span>
-        </div>
-        {sub && <span className="muted">{sub}</span>}
-        {release.percent !== undefined && (
-          <div className="store-share" role="img" aria-label={t('sub.percent', { percent: release.percent })}>
-            <div style={{ width: `${release.percent}%` }} />
-          </div>
-        )}
-      </div>
-    </li>
   );
 }
 
@@ -120,7 +51,7 @@ function Shot({ app, watch, store }: { readonly app: string; readonly watch: boo
   );
 }
 
-function Card({ app, store, icon }: { readonly app: AppView; readonly store: Store; readonly icon?: string }) {
+function Card({ app, store, icon, ...doing }: { readonly app: AppView; readonly store: Store; readonly icon?: string } & Doing) {
   return (
     <section className="store-card" aria-label={`${app.app}, ${t(`stores.${store.store}`)}`}>
       <header>
@@ -140,7 +71,7 @@ function Card({ app, store, icon }: { readonly app: AppView; readonly store: Sto
         ) : store.releases.length > 0 ? (
           <ul>
             {store.releases.map((release, index) => (
-              <Release key={`${release.where}:${release.build ?? ''}:${index}`} release={release} />
+              <ReleaseRow key={`${release.where}:${release.build ?? ''}:${index}`} app={app.app} store={store} release={release} {...doing} />
             ))}
           </ul>
         ) : (
@@ -162,22 +93,60 @@ function Rejections({ apps }: { readonly apps: StoresSnapshot['apps'] }) {
           <span>
             <strong>{t('rejected', { store: t(`stores.${store.store}`), app: app.app, version: named(release) })}</strong> {t('rejectedWhy')}
           </span>
-          <SiteLink store={store} />
+          {store.ok && store.submission && store.site.exact ? (
+            <a href={`${store.site.url}/distribution/reviewsubmissions/details/${encodeURIComponent(store.submission.id)}`} target="_blank" rel="noreferrer">
+              {t('rejection.read')}
+            </a>
+          ) : (
+            <SiteLink store={store} />
+          )}
         </div>
       ))}
     </>
   );
 }
 
+const Steps = Object.keys(storesText.steps) as (keyof typeof storesText.steps)[];
+
+/** What an action did, a line for each step, and why it stopped when it did. */
+function Outcome({ result, onClose }: { readonly result: ActionResult; readonly onClose: () => void }) {
+  return (
+    <section className={result.ok ? 'store-outcome' : 'store-outcome bad'} role="status">
+      <div>
+        <strong>{t(result.ok ? 'outcome.done' : result.steps.length > 0 ? 'outcome.partly' : 'outcome.nothing')}</strong>
+        {result.steps.length > 0 && (
+          <ul>
+            {result.steps.map((each, index) => {
+              const known = Steps.find((step) => step === each.step);
+
+              return <li key={index}>{known ? t(`steps.${known}`, each.values) : each.step}</li>;
+            })}
+          </ul>
+        )}
+        {result.error && <p>{result.error}</p>}
+      </div>
+      <IconButton label={t('close')} path={Glyphs.close} onClick={onClose} />
+    </section>
+  );
+}
+
+type Refusal = { readonly ok: false; readonly problem: StoresProblem };
+
 function Stores() {
+  const [page, setPage] = useState<'releases' | 'health'>('releases');
   const [answer, setAnswer] = useState<StoresAnswer | null>(null);
+  const [metrics, setMetrics] = useState<MetricsAnswer | null>(null);
   const [project, setProject] = useState<{ readonly name: string; readonly icon?: string }>({ name: '' });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [result, setResult] = useState<ActionResult | null>(null);
 
   // Opening the tab shows what was last read: asking may mean an identity check, so it waits for a press.
   const show = useCallback(() => {
-    window.fluxon.stores.view().then(setAnswer, (error: unknown) => setProblem(message(error)));
+    const failed = (error: unknown) => setProblem(message(error));
+
+    window.fluxon.stores.view().then(setAnswer, failed);
+    window.fluxon.stores.metrics().then(setMetrics, failed);
     window.fluxon.settings.project().then(
       (found) => found && setProject(found),
       () => undefined,
@@ -188,34 +157,74 @@ function Stores() {
   useAppEvent('captures.changed', show);
   useAppEvent('project.changed', show);
 
-  const refresh = async () => {
+  /** A call that may wait for an approval: its answer, or undefined once the problem is shown. */
+  const asking = async <T extends { readonly ok: true }>(call: () => Promise<T | Refusal>): Promise<T | undefined> => {
     setBusy(true);
     setProblem(null);
+    setResult(null);
 
     try {
-      const next = await window.fluxon.stores.refresh();
+      const next = await call();
 
       if (next.ok) {
-        setAnswer(next);
-      } else {
-        setProblem(t(next.problem));
+        return next;
       }
+
+      setProblem(t(next.problem));
     } catch (error) {
       setProblem(message(error));
     } finally {
       setBusy(false);
     }
+
+    return undefined;
+  };
+
+  const refresh = async () => {
+    if (page === 'releases') {
+      const next = await asking(() => window.fluxon.stores.refresh());
+
+      if (next) {
+        setAnswer(next);
+      }
+    } else {
+      const next = await asking(() => window.fluxon.stores.refreshMetrics());
+
+      if (next) {
+        setMetrics(next);
+      }
+    }
+  };
+
+  const act = async (action: StoreAction): Promise<boolean> => {
+    const next = await asking(() => window.fluxon.stores.act(action));
+
+    if (next) {
+      setAnswer({ ok: true, value: next.value });
+      setResult(next.result);
+    }
+
+    return next?.result.ok ?? false;
   };
 
   const found = answer?.ok ? answer.value : null;
+  const health = metrics?.ok ? metrics.value : null;
+  const shown = page === 'releases' ? found : health;
 
   return (
     <div className="stores">
       <header className="stores-header">
         <h1>{t('heading', { project: project.name })}</h1>
-        {found?.at && <span className="muted small">{t('readAt', { at: time(found.at) })}</span>}
+        <div className="segmented" role="group" aria-label={t('pages.label')}>
+          {(['releases', 'health'] as const).map((id) => (
+            <button key={id} type="button" className={page === id ? 'active' : ''} aria-pressed={page === id} onClick={() => setPage(id)}>
+              {t(`pages.${id}`)}
+            </button>
+          ))}
+        </div>
+        {shown?.at && <span className="muted small">{t('readAt', { at: time(shown.at) })}</span>}
         <span className="grow" />
-        {found?.at && <IconButton label={t('refresh')} hint={t('refreshHint')} path={Glyphs.refresh} spinning={busy} disabled={busy} showLabel onClick={() => void refresh()} />}
+        {shown?.at && <IconButton label={t('refresh')} hint={t('refreshHint')} path={Glyphs.refresh} spinning={busy} disabled={busy} showLabel onClick={() => void refresh()} />}
       </header>
       {busy && (
         <p className="stores-waiting muted" role="status">
@@ -227,25 +236,31 @@ function Stores() {
           {problem}
         </p>
       )}
+      {result && <Outcome result={result} onClose={() => setResult(null)} />}
       {answer && !answer.ok && <p className="problem">{t(answer.problem)}</p>}
-      {found && !found.at && (
+      {shown && !shown.at && (
         <section className="stores-first">
           <h2>{t('first.title')}</h2>
-          <p className="muted">{t('first.text')}</p>
-          <IconButton label={t('first.read')} path={Glyphs.refresh} tone="primary" spinning={busy} disabled={busy} showLabel onClick={() => void refresh()} />
+          <p className="muted">{t(page === 'releases' ? 'first.text' : 'first.health')}</p>
+          <IconButton label={t(page === 'releases' ? 'first.read' : 'first.readHealth')} path={Glyphs.refresh} tone="primary" spinning={busy} disabled={busy} showLabel onClick={() => void refresh()} />
         </section>
       )}
-      {found && <Rejections apps={found.apps} />}
-      {found?.apps.map((app) => (
-        <section key={app.app} className="stores-app">
-          <h2>{app.app}</h2>
-          <div className="stores-cards">
-            {app.stores.map((store) => (
-              <Card key={store.store} app={app} store={store} icon={project.icon} />
-            ))}
-          </div>
-        </section>
-      ))}
+      {page === 'health' && health && <HealthPage metrics={health} busy={busy} onAct={act} />}
+      {page === 'releases' && found && (
+        <>
+          <Rejections apps={found.apps} />
+          {found.apps.map((app) => (
+            <section key={app.app} className="stores-app">
+              <h2>{app.app}</h2>
+              <div className="stores-cards">
+                {app.stores.map((store) => (
+                  <Card key={store.store} app={app} store={store} icon={project.icon} busy={busy} onAct={act} onKept={setAnswer} />
+                ))}
+              </div>
+            </section>
+          ))}
+        </>
+      )}
     </div>
   );
 }

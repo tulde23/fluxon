@@ -7,11 +7,16 @@ import { dirname, join } from 'node:path';
 
 import { settingsFile } from '../../engine/settings.ts';
 import type { Project } from '../../project/project.ts';
-import type { ShownStore } from './api.ts';
+import type { MetricsSnapshot, ShownStore } from './api.ts';
 
 export interface SavedStores {
   readonly at: string;
   readonly apps: readonly { readonly app: string; readonly stores: readonly ShownStore[] }[];
+
+  /** Rejection messages the person pasted, by `<store>:<id>:<build>`: no API gives them. */
+  readonly messages?: Readonly<Record<string, string>>;
+
+  readonly metrics?: MetricsSnapshot;
 }
 
 const file = (): string => join(dirname(settingsFile()), 'stores.json');
@@ -39,6 +44,7 @@ export function saveStores(root: string, value: SavedStores): void {
 /** A store that didn't answer keeps its earlier answer, marked; one that refused the key doesn't. */
 export function mergeStores(before: SavedStores | undefined, apps: SavedStores['apps'], at: string): SavedStores {
   return {
+    ...before,
     at,
     apps: apps.map(({ app, stores }) => ({
       app,
@@ -48,6 +54,22 @@ export function mergeStores(before: SavedStores | undefined, apps: SavedStores['
         return !store.ok && store.problem === 'failed' && before && had?.ok ? { ...had, staleSince: had.staleSince ?? before.at, ...(store.detail ? { detail: store.detail } : {}) } : store;
       }),
     })),
+  };
+}
+
+export const messageKey = (store: string, id: string, build: string): string => `${store}:${id}:${build}`;
+
+/** One store's new answer in its place, after an action on it; the others as they were. */
+export function replaceStore(before: SavedStores | undefined, app: string, view: ShownStore, at: string): SavedStores {
+  const apps = before?.apps ?? [];
+  const now = mergeStores(before, [{ app, stores: [view] }], at).apps[0]?.stores[0] ?? view;
+
+  return {
+    ...before,
+    at: before?.at ?? at,
+    apps: apps.some((each) => each.app === app)
+      ? apps.map((each) => (each.app !== app ? each : { app, stores: each.stores.some((store) => store.store === view.store) ? each.stores.map((store) => (store.store === view.store ? now : store)) : [...each.stores, now] }))
+      : [...apps, { app, stores: [now] }],
   };
 }
 

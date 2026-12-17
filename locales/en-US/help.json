@@ -231,7 +231,7 @@
     },
     "stores": {
       "title": "Stores",
-      "lead": "What each store holds for the project's apps. It only reads: nothing here releases or changes anything.",
+      "lead": "What each store holds for the project's apps, and how to release from here. Nothing changes in a store until you confirm it.",
       "points": {
         "read": {
           "term": "Reading them",
@@ -239,7 +239,19 @@
         },
         "cards": {
           "term": "The cards",
-          "text": "One per app and store: the live version and how far it has rolled out, what's in review, and what testers have. A rejection is named at the top; its reasons are only on the store's site."
+          "text": "One per app and store: the live version and how far it has rolled out, what's in review, and what testers have. A rejection is named at the top. Its reasons are only on the store's site, so paste them on the card to keep them with that build."
+        },
+        "release": {
+          "term": "Releasing",
+          "text": "A row's buttons do what its release allows: promote a Play build to a later track, raise, pause or finish a rollout, submit a TestFlight build to App Review, or release an approved one. Fluxon checks the store again first, and changes nothing if it has moved on."
+        },
+        "notes": {
+          "term": "What's new",
+          "text": "Draft from commits writes it from what changed in the app since the live build, using a pull request's What's new section when it has one. Edit it before you send it."
+        },
+        "health": {
+          "term": "Health",
+          "text": "Downloads, crashes, freezes, speed and reviews. Each needs its own permission, so one can be missing while the rest show. Stores leave figures out when too few people are behind them."
         },
         "picture": {
           "term": "The picture",

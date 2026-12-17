@@ -3,14 +3,16 @@
   "heading": "{{project}} in the stores",
   "readAt": "Read {{at}}",
   "refresh": "Refresh",
-  "refreshHint": "Asks both stores. Keylo may ask you to approve it.",
+  "refreshHint": "Asks the stores. Keylo may ask you to approve it.",
   "waiting": "Waiting for your approval in Keylo. The prompt may be behind another window.",
   "noProject": "Fluxon can't read this project's fluxon.yaml. Check it in Settings, Project file.",
   "uploading": "A bundle is building or uploading. Refresh once it ends: reading Google Play now could interrupt the upload.",
   "first": {
     "title": "Nothing read yet",
     "text": "Fluxon reads both stores with the keys fluxon.yaml names. Keylo may ask you to approve it, then the answer stays here until you refresh.",
-    "read": "Read the stores"
+    "read": "Read the stores",
+    "health": "Downloads, crashes and reviews, read with the same keys. Keylo may ask you to approve it, then they stay here until you refresh.",
+    "readHealth": "Read the figures"
   },
   "none": "Nothing uploaded yet.",
   "stale": "It didn't answer, so this is from {{at}}. {{detail}}",
@@ -31,7 +33,9 @@
     "testFlight": "TestFlight",
     "internal": "Internal test",
     "alpha": "Closed test",
-    "beta": "Open test"
+    "beta": "Open test",
+    "production": "Production",
+    "form": "{{track}} ({{form}})"
   },
   "sub": {
     "phased": "Day {{day}} of 7, {{percent}}% of automatic updates",
@@ -89,5 +93,154 @@
     "percent": "{{state}} {{percent}}%",
     "noProject": "There's no fluxon.yaml here that Fluxon can read. Run fluxon project to check it.",
     "noApp": "This project has no app called {{app}}. It has: {{apps}}."
+  },
+  "close": "Close",
+  "busy": "Fluxon is already asking the stores for this project. Try again once that ends.",
+  "pages": {
+    "label": "What to show",
+    "releases": "Releases",
+    "health": "Health"
+  },
+  "offers": {
+    "promote": "Promote",
+    "submit": "Submit to App Store",
+    "raise": "Raise the share",
+    "pause": "Pause rollout",
+    "resume": "Resume rollout",
+    "finish": "Release to everyone",
+    "cancel": "Cancel review",
+    "release": "Release now"
+  },
+  "confirm": {
+    "pause": "Pause the rollout of {{app}} {{version}} on {{store}}? Nobody new gets it until you resume. People who have it keep it.",
+    "resume": "Resume the rollout of {{app}} {{version}} on {{store}}?",
+    "finish": "Release {{app}} {{version}} to everyone on {{store}} now? This can't be undone.",
+    "cancel": "Take {{app}} {{version}} out of App Review? Submitting it again starts its wait from the beginning.",
+    "release": "Release {{app}} {{version}} on the {{store}} now? This can't be undone."
+  },
+  "promote": {
+    "title": "Promote {{app}} {{version}}",
+    "to": "To",
+    "share": "Share of people, in percent",
+    "shareHint": "100 releases to everyone. Less starts a staged rollout you can raise, pause or finish here.",
+    "effect": "The same build moves, so nothing is uploaded. It replaces any release still in review or rolling out there, and Google may review it first.",
+    "act": "Promote to {{track}}",
+    "actAll": "Release to everyone on {{track}}",
+    "actStaged": "Release to {{percent}}% on {{track}}"
+  },
+  "raise": {
+    "title": "Raise the rollout of {{app}} {{version}}",
+    "share": "Share of people, in percent (now {{percent}}%)",
+    "hint": "It can only go up. To reach everyone, use Release to everyone.",
+    "act": "Raise to {{percent}}%"
+  },
+  "submit": {
+    "title": "Submit {{app}} {{build}} to the App Store",
+    "version": "App Store version",
+    "reuse": "Uses version {{version}}, which App Store Connect has as: {{state}}.",
+    "fresh": "Makes this version in App Store Connect.",
+    "differs": "The build calls itself {{build}}, and the App Store page would say {{version}}.",
+    "first": "A first release has no What's New. Its description, screenshots and review details must already be in App Store Connect.",
+    "hold": "Wait for me to release it once Apple approves",
+    "phased": "Roll it out over 7 days",
+    "send": "Send it to App Review now",
+    "act": "Submit {{version}} for review",
+    "prepare": "Prepare {{version}} without submitting"
+  },
+  "notes": {
+    "label": "What's new",
+    "count": "{{used}} of {{limit}}",
+    "draft": "Draft from commits",
+    "draftHint": "Writes it from the pull requests and commits since the live build, replacing what's here. Edit it before you send it.",
+    "sinceBuild": "build {{build}}",
+    "drafted": "Changes since {{since}}: {{count}}. Read the draft through and edit it.",
+    "nothing": "No changes to this app since {{since}}."
+  },
+  "rejection": {
+    "submitted": "Submitted {{day}}",
+    "items": "Rejected: {{items}}",
+    "listingOnly": "The listing was rejected, not the build.",
+    "add": "Add the store's message",
+    "edit": "Change the message",
+    "hint": "The stores don't share their reasons with other apps. Paste them from the store's site and Fluxon keeps them here with this build.",
+    "keep": "Keep it",
+    "read": "Read Apple's message"
+  },
+  "kinds": {
+    "appStoreVersion": "the app version",
+    "inAppPurchaseVersion": "an in-app purchase",
+    "subscriptionVersion": "a subscription",
+    "appEvent": "an event",
+    "appCustomProductPageVersion": "a custom product page",
+    "other": "another item"
+  },
+  "outcome": {
+    "done": "Done",
+    "partly": "Stopped partway. This much was done:",
+    "nothing": "It didn't go through"
+  },
+  "steps": {
+    "playCommitted": "Google Play took the change. It may review it before people get it.",
+    "playNotSent": "Google Play saved the change but hasn't sent it for review. In Play Console, open Publishing overview and send it.",
+    "replied": "The reply was sent. It can take a while to show.",
+    "analyticsOn": "Apple will start making this app's reports. The first take a day or two.",
+    "appleCancelled": "Taken out of App Review.",
+    "appleReleased": "Released. It can take a few hours to reach everyone.",
+    "applePhased": "The phased release was changed.",
+    "versionReady": "Version {{version}} is ready in App Store Connect.",
+    "versionMade": "Version {{version}} was made in App Store Connect.",
+    "buildAttached": "Build {{build}} is on it.",
+    "notesSet": "What's New is set ({{language}}).",
+    "phasedOn": "It will roll out over 7 days.",
+    "phasedOff": "It will go to everyone at once.",
+    "notSubmitted": "It wasn't sent to App Review.",
+    "appleSubmitted": "Version {{version}} is waiting for App Review."
+  },
+  "tiles": {
+    "downloads": "Downloads, 28 days",
+    "crashes": "Crashes, 28 days",
+    "freezes": "Freezes, 28 days",
+    "starts": "Slow cold starts",
+    "rating": "Recent rating",
+    "launch": "Launch time",
+    "hangs": "Hangs",
+    "memory": "Peak memory"
+  },
+  "tileSub": {
+    "week": "{{count}} in the last 7 days",
+    "reviews": "Average of recent reviews: {{count}}",
+    "users": "{{count}} people that day",
+    "version": "In version {{count}}"
+  },
+  "tileMissing": {
+    "none": "Not enough data yet",
+    "waiting": "Apple is preparing it",
+    "console": "Add play.console to fluxon.yaml",
+    "analytics": "Reports are off",
+    "notAllowed": "The key isn't allowed",
+    "failed": "Didn't answer"
+  },
+  "analytics": {
+    "text": "Apple makes download and crash reports only once they're asked for.",
+    "on": "Turn on reports",
+    "confirm": "Ask Apple to make download and crash reports for {{app}} from now on? It changes nothing people see. The first reports take a day or two, and the key needs the Admin role."
+  },
+  "issues": {
+    "title": "Most reported crashes and freezes",
+    "count": "Reports: {{reports}}. People: {{users}}",
+    "open": "Open in Play Console"
+  },
+  "review": {
+    "title": "Reviews",
+    "none": {
+      "play": "None in the last week. Google gives only recent reviews that have words.",
+      "appStore": "None yet."
+    },
+    "stars": "{{count}} of 5 stars",
+    "replied": "You replied: {{text}}",
+    "reply": "Reply",
+    "change": "Change reply",
+    "send": "Send reply",
+    "confirm": "Post this reply publicly on {{store}}?\n\n{{text}}"
   }
 }

@@ -261,3 +261,181 @@
   border: 1px solid var(--danger);
   border-radius: 8px;
 }
+
+/* What can be done to a release, under it. */
+.store-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.store-field .store-actions {
+  margin-top: 0;
+}
+
+.store-caution {
+  color: var(--warn);
+}
+
+.store-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.store-rejection {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.store-rejection pre {
+  max-height: 220px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  background: var(--bg);
+  border-left: 2px solid var(--danger);
+  font-family: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.store-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.store-outcome {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--ok);
+  border-radius: 8px;
+}
+
+.store-outcome.bad {
+  border-color: var(--danger);
+}
+
+.store-outcome ul,
+.store-outcome p {
+  margin: 6px 0 0;
+}
+
+.store-outcome ul {
+  padding-left: 18px;
+}
+
+dialog.store-dialog {
+  width: min(560px, calc(100vw - 48px));
+  max-width: none;
+}
+
+.store-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.store-dialog h3,
+.store-dialog p {
+  margin: 0;
+}
+
+.store-dialog h3 {
+  color: var(--text);
+  font-size: 16px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.store-check,
+.store-notes-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* The Health page: one card a listing, its figures in a row. */
+.store-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.store-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.store-tile strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.store-ask {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.store-card h4 {
+  margin: 16px 0 6px;
+  font-size: 13px;
+}
+
+.store-issues,
+.store-reviews {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.store-issues li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.store-review {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 0;
+  font-size: 13px;
+}
+
+.store-review > .store-release-head {
+  width: 100%;
+}
+
+.store-review p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.store-issues li + li,
+.store-review + .store-review {
+  border-top: 1px solid var(--line);
+}

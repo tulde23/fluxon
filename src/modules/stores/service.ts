@@ -12,6 +12,8 @@ import { localSource } from '../../project/keys.ts';
 import { findKeylo, keyloItems, type KeyloFound } from '../../project/keylo.ts';
 import type { AppStoreKey, Project, SecretRef, Value } from '../../project/project.ts';
 import { ownScript } from '../builds/ownScript.ts';
+import { type ActionResult, actionResult, type StoreAction } from './actions.ts';
+import type { ListingMetrics } from './metrics.ts';
 import { type AppleAnswer, appleReleases, type PlayTrack, playReleases, problemOf, type StoreId, type StoreView } from './model.ts';
 
 export interface AppStores {
@@ -194,7 +196,7 @@ function parseLines(output: string): Line[] {
 }
 
 /** Each app's stores, from the plan's problems and what the stores answered. */
-export function storesView(project: Project, plan: StoresPlan, output: string, refusal?: string): AppStores[] {
+export function storesView(project: Project, plan: StoresPlan, output: string, refusal?: string, whole: Project = project): AppStores[] {
   const lines = parseLines(output);
 
   return project.apps.map((app) => {
@@ -213,24 +215,17 @@ export function storesView(project: Project, plan: StoresPlan, output: string, r
       }
 
       return store === 'play'
-        ? { store, id, ok: true, releases: playReleases(line.tracks ?? [], app.android?.versionCodeBase, versionCodeCeiling(project, app)) }
-        : { store, id, ok: true, ...(line.appId ? { appId: line.appId } : {}), releases: appleReleases({ versions: line.versions ?? [], builds: line.builds ?? [] }) };
+        ? { store, id, ok: true, releases: playReleases(line.tracks ?? [], app.android?.versionCodeBase, versionCodeCeiling(whole, app)) }
+        : { store, id, ok: true, ...(line.appId ? { appId: line.appId } : {}), ...(line.submission ? { submission: line.submission } : {}), releases: appleReleases({ versions: line.versions ?? [], builds: line.builds ?? [] }) };
     };
 
     return { app: app.key, stores: [...(app.ios ? [one('appStore', app.ios.id)] : []), ...(app.android ? [one('play', app.android.id)] : [])] };
   });
 }
 
-/** Asks both stores. Keylo may ask for the identity check, once. */
-export async function readStores(project: Project, dir: string): Promise<AppStores[]> {
-  const keylo = await findKeylo();
-  const plan = await planStores(project, dir, keylo);
-
-  if (plan.play.length + plan.apple.length === 0) {
-    return storesView(project, plan, '');
-  }
-
-  const script = [ownScript('stores-read.cjs'), Buffer.from(JSON.stringify({ play: plan.play, apple: plan.apple })).toString('base64')];
+/** One helper script under one `keylo run` with the plan's keys: what it said, and Keylo's last word when it was refused. */
+async function runPlan(plan: StoresPlan, keylo: KeyloFound, dir: string, name: string, args: readonly unknown[]): Promise<{ output: string; refusal?: string }> {
+  const script = [ownScript(name), ...args.map((each) => Buffer.from(JSON.stringify(each)).toString('base64'))];
   const options = { timeoutMs: 180_000, cwd: dir, env: plan.env };
   const result =
     plan.files.length > 0 && keylo.ok
@@ -238,5 +233,117 @@ export async function readStores(project: Project, dir: string): Promise<AppStor
       : await run('node', script, options);
   const refusal = result.code === 0 ? undefined : result.stderr.trim().split(/\r?\n/).at(-1)?.slice(0, 300) || `exited with ${result.code}`;
 
-  return storesView(project, plan, result.stdout.toString('utf8'), refusal);
+  return { output: result.stdout.toString('utf8'), ...(refusal ? { refusal } : {}) };
+}
+
+const asked = (plan: StoresPlan): boolean => plan.play.length + plan.apple.length > 0;
+
+/** Asks both stores. Keylo may ask for the identity check, once. */
+export async function readStores(project: Project, dir: string): Promise<AppStores[]> {
+  const keylo = await findKeylo();
+  const plan = await planStores(project, dir, keylo);
+
+  if (!asked(plan)) {
+    return storesView(project, plan, '');
+  }
+
+  const { output, refusal } = await runPlan(plan, keylo, dir, 'stores-read.cjs', [{ play: plan.play, apple: plan.apple }]);
+
+  return storesView(project, plan, output, refusal);
+}
+
+/** The project with one app on one store, so only that store's key is handed over. */
+export function narrowed(project: Project, app: string, store: StoreId): Project {
+  return {
+    ...project,
+    apps: project.apps
+      .filter((each) => each.key === app)
+      .map((each) => {
+        const { android, ios, ...rest } = each;
+
+        return { ...rest, ...(store === 'play' && android ? { android } : {}), ...(store === 'appStore' && ios ? { ios } : {}) };
+      }),
+  };
+}
+
+/**
+ * Does one confirmed action (actions.ts) and reads that store again, in one `keylo run`.
+ * `view` is undefined when the store couldn't be asked at all.
+ */
+export async function actOnStore(project: Project, dir: string, action: StoreAction): Promise<{ result: ActionResult; view?: StoreView }> {
+  const keylo = await findKeylo();
+  const only = narrowed(project, action.app, action.store);
+  const [app] = only.apps;
+  const plan = await planStores(only, dir, keylo);
+
+  if (!app || !asked(plan)) {
+    const view = storesView(only, plan, '', undefined, project)[0]?.stores[0];
+
+    return { result: { ok: false, steps: [], error: view && !view.ok ? (view.detail ?? view.problem) : '' }, ...(view ? { view } : {}) };
+  }
+
+  const ceiling = versionCodeCeiling(project, app);
+  const range = action.store === 'play' ? { base: app.android?.versionCodeBase ?? 0, ...(ceiling !== undefined && Number.isFinite(ceiling) ? { ceiling } : {}) } : {};
+  const { app: _app, store: _store, ...what } = action;
+  const { output, refusal } = await runPlan(plan, keylo, dir, 'stores-act.cjs', [{ play: plan.play, apple: plan.apple }, { ...what, ...range }]);
+  const result = actionResult(output, refusal);
+  const view = storesView(only, plan, output, refusal, project)[0]?.stores[0];
+
+  return { result, ...(view ? { view } : {}) };
+}
+
+/** Every listing's figures and reviews: one `keylo run`, each listing once however many apps share it. */
+export async function readMetrics(project: Project, dir: string): Promise<ListingMetrics[]> {
+  const keylo = await findKeylo();
+  const plan = await planStores(project, dir, keylo);
+  // Google's download files are kept by developer number, which only the Console address holds.
+  const developers = Object.fromEntries(project.apps.flatMap(({ android }) => {
+    const number = /\/developers\/(\d+)\//.exec(android?.play?.console ?? '')?.[1];
+
+    return android && number ? [[android.id, number]] : [];
+  }));
+  const { output, refusal } = asked(plan) ? await runPlan(plan, keylo, dir, 'stores-metrics.cjs', [{ play: plan.play.map((each) => ({ ...each, developers })), apple: plan.apple }]) : { output: '' };
+
+  return metricsView(project, plan, output, refusal);
+}
+
+export function metricsView(project: Project, plan: StoresPlan, output: string, refusal?: string): ListingMetrics[] {
+  const lines = output.split(/\r?\n/).flatMap((raw) => {
+    try {
+      return raw.startsWith('{"store":') ? [JSON.parse(raw) as { store: StoreId; id: string; error?: string; status?: number; parts?: ListingMetrics['parts'] }] : [];
+    } catch {
+      return [];
+    }
+  });
+  const listings = new Map<string, ListingMetrics>();
+
+  for (const app of project.apps) {
+    for (const [store, id] of [['appStore', app.ios?.id], ['play', app.android?.id]] as const) {
+      if (!id) {
+        continue;
+      }
+
+      const before = listings.get(`${store}:${id}`);
+      const planned = plan.problems.get(`${app.key}:${store}`);
+
+      // A watch app with no key of its own shares the phone's listing and its answer.
+      if (before && (planned || before.parts)) {
+        listings.set(`${store}:${id}`, { ...before, apps: [...before.apps, app.key] });
+        continue;
+      }
+
+      const line = lines.find((each) => each.store === store && each.id === id);
+      const detail = planned?.detail ?? line?.error ?? (line ? undefined : refusal);
+
+      listings.set(`${store}:${id}`, {
+        store,
+        id,
+        apps: [...(before?.apps ?? []), app.key],
+        ...(planned ? { problem: planned.problem } : line?.parts ? { parts: line.parts } : { problem: problemOf(line?.status) }),
+        ...(detail ? { detail } : {}),
+      });
+    }
+  }
+
+  return [...listings.values()];
 }

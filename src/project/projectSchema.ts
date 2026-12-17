@@ -91,6 +91,7 @@ const app = {
           properties: {
             key: secret('The Play service account\'s JSON key.'),
             track: { type: 'string', description: 'The track a bundle goes to. Default: internal.', examples: ['internal', 'alpha', 'beta', 'production'] },
+            console: { type: 'string', description: 'The app\'s page in Play Console, copied from the browser. The Stores tab links to its dashboard.' },
           },
         },
         hooks,

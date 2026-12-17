@@ -3,6 +3,7 @@ import { devicesView } from '../../modules/devices/view.tsx';
 import { doctorView } from '../../modules/doctor/view.tsx';
 import { githubView } from '../../modules/github/view.tsx';
 import { settingsView } from '../../modules/settings/view.tsx';
+import { storesView } from '../../modules/stores/view.tsx';
 import { testsView } from '../../modules/tests/view.tsx';
 import { type ModuleId, ModuleIds } from '../../shared/module.ts';
 import type { ModuleView } from '../../ui/module.ts';
@@ -12,6 +13,7 @@ export const Views: Record<ModuleId, ModuleView> = {
   devices: devicesView,
   tests: testsView,
   builds: buildsView,
+  stores: storesView,
   doctor: doctorView,
   github: githubView,
   settings: settingsView,

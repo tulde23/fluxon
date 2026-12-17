@@ -10,6 +10,7 @@ import { devicesBridge } from '../modules/devices/api.ts';
 import { doctorBridge } from '../modules/doctor/api.ts';
 import { githubBridge } from '../modules/github/api.ts';
 import { settingsBridge } from '../modules/settings/api.ts';
+import { storesBridge } from '../modules/stores/api.ts';
 import { testsBridge } from '../modules/tests/api.ts';
 import { type AppEvent, AppEventChannel, type AppEventName, type AppEvents, isAppEventName } from '../shared/events.ts';
 import type { ModuleId, Transport } from '../shared/module.ts';
@@ -64,6 +65,7 @@ const moduleBridges = (transport: Transport) =>
     devices: devicesBridge(transport),
     tests: testsBridge(transport),
     builds: buildsBridge(transport),
+    stores: storesBridge(transport),
     doctor: doctorBridge(transport),
     github: githubBridge(transport),
     settings: settingsBridge(transport),

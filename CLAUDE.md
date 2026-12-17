@@ -530,6 +530,18 @@ for people; this file is the rules and the reasons behind them.
   - **One screen asks for another through `ui/navigate.ts`** (a page event App listens to):
     Devices' Tests shortcut opens Tests with that device chosen. Modules never import each
     other's views.
+- **Stores is a tab, and only reads** (2026-12-17, `modules/stores/`, `fluxon stores [app]`; artboard
+  "Fluxon Stores tab", board A): a card per app and store. **One `keylo run` of `project/stores-read.cjs`
+  reads both stores**, so one identity check and no key in Fluxon's process; `planStores` hands each key
+  over once by name. **Never read unasked**: opening the tab shows `stores.json` (beside the settings,
+  by project), and only Refresh asks. A store that didn't answer keeps its earlier answer, marked
+  (`mergeStores`). **Play's rollout share needs an edit** (opened, read, deleted), which may end an
+  upload's edit by the same account, so Refresh is refused while a bundle job runs (`maybeUploading`);
+  a terminal's upload isn't seen. **Play's review state is `tracks/<track>/releases`** (no edit). Two
+  apps on one listing are told apart by `versionCodeBase`. The picture is the newest Devices screenshot
+  of the project on that platform and form. **Links open the app's own page** (`storeSite`): Apple's by
+  the id a read gives; Play's from fluxon.yaml's `play.console`, since its address holds a developer
+  and an app number no API gives (`playDashboard` keeps only those). Not offered over MCP. Releasing isn't built yet.
 - **Devices is a list, a screen and grouped tools** (2026-12-10): every device down the left
   (`DeviceList.tsx`, the picker went), the screen with the device's recent captures under it,
   and the tools in two named groups (the app; around it). **Its panel leads with what people

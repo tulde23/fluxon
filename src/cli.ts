@@ -18,6 +18,7 @@ import { devicesCli } from './modules/devices/cli.ts';
 import { doctorCli } from './modules/doctor/cli.ts';
 import { githubCli } from './modules/github/cli.ts';
 import { settingsCli } from './modules/settings/cli.ts';
+import { storesCli } from './modules/stores/cli.ts';
 import { testsCli } from './modules/tests/cli.ts';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -37,6 +38,7 @@ const Commands: Record<ModuleId, readonly CliCommand[]> = {
   devices: devicesCli,
   tests: testsCli,
   builds: buildsCli,
+  stores: storesCli,
   doctor: doctorCli,
   github: githubCli,
   settings: settingsCli,

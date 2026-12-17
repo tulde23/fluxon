@@ -5,6 +5,7 @@ import { DevicesChannels, DevicesEvents } from '../src/modules/devices/api.ts';
 import { DoctorChannels, DoctorEvents } from '../src/modules/doctor/api.ts';
 import { GitHubChannels } from '../src/modules/github/api.ts';
 import { SettingsChannels, SettingsEvents } from '../src/modules/settings/api.ts';
+import { StoresChannels } from '../src/modules/stores/api.ts';
 import { TestsChannels } from '../src/modules/tests/api.ts';
 import { createApi } from '../src/preload/bridges.ts';
 import { type ModuleId, ModuleIds, type Transport } from '../src/shared/module.ts';
@@ -14,6 +15,7 @@ const Channels: Record<ModuleId, readonly string[]> = {
   builds: [...Object.values(BuildsChannels), ...Object.values(BuildsEvents)],
   doctor: [...Object.values(DoctorChannels), ...Object.values(DoctorEvents)],
   tests: Object.values(TestsChannels),
+  stores: Object.values(StoresChannels),
   github: Object.values(GitHubChannels),
   settings: [...Object.values(SettingsChannels), ...Object.values(SettingsEvents)],
 };

@@ -104,7 +104,8 @@ export interface AndroidTarget {
    */
   readonly versionCodeBase: number;
   readonly signing?: Signing;
-  readonly play?: { readonly key: SecretRef; readonly track: string };
+  /** `console` is the app's dashboard in Play Console: its address holds two numbers no API gives. */
+  readonly play?: { readonly key: SecretRef; readonly track: string; readonly console?: string };
   readonly hooks: Hooks;
 }
 
@@ -214,6 +215,7 @@ export const ProblemCodes = [
   'badTeam',
   'badPath',
   'badIcon',
+  'badPlayConsole',
   'pathNotFound',
   'hookScriptNotFound',
   'badSecret',
@@ -349,6 +351,16 @@ function mapOf(ctx: Context, entry: Entry | undefined): YAMLMap | undefined {
   }
 
   return entry.value;
+}
+
+/**
+ * Any page of the app in Play Console, as its dashboard. `/u/<n>` is dropped: it is which
+ * Google account this browser signed in to, and the file is everybody's.
+ */
+export function playDashboard(address: string): string | undefined {
+  const found = /^https:\/\/play\.google\.com\/console\/(?:u\/\d+\/)?developers\/(\d+)\/app\/(\d+)(?:[/?#]|$)/.exec(address);
+
+  return found ? `https://play.google.com/console/developers/${found[1]}/app/${found[2]}/app-dashboard` : undefined;
 }
 
 function stringOf(ctx: Context, entry: Entry | undefined): string | undefined {
@@ -595,12 +607,20 @@ function androidOf(ctx: Context, entry: Entry, app: { root: string; framework: F
   const playMap = mapOf(ctx, fields.get('play'));
 
   if (playMap) {
-    const playFields = entries(ctx, playMap, ['key', 'track']);
+    const playFields = entries(ctx, playMap, ['key', 'track', 'console']);
     const key = required(ctx, fields.get('play')?.keyNode, playFields, 'key', (field) => secretOf(ctx, field));
     const track = playFields.has('track') ? stringOf(ctx, playFields.get('track')) : 'internal';
 
+    const consoleEntry = playFields.get('console');
+    const pasted = stringOf(ctx, consoleEntry);
+    const dashboard = pasted === undefined ? undefined : playDashboard(pasted);
+
+    if (consoleEntry && pasted !== undefined && !dashboard) {
+      report(ctx, nodeOf(consoleEntry), 'badPlayConsole');
+    }
+
     if (key && track) {
-      play = { key, track };
+      play = { key, track, ...(dashboard ? { console: dashboard } : {}) };
     }
   }
 

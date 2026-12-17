@@ -9,11 +9,11 @@
 
 <h1 align="center">Fluxon</h1>
 
-<p align="center">Your emulators, simulators, devices and builds, across every machine.</p>
+<p align="center">Your emulators, simulators, devices, builds and store releases, across every machine.</p>
 
 ![The Fluxon splash: field lines converging on the mark](docs/splash.png)
 
-Fluxon is a desktop app and a command line for mobile developers who work across more than one machine. It puts the Android emulators and phones on your PC and the iOS simulators on your Mac in one list. From there you can boot them, look at their screens, install builds, read their logs, and run builds and store releases on whichever machine has the toolchain.
+Fluxon is a desktop app and a command line for mobile developers who work across more than one machine. It puts the Android emulators and phones on your PC and the iOS simulators on your Mac in one list. From there you can boot them, look at their screens, install builds, read their logs, and run builds on whichever machine has the toolchain. Then you can release them: promote a build on Google Play, submit one to App Review, and follow its downloads, crashes and reviews.
 
 > **Fluxon needs [Keylo](https://github.com/tulde23/keylo)** (2.4.32 or later) for your signing keys, store keys and the Mac's keychain password. Fluxon stores none of them itself: `fluxon.yaml` names each key, and Keylo keeps it in a vault that syncs between your PC and your Mac. Install Keylo first. Doctor tells you when it's missing, and Settings → Keys shows which keys Keylo still needs.
 
@@ -46,6 +46,10 @@ A status bar along the bottom shows whether each machine answers, whether both a
 ![Devices: a Pixel emulator's live screen switching between light and dark, with a low-battery notification and airplane mode](docs/media/devices.gif)
 
 ![The device list: Android emulators on this PC and iOS and watchOS simulators on the MacBook](docs/media/devices-picker.png)
+
+**Stores.** Each app's releases on the App Store and Google Play, with buttons for what each one allows. A rejection is named at the top, and Apple's message can be kept with the build.
+
+![Stores: Trailhead's App Store and Google Play cards, with a rollout under way, a rejected version and a build ready to promote](docs/media/stores.png)
 
 **Settings → Project file.** `fluxon.yaml` in an editor that checks it as you type, beside what Fluxon read from it. It saves only when there are no errors.
 

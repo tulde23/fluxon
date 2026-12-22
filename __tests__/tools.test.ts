@@ -176,6 +176,14 @@ describe('capabilities', () => {
     expect(capabilities(device({ kind: 'physical', id: 'local:serial:55271FDCH00C7G' })).shutdown).toBe(false);
   });
 
+  it('offers a physical iPhone the App tools and nothing else yet', () => {
+    const iphone = device({ platform: 'ios', kind: 'physical', machine: 'mac', id: 'mac:phone:A1B2C3D4-1111-4111-8111-111111111111' });
+    const offered = Object.entries(capabilities(iphone)).filter(([, value]) => value).map(([key]) => key);
+
+    expect(offered.sort()).toEqual(['info', 'install', 'launch', 'running', 'uninstall']);
+    expect(Object.values(capabilities({ ...iphone, state: 'offline' })).some(Boolean)).toBe(false);
+  });
+
   it('does nothing on a device that is off but be wiped and booted', () => {
     const off = capabilities(device({ state: 'shutdown', id: 'local:avd:Pixel_10_Pro' }));
 

@@ -9,6 +9,8 @@ const phone = { machine: 'local', platform: 'android', formFactor: 'phone' } as 
 const watch = { machine: 'local', platform: 'android', formFactor: 'watch' } as const;
 const iphone = { machine: 'mac', platform: 'ios', formFactor: 'phone', os: 'iOS 26.5' } as const;
 const appleWatch = { machine: 'mac', platform: 'ios', formFactor: 'watch', os: 'watchOS 26.5' } as const;
+const realIphone = { ...iphone, kind: 'physical', os: 'iOS 27.2.1' } as const;
+const deviceBuild = { ...iphone, iosTarget: 'device' } as const;
 
 describe('androidFormFactor', () => {
   it("believes the device's own answer over its name", () => {
@@ -47,6 +49,14 @@ describe('buildFits', () => {
     expect(buildFits(phone, { ...phone, machine: 'mac' })).toBe(false);
   });
 
+  it('offers a simulator build only to a simulator, and a device build only to a real iPhone', () => {
+    expect(buildFits(iphone, realIphone)).toBe(false);
+    expect(buildFits(deviceBuild, iphone)).toBe(false);
+    expect(buildFits(deviceBuild, { ...iphone, kind: 'simulator' })).toBe(false);
+    expect(buildFits(deviceBuild, realIphone)).toBe(true);
+    expect(buildFits({ ...iphone, iosTarget: 'simulator' }, { ...iphone, kind: 'simulator' })).toBe(true);
+  });
+
   it('offers nothing to a simulator Orbit has no app for', () => {
     expect(deviceTakes({ ...iphone, os: 'tvOS 26.5' })).toBeNull();
     expect(buildFits(iphone, { ...iphone, os: 'tvOS 26.5' })).toBe(false);
@@ -63,6 +73,13 @@ describe('noBuildWords', () => {
 
     expect(new Set(words).size).toBe(4);
     words.forEach((line) => expect(line).not.toContain('{{'));
+  });
+
+  it('asks a real iPhone for a device build, not a simulator one', () => {
+    const line = noBuildWords(t, realIphone, 'Ink');
+
+    expect(line).toContain('-iphoneos');
+    expect(line).not.toBe(noBuildWords(t, iphone, 'Ink'));
   });
 
   it('names a runtime there is no build for', () => {

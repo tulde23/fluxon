@@ -621,9 +621,22 @@ for people; this file is the rules and the reasons behind them.
   the turn it had when recording began. `fluxon screenshot` from a terminal still saves the
   simulator's own picture.
 - **A device is addressed by id, never by name** — `local:serial:emulator-5554`,
-  `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`. The issue exists because a name matched
+  `local:avd:Pixel_10_Pro`, `mac:sim:<udid>`, `mac:phone:<CoreDevice identifier>`. The issue exists because a name matched
   a phone. The kind comes from the adb serial (`emulator-NNNN` or not), never the
   model, and a physical device is drawn in the warning colour.
+- **Physical iPhones and iPads are listed from the Mac** (2026-12-22, `engine/iosDevice.ts`,
+  `parseDevicectlDevices`): `xcrun devicectl list devices --json-output -`, kept when
+  `fidelity` is `physical` and the family is iPhone or iPad. Addressed by CoreDevice's
+  identifier (a UUID, so `isUdid` holds it), never the hardware UDID or the name a person gave
+  it. **`disconnected` is reachable**: devicectl keeps a phone's tunnel open only while it is in
+  use and opens one on the next command, so a phone is `offline` only when it has no transport
+  or is `unavailable`; Developer Mode off is `unauthorized`. They get the App tools only
+  (`capabilities`: install, launch, stop, uninstall, info), through devicectl; stop finds the
+  app's own pid by its bundle's executable (`appProcessId`), never an extension's (Orbit's
+  location push extension runs from inside the bundle). They take a device build: an
+  `-iphoneos` .app, phone only, found beside the simulator builds (`iosTarget`, fit.ts). Their
+  screen, logs, crash reports and location need pymobiledevice3 and its root tunnel, which is
+  step 2; until then the screen says so rather than failing.
 - **Wipe and boot** (2026-12-11, `wipeById` in devices/service.ts, `fluxon wipe <id>`, MCP marked
   destructive): an emulator or simulator back to factory state, then booted, after a confirm naming
   it. A running one is shut down first (the emulator won't wipe an AVD in use; simctl won't erase a
@@ -931,8 +944,8 @@ for people; this file is the rules and the reasons behind them.
     so each report is matched to the device by the simulator id in its `procPath`; a
     report can be saved to `Downloads/fluxon/crashes/`. A React Native fatal reads
     as `RCTExceptionsManager reportFatal` thrown into a SIGSEGV: the JavaScript error
-    itself is in the log, not the report. Physical iPhones are not listed yet;
-    `xcrun devicectl` sees them.
+    itself is in the log, not the report. A physical iPhone's crash reports are not read
+    yet (pymobiledevice3, step 2 of physical iPhones).
   - **Record and Download sit in the top bar**, not over the screenshot's corner, where
     they covered the device's own buttons.
   - **`logcat -T <n>` counts before `--uid` filters**, so `-T 300 --uid=…` means "Orbit's

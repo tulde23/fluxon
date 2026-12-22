@@ -10,6 +10,7 @@ import { adbPath, adbShell, runAdb } from '../../engine/android.ts';
 import { installApk, type InstallStep } from '../../engine/androidInstall.ts';
 import { apkSigner, localApkSigner, sameSigner } from '../../engine/apkSigning.ts';
 import { macCheckout, runOn, runShellOnMac, shellQuote, text } from '../../engine/exec.ts';
+import { deviceApp, installOnDevice, launchOnDevice, stopOnDevice, uninstallFromDevice } from '../../engine/iosDevice.ts';
 import { type LocationUsers, parseLocationUsers } from '../../engine/fusedLocation.ts';
 import { parseIps } from '../../engine/ipsReport.ts';
 import { type InstalledApp, parseExitInfo, parsePackageInfo } from '../../engine/parse.ts';
@@ -17,7 +18,7 @@ import type { Device } from '../../shared/types.ts';
 import { type AppAction, type Build, type CrashReport, type Diagnostics, type DevicesConfig } from './api.ts';
 import { markSaved } from './capture.ts';
 import { androidBuildApp, crashFileMatches, idBelongs, simulatorBuildLines } from './deviceApps.ts';
-import { buildFits } from './fit.ts';
+import { buildFits, iosTarget } from './fit.ts';
 import { appOn, projectApps, SafeName, WatchCodeFloor } from './projectApps.ts';
 
 const fail = (what: string, result: { code: number; stdout: Buffer; stderr: string }) => {
@@ -99,10 +100,12 @@ function gradleOutput(apk: string): { readonly versionCode?: number; readonly ap
 }
 
 /**
- * Simulator builds on the Mac: Xcode's DerivedData and `orb ios build`'s own output,
- * but never `Index.noindex`, which holds the indexer's copies and not a runnable app.
+ * iOS builds on the Mac: Xcode's DerivedData and `orb ios build`'s own output, but never
+ * `Index.noindex`, which holds the indexer's copies and not a runnable app. A simulator's
+ * are under `*-iphonesimulator`; a physical iPhone's (2026-12-22) under `*-iphoneos`, the
+ * phone app only, since a watch app goes on with its phone and is found nested inside it.
  */
-async function simulatorBuilds(): Promise<Build[]> {
+async function iosBuilds(target: 'simulator' | 'device'): Promise<Build[]> {
   const { apps } = projectApps();
   const names = apps.flatMap((app) => (app.ios ? [app.ios.executable, app.ios.watchExecutable] : [])).filter((name) => SafeName.test(name));
   // The project's own checkout on the Mac, when it has one: never the default's, which is another project's.
@@ -118,12 +121,16 @@ async function simulatorBuilds(): Promise<Build[]> {
     // each app's own builds are under its Xcode folder's build/ (Fluxon's, and orb's).
     // Each found is printed with its bundle id, so only this project's apps' are offered.
     `find ~/Library/Developer/Xcode/DerivedData ${roots.map((root) => `${checkout}/${root}/build`).join(' ')} -maxdepth 7 `
-      + `\\( ${names.map((name) => `-name ${shellQuote(`${name}.app`)}`).join(' -o ')} \\) -path '*simulator*' -not -path '*Index.noindex*' `
+      + `\\( ${names.map((name) => `-name ${shellQuote(`${name}.app`)}`).join(' -o ')} \\) `
+      + (target === 'simulator' ? `-path '*simulator*' ` : `-path '*-iphoneos/*' -not -path '*.app/*.app' `)
+      + `-not -path '*Index.noindex*' `
       + `-exec sh -c ${shellQuote(SimulatorBuildLine)} sh {} + 2>/dev/null`,
     { timeoutMs: 30_000 },
   );
 
-  return simulatorBuildLines(apps, text(result)).map(({ path, modified, app, form }): Build => ({
+  return simulatorBuildLines(apps, text(result))
+    .filter(({ form }) => target === 'simulator' || form === 'phone')
+    .map(({ path, modified, app, form }): Build => ({
     id: path,
     machine: 'mac',
     platform: 'ios',
@@ -132,7 +139,8 @@ async function simulatorBuilds(): Promise<Build[]> {
     modified: new Date(modified).toISOString(),
 
     // Debug-* products load their JavaScript from Metro; Release-* carry main.jsbundle.
-    needsMetro: form === 'phone' && (app.ios?.metro ?? false) && /\/Debug-iphonesimulator\//.test(path),
+    needsMetro: form === 'phone' && (app.ios?.metro ?? false) && /\/Debug-iphone(simulator|os)\//.test(path),
+    iosTarget: target,
   }));
 }
 
@@ -143,7 +151,7 @@ const SimulatorBuildLine =
 
 /** Builds that fit a device, newest first. */
 export async function listBuilds(device: Device): Promise<Build[]> {
-  const all = device.platform === 'android' ? androidBuilds() : await simulatorBuilds();
+  const all = device.platform === 'android' ? androidBuilds() : await iosBuilds(iosTarget(device));
 
   return all
     .filter((build) => buildFits(build, device))
@@ -157,7 +165,7 @@ export async function listBuilds(device: Device): Promise<Build[]> {
 export async function install(
   device: Device,
   buildId: string,
-  report: (step: InstallStep | { readonly kind: 'simulator' }) => void = () => undefined,
+  report: (step: InstallStep | { readonly kind: 'simulator' | 'iphone' }) => void = () => undefined,
 ): Promise<void> {
   const build = (await listBuilds(device)).find((candidate) => candidate.id === buildId);
 
@@ -172,6 +180,9 @@ export async function install(
     }
 
     await installApk(adbPath('local'), device.address ?? '', build.id, report);
+  } else if (device.kind === 'physical') {
+    report({ kind: 'iphone' });
+    await installOnDevice(device.address ?? '', build.id);
   } else {
     report({ kind: 'simulator' });
     fail('Install', await runOn('mac', 'xcrun', ['simctl', 'install', device.address ?? '', build.id], { timeoutMs: 240_000 }));
@@ -267,6 +278,13 @@ export async function appAction(device: Device, action: AppAction): Promise<void
     throw new Error(`${action} is Android only`);
   }
 
+  // A physical iPhone or iPad (2026-12-22): devicectl, by CoreDevice's identifier.
+  if (device.kind === 'physical') {
+    await { launch: launchOnDevice, stop: stopOnDevice, uninstall: uninstallFromDevice }[action as 'launch' | 'stop' | 'uninstall'](serial, id);
+
+    return;
+  }
+
   const result = await runOn('mac', 'xcrun', ['simctl', verb, serial, id], { timeoutMs: 60_000 });
 
   // Stopping what is not running has already happened. Android's force-stop says
@@ -283,6 +301,12 @@ export async function appInfo(device: Device): Promise<InstalledApp | null> {
     const result = await adbShell(device.machine, device.address ?? '', `dumpsys package ${shellQuote(appOn(device).id)}`);
 
     return parsePackageInfo(text(result)) ?? null;
+  }
+
+  if (device.kind === 'physical') {
+    const app = await deviceApp(device.address ?? '', appOn(device).id);
+
+    return app ? { version: app.version, build: app.build, source: app.developer ? 'developer' : 'store' } : null;
   }
 
   const container = `$(xcrun simctl get_app_container ${shellQuote(device.address ?? '')} ${shellQuote(appOn(device).id)} 2>/dev/null)`;

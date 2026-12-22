@@ -51,19 +51,37 @@ export function deviceTakes(device: Pick<Device, 'platform' | 'formFactor' | 'os
  * simulator), and on the machine the device is on, since adb and simctl install a path
  * on their own machine.
  */
-export function buildFits(build: Pick<Build, 'machine' | 'platform' | 'formFactor'>, device: Pick<Device, 'machine' | 'platform' | 'formFactor' | 'os'>): boolean {
+export function buildFits(
+  build: Pick<Build, 'machine' | 'platform' | 'formFactor' | 'iosTarget'>,
+  device: Pick<Device, 'machine' | 'platform' | 'formFactor' | 'os'> & Partial<Pick<Device, 'kind'>>,
+): boolean {
   const takes = deviceTakes(device);
 
-  return takes !== null && build.machine === device.machine && build.platform === takes.platform && build.formFactor === takes.form;
+  return (
+    takes !== null
+    && build.machine === device.machine
+    && build.platform === takes.platform
+    && build.formFactor === takes.form
+    // An iOS build is for the simulator or for a real device, and never goes on the other
+    // (2026-12-22): a simulator .app is built for another platform, and a device's must be signed.
+    && (build.platform !== 'ios' || (build.iosTarget ?? 'simulator') === iosTarget(device))
+  );
 }
+
+/** Which iOS build a device takes: a physical iPhone or iPad a device build, anything else a simulator's. */
+export const iosTarget = (device: Partial<Pick<Device, 'kind'>>): 'simulator' | 'device' => (device.kind === 'physical' ? 'device' : 'simulator');
 
 /**
  * Why the list is empty, for the window and the CLI alike: which kind of build this
  * device would take and what makes one, so an empty list never reads as a fault.
  */
-export function noBuildWords(t: Translate<typeof Devices>, device: Pick<Device, 'platform' | 'formFactor' | 'os'>, app?: string): string {
+export function noBuildWords(t: Translate<typeof Devices>, device: Pick<Device, 'platform' | 'formFactor' | 'os'> & Partial<Pick<Device, 'kind'>>, app?: string): string {
   const takes = deviceTakes(device);
   const named: Record<string, string> = app ? { app } : {};
+
+  if (takes?.platform === 'ios' && iosTarget(device) === 'device') {
+    return t('noBuilds.ios.device', named);
+  }
 
   return takes ? t(`noBuilds.${takes.platform}.${takes.form}`, named) : t('noBuilds.none', { os: device.os ?? '', ...named });
 }

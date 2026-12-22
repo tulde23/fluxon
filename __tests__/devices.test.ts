@@ -11,6 +11,7 @@ describe('parseDeviceId', () => {
     expect(parseDeviceId('local:serial:emulator-5554')).toEqual({ machine: 'local', type: 'serial', value: 'emulator-5554' });
     expect(parseDeviceId('mac:avd:Pixel_10_Pro')).toEqual({ machine: 'mac', type: 'avd', value: 'Pixel_10_Pro' });
     expect(parseDeviceId('mac:sim:D6E4557A-AE5D-4F40-832C-57B1C03054D8')).toMatchObject({ type: 'sim' });
+    expect(parseDeviceId('mac:phone:A1B2C3D4-1111-4111-8111-111111111111')).toEqual({ machine: 'mac', type: 'phone', value: 'A1B2C3D4-1111-4111-8111-111111111111' });
   });
 
   it('keeps the colon in a wireless serial', () => {
@@ -23,6 +24,10 @@ describe('parseDeviceId', () => {
       'mac:avd:$(id)',
       'local:sim:D6E4557A-AE5D-4F40-832C-57B1C03054D8',
       'mac:sim:not-a-udid',
+      'local:phone:A1B2C3D4-1111-4111-8111-111111111111',
+      'mac:phone:Jo’s iPhone',
+      // A hardware UDID is not CoreDevice's identifier: devicectl is only ever given the latter.
+      'mac:phone:00008140-0011223344556677',
       'plex:serial:emulator-5554',
       'emulator-5554',
     ]) {

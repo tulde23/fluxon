@@ -3,11 +3,13 @@
  *
  * The id is the only thing the window sends back, and it is parsed and validated here
  * before anything is run: `local:serial:emulator-5554`, `local:avd:Pixel_10_Pro`,
- * `mac:serial:…`, `mac:avd:…`, `mac:sim:<udid>`.
+ * `mac:serial:…`, `mac:avd:…`, `mac:sim:<udid>`, and a physical iPhone or iPad on the Mac,
+ * `mac:phone:<CoreDevice identifier>`.
  */
 import { androidScreenshot, bootAvd, listAndroid, listAvds, type RunningAndroid } from '../../engine/android.ts';
 import { runOn } from '../../engine/exec.ts';
 import { bootSimulator, eraseSimulator, listSimulators, simulatorScreenshot } from '../../engine/ios.ts';
+import { listPhysicalIos } from '../../engine/iosDevice.ts';
 import { isSafeName, isUdid } from '../../engine/parse.ts';
 import { localAdb } from '../../engine/sdk.ts';
 import type { Device, DeviceList, MachineId, MachineStatus } from '../../shared/types.ts';
@@ -16,10 +18,11 @@ import { androidFormFactor } from './fit.ts';
 export type DeviceRef =
   | { readonly machine: MachineId; readonly type: 'serial'; readonly value: string }
   | { readonly machine: MachineId; readonly type: 'avd'; readonly value: string }
-  | { readonly machine: 'mac'; readonly type: 'sim'; readonly value: string };
+  | { readonly machine: 'mac'; readonly type: 'sim'; readonly value: string }
+  | { readonly machine: 'mac'; readonly type: 'phone'; readonly value: string };
 
 export function parseDeviceId(id: string): DeviceRef {
-  const match = /^(local|mac):(serial|avd|sim):(.+)$/.exec(id);
+  const match = /^(local|mac):(serial|avd|sim|phone):(.+)$/.exec(id);
 
   if (!match) {
     throw new Error(`Not a device id: ${id}`);
@@ -29,7 +32,7 @@ export function parseDeviceId(id: string): DeviceRef {
   const type = match[2] as DeviceRef['type'];
   const value = match[3] as string;
 
-  if (type === 'sim') {
+  if (type === 'sim' || type === 'phone') {
     if (machine !== 'mac' || !isUdid(value)) {
       throw new Error(`Not a device id: ${id}`);
     }
@@ -126,7 +129,7 @@ async function listMac(): Promise<{ status: MachineStatus; devices: Device[] }> 
   try {
     // simctl answers first: if ssh cannot reach the Mac, nothing else there will either.
     const simulators = await listSimulators();
-    const [running, avds] = await Promise.all([listAndroid('mac').catch(() => []), listAvds('mac')]);
+    const [running, avds, phones] = await Promise.all([listAndroid('mac').catch(() => []), listAvds('mac'), listPhysicalIos()]);
 
     const sims: Device[] = simulators.map((sim) => ({
       id: `mac:sim:${sim.udid}`,
@@ -140,7 +143,21 @@ async function listMac(): Promise<{ status: MachineStatus; devices: Device[] }> 
       formFactor: sim.os.startsWith('watchOS') ? 'watch' : 'phone',
     }));
 
-    return { status: { id: 'mac', reachable: true }, devices: [...sims, ...androidDevices('mac', running, avds)] };
+    // Physical iPhones and iPads (2026-12-22): addressed by CoreDevice's identifier, drawn as
+    // physical like an Android phone, and never booted, shut down or wiped from here.
+    const iphones: Device[] = phones.map((phone) => ({
+      id: `mac:phone:${phone.identifier}`,
+      machine: 'mac',
+      platform: 'ios',
+      kind: 'physical',
+      name: phone.name,
+      state: phone.state,
+      address: phone.identifier,
+      os: phone.os,
+      formFactor: 'phone',
+    }));
+
+    return { status: { id: 'mac', reachable: true }, devices: [...sims, ...iphones, ...androidDevices('mac', running, avds)] };
   } catch (error) {
     return { status: { id: 'mac', reachable: false, error: (error as Error).message }, devices: [] };
   }
@@ -189,6 +206,16 @@ export async function bootById(id: string): Promise<{ address: string; ready?: b
       return { address: await bootAvd(ref.machine, ref.value) };
     case 'sim':
       return { address: ref.value, ...(await bootSimulator(ref.value)) };
+    case 'phone': {
+      // A phone is on or it isn't: nothing to boot, so a connected one answers as a serial does.
+      const device = await resolveDevice(id);
+
+      if (device.state !== 'running') {
+        throw new Error(`${device.name} is not connected to the Mac with Developer Mode on`);
+      }
+
+      return { address: ref.value };
+    }
   }
 }
 
@@ -287,5 +314,7 @@ export async function screenshotById(id: string): Promise<Buffer> {
       return simulatorScreenshot(ref.value);
     case 'avd':
       throw new Error(`${ref.value} is not running`);
+    case 'phone':
+      throw new Error('A physical iPhone\'s screen is not available yet');
   }
 }

@@ -94,7 +94,7 @@ export const DevicesEvents = {
  */
 export interface InstallProgress {
   readonly deviceId: string;
-  readonly step: InstallStep | { readonly kind: 'simulator' };
+  readonly step: InstallStep | { readonly kind: 'simulator' | 'iphone' };
 }
 
 export interface Build {
@@ -111,6 +111,9 @@ export interface Build {
    * it. Release builds carry it inside; the Wear app has no JavaScript at all.
    */
   readonly needsMetro: boolean;
+
+  /** An iOS build's kind (2026-12-22): for the simulator (the default) or for a real device, signed. */
+  readonly iosTarget?: 'simulator' | 'device';
 }
 
 /** Whose lines the Logs tab streams: the app's, or everything the device logs. */
@@ -271,7 +274,9 @@ export interface Coords {
  * What a device can do, decided in one place and checked twice: the window uses it to
  * say why a control is unavailable, and main refuses the call whatever the window did.
  *
- * iOS here always means a simulator: `simctl` is the only iOS surface fluxon has.
+ * iOS is a simulator (simctl) or, since 2026-12-22, a physical iPhone or iPad on the Mac
+ * (devicectl), which has the App tools only: install, launch, stop, uninstall and the
+ * installed version. Its screen, logs, crash reports and the rest need pymobiledevice3.
  * Installing on Android needs the device on this PC, because the APKs are built here.
  */
 export function capabilities(device: Device) {
@@ -279,6 +284,10 @@ export function capabilities(device: Device) {
   const android = device.platform === 'android';
   const ios = device.platform === 'ios';
   const virtual = device.kind !== 'physical';
+  const simulator = device.kind === 'simulator';
+
+  /** A physical iPhone or iPad: devicectl's App tools and nothing more, yet. */
+  const iphone = ios && device.kind === 'physical';
 
   return {
     running,
@@ -300,10 +309,10 @@ export function capabilities(device: Device) {
 
     /** Wear's pairing, from Play services: a phone's watches or a watch's phone. */
     watchLink: running && android,
-    crashReports: ios,
-    logs: running,
+    crashReports: simulator,
+    logs: running && !iphone,
     location: running && virtual,
-    links: running,
+    links: running && !iphone,
 
     /** Android's record of whether the app-link claim verified, and asking it again. */
     appLinks: running && android,
@@ -316,16 +325,19 @@ export function capabilities(device: Device) {
     battery: running && virtual,
 
     /** Giving the real level back is harmless anywhere, and undoes a fake set before. */
-    batteryReset: running,
+    batteryReset: running && !iphone,
 
     /** A simulator's battery is its status bar, not a battery the app can read. */
-    batteryIsCosmetic: ios,
-    dark: running,
+    batteryIsCosmetic: simulator,
+    dark: running && !iphone,
     doze: running && android,
 
     /** `logcat -G`: until the device restarts, and on any Android device, a phone included. */
     logBuffers: running && android,
-    record: running && (ios || device.machine === 'local'),
+    record: running && (simulator || (android && device.machine === 'local')),
+
+    /** A screenshot, and Live: adb and simctl. A physical iPhone's needs pymobiledevice3's tunnel. */
+    screen: running && !iphone,
     input: running && android,
 
     /** The emulator console's `rotate`: a physical phone is turned by hand. */
@@ -333,7 +345,7 @@ export function capabilities(device: Device) {
 
     /** Which way the screen is turned: Android asks the device, a simulator Simulator's window. */
     orientation: running && (android || device.kind === 'simulator'),
-    push: running && ios,
+    push: running && simulator,
 
     /** Only what Boot could have started: never a physical device. */
     shutdown: running && virtual,

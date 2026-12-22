@@ -107,6 +107,97 @@ export function parseSimctlDevices(json: string): Simulator[] {
   });
 }
 
+/** A physical iPhone or iPad, as `devicectl` sees it from the Mac. */
+export interface PhysicalIos {
+  /** CoreDevice's identifier (a UUID, like a simulator's), which every devicectl command takes. */
+  readonly identifier: string;
+  readonly name: string;
+
+  /** "iPhone 16", "iPad Pro (12.9-inch) (6th generation)". */
+  readonly model?: string;
+  readonly os?: string;
+  readonly state: DeviceState;
+}
+
+/**
+ * `xcrun devicectl list devices --json-output -` (2026-12-22): the Mac's paired iPhones and
+ * iPads. devicectl lists simulators too, and those come from simctl, so only `fidelity`
+ * (formerly `reality`) `physical` is kept, and only phones and tablets: a watch is reached
+ * through its phone. Reads the `properties` dictionary first and the deprecated
+ * `deviceProperties`/`connectionProperties` after, since devicectl says it will drop those.
+ *
+ * Reachable means devicectl can find it now: a transport (`localNetwork`, `wired`) and a state
+ * other than `unavailable`. **`disconnected` is reachable**: it means no tunnel is open at the
+ * moment, and devicectl opens one on the next command (checked 2026-12-22: a phone on the Wi-Fi
+ * showed connected while in use, disconnected a few minutes later). Reachable with Developer
+ * Mode on is `running`; without it, `unauthorized`, since nothing can be installed or started
+ * on it; not reachable is `offline`.
+ */
+export function parseDevicectlDevices(json: string): PhysicalIos[] {
+  type Raw = {
+    identifier?: string;
+    properties?: {
+      connection?: { state?: string; pairingState?: string; transportType?: string };
+      hardware?: { fidelity?: string; reality?: string; productFamily?: string; deviceType?: string; marketingName?: string };
+      software?: { osVersionNumber?: string; osVersion?: { stringValue?: string } };
+    };
+    deviceProperties?: { name?: string; osVersionNumber?: string; developerModeStatus?: string };
+    connectionProperties?: { tunnelState?: string; pairingState?: string; transportType?: string };
+  };
+  const parsed = JSON.parse(json) as { result?: { devices?: Raw[] } };
+
+  return (parsed.result?.devices ?? []).flatMap((raw): PhysicalIos[] => {
+    const hardware = raw.properties?.hardware;
+    const fidelity = hardware?.fidelity ?? hardware?.reality;
+    const family = hardware?.productFamily ?? hardware?.deviceType;
+
+    if (!raw.identifier || !isUdid(raw.identifier) || fidelity !== 'physical' || (family !== 'iPhone' && family !== 'iPad')) {
+      return [];
+    }
+
+    const connection = raw.properties?.connection?.state ?? raw.connectionProperties?.tunnelState;
+    const paired = (raw.properties?.connection?.pairingState ?? raw.connectionProperties?.pairingState) === 'paired';
+    const developer = raw.deviceProperties?.developerModeStatus;
+    const version = raw.deviceProperties?.osVersionNumber ?? raw.properties?.software?.osVersionNumber;
+    const transport = raw.properties?.connection?.transportType ?? raw.connectionProperties?.transportType;
+    const reachable = transport !== undefined && connection !== undefined && connection !== 'unavailable';
+    const state: DeviceState = !reachable ? 'offline' : !paired || developer === 'disabled' ? 'unauthorized' : 'running';
+
+    return [
+      {
+        identifier: raw.identifier,
+        name: raw.deviceProperties?.name ?? hardware?.marketingName ?? family,
+        model: hardware?.marketingName,
+        os: version ? `iOS ${version}` : undefined,
+        state,
+      },
+    ];
+  });
+}
+
+/** The app's own process in `devicectl device info processes`: its bundle's executable, never an extension's. */
+export function appProcessId(json: string, bundleUrl: string): number | undefined {
+  const base = bundleUrl.endsWith('/') ? bundleUrl : `${bundleUrl}/`;
+  const parsed = JSON.parse(json) as { result?: { runningProcesses?: { executable?: string; processIdentifier?: number }[] } };
+
+  return parsed.result?.runningProcesses?.find(
+    (process) => process.executable?.startsWith(base) === true && !process.executable.slice(base.length).includes('/') && Number.isInteger(process.processIdentifier),
+  )?.processIdentifier;
+}
+
+/** The app on a physical device, from `devicectl device info apps --bundle-id`. */
+export function parseDeviceApp(
+  json: string,
+  bundleId: string,
+): { readonly version: string; readonly build?: string; readonly url: string; readonly developer: boolean } | undefined {
+  const parsed = JSON.parse(json) as {
+    result?: { apps?: { bundleIdentifier?: string; version?: string; bundleVersion?: string; url?: string; builtByDeveloper?: boolean }[] };
+  };
+  const app = parsed.result?.apps?.find((each) => each.bundleIdentifier === bundleId);
+
+  return app?.version && app.url ? { version: app.version, build: app.bundleVersion, url: app.url, developer: app.builtByDeveloper === true } : undefined;
+}
+
 /** A simulator UDID, which is the only form a remote command will interpolate. */
 export function isUdid(value: string): boolean {
   return /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/i.test(value);
@@ -146,9 +237,10 @@ export function parsePackageUid(stdout: string, pkg: string): number | undefined
  * Asked because "which Orbit is this" was answered by a version and a build number
  * alone, and the same number can be a Play download or a sideloaded debug build signed
  * with another key, which pair with nothing (2026-10-14: a Play phone, a sideloaded
- * watch). TestFlight is not one: fluxon reaches iOS only as simulators.
+ * watch). On a physical iPhone (2026-12-22), devicectl says only whether a developer built it
+ * (`builtByDeveloper`): `developer` for Xcode or Fluxon, `store` for the App Store or TestFlight.
  */
-export type InstallSource = 'play' | 'adbDebug' | 'adbRelease' | 'other' | 'simulator' | 'unknown';
+export type InstallSource = 'play' | 'adbDebug' | 'adbRelease' | 'other' | 'simulator' | 'developer' | 'store' | 'unknown';
 
 export interface InstalledApp {
   readonly version?: string;

@@ -117,8 +117,10 @@ export function androidBuildApp(apps: readonly DeviceApp[], relativePath: string
 }
 
 /**
- * What a simulator build is for, and whose, from the product's name and the SDK folder
- * Xcode put it under, which have to agree. An app inside another app (a watch app embedded
+ * What an iOS build is for, and whose, from the product's name and the SDK folder Xcode put
+ * it under, which have to agree: `-iphonesimulator` and `-watchsimulator`, and for a real
+ * device (2026-12-22) `-iphoneos` and `-watchos`. Which of the two a device takes is
+ * fit.ts's `iosTarget`, and the search on the Mac looks under only that one. An app inside another app (a watch app embedded
  * in its phone app's `Watch/` for shipping) is the same binary as its own product beside
  * it, so it is not offered twice.
  */
@@ -130,18 +132,18 @@ export function iosBuildApp(apps: readonly DeviceApp[], path: string): { readonl
     return undefined;
   }
 
-  const sdk = parts.slice(0, -1).findLast((part) => /-(iphone|watch)simulator$/.test(part));
+  const sdk = parts.slice(0, -1).findLast((part) => /-(iphone|watch)(simulator|os)$/.test(part));
 
   for (const app of apps) {
     if (!app.ios) {
       continue;
     }
 
-    if (name === `${app.ios.executable}.app` && sdk?.endsWith('-iphonesimulator')) {
+    if (name === `${app.ios.executable}.app` && /-iphone(simulator|os)$/.test(sdk ?? '')) {
       return { app, form: 'phone' };
     }
 
-    if (name === `${app.ios.watchExecutable}.app` && sdk?.endsWith('-watchsimulator')) {
+    if (name === `${app.ios.watchExecutable}.app` && /-watch(simulator|os)$/.test(sdk ?? '')) {
       return { app, form: 'watch' };
     }
   }

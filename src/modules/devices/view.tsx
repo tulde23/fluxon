@@ -378,13 +378,13 @@ function Devices() {
 
   // Choosing a running device is asking to see it.
   useEffect(() => {
-    if (chosen && running && shot?.deviceId !== chosen.id) {
+    if (chosen && running && caps?.screen && shot?.deviceId !== chosen.id) {
       void screenshot(chosen);
     }
   }, [chosen?.id, running]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!live || !chosen || !running) {
+    if (!live || !chosen || !running || !caps?.screen) {
       return;
     }
 
@@ -774,7 +774,7 @@ function Devices() {
                   <IconButton showLabel label={t('wireless.disconnect')} path={Glyphs.unplug} onClick={() => void disconnectChosen()} />
                 ) : null}
               </div>
-              {running ? (
+              {running && caps?.screen ? (
                 <div className="button-bar" role="group" aria-label={t('toolbar.capture')}>
                   <IconButton
                     showLabel
@@ -878,7 +878,9 @@ function Devices() {
                     : chosen.state === 'shutdown'
                       ? t('screen.off', { name: chosen.name })
                       : running
-                        ? ''
+                        ? caps?.screen
+                          ? ''
+                          : t('screen.notYet', { name: chosen.name })
                         : t('screen.unavailable', { name: chosen.name, state: common(`state.${chosen.state}`).toLowerCase() })}
                 </p>
               )}

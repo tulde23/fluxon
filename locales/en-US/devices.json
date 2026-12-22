@@ -81,6 +81,7 @@
     "empty": "Choose a device to see its screen.",
     "off": "{{name}} is off. Boot it to see its screen.",
     "unavailable": "{{name}} is {{state}}, so its screen cannot be read.",
+    "notYet": "Fluxon can't show {{name}}'s screen yet. Use the App tools to install, start and stop the app on it.",
     "alt": "Screen of {{name}}",
     "onTitle": "On the screen",
     "explain": "Click to tap, drag to swipe, type to send text. While recording, each tap is marked as a step, so the recording can become a walkthrough.",
@@ -146,6 +147,8 @@
       "adbRelease": "Sideloaded release build (adb)",
       "other": "Installed by {{installer}}",
       "simulator": "Built on the Mac and installed on this simulator",
+      "developer": "Built on a Mac and installed from Xcode or Fluxon",
+      "store": "App Store or TestFlight",
       "unknown": "Unknown"
     },
     "controlHeading": "Control",
@@ -163,7 +166,8 @@
       "session": "Opening an install session on the device…",
       "sending": "Sending the build…",
       "committing": "Installing it on the device…",
-      "simulator": "Installing on the simulator. simctl says nothing until it is done…"
+      "simulator": "Installing on the simulator. simctl says nothing until it is done…",
+      "iphone": "Installing on the phone through the Mac. This can take a minute…"
     },
     "sent": "{{sent}} of {{total}} MB, {{rate}}/s",
     "sentAll": "Sent {{total}} MB in {{seconds}} s.",
@@ -626,7 +630,8 @@
     },
     "ios": {
       "phone": "No iPhone simulator build of {{app}} is on the Mac. Build one on the Builds tab; a watch build cannot go on an iPhone.",
-      "watch": "No Apple Watch simulator build of {{app}} is on the Mac. Build one with its iPhone app; an iPhone build cannot go on a watch."
+      "watch": "No Apple Watch simulator build of {{app}} is on the Mac. Build one with its iPhone app; an iPhone build cannot go on a watch.",
+      "device": "No device build of {{app}} is on the Mac. Build it for a real iPhone in Xcode (an -iphoneos build, signed for development); a simulator build cannot go on a phone."
     },
     "none": "{{app}} has no build for {{os}}."
   },
@@ -742,6 +747,8 @@
       "adbRelease": "release",
       "other": "",
       "simulator": "",
+      "developer": "developer",
+      "store": "App Store",
       "unknown": ""
     },
     "app": "{{app}} {{version}}",

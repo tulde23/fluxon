@@ -110,6 +110,10 @@ describe("a project's apps on its devices", () => {
 
     expect(iosBuildApp(apps, '/Users/x/DerivedData/Orbit-abc/Build/Products/Debug-iphonesimulator/Orbit.app')).toMatchObject({ form: 'phone' });
     expect(iosBuildApp(apps, '/Users/x/orbit/client/ios/build/fluxon/Build/Products/Debug-watchsimulator/OrbitWatch.app')).toMatchObject({ form: 'watch' });
+    // A real device's build (2026-12-22); its watch app nested inside is not offered again.
+    expect(iosBuildApp(apps, '/Users/x/DerivedData/Orbit-abc/Build/Products/Release-iphoneos/Orbit.app')).toMatchObject({ form: 'phone' });
+    expect(iosBuildApp(apps, '/Users/x/DerivedData/Orbit-abc/Build/Products/Release-iphoneos/Orbit.app/Watch/OrbitWatch.app')).toBeUndefined();
+    expect(iosBuildApp(apps, '/Users/x/DerivedData/Orbit-abc/Build/Products/Release-iphoneos/OrbitWatch.app')).toBeUndefined();
     expect(iosBuildApp(apps, '/Users/x/DerivedData/Orbit-abc/Build/Products/Release-iphonesimulator/OrbitWatch.app')).toBeUndefined();
     expect(iosBuildApp(apps, '/Users/x/Products/Debug-iphonesimulator/Orbit.app/Watch/OrbitWatch.app')).toBeUndefined();
     expect(iosBuildApp(apps, '/Users/x/Products/Debug-iphonesimulator/Other.app')).toBeUndefined();
